@@ -62,12 +62,12 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 }
 
 func fromMyData(fl formread.Field, key string, vals []Value, note string) Answer {
-	evidence := "My data: " + strings.ReplaceAll(key, "_", " ")
+	basis := formread.Basis{Sources: []string{"My data · " + strings.ReplaceAll(key, "_", " ")}}
 	if !isChoice(fl.Kind, fl.Options) {
-		return Answer{Values: []string{joinTexts(vals)}, Source: SourceMyData, Note: note, Evidence: evidence}
+		return Answer{Values: []string{joinTexts(vals)}, Source: SourceMyData, Note: note, Basis: basis}
 	}
 	if picked, ok := pick(fl.Kind, fl.Options, vals); ok {
-		return Answer{Values: picked, Source: SourceMyData, Note: note, Evidence: evidence}
+		return Answer{Values: picked, Source: SourceMyData, Note: note, Basis: basis}
 	}
 	return Answer{Note: "Profile says " + joinTexts(vals) + "; none of the options match"}
 }
@@ -163,12 +163,12 @@ func answerField(fl formread.Field, known Known, saved map[string]QA) (a Answer,
 	}
 	if q, ok := saved[text.Key(fl.Label)]; ok && !vocab.sensitive[key] {
 		val := Value{Text: strings.TrimSpace(q.Answer)}
-		evidence := "Questions & Answers: " + q.Question
+		basis := formread.Basis{Sources: []string{"Questions & Answers · " + q.Question}}
 		if !isChoice(fl.Kind, fl.Options) {
-			return Answer{Values: []string{val.Text}, Source: SourceQA, Evidence: evidence}, false, leftOpen(key)
+			return Answer{Values: []string{val.Text}, Source: SourceQA, Basis: basis}, false, leftOpen(key)
 		}
 		if picked, ok := pick(fl.Kind, fl.Options, []Value{val}); ok {
-			return Answer{Values: picked, Source: SourceQA, Evidence: evidence}, false, leftOpen(key)
+			return Answer{Values: picked, Source: SourceQA, Basis: basis}, false, leftOpen(key)
 		}
 	}
 	if leftOpen(key) {

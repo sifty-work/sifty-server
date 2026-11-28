@@ -16,6 +16,7 @@ type Revision struct {
 	Note     string
 	Question string
 	Facts    []string
+	formread.Basis
 }
 
 type reviseReply struct {
@@ -23,6 +24,8 @@ type reviseReply struct {
 	Note     string   `json:"note"`
 	Question string   `json:"question"`
 	Facts    []string `json:"facts"`
+	Asks     []string `json:"asks"`
+	Sources  []string `json:"sources"`
 }
 
 const removedMark = "[removed]"
@@ -36,8 +39,10 @@ func (r Reviser) Revise(ctx context.Context, v Vacancy, k Known, field formread.
 		said = "You asked: " + asked + "\nThe candidate answers: " + message
 	}
 	section := "\nQUESTION OF THE FORM\n" + string(shown) + "\n\nON SCREEN\n" + string(screen) + "\n\nMESSAGE\n" + said + "\n"
+	clean := scrubber(k)
+	vacancy, candidate := contextParts(v, k)
 	var reply reviseReply
-	if _, err := task.Ask(ctx, r.Model, task.Prompt+"\n"+Context(v, k)+scrubber(k)(section), models.Asks, &reply); err != nil {
+	if _, err := task.Ask(ctx, r.Model, task.Prompt+"\n"+vacancy+candidate+clean(section), models.Asks, &reply); err != nil {
 		return Revision{}, err
 	}
 	out := Revision{Question: strings.TrimSpace(reply.Question)}
@@ -45,6 +50,7 @@ func (r Reviser) Revise(ctx context.Context, v Vacancy, k Known, field formread.
 		out.Values = proposed(field, reply.Values)
 		if len(out.Values) > 0 {
 			out.Note = strings.TrimSpace(reply.Note)
+			out.Basis = basisOf(reply.Asks, reply.Sources, givenOf(vacancy, candidate+clean(said)))
 		}
 	}
 	for _, f := range reply.Facts {

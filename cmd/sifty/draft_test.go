@@ -37,9 +37,9 @@ func (m *drafting) Complete(_ context.Context, r models.Request) (models.Respons
 		story = ""
 	}
 	return models.Response{Text: fmt.Sprintf(`{"answers":[
-{"key":"story","skip":false,"values":[`+story+`],"evidence":"Payment systems engineer.","note":%q,"use":""},
-{"key":"team","skip":false,"values":[%q],"evidence":"","note":"","use":""},
-{"key":"mailbox","skip":false,"values":["wrong@example.test"],"evidence":"","note":"","use":"email"}]}`, m.note, m.team)}, nil
+{"key":"story","skip":false,"values":[`+story+`],"asks":["Distributed systems"],"sources":["Vacancy · distributed systems","Resume · Quantum chef","Resume · distributed systems"],"note":%q,"use":""},
+{"key":"team","skip":false,"values":[%q],"asks":[],"sources":[],"note":"","use":""},
+{"key":"mailbox","skip":false,"values":["wrong@example.test"],"asks":[],"sources":[],"note":"","use":"email"}]}`, m.note, m.team)}, nil
 }
 
 func (m *drafting) asked() []string {
@@ -142,7 +142,7 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndOnlyOpenQuestionsAreListed(t 
 		t.Errorf("a drafted choice outside the options was kept: %v", team)
 	}
 	story := f.field(t, "story")
-	if vals, _ := story["values"].([]any); len(vals) != 1 || vals[0] != "I built payment systems." || story["source"] != "drafted" || story["evidence"] != "Payment systems engineer." {
+	if vals, _ := story["values"].([]any); len(vals) != 1 || vals[0] != "I built payment systems." || story["source"] != "drafted" || fmt.Sprint(story["asks"], story["sources"]) != "[Distributed systems] [Vacancy · distributed systems]" {
 		t.Errorf("story = %v", story)
 	}
 }

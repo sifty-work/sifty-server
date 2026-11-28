@@ -95,8 +95,9 @@ func TestModelsListsBothProvidersTheWorkKindsAndTheSwitches(t *testing.T) {
 			t.Errorf("choices of %s: %v", w.Kind, w.Choices)
 		}
 	}
-	if len(m.Work) != 3 || workProvider(m, "reading") != "localbox" ||
-		workProvider(m, "shortlist_check") != "localbox" || workProvider(m, "preparation") != "cloudbox" {
+	if len(m.Work) != 4 || workProvider(m, "reading") != "localbox" ||
+		workProvider(m, "shortlist_check") != "localbox" || workProvider(m, "preparation") != "cloudbox" ||
+		workProvider(m, "rewriting") != "cloudbox" {
 		t.Errorf("kinds of work: %+v", m.Work)
 	}
 	if m.AllowPaidBulk || m.Paused || m.DailyLimit != 25 || m.TodayCalls != 0 {
@@ -113,8 +114,19 @@ func TestChangingTheProviderOfAKindOfWorkKeepsTheFileComments(t *testing.T) {
 	if got := workProvider(getModels(t, base), "reading"); got != "cloudbox" {
 		t.Errorf("reading provider after the change: %q", got)
 	}
+	if result, status := apiSend(t, http.MethodPatch, base, "/api/models", `{"work":{"rewriting":"localbox"}}`); status != http.StatusOK {
+		t.Fatalf("patch rewriting: status %d, body %v", status, result)
+	}
+	if m := getModels(t, base); workProvider(m, "rewriting") != "localbox" || workProvider(m, "preparation") != "cloudbox" {
+		t.Errorf("after setting Rewriting: %+v, want Rewriting on localbox and Preparation unchanged", m.Work)
+	}
+	apiSend(t, http.MethodPatch, base, "/api/models", `{"work":{"rewriting":""}}`)
+	if got := workProvider(getModels(t, base), "rewriting"); got != "cloudbox" {
+		t.Errorf("Rewriting with none set = %q, want the Preparation provider cloudbox", got)
+	}
+	apiSend(t, http.MethodPatch, base, "/api/models", `{"work":{"rewriting":"localbox"}}`)
 	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
-	if !strings.Contains(string(data), "# the providers of this data folder") ||
+	if !strings.Contains(string(data), "rewriting: localbox") || !strings.Contains(string(data), "# the providers of this data folder") ||
 		!strings.Contains(string(data), "reading: cloudbox") {
 		t.Errorf("settings file after the change:\n%s", data)
 	}

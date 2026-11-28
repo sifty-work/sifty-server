@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -16,6 +17,7 @@ const versionLimit = 5
 type Version struct {
 	Values []string `json:"values"`
 	Source string   `json:"source"`
+	Basis
 }
 
 type queryer interface {
@@ -23,7 +25,7 @@ type queryer interface {
 }
 
 func versionsByKey(ctx context.Context, q queryer, form int64) (map[string][]Version, error) {
-	rows, err := q.QueryContext(ctx, `SELECT key, answer, source FROM answer_version WHERE form=? ORDER BY position`, form)
+	rows, err := q.QueryContext(ctx, `SELECT key, answer, source, asks, sources FROM answer_version WHERE form=? ORDER BY position`, form)
 	if err != nil {
 		return nil, fmt.Errorf("formread: versions: %w", err)
 	}
@@ -31,11 +33,11 @@ func versionsByKey(ctx context.Context, q queryer, form int64) (map[string][]Ver
 	out := map[string][]Version{}
 	for rows.Next() {
 		var v Version
-		var key, answer string
-		if err := rows.Scan(&key, &answer, &v.Source); err != nil {
+		var key, answer, asks, sources string
+		if err := rows.Scan(&key, &answer, &v.Source, &asks, &sources); err != nil {
 			return nil, fmt.Errorf("formread: versions: %w", err)
 		}
-		if err := json.Unmarshal([]byte(answer), &v.Values); err != nil {
+		if err := errors.Join(json.Unmarshal([]byte(answer), &v.Values), json.Unmarshal([]byte(asks), &v.Asks), json.Unmarshal([]byte(sources), &v.Sources)); err != nil {
 			return nil, fmt.Errorf("formread: versions: %w", err)
 		}
 		out[key] = append(out[key], v)
@@ -60,7 +62,7 @@ func currentVersion(f Field, versions []Version) int {
 	return slices.IndexFunc(versions, func(v Version) bool { return v.Source == f.Source && slices.Equal(v.Values, f.Values) })
 }
 
-func appendVersion(ctx context.Context, tx *sql.Tx, form int64, key, answer, source string) error {
+func appendVersion(ctx context.Context, tx *sql.Tx, form int64, key, answer, source string, basis Basis) error {
 	if answer == "[]" || source == "" {
 		return nil
 	}
@@ -74,8 +76,8 @@ func appendVersion(ctx context.Context, tx *sql.Tx, form int64, key, answer, sou
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO answer_version (form, key, position, answer, source, created_at) VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
-		form, key, position+1, answer, source); err != nil {
+		`INSERT INTO answer_version (form, key, position, answer, source, asks, sources, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
+		form, key, position+1, answer, source, encode(basis.Asks), encode(basis.Sources)); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `DELETE FROM answer_version WHERE form=? AND key=? AND position<=?`, form, key, position+1-versionLimit)
@@ -97,8 +99,7 @@ func SwitchVersion(ctx context.Context, database *db.DB, vacancy int64, key stri
 		return Version{}, apperr.NotFound{Message: "This version does not exist."}
 	}
 	v := versions[index]
-	encoded, _ := json.Marshal(append([]string{}, v.Values...))
-	if err := edit(ctx, tx, vacancy, key, string(encoded), v.Source, revision); err != nil {
+	if err := edit(ctx, tx, vacancy, key, encode(v.Values), v.Source, encode(v.Asks), encode(v.Sources), revision); err != nil {
 		return Version{}, err
 	}
 	return v, tx.Commit()

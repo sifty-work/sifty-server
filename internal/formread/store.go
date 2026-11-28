@@ -65,18 +65,18 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 		return Stored{}, false, fmt.Errorf("formread: load: %w", err)
 	}
 	rows, err := database.QueryContext(ctx,
-		`SELECT key, label, kind, required, options, answer, source, note, evidence, revision FROM application_field WHERE form=? ORDER BY position`, vacancy)
+		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision FROM application_field WHERE form=? ORDER BY position`, vacancy)
 	if err != nil {
 		return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var f Field
-		var options, values string
-		if err := rows.Scan(&f.ID, &f.Label, &f.Kind, &f.Required, &options, &values, &f.Source, &f.Note, &f.Evidence, &f.Revision); err != nil {
+		var options, values, asks, sources string
+		if err := rows.Scan(&f.ID, &f.Label, &f.Kind, &f.Required, &options, &values, &f.Source, &f.Note, &asks, &sources, &f.Ready, &f.Revision); err != nil {
 			return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 		}
-		if err := errors.Join(json.Unmarshal([]byte(options), &f.Options), json.Unmarshal([]byte(values), &f.Values)); err != nil {
+		if err := errors.Join(json.Unmarshal([]byte(options), &f.Options), json.Unmarshal([]byte(values), &f.Values), json.Unmarshal([]byte(asks), &f.Asks), json.Unmarshal([]byte(sources), &f.Sources)); err != nil {
 			return Stored{}, false, fmt.Errorf("formread: decode field: %w", err)
 		}
 		s.Fields = append(s.Fields, f)

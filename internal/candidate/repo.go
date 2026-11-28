@@ -199,16 +199,19 @@ func deleteQA(ctx context.Context, database *db.DB, id int64) error {
 	return err
 }
 
-func selectSaid(ctx context.Context, database *db.DB) ([]SaidItem, error) {
-	return queryAll(ctx, database, "list said", `SELECT id, text, company, created_at FROM said ORDER BY id DESC`, func(r rowScanner) (SaidItem, error) {
-		var it SaidItem
-		err := r.Scan(&it.ID, &it.Text, &it.Company, &it.CreatedAt)
-		return it, err
-	})
+func selectSaid(ctx context.Context, database *db.DB, vacancy int64) ([]SaidItem, error) {
+	return queryAll(ctx, database, "list said",
+		`SELECT id, text, company, question, created_at FROM said
+		 WHERE ?=0 OR vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?) ORDER BY id DESC`,
+		func(r rowScanner) (SaidItem, error) {
+			var it SaidItem
+			err := r.Scan(&it.ID, &it.Text, &it.Company, &it.Question, &it.CreatedAt)
+			return it, err
+		}, vacancy, vacancy, vacancy)
 }
 
-func insertSaid(ctx context.Context, database *db.DB, text, company, now string) (int64, error) {
-	return insertRow(ctx, database, "save said", `INSERT INTO said (text, company, created_at) VALUES (?, ?, ?)`, text, company, now)
+func insertSaid(ctx context.Context, database *db.DB, text, company string, vacancy int64, question, now string) (int64, error) {
+	return insertRow(ctx, database, "save said", `INSERT INTO said (text, company, vacancy, question, created_at) VALUES (?, ?, NULLIF(?, 0), ?, ?)`, text, company, vacancy, question, now)
 }
 
 func deleteSaid(ctx context.Context, database *db.DB, id int64) error {

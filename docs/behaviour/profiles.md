@@ -93,7 +93,7 @@ Files (with a badge counting suggestions to review), Profile (opened by default)
 
 A list of questions with their answers, shared by all profiles: Edit, Delete and "Add an answer". Application preparation writes to the same list (see `application.md`). An item written by preparation remembers the company of the vacancy it was saved for; the list does not show it, and it only keeps an answer that names its company out of another company's form.
 
-Below it, a second list, **What you told Sifty**, shows the facts the user stated while revising answers (see `application.md`), newest first: each entry with its text, its date, the company of the form it was written for and Delete. Deleting an entry removes it from every later draft and revision. The list has no Edit and no Add; entries leave only by Delete, and deleting a vacancy or a form does not remove them.
+Below it, a second list, **What you told Sifty**, shows the facts the user stated while revising answers (see `application.md`), newest first: each entry with its text, its date, the company of the form and the question it was written for (when it came from an answer of a form) and Delete. Deleting an entry removes it from every later draft and revision. The list has no Edit and no Add; entries leave only by Delete, and deleting a vacancy or a form does not remove them.
 
 ## Recomputation and model calls
 

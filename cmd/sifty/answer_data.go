@@ -60,7 +60,7 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	if err != nil {
 		return answer.Known{}, err
 	}
-	said, err := candidate.SaidItems(ctx, d.database)
+	said, err := candidate.SaidItems(ctx, d.database, 0)
 	if err != nil {
 		return answer.Known{}, err
 	}

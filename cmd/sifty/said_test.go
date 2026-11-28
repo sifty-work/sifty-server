@@ -5,10 +5,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/sifty-works/sifty-server/internal/config"
+	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/models"
 )
 
@@ -18,6 +21,30 @@ type speaking struct {
 	revises []string
 	reply   string
 	noDraft bool
+	ranOn   map[string][]string
+}
+
+type routed struct {
+	speaking *speaking
+	store    *config.Store
+}
+
+func (r routed) For(kind, _ string, _ ...int64) models.Model { return routedCall{r, kind} }
+
+type routedCall struct {
+	routed
+	kind string
+}
+
+func (c routedCall) Complete(ctx context.Context, req models.Request) (models.Response, error) {
+	c.speaking.mu.Lock()
+	if c.speaking.ranOn == nil {
+		c.speaking.ranOn = map[string][]string{}
+	}
+	cfg := c.store.Get()
+	c.speaking.ranOn[c.kind] = append(c.speaking.ranOn[c.kind], cfg.WorkProviderFor(c.kind))
+	c.speaking.mu.Unlock()
+	return c.speaking.Complete(ctx, req)
 }
 
 const plainRevision = `{"values":["Rewritten."],"note":"Rewrote it.","question":"","facts":[]}`
@@ -31,7 +58,7 @@ func (m *speaking) Complete(_ context.Context, r models.Request) (models.Respons
 		return models.Response{Text: cmp.Or(m.reply, plainRevision)}, nil
 	case strings.Contains(r.Prompt, "\nQUESTIONS\n") && !m.noDraft:
 		m.drafts = append(m.drafts, r.Prompt)
-		return models.Response{Text: `{"answers":[{"key":"story","skip":false,"values":["I built payment systems."],"evidence":"","note":"","use":""},{"key":"team","skip":false,"values":["Product"],"evidence":"","note":"","use":""}]}`}, nil
+		return models.Response{Text: `{"answers":[{"key":"story","skip":false,"values":["I built payment systems."],"asks":[],"sources":[],"note":"","use":""},{"key":"team","skip":false,"values":["Product"],"asks":[],"sources":[],"note":"","use":""}]}`}, nil
 	}
 	return models.Response{Text: `{"answers":[]}`}, nil
 }
@@ -63,7 +90,22 @@ func (m *speaking) revised() int {
 func speakingFix(t *testing.T) (formFix, *speaking) {
 	t.Helper()
 	m := &speaking{}
-	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
+	var store *config.Store
+	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(_ *db.DB, s *config.Store) modelSource {
+		store = s
+		return routed{m, s}
+	}, filepath.Join(t.TempDir(), "sifty.yaml"))
+	err := store.Update(func(c *config.Config) error {
+		c.Providers = map[string]config.ProviderConfig{
+			"prep":    {Type: "ollama", Model: "tiny-prep", Cost: "local"},
+			"rewrite": {Type: "ollama", Model: "tiny-rewrite", Cost: "local"},
+		}
+		c.Work = config.WorkConfig{"preparation": "prep", "rewriting": "rewrite"}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("settings: %v", err)
+	}
 	f.site.answer(200, ashbyForm)
 	f.shortlist(t)
 	f.settled(t)

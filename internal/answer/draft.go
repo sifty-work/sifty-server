@@ -10,6 +10,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 const (
@@ -31,12 +32,13 @@ type question struct {
 }
 
 type draftEntry struct {
-	Key      string   `json:"key"`
-	Values   []string `json:"values"`
-	Evidence string   `json:"evidence"`
-	Note     string   `json:"note"`
-	Use      string   `json:"use"`
-	Skip     bool     `json:"skip"`
+	Key     string   `json:"key"`
+	Values  []string `json:"values"`
+	Asks    []string `json:"asks"`
+	Sources []string `json:"sources"`
+	Note    string   `json:"note"`
+	Use     string   `json:"use"`
+	Skip    bool     `json:"skip"`
 }
 
 type draftReply struct {
@@ -50,6 +52,8 @@ const retryLine = "The previous reply left \"values\" empty for the questions be
 func (d Drafter) Complete(ctx context.Context, v Vacancy, k Known, f formread.Form, _ Answers) (Answers, error) {
 	out := Answers{}
 	todo := f.Fields
+	vacancy, candidate := contextParts(v, k)
+	given := givenOf(vacancy, candidate)
 	for round := 0; round < 2 && len(todo) > 0; round++ {
 		retry := ""
 		if round == 1 {
@@ -62,7 +66,7 @@ func (d Drafter) Complete(ctx context.Context, v Vacancy, k Known, f formread.Fo
 			}
 			break
 		}
-		todo = settle(reply, todo, k, out)
+		todo = settle(reply, todo, k, given, out)
 	}
 	return out, nil
 }
@@ -80,7 +84,7 @@ func (d Drafter) ask(ctx context.Context, v Vacancy, k Known, fields []formread.
 	return reply, err
 }
 
-func settle(reply draftReply, fields []formread.Field, k Known, out Answers) []formread.Field {
+func settle(reply draftReply, fields []formread.Field, k Known, given haystack, out Answers) []formread.Field {
 	byKey := map[string]formread.Field{}
 	for _, fl := range fields {
 		byKey[fl.ID] = fl
@@ -88,7 +92,7 @@ func settle(reply draftReply, fields []formread.Field, k Known, out Answers) []f
 	done := map[string]bool{}
 	for _, r := range reply.Answers {
 		if fl, ok := byKey[r.Key]; ok && !done[fl.ID] {
-			if a, ok := draftAnswer(fl, r, k); ok {
+			if a, ok := draftAnswer(fl, r, k, given); ok {
 				out[fl.ID], done[fl.ID] = a, true
 			}
 		}
@@ -96,7 +100,7 @@ func settle(reply draftReply, fields []formread.Field, k Known, out Answers) []f
 	return slices.DeleteFunc(slices.Clone(fields), func(fl formread.Field) bool { return done[fl.ID] })
 }
 
-func draftAnswer(fl formread.Field, r draftEntry, k Known) (Answer, bool) {
+func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answer, bool) {
 	if vals := k.Values[r.Use]; r.Use != "" && len(vals) > 0 && !vocab.sensitive[r.Use] && !isChoice(fl.Kind, fl.Options) && fl.Kind != formread.KindYesNo {
 		return fromMyData(fl, r.Use, vals, ""), true
 	}
@@ -122,7 +126,7 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known) (Answer, bool) {
 			wanted[i] = Value{Text: s}
 		}
 		if picked, ok := pick(fl.Kind, fl.Options, wanted); ok {
-			return Answer{Values: picked, Source: SourceDrafted, Note: note, Evidence: r.Evidence}, true
+			return Answer{Values: picked, Source: SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
 		}
 		return Answer{Note: noteBadChoice}, true
 	}
@@ -133,7 +137,7 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known) (Answer, bool) {
 		}
 		return Answer{Note: note}, true
 	}
-	return Answer{Values: []string{joined}, Source: SourceDrafted, Note: note, Evidence: r.Evidence}, true
+	return Answer{Values: []string{joined}, Source: SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
 }
 
 func usable(k Known) string {
@@ -148,9 +152,14 @@ func usable(k Known) string {
 }
 
 func Context(v Vacancy, k Known) string {
+	vacancy, candidate := contextParts(v, k)
+	return vacancy + candidate
+}
+
+func contextParts(v Vacancy, k Known) (string, string) {
 	clean := scrubber(k)
 	var sb strings.Builder
-	sb.WriteString("\nVACANCY\nTitle: " + v.Title + "\nCompany: " + v.Company + "\n\n" + v.Text + "\n\nCANDIDATE\n" + clean(k.Evidence) + "\n")
+	sb.WriteString("\n\nCANDIDATE\n" + clean(k.Evidence) + "\n")
 	var own []string
 	for _, q := range k.QA {
 		if key := keyOf(q.Question, "", nil); strings.TrimSpace(q.Answer) != "" && leftOpen(key) {
@@ -175,7 +184,7 @@ func Context(v Vacancy, k Known) string {
 	if len(words) > 0 {
 		sb.WriteString("\nTHE CANDIDATE'S OWN WORDS\n" + clean(strings.Join(words, "\n\n")) + "\n")
 	}
-	return sb.String()
+	return "\nVACANCY\nTitle: " + v.Title + "\nCompany: " + v.Company + "\n\n" + v.Text, sb.String()
 }
 
 func scrubber(k Known) func(string) string {
@@ -207,4 +216,31 @@ func scrubber(k Known) func(string) string {
 	slices.SortFunc(parts, func(a, b string) int { return len(b) - len(a) })
 	re := regexp.MustCompile(`(?i)` + strings.Join(parts, "|"))
 	return func(s string) string { return re.ReplaceAllString(s, "[removed]") }
+}
+
+type haystack struct{ vacancy, candidate string }
+
+func givenOf(vacancy, candidate string) haystack {
+	return haystack{text.Key(vacancy), text.Key(candidate)}
+}
+
+func basisOf(asks, sources []string, g haystack) formread.Basis {
+	tidy := func(list []string, most int) []string {
+		out := []string{}
+		for _, s := range list {
+			if s = strings.TrimSpace(s); s != "" && !strings.Contains(s, removedMark) && len(out) < most {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	found := slices.DeleteFunc(tidy(sources, 5), func(s string) bool {
+		where, what, ok := strings.Cut(s, " · ")
+		from := g.candidate
+		if strings.EqualFold(strings.TrimSpace(where), "vacancy") {
+			from = g.vacancy
+		}
+		return !ok || !strings.Contains(" "+from+" ", " "+text.Key(what)+" ")
+	})
+	return formread.Basis{Asks: tidy(asks, 3), Sources: found}
 }

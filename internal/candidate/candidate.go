@@ -502,18 +502,18 @@ func SaveQA(ctx context.Context, database *db.DB, question, answer, company stri
 	return err
 }
 
-func SaidItems(ctx context.Context, database *db.DB) ([]SaidItem, error) {
-	return selectSaid(ctx, database)
+func SaidItems(ctx context.Context, database *db.DB, vacancy int64) ([]SaidItem, error) {
+	return selectSaid(ctx, database, vacancy)
 }
 
-func SaveSaid(ctx context.Context, database *db.DB, fact, company string, at time.Time) (SaidItem, error) {
+func SaveSaid(ctx context.Context, database *db.DB, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error) {
 	words := strings.TrimSpace(fact)
 	if words == "" {
 		return SaidItem{}, apperr.Invalid{Message: "The fact is empty."}
 	}
 	now := at.UTC().Format(time.RFC3339)
-	id, err := insertSaid(ctx, database, words, company, now)
-	return SaidItem{ID: id, Text: words, Company: company, CreatedAt: now}, err
+	id, err := insertSaid(ctx, database, words, company, vacancy, question, now)
+	return SaidItem{ID: id, Text: words, Company: company, Question: question, CreatedAt: now}, err
 }
 
 func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, error) {

@@ -146,6 +146,9 @@ func TestReviseRewritesInPlaceAsSiftysVersionReturnsThePreviousAnswerAndSavesOnl
 	if stored := valuesOf(f.storyOf(t, f.vacancy)); len(stored) != 1 || stored[0] != "I built payment systems for a carrier." {
 		t.Errorf("stored answer = %v", stored)
 	}
+	if got := fmt.Sprint(m.ranOn); got != "map[preparation:[prep] rewriting:[rewrite]]" {
+		t.Errorf("providers reached = %s, want the drafting on the Preparation provider and the revise on the Rewriting provider only", got)
+	}
 	if got := f.said(t); len(got) != 0 {
 		t.Errorf("an instruction saved %v as the user's words", got)
 	}
@@ -276,5 +279,57 @@ func TestRevisePromptHoldsTheOneQuestionTheAnswerOnScreenAndTheUsersWordsWithAno
 		if strings.Contains(prompt, banned) {
 			t.Errorf("prompt holds %q", banned)
 		}
+	}
+}
+
+func TestAnAnswerMarkedReadyIsRefusedOnAStaleRevisionAndClearedByEveryNewAnswer(t *testing.T) {
+	f, m := chatFix(t)
+	f.shortlist(t)
+	f.settled(t)
+	path := fmt.Sprintf("/api/vacancies/%d/application/fields/story", f.vacancy)
+	qa := func(answer string) {
+		f.send(t, http.MethodPost, "/api/qa", map[string]any{"question": "Tell us about a hard project", "answer": answer})
+		f.retry(t)
+	}
+	mark := func(revision any) (map[string]any, int) {
+		return apiSend(t, http.MethodPost, f.base, path+"/ready", map[string]any{"ready": true, "revision": revision})
+	}
+	readyNow := func() bool { return f.storyOf(t, f.vacancy)["ready"] == true }
+
+	qa("First answer.")
+	story := f.storyOf(t, f.vacancy)
+	if out, status := mark(story["revision"].(float64) - 1); status != http.StatusConflict {
+		t.Errorf("marking ready on a stale revision: status %d, want 409: %v", status, out)
+	}
+	if readyNow() {
+		t.Errorf("a refused mark changed the field")
+	}
+	f.send(t, http.MethodPost, path+"/ready", map[string]any{"ready": true, "revision": story["revision"]})
+	if !readyNow() {
+		t.Fatalf("the field is not ready after marking")
+	}
+
+	qa("Second answer.")
+	if story = f.storyOf(t, f.vacancy); valuesOf(story)[0] != "Second answer." {
+		t.Fatalf("the saved answer did not reach the form: %v", story)
+	}
+	if readyNow() {
+		t.Errorf("a preparation that wrote a new answer left it ready")
+	}
+
+	f.send(t, http.MethodPost, path+"/ready", map[string]any{"ready": true, "revision": story["revision"]})
+	f.revise(t, m, f.vacancy, "Make it shorter.", plainRevision)
+	if readyNow() {
+		t.Errorf("a revise left the answer ready")
+	}
+
+	story = f.storyOf(t, f.vacancy)
+	f.send(t, http.MethodPost, path+"/ready", map[string]any{"ready": true, "revision": story["revision"]})
+	if !readyNow() {
+		t.Fatal("the rewritten answer could not be marked ready")
+	}
+	f.send(t, http.MethodPost, path+"/version", map[string]any{"version": 0, "revision": story["revision"]})
+	if readyNow() {
+		t.Errorf("a version switch left the answer ready")
 	}
 }

@@ -10,19 +10,27 @@ const (
 	KindFile           = "file"
 )
 
+type Basis struct {
+	Asks    []string `json:"asks"`
+	Sources []string `json:"sources"`
+}
+
 type Field struct {
-	ID       string    `json:"key"`
-	Label    string    `json:"label"`
-	Kind     string    `json:"kind"`
-	Required bool      `json:"required"`
-	Options  []string  `json:"options"`
-	Values   []string  `json:"values"`
-	Source   string    `json:"source"`
-	Note     string    `json:"note"`
-	Evidence string    `json:"evidence"`
+	ID       string   `json:"key"`
+	Label    string   `json:"label"`
+	Kind     string   `json:"kind"`
+	Required bool     `json:"required"`
+	Options  []string `json:"options"`
+	Values   []string `json:"values"`
+	Source   string   `json:"source"`
+	Note     string   `json:"note"`
+	Basis
+	Ready    bool      `json:"ready"`
 	Revision int64     `json:"revision"`
 	Versions []Version `json:"versions"`
 	Version  int       `json:"version"`
+	Limit    int       `json:"limit,omitempty"`
+	Generic  []string  `json:"generic"`
 }
 
 type Form struct {

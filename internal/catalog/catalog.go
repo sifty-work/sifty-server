@@ -721,6 +721,11 @@ func performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
 		mergeArgs...); err != nil {
 		return fmt.Errorf("move applications: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE said SET vacancy=? WHERE vacancy IN (`+ph[:len(ph)-1]+`)`,
+		mergeArgs...); err != nil {
+		return fmt.Errorf("move said: %w", err)
+	}
 
 	if _, err := save(ctx, tx, upd); err != nil {
 		return fmt.Errorf("update kept %d: %w", upd.id, err)

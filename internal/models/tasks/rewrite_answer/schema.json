@@ -4,8 +4,10 @@
     "values":   {"type": "array", "items": {"type": "string"}},
     "note":     {"type": "string"},
     "question": {"type": "string"},
-    "facts":    {"type": "array", "items": {"type": "string"}}
+    "facts":    {"type": "array", "items": {"type": "string"}},
+    "asks":     {"type": "array", "items": {"type": "string"}},
+    "sources":  {"type": "array", "items": {"type": "string"}}
   },
-  "required": ["values", "note", "question", "facts"],
+  "required": ["values", "note", "question", "facts", "asks", "sources"],
   "additionalProperties": false
 }

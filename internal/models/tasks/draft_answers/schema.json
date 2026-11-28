@@ -8,12 +8,13 @@
         "properties": {
           "key":      {"type": "string"},
           "values":   {"type": "array", "items": {"type": "string"}},
-          "evidence": {"type": "string"},
+          "asks":     {"type": "array", "items": {"type": "string"}},
+          "sources":  {"type": "array", "items": {"type": "string"}},
           "note":     {"type": "string"},
           "use":      {"type": "string"},
           "skip":     {"type": "boolean"}
         },
-        "required": ["key", "values", "evidence", "note", "use", "skip"],
+        "required": ["key", "values", "asks", "sources", "note", "use", "skip"],
         "additionalProperties": false
       }
     }

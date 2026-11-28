@@ -70,6 +70,11 @@ func Merge(ctx context.Context, database *db.DB, vacancy int64, page string, fie
 	return out, Save(ctx, database, vacancy, form, StateRead, "", at)
 }
 
+func encode(list []string) string {
+	b, _ := json.Marshal(append([]string{}, list...))
+	return string(b)
+}
+
 func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Field) error {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
@@ -77,16 +82,16 @@ func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Fiel
 	}
 	defer tx.Rollback()
 	for _, f := range fields {
-		values, _ := json.Marshal(append([]string{}, f.Values...))
+		values, asks, sources := encode(f.Values), encode(f.Asks), encode(f.Sources)
 		res, err := tx.ExecContext(ctx,
-			`UPDATE application_field SET answer=?, source=?, note=?, evidence=?, revision=revision+1
-			 WHERE form=? AND key=? AND source<>? AND (answer<>? OR source<>? OR note<>? OR evidence<>?)`,
-			string(values), f.Source, f.Note, f.Evidence, form, f.ID, SourceUser, string(values), f.Source, f.Note, f.Evidence)
+			`UPDATE application_field SET answer=?, source=?, note=?, asks=?, sources=?, ready=0, revision=revision+1
+			 WHERE form=? AND key=? AND source<>? AND (answer<>? OR source<>? OR note<>? OR asks<>? OR sources<>?)`,
+			values, f.Source, f.Note, asks, sources, form, f.ID, SourceUser, values, f.Source, f.Note, asks, sources)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
-			if err := appendVersion(ctx, tx, form, f.ID, string(values), f.Source); err != nil {
+			if err := appendVersion(ctx, tx, form, f.ID, values, f.Source, f.Basis); err != nil {
 				return err
 			}
 		}
@@ -94,30 +99,43 @@ func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Fiel
 	return tx.Commit()
 }
 
-func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, values []string, revision int64, source string) error {
+func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, values []string, revision int64, source string, basis Basis) error {
 	if source != SourceUser && source != SourceDrafted {
 		return apperr.Invalid{Message: "The source of an answer is user or drafted."}
 	}
-	encoded, _ := json.Marshal(append([]string{}, values...))
+	encoded, asks, sources := encode(values), encode(basis.Asks), encode(basis.Sources)
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := edit(ctx, tx, vacancy, key, string(encoded), source, revision); err != nil {
+	if err := edit(ctx, tx, vacancy, key, encoded, source, asks, sources, revision); err != nil {
 		return err
 	}
-	if err := appendVersion(ctx, tx, vacancy, key, string(encoded), source); err != nil {
+	if err := appendVersion(ctx, tx, vacancy, key, encoded, source, basis); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source string, revision int64) error {
+func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source, asks, sources string, revision int64) error {
 	res, err := tx.ExecContext(ctx,
-		`UPDATE application_field SET answer=?, source=?, note='', evidence='', revision=revision+1
+		`UPDATE application_field SET answer=?, source=?, note='', asks=?, sources=?, ready=0, revision=revision+1
 		 WHERE form=? AND key=? AND revision=?`,
-		encoded, source, vacancy, key, revision)
+		encoded, source, asks, sources, vacancy, key, revision)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrChangedElsewhere
+	}
+	return nil
+}
+
+func SetReady(ctx context.Context, database *db.DB, vacancy int64, key string, ready bool, revision int64) error {
+	res, err := database.ExecContext(ctx,
+		`UPDATE application_field SET ready=(? AND answer<>'[]') WHERE form=? AND key=? AND revision=?`,
+		ready, vacancy, key, revision)
 	if err != nil {
 		return err
 	}

@@ -22,10 +22,10 @@ const (
 )
 
 type Answer struct {
-	Values   []string `json:"values,omitempty"`
-	Source   Source   `json:"source,omitempty"`
-	Note     string   `json:"note,omitempty"`
-	Evidence string   `json:"evidence,omitempty"`
+	Values []string `json:"values,omitempty"`
+	Source Source   `json:"source,omitempty"`
+	Note   string   `json:"note,omitempty"`
+	formread.Basis
 }
 
 type Answers map[string]Answer

@@ -409,6 +409,7 @@ func TestUpsert_MergeVacancies(t *testing.T) {
 	if id1 == id2 {
 		t.Fatal("expected separate vacancies on same host")
 	}
+	d.Exec(`INSERT INTO said (text, company, vacancy, question, created_at) VALUES ('I ran a migration.', 'Acme Co', ?, 'Q', 'x'), ('I led a team.', 'Acme Co', ?, 'Q', 'x')`, id1, id2)
 	keptID2, outcome2, err := cat.Upsert(context.Background(),
 		posting("https://other.com/jobs/sre", "Site Reliability Engineer", "Acme Co"), "src3")
 	if err != nil {
@@ -423,6 +424,10 @@ func TestUpsert_MergeVacancies(t *testing.T) {
 	}
 	if keptID2 != wantKept {
 		t.Errorf("kept id: got %d, want %d (the lowest)", keptID2, wantKept)
+	}
+	var facts int
+	if d.QueryRow(`SELECT count(*) FROM said WHERE vacancy=?`, keptID2).Scan(&facts); facts != 2 {
+		t.Errorf("facts of the kept vacancy = %d, want both facts moved from the merged vacancies", facts)
 	}
 
 	for i, url := range []string{

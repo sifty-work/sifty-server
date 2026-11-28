@@ -525,20 +525,31 @@ components:
             type: object
         Field:
             properties:
-                evidence:
-                    type: string
+                asks:
+                    items:
+                        type: string
+                    type: array
+                generic:
+                    items:
+                        type: string
+                    type: array
                 key:
                     type: string
                 kind:
                     type: string
                 label:
                     type: string
+                limit:
+                    format: int64
+                    type: integer
                 note:
                     type: string
                 options:
                     items:
                         type: string
                     type: array
+                ready:
+                    type: boolean
                 required:
                     type: boolean
                 revision:
@@ -546,6 +557,10 @@ components:
                     type: integer
                 source:
                     type: string
+                sources:
+                    items:
+                        type: string
+                    type: array
                 values:
                     items:
                         type: string
@@ -566,10 +581,13 @@ components:
                 - values
                 - source
                 - note
-                - evidence
+                - asks
+                - sources
+                - ready
                 - revision
                 - versions
                 - version
+                - generic
             type: object
         FillAnswer:
             properties:
@@ -1598,12 +1616,15 @@ components:
                 id:
                     format: int64
                     type: integer
+                question:
+                    type: string
                 text:
                     type: string
             required:
                 - id
                 - text
                 - company
+                - question
                 - createdAt
             type: object
         SaidListResp:
@@ -1920,8 +1941,16 @@ components:
             type: object
         Version:
             properties:
+                asks:
+                    items:
+                        type: string
+                    type: array
                 source:
                     type: string
+                sources:
+                    items:
+                        type: string
+                    type: array
                 values:
                     items:
                         type: string
@@ -1929,6 +1958,8 @@ components:
             required:
                 - values
                 - source
+                - asks
+                - sources
             type: object
         VersionResp:
             properties:
@@ -2102,6 +2133,17 @@ components:
                 - cost
                 - state
             type: object
+        readyMark:
+            properties:
+                ready:
+                    type: boolean
+                revision:
+                    format: int64
+                    type: integer
+            required:
+                - ready
+                - revision
+            type: object
         removeSourceReq:
             properties:
                 key:
@@ -2128,31 +2170,11 @@ components:
                 - values
                 - revision
             type: object
-        reviseFact:
-            properties:
-                company:
-                    type: string
-                createdAt:
-                    type: string
-                id:
-                    format: int64
-                    type: integer
-                question:
-                    type: string
-                text:
-                    type: string
-            required:
-                - id
-                - text
-                - company
-                - createdAt
-                - question
-            type: object
         reviseView:
             properties:
                 facts:
                     items:
-                        $ref: '#/components/schemas/reviseFact'
+                        $ref: '#/components/schemas/SaidItem'
                     type: array
                 field:
                     $ref: '#/components/schemas/Field'
@@ -3208,6 +3230,24 @@ paths:
                     application/json:
                         schema:
                             $ref: '#/components/schemas/fieldEdit'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ApplicationView'
+                    description: OK
+    /api/vacancies/{id}/application/fields/{field}/ready:
+        post:
+            operationId: postApiVacanciesIdApplicationFieldsFieldReady
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/readyMark'
                 required: true
             responses:
                 4XX:

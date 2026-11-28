@@ -122,6 +122,7 @@ type SaidItem struct {
 	ID        int64  `json:"id"`
 	Text      string `json:"text"`
 	Company   string `json:"company"`
+	Question  string `json:"question"`
 	CreatedAt string `json:"createdAt"`
 }
 
@@ -467,7 +468,14 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "GET /api/said", logger, func(r *http.Request, _ struct{}) (SaidListResp, error) {
-		items, err := SaidItems(r.Context(), database)
+		var vacancy int64
+		if v := r.URL.Query().Get("vacancy"); v != "" {
+			var err error
+			if vacancy, err = strconv.ParseInt(v, 10, 64); err != nil || vacancy <= 0 {
+				return SaidListResp{}, apperr.Invalid{Message: "The vacancy is not a number."}
+			}
+		}
+		items, err := SaidItems(r.Context(), database, vacancy)
 		if items == nil {
 			items = []SaidItem{}
 		}

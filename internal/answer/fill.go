@@ -69,7 +69,7 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 	have := Answers{}
 	for _, fl := range f.Fields {
 		if fl.Source == formread.SourceUser || fl.Source == string(SourceDrafted) || fl.Source == string(SourceMyData) {
-			have[fl.ID] = Answer{Values: fl.Values, Source: Source(fl.Source), Note: fl.Note, Evidence: fl.Evidence}
+			have[fl.ID] = Answer{Values: fl.Values, Source: Source(fl.Source), Note: fl.Note, Basis: fl.Basis}
 		}
 	}
 	got, askErr := a.Answer(ctx, v, f, have)
@@ -82,7 +82,7 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 		if len(g.Values) > 0 {
 			answered++
 		}
-		out[i] = formread.Field{ID: fl.ID, Values: g.Values, Source: string(g.Source), Note: g.Note, Evidence: g.Evidence}
+		out[i] = formread.Field{ID: fl.ID, Values: g.Values, Source: string(g.Source), Note: g.Note, Basis: g.Basis}
 	}
 	if vacancy > 0 {
 		if err := formread.SaveAnswers(ctx, database, vacancy, out); err != nil {

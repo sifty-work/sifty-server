@@ -113,6 +113,7 @@ func loadApplication(ctx context.Context, database *db.DB, vacancy int64) (appli
 	}
 	a.company = subject.Company
 	a.view.Fields = slices.DeleteFunc(slices.Clone(v.Fields), func(f formread.Field) bool { return !answer.Open(f, a.known, a.company) })
+	answer.Annotate(a.view.Fields)
 	return a, nil
 }
 
@@ -150,6 +151,11 @@ type versionPick struct {
 	Revision int64 `json:"revision"`
 }
 
+type readyMark struct {
+	Ready    bool  `json:"ready"`
+	Revision int64 `json:"revision"`
+}
+
 type reviseBody struct {
 	Message  string   `json:"message"`
 	Asked    string   `json:"asked"`
@@ -157,16 +163,11 @@ type reviseBody struct {
 	Revision int64    `json:"revision"`
 }
 
-type reviseFact struct {
-	candidate.SaidItem
-	Question string `json:"question"`
-}
-
 type reviseView struct {
-	Field    formread.Field `json:"field"`
-	Note     string         `json:"note"`
-	Question string         `json:"question"`
-	Facts    []reviseFact   `json:"facts"`
+	Field    formread.Field       `json:"field"`
+	Note     string               `json:"note"`
+	Question string               `json:"question"`
+	Facts    []candidate.SaidItem `json:"facts"`
 }
 
 const reviseFailure = "The model could not answer. Try again."
@@ -211,17 +212,17 @@ func revise(ctx context.Context, database *db.DB, source modelSource, now func()
 		return reviseView{}, apperr.Invalid{Message: reviseNothing}
 	}
 	if len(revision.Values) > 0 {
-		if err := formread.Edit(ctx, database, vacancy, key, revision.Values, body.Revision, formread.SourceDrafted); err != nil {
+		if err := formread.Edit(ctx, database, vacancy, key, revision.Values, body.Revision, formread.SourceDrafted, revision.Basis); err != nil {
 			return reviseView{}, err
 		}
 	}
-	out := reviseView{Field: field, Note: revision.Note, Question: revision.Question, Facts: []reviseFact{}}
+	out := reviseView{Field: field, Note: revision.Note, Question: revision.Question, Facts: []candidate.SaidItem{}}
 	for _, fact := range revision.Facts {
-		saved, err := candidate.SaveSaid(ctx, database, fact, a.company, now())
+		saved, err := candidate.SaveSaid(ctx, database, fact, a.company, vacancy, field.Label, now())
 		if err != nil {
 			return reviseView{}, err
 		}
-		out.Facts = append(out.Facts, reviseFact{saved, field.Label})
+		out.Facts = append(out.Facts, saved)
 	}
 	if len(revision.Values) > 0 {
 		stored, err := loadApplication(ctx, database, vacancy)
@@ -266,7 +267,7 @@ func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database
 	server.Handle(mux, "PATCH /api/vacancies/{id}/application/fields/{field}", logger, func(r *http.Request, body fieldEdit) (formread.ApplicationView, error) {
 		vacancy, err := vacancyOf(r)
 		if err == nil {
-			err = formread.Edit(r.Context(), database, vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser)
+			err = formread.Edit(r.Context(), database, vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser, formread.Basis{})
 		}
 		if err != nil {
 			return formread.ApplicationView{}, err
@@ -286,6 +287,16 @@ func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database
 			return applicationView(r.Context(), database, vacancy)
 		}
 		return keptApplication(r.Context(), database, now, vacancy, r.PathValue("field"), picked.Values)
+	})
+	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/ready", logger, func(r *http.Request, body readyMark) (formread.ApplicationView, error) {
+		vacancy, err := vacancyOf(r)
+		if err == nil {
+			err = formread.SetReady(r.Context(), database, vacancy, r.PathValue("field"), body.Ready, body.Revision)
+		}
+		if err != nil {
+			return formread.ApplicationView{}, err
+		}
+		return applicationView(r.Context(), database, vacancy)
 	})
 	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/revise", logger, func(r *http.Request, body reviseBody) (reviseView, error) {
 		vacancy, err := vacancyOf(r)
