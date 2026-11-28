@@ -48,6 +48,7 @@ type Row struct {
 	Location     string  `json:"location"`
 	LocationFull string  `json:"locationFull,omitempty"`
 	Published    string  `json:"published"`
+	PublishedAt  string  `json:"publishedAt,omitempty"`
 	Unread       bool    `json:"unread"`
 	Stage        Stage   `json:"stage"`
 	Reason       string  `json:"reason,omitempty"`
@@ -163,6 +164,7 @@ func toRow(rr repoRow, now time.Time, inputs int64, analysisSet map[int64]bool) 
 		Location:     loc,
 		LocationFull: full,
 		Published:    publicationLine(rr.publishedAt, rr.publishedBasis, now),
+		PublishedAt:  rr.publishedAt,
 		Unread:       rr.unread,
 		Stage:        Stage(rr.stage),
 		Reason:       rr.reason,
