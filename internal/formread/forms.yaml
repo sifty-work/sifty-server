@@ -67,3 +67,24 @@ forms:
         options: field.selectableValues
         option_label: label
         id: field.path
+  - hosts: [apply.workable.com]
+    system: Workable
+    page: '^/(?:[^/?#]+/)?j/(?P<code>[A-Za-z0-9]+)'
+    data: https://apply.workable.com/api/v1/jobs/{code}/form
+    kinds:
+      text: short_text
+      paragraph: long_text
+      email: email
+      phone: phone
+      boolean: yes_no
+      dropdown: choice
+      file: file
+      group: skip
+    questions:
+      - list: fields
+        label: label
+        required: required
+        type: type
+        options: options
+        option_label: name
+        id: id
