@@ -91,24 +91,22 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 | Stage | Actions |
 |---|---|
 | Inbox | "Block company", "✕ Dismiss N", "✓ Select Y". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Move to Inbox", "Apply ↗ A", "✓ Confirm application…", "× Delete role…" |
+| Shortlist | "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"), "Open employer site ↗", "I've applied", "Block company", "Delete role…". On every tab "Not for me" and "⋯" (Block company, Delete role…) are in the header; Overview has "Prepare application →", and the Application tab a strip of three steps (see `application.md`). Nothing is blocked: any step can be done in any order. |
 | Applied | "Applied <date>", Undo (back to Shortlist), "Delete role…" |
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared), "Delete role…" |
 
-**Apply** opens the employer's page when the search found one, else the apply address, or the original address when there is none, in a window beside the current one; only http(s) addresses without credentials are opened. The Apply button shows where it leads: "via employer site", "search for employer site" or "searching…" (see `application.md`). Messages:
+**Open employer site** opens the employer's page when the search found one, else the apply address, or the original address when there is none, in a window beside the current one; only http(s) addresses without credentials are opened. It shows where it leads: "via employer site", "search for employer site" or "searching…" (see `application.md`). It moves nothing and asks nothing. Messages:
 
 - no address: "No valid employer or original listing URL is available. The role stays in Shortlist.";
-- window blocked: "The application page was blocked. Allow popups and try Apply again. The role stays in Shortlist."
+- window blocked: "The application page was blocked. Allow popups and try Open employer site again. The role stays in Shortlist."
 
-Then the dialog "Did you submit your application?" asks for the outcome: Not yet; No, vacancy is stale; No, vacancy is closed; No, not suitable; Yes, applied. Escape does not close it. When saving fails: "The outcome could not be saved…".
-
-**The application is a separate fact.** "Yes, applied" records that the user applied, on which date and from which profile. Undo in Applied moves the vacancy back to Shortlist and keeps this fact. Every profile shows "Applied <date> from <profile>" on the row and on the vacancy page.
+**The application is a separate fact.** "I've applied" records that the user applied, on which date and from which profile. Undo in Applied moves the vacancy back to Shortlist and keeps this fact. Every profile shows "Applied <date> from <profile>" on the row and on the vacancy page.
 
 **Rules the server keeps:**
 
 - moving to the same stage does nothing;
 - a reason is accepted only for Dismissed and only from Shortlist; otherwise "the role is no longer awaiting an application decision; reload and try again";
-- Applied is reached only from Shortlist and only with the confirmation;
+- Applied is reached only from Shortlist;
 - a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again".
 
 **Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).

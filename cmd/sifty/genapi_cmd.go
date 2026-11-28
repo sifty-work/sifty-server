@@ -18,7 +18,7 @@ import (
 
 var typeEnums = map[string][]string{
 	"Stage":         {"inbox", "shortlist", "applied", "dismissed"},
-	"ConfirmDialog": {"outcome", "delete"},
+	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
 }
 

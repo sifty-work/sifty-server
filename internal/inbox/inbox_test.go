@@ -631,15 +631,14 @@ func TestListStages_ExclusionsApplyToAllStages(t *testing.T) {
 func TestDecision_AllowedMoves(t *testing.T) {
 	for i, tc := range []struct {
 		from, to, reason string
-		confirm          bool
 	}{
-		{"inbox", "shortlist", "", false},
-		{"inbox", "dismissed", "", false},
-		{"shortlist", "inbox", "", false},
-		{"shortlist", "dismissed", "not a fit", false},
-		{"shortlist", "applied", "", true},
-		{"applied", "shortlist", "", false},
-		{"dismissed", "inbox", "", false},
+		{"inbox", "shortlist", ""},
+		{"inbox", "dismissed", ""},
+		{"shortlist", "inbox", ""},
+		{"shortlist", "dismissed", "not a fit"},
+		{"shortlist", "applied", ""},
+		{"applied", "shortlist", ""},
+		{"dismissed", "inbox", ""},
 	} {
 		t.Run(tc.from+"→"+tc.to, func(t *testing.T) {
 			d := openTestDB(t)
@@ -649,7 +648,7 @@ func TestDecision_AllowedMoves(t *testing.T) {
 				decide(t, d, id, tc.from, "")
 			}
 			resp, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-				map[string]any{"profile": 1, "from": tc.from, "to": tc.to, "reason": tc.reason, "confirmed": tc.confirm})
+				map[string]any{"profile": 1, "from": tc.from, "to": tc.to, "reason": tc.reason})
 			if status != http.StatusOK || resp["row"] == nil || resp["counts"] == nil {
 				t.Errorf("move %s→%s: status %d, row %v, counts %v", tc.from, tc.to, status, resp["row"], resp["counts"])
 			}
@@ -674,7 +673,6 @@ func TestDecision_Refusals(t *testing.T) {
 	check("reason on inbox→dismissed", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reason": "not a fit"})
 
 	decide(t, d, id, "shortlist", "")
-	check("apply without confirm", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "shortlist", "to": "applied", "confirmed": false})
 	check("unknown profile", http.StatusNotFound, map[string]any{"profile": 999, "from": "inbox", "to": "shortlist"})
 }
 
@@ -689,7 +687,7 @@ func TestDecision_AppliedWritesApplication_UndoKeepsIt(t *testing.T) {
 		d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=?`, id).Scan(&n)
 		return n
 	}
-	_, status := apiJSON(t, ts, http.MethodPost, path, map[string]any{"profile": 1, "from": "shortlist", "to": "applied", "confirmed": true})
+	_, status := apiJSON(t, ts, http.MethodPost, path, map[string]any{"profile": 1, "from": "shortlist", "to": "applied"})
 	if status != http.StatusOK || appCount() != 1 {
 		t.Fatalf("apply: status %d, appCount %d", status, appCount())
 	}
@@ -790,6 +788,8 @@ func TestVacancyView_StageActionsAndStatus(t *testing.T) {
 	noCoID := add(t, cat, post("https://example.com/jobs/vv2", "R", ""))
 	shortID := add(t, cat, post("https://example.com/jobs/vv3", "R", "Co"))
 	decide(t, d, shortID, "shortlist", "")
+	shortNoCoID := add(t, cat, post("https://example.com/jobs/vv6", "R", ""))
+	decide(t, d, shortNoCoID, "shortlist", "")
 	applID := add(t, cat, post("https://example.com/jobs/vv4", "R", "Co"))
 	decide(t, d, applID, "applied", "")
 	d.Exec(`INSERT INTO application (vacancy,applied_at,profile,profile_name) VALUES (?,?,1,'P')`, applID, "2026-11-01T12:00:00Z")
@@ -804,7 +804,8 @@ func TestVacancyView_StageActionsAndStatus(t *testing.T) {
 	}{
 		{inboxID, "block,dismiss,select", ""},
 		{noCoID, "dismiss,select", ""},
-		{shortID, "inbox,apply,confirm,delete", ""},
+		{shortID, "dismiss,apply,applied,block,delete", ""},
+		{shortNoCoID, "dismiss,apply,applied,delete", ""},
 		{applID, "undo,delete", "Applied 1 Nov 2026"},
 		{dismID, "restore,delete", "Dismissed — not a fit"},
 	} {
@@ -861,6 +862,9 @@ func TestVacancyView_ApplyRules(t *testing.T) {
 			}
 		}
 		return nil
+	}
+	if l, _ := apply("https://ex.com/j0", "")["label"].(string); l != "Open employer site" {
+		t.Errorf("apply label: got %q", l)
 	}
 	if u, _ := apply("https://ex.com/j1", "https://jobs.lever.co/co/abc")["url"].(string); u != "https://jobs.lever.co/co/abc" {
 		t.Errorf("valid apply_url: got %q", u)

@@ -39,10 +39,7 @@ const (
 
 type ConfirmDialog string
 
-const (
-	ConfirmOutcome ConfirmDialog = "outcome"
-	ConfirmDelete  ConfirmDialog = "delete"
-)
+const ConfirmDelete ConfirmDialog = "delete"
 
 type Row struct {
 	ID           int64   `json:"id"`
@@ -270,7 +267,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 }
 
 func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, confirmed bool, r fit.Rules) (Row, Counts, error) {
+	vacancyID, profileID int64, from, to, reason string, r fit.Rules) (Row, Counts, error) {
 
 	var currentStage string
 	err := database.QueryRowContext(ctx,
@@ -293,7 +290,7 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 		return rowAndCounts(ctx, database, now, profileID, vacancyID, r)
 	}
 
-	if err := validateMove(from, to, reason, confirmed); err != nil {
+	if err := validateMove(from, to, reason); err != nil {
 		return Row{}, Counts{}, err
 	}
 	if _, err := fit.LoadProfile(ctx, database, profileID, r); err != nil {
@@ -340,7 +337,7 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, r)
 }
 
-func validateMove(from, to, reason string, confirmed bool) error {
+func validateMove(from, to, reason string) error {
 	inv := apperr.Invalid{Message: "the role is no longer awaiting an application decision; reload and try again"}
 	if reason != "" && !(from == "shortlist" && to == "dismissed") {
 		return inv
@@ -351,12 +348,7 @@ func validateMove(from, to, reason string, confirmed bool) error {
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
 		"shortlist→inbox", "shortlist→dismissed",
-		"applied→shortlist", "dismissed→inbox":
-		return nil
-	case "shortlist→applied":
-		if !confirmed {
-			return inv
-		}
+		"shortlist→applied", "applied→shortlist", "dismissed→inbox":
 		return nil
 	}
 	return inv
@@ -435,24 +427,21 @@ func emptyText(rowCount int, stage string, hasFilters bool) string {
 	return "Inbox zero. Collect more jobs in Settings → Sources."
 }
 
-type Outcome struct {
-	Key       string `json:"key"`
-	Label     string `json:"label"`
-	To        Stage  `json:"to,omitempty"`
-	Reason    string `json:"reason,omitempty"`
-	Confirmed bool   `json:"confirmed,omitempty"`
+type ReasonChoice struct {
+	Label  string `json:"label"`
+	Reason string `json:"reason"`
 }
 
 type Action struct {
-	Key      string        `json:"key"`
-	Label    string        `json:"label"`
-	To       Stage         `json:"to,omitempty"`
-	URL      string        `json:"url,omitempty"`
-	Via      string        `json:"via,omitempty"`
-	Search   bool          `json:"search,omitempty"`
-	Message  string        `json:"message,omitempty"`
-	Confirm  ConfirmDialog `json:"confirm,omitempty"`
-	Outcomes []Outcome     `json:"outcomes,omitempty"`
+	Key     string         `json:"key"`
+	Label   string         `json:"label"`
+	To      Stage          `json:"to,omitempty"`
+	URL     string         `json:"url,omitempty"`
+	Via     string         `json:"via,omitempty"`
+	Search  bool           `json:"search,omitempty"`
+	Message string         `json:"message,omitempty"`
+	Confirm ConfirmDialog  `json:"confirm,omitempty"`
+	Reasons []ReasonChoice `json:"reasons,omitempty"`
 }
 
 type ListingView struct {
@@ -535,12 +524,10 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
-var outcomeButtons = []Outcome{
-	{Key: "not-yet", Label: "Not yet"},
-	{Key: "stale", Label: "No, vacancy is stale", To: StageDismissed, Reason: "vacancy is stale"},
-	{Key: "closed", Label: "No, vacancy is closed", To: StageDismissed, Reason: "vacancy is closed"},
-	{Key: "unsuitable", Label: "No, not suitable", To: StageDismissed, Reason: "not suitable"},
-	{Key: "applied", Label: "Yes, applied", To: StageApplied, Confirmed: true},
+var dismissReasons = []ReasonChoice{
+	{Label: "Not suitable", Reason: "not suitable"},
+	{Label: "Vacancy is closed", Reason: "vacancy is closed"},
+	{Label: "Vacancy is stale", Reason: "vacancy is stale"},
 }
 
 func stageActions(stage string, vd viewData, company string) []Action {
@@ -554,14 +541,15 @@ func stageActions(stage string, vd viewData, company string) []Action {
 			Action{Key: "dismiss", Label: "Dismiss", To: StageDismissed},
 			Action{Key: "select", Label: "Select", To: StageShortlist})
 	case "shortlist":
-		apply := buildApplyAction(vd)
-		return []Action{
-			{Key: "inbox", Label: "Move to Inbox", To: StageInbox},
-			apply,
-			{Key: "confirm", Label: "Confirm application…", To: StageApplied, Confirm: ConfirmOutcome,
-				Outcomes: outcomeButtons},
-			{Key: "delete", Label: "Delete role…", Confirm: ConfirmDelete},
+		out := []Action{
+			{Key: "dismiss", Label: "Not for me", To: StageDismissed, Reasons: dismissReasons},
+			buildApplyAction(vd),
+			{Key: "applied", Label: "I've applied", To: StageApplied},
 		}
+		if company != "" {
+			out = append(out, Action{Key: "block", Label: "Block company"})
+		}
+		return append(out, Action{Key: "delete", Label: "Delete role…", Confirm: ConfirmDelete})
 	case "applied":
 		return []Action{
 			{Key: "undo", Label: "Undo", To: StageShortlist},
@@ -577,7 +565,7 @@ func stageActions(stage string, vd viewData, company string) []Action {
 }
 
 func buildApplyAction(vd viewData) Action {
-	a := Action{Key: "apply", Label: "Apply", Confirm: ConfirmOutcome, Outcomes: outcomeButtons}
+	a := Action{Key: "apply", Label: "Open employer site"}
 	switch {
 	case vd.employer != "":
 		a.Via = "via employer site"

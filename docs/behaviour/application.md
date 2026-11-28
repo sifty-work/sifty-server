@@ -19,12 +19,12 @@ A page found later by a manual search is read again and the draft is updated; an
   2. the public boards of Greenhouse, Lever, Ashby and Workable under the company's likely board name, accepting an exact match of the normalised company name and the title, or a board title that is the listing's title followed by a separator and more words ("IT Department Lead - Remote") when it is the only such title on the board and none matches exactly; a brand that hires through a parent company's board (`employers.yaml`, embedded) is looked up on that board by its exact title, accepted only when that title names the brand, whatever company the board names;
   3. a web search for `"<title>" <company>`, accepting only an applicant tracking system address or the company's own domain with a matching title; when more than one result passes, one call of the Preparation model chooses among them;
   4. a web search for `<company> careers jobs` followed by a scan of the careers page.
-- The first two steps cost nothing. A vacancy is searched automatically once, when it enters Shortlist, and again only when the user asks, so no search repeats by itself. Without a web search provider only the first two steps are tried. When the provider refuses because its quota is used up, the vacancy and the status bar say so ("Web search: the Brave quota is used up"), and the Apply button offers to search again and Paste; nothing waits silently for another day.
+- The first two steps cost nothing. A vacancy is searched automatically once, when it enters Shortlist, and again only when the user asks, so no search repeats by itself. Without a web search provider only the first two steps are tried. When the provider refuses because its quota is used up, the vacancy and the status bar say so ("Web search: the Brave quota is used up"), and the "Open employer site" button offers to search again and Paste; nothing waits silently for another day.
 - When the page found is on an applicant tracking system, its vacancy text is read as well, and drafting uses it instead of the listing's text when it is longer.
 - The automatic search stops after 30 seconds and the manual one after 120 seconds.
 - At startup, shortlisted vacancies whose search never ran or was interrupted are searched from the listing's link and the boards only, without web search, so no paid search is made at startup.
 - A direct link once found is never replaced. A manual search is not started while another search for the same vacancy runs.
-- The Apply button shows the result: "via employer site", "search for employer site" (which starts a manual search) or "searching…". For an aggregator listing it explains "Opens the listing on <name>…". Apply itself and the confirmation of the application are described in `inbox.md`.
+- The "Open employer site" button shows the result: "via employer site", "search for employer site" (which starts a manual search) or "searching…". For an aggregator listing it explains "Opens the listing on <name>…". The Application tab shows a strip of three steps, none of which blocks another: 1 Answers ("N answers", "K assumptions to check"; done when none is left: "Assumptions confirmed"); 2 Fill the form ("Open employer site ↗" with its via line, and "Then press the Sifty extension's button on that page."); 3 Applied ("Tell Sifty when you have sent it.", "I've applied"; done: "Moved to Applied on <date>."). Overview offers "Prepare application →", which opens the Application tab. The actions are described in `inbox.md`.
 
 ## Application tab
 
@@ -97,7 +97,7 @@ What the user gets: on the employer's page, one button fills the application for
 | Recomputing Fit | changes of vacancies, goals, My data, or weights | dimmed results until done | none |
 | Text retention | daily (see `settings-and-data.md`) | "Text removed after 60 days unseen" | none |
 | Shortlist check | entering Shortlist; opening a shortlisted vacancy whose check is outdated (see `assessment.md`) | the check on the vacancy page | 1 |
-| Employer's page | entering Shortlist, the Apply button, startup | the Apply button's state | 0–1 to choose among search results; at most two web searches per search |
+| Employer's page | entering Shortlist, the Open employer site button, startup | the Open employer site button's state | 0–1 to choose among search results; at most two web searches per search |
 | Form reading and drafting | entering Shortlist, opening the tab when nothing was prepared, Retry preparation | the Application tab's states | 1 to draft |
 | Fill with Sifty | the extension's button on the employer's page | the extension's panel | none |
 | Write, Paste | the buttons on the Application tab | the Application tab's states | Write 1; Paste 0–1 |

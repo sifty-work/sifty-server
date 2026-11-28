@@ -51,11 +51,10 @@ type LocateReq struct {
 }
 
 type DecisionReq struct {
-	Profile   int64  `json:"profile"`
-	From      Stage  `json:"from"`
-	To        Stage  `json:"to"`
-	Reason    string `json:"reason"`
-	Confirmed bool   `json:"confirmed"`
+	Profile int64  `json:"profile"`
+	From    Stage  `json:"from"`
+	To      Stage  `json:"to"`
+	Reason  string `json:"reason"`
 }
 
 type DecisionResp struct {
@@ -247,7 +246,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DecisionResp{}, err
 		}
-		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), req.Reason, req.Confirmed, rules())
+		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), req.Reason, rules())
 		if err != nil {
 			return DecisionResp{}, err
 		}

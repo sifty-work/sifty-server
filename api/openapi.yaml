@@ -23,7 +23,6 @@ components:
             properties:
                 confirm:
                     enum:
-                        - outcome
                         - delete
                     type: string
                 key:
@@ -32,9 +31,9 @@ components:
                     type: string
                 message:
                     type: string
-                outcomes:
+                reasons:
                     items:
-                        $ref: '#/components/schemas/Outcome'
+                        $ref: '#/components/schemas/ReasonChoice'
                     type: array
                 search:
                     type: boolean
@@ -348,8 +347,6 @@ components:
             type: object
         DecisionReq:
             properties:
-                confirmed:
-                    type: boolean
                 from:
                     enum:
                         - inbox
@@ -374,7 +371,6 @@ components:
                 - from
                 - to
                 - reason
-                - confirmed
             type: object
         DecisionResp:
             properties:
@@ -1024,27 +1020,6 @@ components:
                 - value
                 - label
             type: object
-        Outcome:
-            properties:
-                confirmed:
-                    type: boolean
-                key:
-                    type: string
-                label:
-                    type: string
-                reason:
-                    type: string
-                to:
-                    enum:
-                        - inbox
-                        - shortlist
-                        - applied
-                        - dismissed
-                    type: string
-            required:
-                - key
-                - label
-            type: object
         PlaceBuckets:
             properties:
                 never:
@@ -1354,6 +1329,16 @@ components:
                         - type: "null"
             required:
                 - id
+            type: object
+        ReasonChoice:
+            properties:
+                label:
+                    type: string
+                reason:
+                    type: string
+            required:
+                - label
+                - reason
             type: object
         RecoveredFile:
             properties:
