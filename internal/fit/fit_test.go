@@ -12,6 +12,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/places"
 )
 
 func num(x float64) *float64 { return &x }
@@ -171,6 +172,47 @@ func TestRemoteRestrictionIsCheckedAgainstWorkAuthorizations(t *testing.T) {
 			}
 			if got := criterion(t, score(goals(g, c.auths...), v), "remote_restriction"); got != c.want {
 				t.Errorf("remote_restriction = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestListOfEveryCountryIsUnrestrictedRemoteOnlyWhenNoCountryIsMissing(t *testing.T) {
+	var codes []string
+	for _, c := range places.Countries() {
+		codes = append(codes, c.Code)
+	}
+	without := func(n int) string {
+		var kept []string
+		for _, c := range codes {
+			if c != "US" && len(kept) < n {
+				kept = append(kept, c)
+			}
+		}
+		return "TELECOMMUTE · " + strings.Join(kept, " · ")
+	}
+	g := goals(candidate.GoalsView{TargetRoles: []string{"Engineer"}}, candidate.WorkAuthorization{Country: "US", Status: "eligible"})
+	cases := []struct {
+		name, location, tile string
+		want                 float64
+	}{
+		{"every country listed", "TELECOMMUTE · " + strings.Join(codes, " · "), "No restriction", 1},
+		{"a long list without the countries you may work in", without(150), "", 0},
+		{"every country but yours is judged against the list", without(len(codes)), "Anywhere except United States", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := score(g, vacancy{Location: c.location})
+			if got := criterion(t, f, "remote_restriction"); got != c.want {
+				t.Errorf("remote_restriction = %v, want %v", got, c.want)
+			}
+			for _, tile := range f.Tiles {
+				if tile.Name != "Work authorization" {
+					continue
+				}
+				if c.tile != "" && tile.Value != c.tile || c.tile == "" && tile.Value == "No restriction" {
+					t.Errorf("Work authorization tile = %q, want %q", tile.Value, c.tile)
+				}
 			}
 		})
 	}
@@ -388,7 +430,7 @@ func TestTilesNeverDisagreeWithTheCriteria(t *testing.T) {
 		{Name: "Time zone", Value: "Europe & Africa", Line: "Time zone fits Europe & Africa", Verdict: "✓"},
 		{Name: "Languages", Value: "Not stated", Line: "Not stated", Verdict: "?"},
 		{Name: "Hours", Value: "full-time", Line: "Full-time — possible", Verdict: "✓", Bucket: "possible"},
-		{Name: "Work authorization", Value: "Remote (EU only)", Line: "Remote work is open to you there", Verdict: "✓"},
+		{Name: "Work authorization", Value: "EU", Full: "Remote (EU only)", Line: "Remote work is open to you there", Verdict: "✓"},
 		{Name: "Domain", Value: "Exchange", Line: "Exchange — preferred · read by the model", Verdict: "✓", Bucket: "preferred"},
 	}
 	if len(f.Tiles) != len(want) {

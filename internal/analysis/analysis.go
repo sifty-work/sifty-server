@@ -131,13 +131,13 @@ func digest(fs []facts.Fact) string {
 func effective(all []facts.Fact) []facts.Fact {
 	inText, siteFact, textPlace, sitePlace := map[facts.Kind]bool{}, map[facts.Kind]bool{}, false, false
 	for _, f := range all {
-		textPlace = textPlace || f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value != worldwideLabel
+		textPlace = textPlace || f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value != places.Worldwide
 		sitePlace = sitePlace || f.Kind == facts.Place && f.Source.Way == facts.SiteField
 	}
 	if sitePlace {
 		kept := make([]facts.Fact, 0, len(all))
 		for _, f := range all {
-			if f.Kind != facts.Place || f.Value != worldwideLabel || f.Source.Way != facts.Vocabulary {
+			if f.Kind != facts.Place || f.Value != places.Worldwide || f.Source.Way != facts.Vocabulary {
 				kept = append(kept, f)
 			}
 		}

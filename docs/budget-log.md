@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-28 — the backend gets room for country lists read as anywhere
+
+The backend code budget goes from 23,000 lines to 23,200, counted the way `scripts/budget.sh` counts. Aggregators state a role open everywhere as a list of every country, which the vacancy page showed as a work authorization in nearly two hundred countries. The lines are spent on reading a list of every country as worldwide, showing a list that misses a few countries as "Anywhere except" them while Fit still judges the real list, naming the user's own authorization on a matched restricted role, and "Any" for a time zone that spans every band. The rest of the room is for the next fixes of the vacancy page the owner is reviewing; the change was accepted instead of trimming because the backend sits at its limit after the company block and no simplification of the same size was at hand.
+
 ## 2026-11-28 — the backend gets room for the company block of the vacancy page
 
 The backend code budget goes from 22,900 lines to 23,000, counted the way `scripts/budget.sh` counts. Vacancy page redesign approved by the owner: company block. The lines are spent on the two lists the vacancy view gives about the vacancy's company, the company's other open roles and the profile's past decisions on its roles (one query each, and the view fields).

@@ -360,7 +360,30 @@ func splitLabel(label string) []string {
 
 const Separator = " · "
 
+const Worldwide = "Worldwide"
+
+func Missing(labels []string) (out []string) {
+	var have []string
+	for _, l := range labels {
+		if name, ok := CountryName(l); ok {
+			l = name
+		}
+		have = append(have, Resolve(l).Countries...)
+	}
+	for _, c := range countries {
+		if !slices.Contains(have, c.Code) {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
 func Short(locations []string) (shown, full string) {
+	if missing := Missing(locations); len(missing) == 0 || len(locations) == 1 && locations[0] == Worldwide {
+		return "Anywhere", ""
+	} else if len(missing) <= 5 {
+		return "Anywhere except " + strings.Join(missing, ", "), ""
+	}
 	joined := strings.Join(locations, Separator)
 	if len(locations) <= 3 {
 		return joined, ""

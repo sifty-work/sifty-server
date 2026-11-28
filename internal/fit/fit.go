@@ -222,6 +222,7 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		}
 	}
 	g := geoOf(v)
+	g.held = p.Authorizations
 	for _, t := range tiles {
 		value, converted, full := t.value(v, g, r.Rates)
 		line, verdict, bucket := tileLine(f.Criteria, t.criterion, value != notStated)

@@ -53,6 +53,7 @@ type geo struct {
 	open      bool
 	anywhere  bool
 	known     bool
+	held      []candidate.WorkAuthorization
 }
 
 func geoOf(v Vacancy) geo {
@@ -300,6 +301,9 @@ func timeZoneTile(v Vacancy, g geo, _ map[string]float64) (string, string, strin
 			zones = append(zones, b.Label)
 		}
 	}
+	if len(zones) == len(places.Bands()) {
+		return "Any", "", ""
+	}
 	return list(zones, notStated), "", ""
 }
 
@@ -309,6 +313,15 @@ func authorizationTile(v Vacancy, g geo, _ map[string]float64) (string, string, 
 	}
 	if g.anywhere {
 		return "No restriction", "", ""
+	}
+	if u, _ := restriction(g.held, g.places, false, g.known); u == 1 {
+		var names []string
+		for _, a := range g.held {
+			if ok, _ := places.Authorized([]places.Authorization{{Country: a.Country, Eligible: a.Status == "eligible"}}, g.countries); ok {
+				names = append(names, places.Names([]string{a.Country}))
+			}
+		}
+		return strings.Join(names, ", "), "", strings.Join(v.Locations, places.Separator)
 	}
 	short, full := places.Short(v.Locations)
 	return list([]string{short}, notStated), "", full

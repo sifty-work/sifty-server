@@ -128,8 +128,6 @@ func moneyPattern() *regexp.Regexp {
 	return regexp.MustCompile(`(?i)` + one + `\s?(?:-|–|—|to)\s?` + one + `(?:\s?` + cur + `)?|` + cur + `\s?(?:` + num + `)\s?[kK]?|(?:` + num + `)\s?[kK]?\s?` + cur)
 }
 
-const worldwideLabel = "Worldwide"
-
 type conditions struct{}
 
 func (conditions) Name() string { return "conditions" }
@@ -531,7 +529,7 @@ func keepPlace(label string) bool {
 func withoutWorldwide(in []facts.Fact) []facts.Fact {
 	out := in[:0]
 	for _, f := range in {
-		if f.Kind != facts.Place || f.Value != worldwideLabel {
+		if f.Kind != facts.Place || f.Value != places.Worldwide {
 			out = append(out, f)
 		}
 	}
@@ -556,7 +554,7 @@ func textRestrictsPlace(doc *Doc) bool {
 			}
 		}
 		for _, f := range linePlaces(line, doc.sectionAt(line.Start)) {
-			if f.Value != worldwideLabel {
+			if f.Value != places.Worldwide {
 				return true
 			}
 		}
@@ -600,7 +598,7 @@ func placesIn(line Line) []facts.Fact {
 		}
 	}
 	if loc := worldwideRe.FindStringIndex(line.Text); loc != nil {
-		out = append(out, vocabFact(facts.Place, worldwideLabel, "", line.Start+loc[0], line.Start+loc[1]))
+		out = append(out, vocabFact(facts.Place, places.Worldwide, "", line.Start+loc[0], line.Start+loc[1]))
 	}
 	return out
 }

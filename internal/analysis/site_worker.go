@@ -13,7 +13,7 @@ type siteFields struct{}
 
 func (siteFields) Name() string { return "site_fields" }
 
-func (siteFields) Version() int { return derivedVersion(12) }
+func (siteFields) Version() int { return derivedVersion(13) }
 
 func (siteFields) Produces() []facts.Kind {
 	return []facts.Kind{facts.Money, facts.WorkMode, facts.Engagement, facts.Place, facts.TimeZone, facts.Hours}
@@ -39,6 +39,9 @@ func (siteFields) Extract(_ context.Context, doc *Doc) ([]facts.Fact, error) {
 	if s.Hours != nil {
 		b, _ := json.Marshal(s.Hours)
 		add(facts.Hours, string(b))
+	}
+	if len(places.Missing(s.Places)) == 0 {
+		s.Places = []string{places.Worldwide}
 	}
 	restricted := len(s.Places) > 0 && textRestrictsPlace(doc)
 	for _, p := range s.Places {
