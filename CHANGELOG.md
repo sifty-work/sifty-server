@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+## 0.23.0
+
 - Browser extension: Auto-fill in Sifty opens the employer's page of the Application tab's step 2 in a new tab and fills the form there, as the extension's button does, for Greenhouse, Ashby, Gem, Workable and Lever pages; other pages keep the button. The extension takes requests only from the Sifty address set in its options, and `GET /api/status` gives its id (`extension_id`). After updating, reload the unpacked extension in chrome://extensions.
 
 - Applications: the application form of a shortlisted vacancy on Gem (`jobs.gem.com/{board}/{id}`) is read from Gem's public form data: the standard fields (first and last name, e-mail, LinkedIn, phone, location, resume, cover letter) with fixed labels and their required marks, and the employer's questions with their text, required marks, kinds and options. A consent question ("Privacy Notice & Consent") is left to you like any consent box. A posting Gem no longer has shows "This posting is closed".
