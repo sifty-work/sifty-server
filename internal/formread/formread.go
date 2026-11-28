@@ -37,6 +37,7 @@ type Form struct {
 	URL    string
 	System string
 	Fields []Field
+	Text   string
 }
 
 type FormReader interface {

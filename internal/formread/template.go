@@ -49,6 +49,7 @@ type Template struct {
 	Format    string            `yaml:"format"`
 	Decode    string            `yaml:"decode"`
 	Gone      string            `yaml:"gone"`
+	Text      string            `yaml:"text"`
 	Kinds     map[string]string `yaml:"kinds"`
 	Questions []QuestionSet     `yaml:"questions"`
 

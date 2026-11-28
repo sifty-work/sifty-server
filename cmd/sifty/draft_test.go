@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -258,5 +259,33 @@ func TestOpenQuestionLeftEmptyIsAskedAgainExactlyOnceUnlessItsNoteSaysWhatToAdd(
 				t.Errorf("story note = %v, want %q", story["note"], orElse(c.wantNote, "Sifty has no answer for this yet"))
 			}
 		})
+	}
+}
+
+func TestDraftingUsesTheEmployersLongerVacancyTextAsPlainText(t *testing.T) {
+	m := &drafting{team: "Platform"}
+	f := newFormFixWith(t, "https://job-boards.greenhouse.io/stackworks/jobs/4001", "https://boards-api.greenhouse.io/v1/boards/stackworks/jobs/4001?", m)
+	content := "&lt;p&gt;employer-text-marker: you will run the Ledger &amp;amp; Payments platform.&lt;/p&gt;" +
+		strings.Repeat("&lt;p&gt;You own reliability, capacity planning and the on-call rota for the whole payments estate.&lt;/p&gt;", 5)
+	data, _ := json.Marshal(map[string]any{"content": content, "questions": []any{
+		map[string]any{"label": "Tell us about a hard project", "required": true, "fields": []any{map[string]any{"name": "story", "type": "textarea", "values": []any{}}}},
+	}})
+	f.site.answer(200, string(data))
+	f.shortlist(t)
+	f.settled(t)
+
+	prompts := m.asked()
+	if len(prompts) != 1 {
+		t.Fatalf("drafting calls = %d, want 1", len(prompts))
+	}
+	for _, want := range []string{"employer-text-marker", "Ledger & Payments platform", "on-call rota"} {
+		if !strings.Contains(prompts[0], want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{"&lt;", "&amp;", "<p>", "cross-functional teams"} {
+		if strings.Contains(prompts[0], unwanted) {
+			t.Errorf("prompt holds %q", unwanted)
+		}
 	}
 }

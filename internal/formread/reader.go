@@ -68,7 +68,8 @@ func (r *Reader) Read(ctx context.Context, page string) (Form, error) {
 	if !ok {
 		return Form{}, Unreadable{System: t.System, Reason: "The answer was not understood"}
 	}
-	return Form{URL: page, System: t.System, Fields: fields}, nil
+	body, _ := first(root, t.Text, t.Decode).(string)
+	return Form{URL: page, System: t.System, Fields: fields, Text: body}, nil
 }
 
 func (r *Reader) gone(ctx context.Context, page, dataURL string) bool {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -84,11 +85,19 @@ func vacancyForAnswers(ctx context.Context, database *db.DB, id int64) (answer.V
 	if err != nil {
 		return answer.Vacancy{}, err
 	}
-	html, err := catalog.Body(t.Body)
+	body, err := catalog.Body(t.Body)
 	if err != nil {
 		return answer.Vacancy{}, err
 	}
-	return answer.Vacancy{Title: t.Title, Company: t.Company, Text: listing.PlainText(html)}, nil
+	text := listing.PlainText(body)
+	stored, err := formread.EmployerText(ctx, database, id)
+	if err != nil {
+		return answer.Vacancy{}, err
+	}
+	if employer := listing.PlainText(html.UnescapeString(stored)); len(employer) > len(text) {
+		text = employer
+	}
+	return answer.Vacancy{Title: t.Title, Company: t.Company, Text: text}, nil
 }
 
 type application struct {

@@ -56,8 +56,8 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, error) {
 	var s Stored
 	err := database.QueryRowContext(ctx,
-		`SELECT url, system, state, reason FROM application_form WHERE vacancy=?`, vacancy).
-		Scan(&s.URL, &s.System, &s.State, &s.Reason)
+		`SELECT url, system, state, reason, employer_text FROM application_form WHERE vacancy=?`, vacancy).
+		Scan(&s.URL, &s.System, &s.State, &s.Reason, &s.Text)
 	if err == sql.ErrNoRows {
 		return Stored{}, false, nil
 	}
@@ -87,6 +87,15 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 	return s, true, nil
 }
 
+func EmployerText(ctx context.Context, database *db.DB, vacancy int64) (string, error) {
+	var text string
+	err := database.QueryRowContext(ctx, `SELECT employer_text FROM application_form WHERE vacancy=?`, vacancy).Scan(&text)
+	if err != nil && err != sql.ErrNoRows {
+		return "", fmt.Errorf("formread: employer text: %w", err)
+	}
+	return text, nil
+}
+
 func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, reason string, at time.Time) error {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
@@ -97,10 +106,10 @@ func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, re
 		state = StateEmpty
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO application_form (vacancy, url, system, state, reason, read_at) VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, state=excluded.state, reason=excluded.reason, read_at=excluded.read_at
+		`INSERT INTO application_form (vacancy, url, system, state, reason, read_at, employer_text) VALUES (?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, state=excluded.state, reason=excluded.reason, read_at=excluded.read_at, employer_text=excluded.employer_text
 		 WHERE application_form.system<>? OR excluded.state=?`,
-		vacancy, f.URL, f.System, state, reason, at.UTC().Format(time.RFC3339), SystemPage, StateRead)
+		vacancy, f.URL, f.System, state, reason, at.UTC().Format(time.RFC3339), f.Text, SystemPage, StateRead)
 	if err == nil && (state == StateRead || state == StateEmpty) {
 		err = saveFields(ctx, tx, vacancy, f.Fields)
 	}

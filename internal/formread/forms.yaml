@@ -3,6 +3,7 @@ forms:
     system: Greenhouse
     page: '^/(?P<token>[^/?#]+)/jobs/(?P<id>[0-9]+)'
     data: https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{id}?questions=true
+    text: content
     kinds:
       input_text: short_text
       textarea: long_text
@@ -42,9 +43,10 @@ forms:
   - hosts: [jobs.ashbyhq.com]
     system: Ashby
     page: '^/(?P<org>[^/?#]+)/(?P<id>[0-9a-fA-F-]{36})'
-    data: https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting&variables=%7B%22organizationHostedJobsPageName%22%3A%22{org}%22%2C%22jobPostingId%22%3A%22{id}%22%7D&query=query%20ApiJobPosting%28%24organizationHostedJobsPageName%3A%20String%21%2C%20%24jobPostingId%3A%20String%21%29%20%7B%20jobPosting%28organizationHostedJobsPageName%3A%20%24organizationHostedJobsPageName%2C%20jobPostingId%3A%20%24jobPostingId%29%20%7B%20applicationForm%20%7B%20sections%20%7B%20fieldEntries%20%7B%20id%20field%20isRequired%20isHidden%20%7D%20%7D%20%7D%20%7D%20%7D
+    data: https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting&variables=%7B%22organizationHostedJobsPageName%22%3A%22{org}%22%2C%22jobPostingId%22%3A%22{id}%22%7D&query=query%20ApiJobPosting%28%24organizationHostedJobsPageName%3A%20String%21%2C%20%24jobPostingId%3A%20String%21%29%20%7B%20jobPosting%28organizationHostedJobsPageName%3A%20%24organizationHostedJobsPageName%2C%20jobPostingId%3A%20%24jobPostingId%29%20%7B%20descriptionHtml%20applicationForm%20%7B%20sections%20%7B%20fieldEntries%20%7B%20id%20field%20isRequired%20isHidden%20%7D%20%7D%20%7D%20%7D%20%7D
     decode: json
     gone: data.jobPosting
+    text: data.jobPosting.descriptionHtml
     kinds:
       String: short_text
       LongText: long_text
