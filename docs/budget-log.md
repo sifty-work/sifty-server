@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-28 — the backend gets room for finding employer pages and for hiding another company's name
+
+The backend code budget goes from 22,450 lines to 22,550, counted the way `scripts/budget.sh` counts. Measured on this day: 22,289 on the main branch, with 84 lines on the way for the user's own words. The 100 lines are spent on two changes. The first finds the employer's page where it was missed: an Ashby board whose posting data no longer names the organization, a title that differs only after its head, a Greenhouse job on an employer's own careers page without a board token, and a brand that hires through its parent's board (a small data file maps the brand to the board), plus a closed posting shown as closed instead of unreadable. The second hides, in what the model receives, the name of the company a saved answer or the user's words were written for when the form belongs to another company, so that name cannot reach a new answer. The rise is taken under the owner's standing permission of 2026-11-24.
+
 ## 2026-11-28 — the backend gets room for the user's own words
 
 The backend code budget goes from 22,300 lines to 22,450, counted the way `scripts/budget.sh` counts. Measured on this day: 22,289. The 150 lines are spent on keeping what the user tells the model in an answer conversation as the user's raw words: a table beside Questions & Answers, its store, two routes to list and delete them, and passing them to drafting and to the conversation as context. Conversations are deleted with their form, so the words need their own store to make every later draft start from more of what is true about the user. The rise is taken under the owner's standing permission of 2026-11-24.
