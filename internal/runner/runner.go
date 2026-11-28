@@ -173,6 +173,7 @@ type Runner struct {
 
 	mu     sync.Mutex
 	active map[int64]*jobState
+	jobs   sync.WaitGroup
 
 	wake chan struct{}
 }
@@ -265,6 +266,7 @@ func (r *Runner) Start(ctx context.Context) error {
 		r.dispatch(ctx)
 		select {
 		case <-ctx.Done():
+			r.jobs.Wait()
 			return nil
 		case <-r.wake:
 		case <-ticker.C:
@@ -510,7 +512,9 @@ func (r *Runner) dispatch(ctx context.Context) {
 			return
 		}
 		kind := r.kinds[j.Kind]
+		r.jobs.Add(1)
 		go func() {
+			defer r.jobs.Done()
 			defer stop(nil)
 			r.runJob(jobCtx, j, kind)
 		}()

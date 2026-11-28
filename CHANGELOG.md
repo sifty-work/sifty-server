@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Server: on shutdown the job runner waits for its running jobs (at most 5 seconds, with a warning in the log after that) before the database is closed.
+
 - Applications: the application form of a shortlisted vacancy on Workable (`apply.workable.com/j/{code}` or `apply.workable.com/{account}/j/{code}`) is read from Workable's public form data: labels, required marks, kinds and dropdown options; an optional repeated group (work history) is skipped.
 
 - Applications: in what drafting and the answer conversation receive, a saved answer or the owner's words written for another company have that company's name replaced by "[another company]", and the prompts say its specifics are not facts about this employer; stored text is unchanged. A drafted value holding a placeholder ("[another company]" or a bracket of four or more words) is cleared. A question the owner's data cannot answer is left empty with a note saying what to add ("Add: …"), without asking the model again.

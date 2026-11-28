@@ -49,11 +49,17 @@ func newRunner(d *db.DB, lanes map[string]int, cl *clock) *runner.Runner {
 func startRunner(t *testing.T, r *runner.Runner) context.CancelFunc {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		if err := r.Start(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			t.Errorf("runner.Start: %v", err)
 		}
 	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 	return cancel
 }
 
@@ -359,10 +365,14 @@ func TestShutdownLeavesJobRunningForRestart(t *testing.T) {
 	}})
 	id, _ := r1.Enqueue(runner.Spec{Kind: "slow", Subject: "1"})
 	ctx1, cancel1 := context.WithCancel(context.Background())
-	go r1.Start(ctx1)
+	stopped := make(chan struct{})
+	go func() {
+		r1.Start(ctx1)
+		close(stopped)
+	}()
 	<-started
 	cancel1()
-	time.Sleep(50 * time.Millisecond)
+	<-stopped
 	var state string
 	var attempts int
 	d.QueryRow(`SELECT state, attempts FROM job WHERE id=?`, id).Scan(&state, &attempts)

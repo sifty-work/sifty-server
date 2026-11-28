@@ -241,8 +241,19 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	fmt.Fprintln(stdout, listenMsg)
 
 	bgCtx, bgCancel := context.WithCancel(context.Background())
-	defer bgCancel()
-	go r.Start(bgCtx)
+	runnerDone := make(chan struct{})
+	defer func() {
+		bgCancel()
+		select {
+		case <-runnerDone:
+		case <-time.After(5 * time.Second):
+			logger.Warn("runner: jobs still running after 5 s at shutdown")
+		}
+	}()
+	go func() {
+		r.Start(bgCtx)
+		close(runnerDone)
+	}()
 	go col.Ticker(bgCtx)
 
 	serveErr := make(chan error, 1)
