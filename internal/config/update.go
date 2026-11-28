@@ -133,6 +133,11 @@ func applyDiff(root *yaml.Node, old, new Config) {
 	if new.PreciseReading != nil && (old.PreciseReading == nil || *old.PreciseReading != *new.PreciseReading) {
 		setScalar(root, "precise_reading", strconv.FormatBool(*new.PreciseReading), "!!bool")
 	}
+	if !slices.Equal(old.OnlyWhenStated, new.OnlyWhenStated) {
+		var doc yaml.Node
+		doc.Encode(append([]string{}, new.OnlyWhenStated...))
+		setNodeValue(root, "only_when_stated", &doc)
+	}
 	if old.DailyModelLimit != new.DailyModelLimit {
 		setScalar(root, "daily_model_limit", strconv.Itoa(new.DailyModelLimit), "!!int")
 	}

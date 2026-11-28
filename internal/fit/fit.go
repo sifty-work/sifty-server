@@ -2,12 +2,14 @@ package fit
 
 import (
 	"math"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/facts"
@@ -60,7 +62,10 @@ type Open struct {
 	Skills []string
 }
 
-type Rules struct{ Weights, Rates map[string]float64 }
+type Rules struct {
+	Weights, Rates map[string]float64
+	OnlyWhenStated []string `json:"-"`
+}
 
 const na = -1.0
 
@@ -106,6 +111,53 @@ type Tile struct {
 	Bucket    string `json:"bucket,omitempty"`
 }
 
+const domainName = "Domain"
+
+func FactNames() []string {
+	var names []string
+	for _, t := range tiles {
+		names = append(names, t.name)
+	}
+	return append(names, domainName)
+}
+
+type factSetting struct {
+	Name           string `json:"name"`
+	OnlyWhenStated bool   `json:"onlyWhenStated"`
+}
+
+type vacancyPageResp struct {
+	Facts []factSetting `json:"facts"`
+}
+
+func vacancyPage(store *config.Store) vacancyPageResp {
+	var out vacancyPageResp
+	for _, name := range FactNames() {
+		out.Facts = append(out.Facts, factSetting{name, slices.Contains(store.Get().OnlyWhenStated, name)})
+	}
+	return out
+}
+
+func VacancyPageHandler(store func() *config.Store) func(*http.Request, struct{}) (vacancyPageResp, error) {
+	return func(*http.Request, struct{}) (vacancyPageResp, error) { return vacancyPage(store()), nil }
+}
+
+func PatchVacancyPageHandler(store func() *config.Store) func(*http.Request, factSetting) (vacancyPageResp, error) {
+	return func(_ *http.Request, req factSetting) (vacancyPageResp, error) {
+		if !slices.Contains(FactNames(), req.Name) {
+			return vacancyPageResp{}, apperr.Invalid{Message: "The vacancy page has no fact called " + req.Name + "."}
+		}
+		err := store().Update(func(c *config.Config) error {
+			c.OnlyWhenStated = slices.DeleteFunc(slices.Clone(c.OnlyWhenStated), func(n string) bool { return n == req.Name })
+			if req.OnlyWhenStated {
+				c.OnlyWhenStated = append(c.OnlyWhenStated, req.Name)
+			}
+			return nil
+		})
+		return vacancyPage(store()), err
+	}
+}
+
 type Fit struct {
 	State        string
 	Score        int
@@ -149,8 +201,9 @@ func (f Fit) Open() []Open {
 }
 
 const (
-	notStated = "Not stated"
-	neutral   = "–"
+	notStated  = "Not stated"
+	notChecked = "Not checked"
+	neutral    = "–"
 )
 
 var tiles = []struct {
@@ -229,6 +282,9 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		f.Tiles = append(f.Tiles, Tile{t.name, value, converted, full, line, verdict, bucket})
 	}
 	f.Tiles = append(f.Tiles, keyFactTiles(v, p, f.Criteria)...)
+	f.Tiles = slices.DeleteFunc(f.Tiles, func(t Tile) bool {
+		return slices.Contains(r.OnlyWhenStated, t.Name) && slices.Contains([]string{"", notStated, notChecked}, strings.TrimSpace(t.Value))
+	})
 	switch {
 	case !v.Full:
 		f.Broken = false

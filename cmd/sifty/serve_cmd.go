@@ -399,7 +399,10 @@ type modelSource interface {
 }
 
 func fitRules(store *config.Store) func() fit.Rules {
-	return func() fit.Rules { c := store.Get(); return fit.Rules{Weights: c.Weights, Rates: c.Rates} }
+	return func() fit.Rules {
+		c := store.Get()
+		return fit.Rules{Weights: c.Weights, Rates: c.Rates, OnlyWhenStated: c.OnlyWhenStated}
+	}
 }
 
 func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader) {

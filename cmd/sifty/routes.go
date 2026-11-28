@@ -89,6 +89,8 @@ func registerAllRoutes(
 	server.Handle(mux, "GET /api/logs", logger, logsHandler(database, r, now, logPath, heldKeys))
 	server.Handle(mux, "GET /api/models", logger, models.ModelsHandler(gate))
 	server.Handle(mux, "PATCH /api/models", logger, models.PatchModelsHandler(gate, recomputeFit))
+	server.Handle(mux, "GET /api/vacancy-page", logger, fit.VacancyPageHandler(gate.Store))
+	server.Handle(mux, "PATCH /api/vacancy-page", logger, fit.PatchVacancyPageHandler(gate.Store))
 	server.Handle(mux, "GET /api/secrets", logger, models.SecretsHandler(gate))
 	server.Handle(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
 	server.Handle(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))

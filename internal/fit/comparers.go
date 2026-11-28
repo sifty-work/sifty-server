@@ -309,7 +309,7 @@ func timeZoneTile(v Vacancy, g geo, _ map[string]float64) (string, string, strin
 
 func authorizationTile(v Vacancy, g geo, _ map[string]float64) (string, string, string) {
 	if !g.remote {
-		return "Not checked", "", ""
+		return notChecked, "", ""
 	}
 	if g.anywhere {
 		return "No restriction", "", ""
@@ -383,7 +383,7 @@ func domainTile(v Vacancy, p ProfileView, cs []Criterion) []Tile {
 	if len(v.Domains) == 0 && !goal {
 		return nil
 	}
-	t := Tile{Name: "Domain", Value: notStated, Verdict: neutral}
+	t := Tile{Name: domainName, Value: notStated, Verdict: neutral}
 	if len(v.Domains) > 0 {
 		t.Value, t.Line, t.Verdict = strings.Join(domainLabels(v.Domains), " · "), "Read by the model", "✓"
 	}

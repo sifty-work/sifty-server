@@ -2053,6 +2053,16 @@ components:
             required:
                 - force
             type: object
+        factSetting:
+            properties:
+                name:
+                    type: string
+                onlyWhenStated:
+                    type: boolean
+            required:
+                - name
+                - onlyWhenStated
+            type: object
         fieldEdit:
             properties:
                 revision:
@@ -2299,6 +2309,15 @@ components:
             required:
                 - key
                 - enabled
+            type: object
+        vacancyPageResp:
+            properties:
+                facts:
+                    items:
+                        $ref: '#/components/schemas/factSetting'
+                    type: array
+            required:
+                - facts
             type: object
         versionPick:
             properties:
@@ -3416,6 +3435,35 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/VacancyView'
+                    description: OK
+    /api/vacancy-page:
+        get:
+            operationId: getApiVacancy-page
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/vacancyPageResp'
+                    description: OK
+        patch:
+            operationId: patchApiVacancy-page
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/factSetting'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/vacancyPageResp'
                     description: OK
     /api/version:
         get:

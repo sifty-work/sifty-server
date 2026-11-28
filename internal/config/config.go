@@ -119,6 +119,7 @@ type Config struct {
 	AllowPaidBulk   bool                      `yaml:"allow_paid_bulk,omitempty"`
 	DailyModelLimit int                       `yaml:"daily_model_limit,omitempty"`
 	PreciseReading  *bool                     `yaml:"precise_reading,omitempty"`
+	OnlyWhenStated  []string                  `yaml:"only_when_stated"`
 }
 
 func Defaults() Config {
@@ -132,7 +133,8 @@ func Defaults() Config {
 		Sources: []SourceConfig{},
 		Weights: map[string]float64{"role": 0.25, "money": 0.20, "location": 0.075, "remote_restriction": 0.075,
 			"time_zone": 0.10, "work_mode": 0.04, "engagement": 0.03, "domain": 0.10, "hours": 0.03, "requirements": 0.15},
-		Rates: defaultRates(),
+		Rates:          defaultRates(),
+		OnlyWhenStated: []string{"Languages", "Work authorization"},
 	}
 }
 
@@ -231,7 +233,7 @@ func parse(data []byte) (Config, []string, error) {
 	}
 
 	knownTop := map[string]bool{"port": true, "debug": true, "collection": true, "sources": true, "weights": true, "rates": true,
-		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true}
+		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true, "only_when_stated": true}
 	knownCollection := map[string]bool{"auto": true, "interval": true, "max_age_months": true}
 	knownSource := map[string]bool{"name": true, "url": true, "enabled": true}
 	knownProvider := map[string]bool{"type": true, "model": true, "endpoint": true, "cost": true, "timeout": true, "context": true, "key_env": true}
