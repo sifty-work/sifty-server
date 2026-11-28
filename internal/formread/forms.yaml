@@ -88,3 +88,57 @@ forms:
         options: options
         option_label: name
         id: id
+  - hosts: [jobs.lever.co]
+    system: Lever
+    page: '^/(?P<company>[^/?#]+)/(?P<id>[0-9a-fA-F-]{36})'
+    data: https://jobs.lever.co/{company}/{id}/apply
+    format: html
+    decode: json
+    kinds:
+      text: short_text
+      email: email
+      file: file
+      textarea: long_text
+      select: choice
+      dropdown: choice
+      multiple-choice: choice
+      multiple-select: multiple_choice
+    questions:
+      - list: elements
+        name: '^(?:resume|name|email|phone|location|org|urls\[([^\]]+)\])$'
+        label: label
+        required: required
+        type: type
+        id: name
+        labels:
+          resume: Resume/CV
+          name: Full name
+          email: Email
+          phone: Phone
+          location: Current location
+          org: Current company
+          urls[LinkedIn]: LinkedIn
+          urls[GitHub]: GitHub
+          urls[Portfolio]: Portfolio
+          urls[Twitter]: Twitter
+          urls[Other]: Other website
+      - list: elements.value.fields
+        name: '^cards\[[^\]]+\]\[baseTemplate\]$'
+        label: text
+        required: required
+        type: type
+        options: options
+        option_label: text
+      - list: elements
+        name: '^eeo\[(gender|race|veteran|disability)\]$'
+        label: name
+        required: required
+        type: type
+        options: options
+        option_label: label
+        id: name
+        labels:
+          eeo[gender]: Gender
+          eeo[race]: Race
+          eeo[veteran]: Veteran status
+          eeo[disability]: Disability status

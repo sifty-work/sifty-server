@@ -35,6 +35,10 @@ type QuestionSet struct {
 	Options     string `yaml:"options"`
 	OptionLabel string `yaml:"option_label"`
 	ID          string `yaml:"id"`
+	Name        string `yaml:"name"`
+
+	Labels map[string]string `yaml:"labels"`
+	name   *regexp.Regexp
 }
 
 type Template struct {
@@ -42,6 +46,7 @@ type Template struct {
 	System    string            `yaml:"system"`
 	Page      string            `yaml:"page"`
 	Data      string            `yaml:"data"`
+	Format    string            `yaml:"format"`
 	Decode    string            `yaml:"decode"`
 	Gone      string            `yaml:"gone"`
 	Kinds     map[string]string `yaml:"kinds"`
@@ -107,6 +112,18 @@ func (t *Template) validate(host string) error {
 	}
 	if authority := rest[:strings.IndexAny(rest+"/", "/?#")]; authority == "" || strings.ContainsAny(authority, "{}@") {
 		return Refused{fmt.Sprintf("The host %s takes the host of its data address from the page's address; a template fixes the host.", host)}
+	}
+	if t.Format != "" && t.Format != "html" {
+		return Refused{fmt.Sprintf("The host %s names an unknown format %s.", host, t.Format)}
+	}
+	for i := range t.Questions {
+		q := &t.Questions[i]
+		if q.Name == "" {
+			continue
+		}
+		if q.name, err = regexp.Compile(q.Name); err != nil {
+			return Refused{fmt.Sprintf("The host %s has a name pattern that is not a valid regular expression.", host)}
+		}
 	}
 	if t.Decode != "" && decoders[t.Decode] == nil {
 		return Refused{fmt.Sprintf("The host %s names an unknown decoder %s.", host, t.Decode)}

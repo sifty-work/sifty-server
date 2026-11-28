@@ -19,6 +19,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
+	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
@@ -28,6 +29,8 @@ type formSite struct {
 	prefix string
 	body   string
 	status int
+	page   string
+	paged  int
 }
 
 func (s *formSite) answer(status int, body string) {
@@ -39,8 +42,17 @@ func (s *formSite) answer(status int, body string) {
 func (s *formSite) Get(_ context.Context, url string, _ fetch.Opt) (fetch.Response, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !strings.HasPrefix(url, s.prefix) {
+	if url == s.page && s.paged == 403 {
+		return fetch.Response{}, fetch.ErrBlocked
+	}
+	if url == s.page && s.paged == 200 {
+		return fetch.Response{URL: url, Status: 200, Body: []byte("<html></html>")}, nil
+	}
+	if !strings.HasPrefix(url, s.prefix) || s.status == 404 {
 		return fetch.Response{}, fetch.ErrNotFound
+	}
+	if s.status == 403 {
+		return fetch.Response{}, fetch.ErrBlocked
 	}
 	return fetch.Response{URL: url, Status: s.status, Body: []byte(s.body)}, nil
 }
@@ -150,18 +162,118 @@ func TestShortlistedAshbyVacancyGetsItsFormReadWithRequiredMarksAndOptions(t *te
 	}
 }
 
-func TestClosedAshbyPostingIsShownAsClosedNotAsUnreadable(t *testing.T) {
+const leverPage = "https://jobs.lever.co/stackworks/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+
+const leverForm = `<!DOCTYPE html><html><body><form method="POST" action="/stackworks/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d/apply">
+<input type="hidden" name="accountId" value="acc-1">
+<input type="file" name="resume">
+<input type="hidden" name="resumeStorageId" value="">
+<input type="text" name="name" required>
+<input type="email" name="email" required>
+<input type="text" name="phone" required>
+<input type="text" name="location" required>
+<input type="hidden" name="selectedLocation" value="">
+<input type="text" name="org">
+<input type="text" name="urls[LinkedIn]">
+<input type="text" name="urls[GitHub]">
+<input type="text" name="urls[Personal site]">
+<input type="hidden" name="cards[c1][baseTemplate]" value="{&quot;id&quot;:&quot;c1&quot;,&quot;text&quot;:&quot;Work eligibility&quot;,&quot;fields&quot;:[{&quot;type&quot;:&quot;dropdown&quot;,&quot;required&quot;:true,&quot;text&quot;:&quot;Are you allowed to work in the EU?&quot;,&quot;options&quot;:[{&quot;text&quot;:&quot;Yes&quot;},{&quot;text&quot;:&quot;No&quot;}]},{&quot;type&quot;:&quot;multiple-choice&quot;,&quot;required&quot;:false,&quot;text&quot;:&quot;When could you start?&quot;,&quot;options&quot;:[{&quot;text&quot;:&quot;Now&quot;},{&quot;text&quot;:&quot;In a month&quot;}]}]}">
+<select name="cards[c1][field0]"><option value="">Select</option><option>Yes</option><option>No</option></select>
+<input type="radio" name="cards[c1][field1]" value="Now"><input type="radio" name="cards[c1][field1]" value="In a month">
+<input type="hidden" name="cards[c2][baseTemplate]" value="{&quot;id&quot;:&quot;c2&quot;,&quot;text&quot;:&quot;More about you&quot;,&quot;fields&quot;:[{&quot;type&quot;:&quot;multiple-select&quot;,&quot;required&quot;:false,&quot;text&quot;:&quot;Which tools have you used?&quot;,&quot;options&quot;:[{&quot;text&quot;:&quot;Go&quot;},{&quot;text&quot;:&quot;Postgres&quot;}]},{&quot;type&quot;:&quot;textarea&quot;,&quot;required&quot;:true,&quot;text&quot;:&quot;Tell us about a project you are proud of&quot;,&quot;options&quot;:[]}]}">
+<input type="checkbox" name="cards[c2][field0]" value="Go"><input type="checkbox" name="cards[c2][field0]" value="Postgres">
+<textarea name="cards[c2][field1]"></textarea>
+<select name="eeo[gender]"><option value="">Select ...</option><option>Female</option><option>Male</option><option>Decline to self-identify</option></select>
+<select name="eeo[race]"><option value="">Select ...</option><option>Asian</option><option>White</option></select>
+<select name="eeo[veteran]"><option value="">Select ...</option><option>I am a veteran</option><option>I am not a veteran</option></select>
+<select name="eeo[disability]"><option value="">Select ...</option><option>Yes, I have a disability</option><option>No, I do not have a disability</option></select>
+<input type="hidden" name="linkedInData" value="">
+<input type="hidden" name="origin" value="https://jobs.lever.co/stackworks/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d">
+<input type="hidden" name="referer" value="">
+<input type="hidden" name="timezone" value="Europe/Berlin">
+<input type="hidden" name="socialReferralKey" value="">
+<input type="hidden" name="socialSource" value="">
+<input type="hidden" name="source" value="">
+<textarea name="h-captcha-response" style="display:none"></textarea>
+<button type="submit">Submit application</button>
+</form></body></html>`
+
+func TestShortlistedLeverVacancyGetsItsFormReadFromTheApplyPage(t *testing.T) {
+	m := &drafting{}
+	f := newFormFixWith(t, leverPage, leverPage+"/apply", m)
+	f.site.answer(200, leverForm)
+	f.shortlist(t)
+
+	view := f.settled(t)
+	if view["state"] != "ready" {
+		t.Fatalf("state = %v, view %v", view["state"], view)
+	}
+	stored, _, err := formread.Load(context.Background(), f.d, f.vacancy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, fl := range stored.Fields {
+		got = append(got, fmt.Sprintf("%s|%s|%s|%v|%s", fl.ID, fl.Label, fl.Kind, fl.Required, strings.Join(fl.Options, ",")))
+	}
+	want := []string{
+		"resume|Resume/CV|file|false|",
+		"name|Full name|short_text|true|",
+		"email|Email|email|true|",
+		"phone|Phone|short_text|true|",
+		"location|Current location|short_text|true|",
+		"org|Current company|short_text|false|",
+		"urls[LinkedIn]|LinkedIn|short_text|false|",
+		"urls[GitHub]|GitHub|short_text|false|",
+		"urls[Personal site]|Personal site|short_text|false|",
+		"Are you allowed to work in the EU?|Are you allowed to work in the EU?|choice|true|Yes,No",
+		"When could you start?|When could you start?|choice|false|Now,In a month",
+		"Which tools have you used?|Which tools have you used?|multiple_choice|false|Go,Postgres",
+		"Tell us about a project you are proud of|Tell us about a project you are proud of|long_text|true|",
+		"eeo[gender]|Gender|choice|false|Female,Male,Decline to self-identify",
+		"eeo[race]|Race|choice|false|Asian,White",
+		"eeo[veteran]|Veteran status|choice|false|I am a veteran,I am not a veteran",
+		"eeo[disability]|Disability status|choice|false|Yes, I have a disability,No, I do not have a disability",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("fields = %q\nwant     %q", got, want)
+	}
+	open := want[9:13]
+	if lines := fieldLines(view); !reflect.DeepEqual(lines, open) {
+		t.Errorf("open questions = %q\nwant           %q", lines, open)
+	}
+	if len(m.asked()) == 0 {
+		t.Fatal("the model was not asked to draft the open questions")
+	}
+	for _, prompt := range m.asked() {
+		_, asked, _ := strings.Cut(prompt, "\nQUESTIONS\n")
+		for _, leaked := range []string{"Gender", "Race", "Veteran", "Disability", "Full name", "accountId", "h-captcha-response"} {
+			if strings.Contains(asked, leaked) {
+				t.Errorf("the model was asked about %q: %s", leaked, asked)
+			}
+		}
+	}
+}
+
+func TestClosedPostingIsShownAsClosedNotAsUnreadable(t *testing.T) {
 	cases := []struct {
-		name, answer, state, text, action string
+		name, page, data, answer string
+		status, pageStatus       int
+		state, text, action      string
 	}{
-		{"a posting that is null", `{"data":{"jobPosting":null}}`, "closed", "This posting is closed", "Apply directly"},
-		{"an error answer without data", `{"errors":[{"message":"x"}]}`, "unreadable", "The Ashby form could not be read", "Paste the form"},
-		{"an error answer with null data", `{"data":null,"errors":[{"message":"x"}]}`, "unreadable", "The Ashby form could not be read", "Paste the form"},
+		{"an Ashby posting that is null", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", `{"data":{"jobPosting":null}}`, 200, 0, "closed", "This posting is closed", "Apply directly"},
+		{"an Ashby error answer without data", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", `{"errors":[{"message":"x"}]}`, 200, 0, "unreadable", "The Ashby form could not be read", "Paste the form"},
+		{"an Ashby error answer with null data", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", `{"data":null,"errors":[{"message":"x"}]}`, 200, 0, "unreadable", "The Ashby form could not be read", "Paste the form"},
+		{"a Lever apply page the site no longer has", leverPage, leverPage + "/apply", "", 404, 0, "closed", "This posting is closed", "Apply directly"},
+		{"an Ashby form address the site no longer has while the posting page is open", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", "", 404, 200, "unreadable", "The Ashby form could not be read", "Paste the form"},
+		{"an Ashby form address the site no longer has while the posting page is blocked", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", "", 404, 403, "unreadable", "The Ashby form could not be read", "Paste the form"},
+		{"a Lever apply page the site blocks", leverPage, leverPage + "/apply", "", 403, 0, "unreadable", "The Lever form could not be read", "Paste the form"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFormFix(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql")
-			f.site.answer(200, tc.answer)
+			f := newFormFix(t, tc.page, tc.data)
+			f.site.answer(tc.status, tc.answer)
+			f.site.page, f.site.paged = tc.page, tc.pageStatus
 			f.shortlist(t)
 
 			view := f.settled(t)
