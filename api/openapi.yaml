@@ -1652,11 +1652,14 @@ components:
                     type: integer
                 question:
                     type: string
+                state:
+                    type: string
                 text:
                     type: string
             required:
                 - id
                 - text
+                - state
                 - company
                 - question
                 - createdAt
@@ -1669,6 +1672,17 @@ components:
                     type: array
             required:
                 - items
+            type: object
+        SaidPatchReq:
+            properties:
+                state:
+                    oneOf:
+                        - type: string
+                        - type: "null"
+                text:
+                    oneOf:
+                        - type: string
+                        - type: "null"
             type: object
         SetActiveReq:
             properties:
@@ -3037,6 +3051,19 @@ paths:
     /api/said/{id}:
         delete:
             operationId: deleteApiSaidId
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+        patch:
+            operationId: patchApiSaidId
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SaidPatchReq'
+                required: true
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'

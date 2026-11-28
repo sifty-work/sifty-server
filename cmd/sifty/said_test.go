@@ -114,7 +114,7 @@ func speakingFix(t *testing.T) (formFix, *speaking) {
 
 func (f formFix) said(t *testing.T) []map[string]any {
 	t.Helper()
-	out, status := apiGet(t, f.base, "/api/said")
+	out, status := apiGet(t, f.base, "/api/said?state=proposed,kept")
 	if status != http.StatusOK {
 		t.Fatalf("GET said: status %d: %v", status, out)
 	}
@@ -125,6 +125,22 @@ func (f formFix) said(t *testing.T) []map[string]any {
 	return items
 }
 
+func (f formFix) decide(t *testing.T, id any, state string) {
+	t.Helper()
+	if _, status := apiSend(t, http.MethodPatch, f.base, fmt.Sprintf("/api/said/%.0f", id), map[string]any{"state": state}); status != http.StatusNoContent {
+		t.Fatalf("PATCH said to %s: status %d", state, status)
+	}
+}
+
+func (f formFix) keepFacts(t *testing.T) {
+	t.Helper()
+	for _, it := range f.said(t) {
+		if it["state"] == "proposed" {
+			f.decide(t, it["id"], "kept")
+		}
+	}
+}
+
 func ashbyPageOf(n int) string {
 	return fmt.Sprintf("https://jobs.ashbyhq.com/acme/%d0000000-0000-4000-8000-000000000000", n)
 }
@@ -132,6 +148,7 @@ func ashbyPageOf(n int) string {
 func TestFactsAreKeptSurviveTheirVacancyAndReachAnotherFormsDraftUntilDeletedAndOldestFallOutOfTheLimit(t *testing.T) {
 	f, m := speakingFix(t)
 	f.revise(t, m, f.vacancy, "I also ran an incident review for a carrier.", factsReply("I also ran an incident review for a carrier, note-said-01."))
+	f.keepFacts(t)
 	f.revise(t, m, f.vacancy, "Make it shorter.", plainRevision)
 	items := f.said(t)
 	if len(items) != 1 || items[0]["text"] != "I also ran an incident review for a carrier, note-said-01." || items[0]["company"] != "Stackworks" {
@@ -164,7 +181,9 @@ func TestFactsAreKeptSurviveTheirVacancyAndReachAnotherFormsDraftUntilDeletedAnd
 	}
 
 	f.revise(t, m, second, "old", factsReply("I note-old "+strings.Repeat("padding ", 800)))
+	f.keepFacts(t)
 	f.revise(t, m, second, "new", factsReply("I note-new"))
+	f.keepFacts(t)
 	f.another(t, ashbyPageOf(3), "Delta Inc")
 	if draft := m.lastDraft(); !strings.Contains(draft, "note-new") || strings.Contains(draft, "note-old") {
 		t.Errorf("the words over the limit must leave the oldest out of the prompt")
@@ -175,6 +194,7 @@ func TestFactsReachTheModelWithoutTheCandidatesNamesEmailAndPhone(t *testing.T) 
 	f, m := speakingFix(t)
 	f.send(t, http.MethodPatch, "/api/me", map[string]any{"legalName": "Rowan Quill", "email": "rowan@example.test", "phone": "+000 000 0000"})
 	f.revise(t, m, f.vacancy, "I led a migration.", factsReply("I led a migration, note-said-02, and my address is rowan@example.test, I'm Rowan Quill, +000 000 0000."))
+	f.keepFacts(t)
 
 	other := f.another(t, ashbyPageOf(1), "Beta Inc")
 	f.revise(t, m, other, "Make it shorter.", plainRevision)
@@ -195,6 +215,7 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
 	f.saveAnswer(t, acme, "story", []string{"I like Acme Pay's wallet focus, note-qa-acme."})
 	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("I confirm ACME PAY Inc. ran my incident review, note-said-acme."))
+	f.keepFacts(t)
 
 	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
 	f.revise(t, m, beta, "Make it shorter.", plainRevision)
@@ -212,5 +233,33 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	_, draft, _ := strings.Cut(m.lastDraft(), "\nVACANCY\nTitle:")
 	if !strings.Contains(draft, "I like Acme Pay's wallet focus, note-qa-acme.") || !strings.Contains(draft, "I confirm ACME PAY Inc. ran my incident review, note-said-acme.") || strings.Contains(draft, "[another company]") {
 		t.Errorf("the drafting prompt of the same company must hold the entries as they are: %q", draft)
+	}
+}
+
+func TestRevisionFactIsProposedAndReachesDraftsOnlyWhileKept(t *testing.T) {
+	f, m := speakingFix(t)
+	f.revise(t, m, f.vacancy, "I prefer small teams.", factsReply("I prefer small teams, note-said-03."))
+	items := f.said(t)
+	if len(items) != 1 || items[0]["state"] != "proposed" {
+		t.Fatalf("words after a revision = %v, want the one fact as proposed", items)
+	}
+	f.another(t, ashbyPageOf(1), "Beta Inc")
+	if draft := m.lastDraft(); strings.Contains(draft, "note-said-03") {
+		t.Errorf("a proposed fact reached the drafting prompt: %q", draft)
+	}
+
+	f.decide(t, items[0]["id"], "kept")
+	f.another(t, ashbyPageOf(2), "Gamma Inc")
+	if draft := m.lastDraft(); !strings.Contains(draft, "note-said-03") {
+		t.Errorf("a kept fact did not reach the drafting prompt: %q", draft)
+	}
+
+	f.decide(t, items[0]["id"], "dismissed")
+	if got := f.said(t); len(got) != 0 {
+		t.Errorf("a dismissed fact is listed: %v", got)
+	}
+	f.another(t, ashbyPageOf(3), "Delta Inc")
+	if draft := m.lastDraft(); strings.Contains(draft, "note-said-03") {
+		t.Errorf("a dismissed fact reached the drafting prompt: %q", draft)
 	}
 }

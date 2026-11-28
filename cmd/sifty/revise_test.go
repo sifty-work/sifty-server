@@ -262,6 +262,7 @@ func TestRevisePromptHoldsTheOneQuestionTheAnswerOnScreenAndTheUsersWordsWithAno
 	f.send(t, http.MethodPatch, fmt.Sprintf("/api/documents/%.0f", doc["id"]), map[string]any{"evidence": true})
 	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
 	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("I confirm ACME PAY Inc. ran my incident review, note-said-acme."))
+	f.keepFacts(t)
 	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
 	f.saveAnswer(t, beta, "story", []string{"On-screen-marker."})
 

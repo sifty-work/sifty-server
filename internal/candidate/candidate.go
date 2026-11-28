@@ -502,8 +502,24 @@ func SaveQA(ctx context.Context, database *db.DB, question, answer, company stri
 	return err
 }
 
-func SaidItems(ctx context.Context, database *db.DB, vacancy int64) ([]SaidItem, error) {
-	return selectSaid(ctx, database, vacancy)
+func SaidItems(ctx context.Context, database *db.DB, vacancy int64, states ...string) ([]SaidItem, error) {
+	if slices.IndexFunc(states, func(s string) bool { return !slices.Contains([]string{"proposed", "kept", "dismissed"}, s) }) >= 0 {
+		return nil, apperr.Invalid{Message: "The state is not known."}
+	}
+	return selectSaid(ctx, database, vacancy, states)
+}
+
+func PatchSaid(ctx context.Context, database *db.DB, id int64, req SaidPatchReq) error {
+	var words any
+	if req.Text != nil {
+		if words = strings.TrimSpace(*req.Text); words == "" {
+			return apperr.Invalid{Message: "The fact is empty."}
+		}
+	}
+	if req.State != nil && !slices.Contains([]string{"kept", "dismissed"}, *req.State) {
+		return apperr.Invalid{Message: "The state must be kept or dismissed."}
+	}
+	return updateSaid(ctx, database, id, words, req.State)
 }
 
 func SaveSaid(ctx context.Context, database *db.DB, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error) {
@@ -513,7 +529,7 @@ func SaveSaid(ctx context.Context, database *db.DB, fact, company string, vacanc
 	}
 	now := at.UTC().Format(time.RFC3339)
 	id, err := insertSaid(ctx, database, words, company, vacancy, question, now)
-	return SaidItem{ID: id, Text: words, Company: company, Question: question, CreatedAt: now}, err
+	return SaidItem{ID: id, Text: words, State: "proposed", Company: company, Question: question, CreatedAt: now}, err
 }
 
 func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, error) {

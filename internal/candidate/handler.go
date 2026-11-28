@@ -1,6 +1,7 @@
 package candidate
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -121,9 +122,15 @@ type QAItem struct {
 type SaidItem struct {
 	ID        int64  `json:"id"`
 	Text      string `json:"text"`
+	State     string `json:"state"`
 	Company   string `json:"company"`
 	Question  string `json:"question"`
 	CreatedAt string `json:"createdAt"`
+}
+
+type SaidPatchReq struct {
+	State *string `json:"state,omitempty"`
+	Text  *string `json:"text,omitempty"`
 }
 
 type SaidListResp struct {
@@ -475,11 +482,19 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 				return SaidListResp{}, apperr.Invalid{Message: "The vacancy is not a number."}
 			}
 		}
-		items, err := SaidItems(r.Context(), database, vacancy)
+		items, err := SaidItems(r.Context(), database, vacancy, strings.Split(cmp.Or(r.URL.Query().Get("state"), "kept"), ",")...)
 		if items == nil {
 			items = []SaidItem{}
 		}
 		return SaidListResp{Items: items}, err
+	})
+
+	server.Handle(mux, "PATCH /api/said/{id}", logger, func(r *http.Request, req SaidPatchReq) (struct{}, error) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			return struct{}{}, apperr.NotFound{Message: "Entry not found."}
+		}
+		return struct{}{}, PatchSaid(r.Context(), database, id, req)
 	})
 
 	server.Handle(mux, "DELETE /api/said/{id}", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
