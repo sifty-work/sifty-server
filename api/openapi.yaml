@@ -249,6 +249,53 @@ components:
                 - total
                 - text
             type: object
+        CompanyDecision:
+            properties:
+                date:
+                    type: string
+                decision:
+                    type: string
+                id:
+                    format: int64
+                    type: integer
+                reason:
+                    type: string
+                title:
+                    type: string
+            required:
+                - id
+                - title
+                - decision
+                - date
+            type: object
+        CompanyRole:
+            properties:
+                fit:
+                    oneOf:
+                        - format: int64
+                          type: integer
+                        - type: "null"
+                id:
+                    format: int64
+                    type: integer
+                location:
+                    type: string
+                stage:
+                    enum:
+                        - inbox
+                        - shortlist
+                        - applied
+                        - dismissed
+                    type: string
+                title:
+                    type: string
+            required:
+                - id
+                - title
+                - fit
+                - stage
+                - location
+            type: object
         Compensation:
             properties:
                 cashMin:
@@ -1865,6 +1912,10 @@ components:
                     items:
                         $ref: '#/components/schemas/Action'
                     type: array
+                also_open:
+                    items:
+                        $ref: '#/components/schemas/CompanyRole'
+                    type: array
                 applied:
                     type: string
                 band:
@@ -1879,6 +1930,10 @@ components:
                     type: boolean
                 fit:
                     $ref: '#/components/schemas/FitMark'
+                history:
+                    items:
+                        $ref: '#/components/schemas/CompanyDecision'
+                    type: array
                 id:
                     format: int64
                     type: integer
@@ -1920,6 +1975,8 @@ components:
                 - unread
                 - stage
                 - fit
+                - also_open
+                - history
                 - sources
                 - original
                 - actions

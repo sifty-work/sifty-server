@@ -90,10 +90,12 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 
 | Stage | Actions |
 |---|---|
-| Inbox | "Block company", "✕ Dismiss N", "✓ Select Y". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"), "Open employer site ↗", "I've applied", "Block company", "Delete role…". On every tab "Not for me" and "⋯" (Block company, Delete role…) are in the header; Overview has "Prepare application →", and the Application tab a strip of three steps (see `application.md`). Nothing is blocked: any step can be done in any order. |
-| Applied | "Applied <date>", Undo (back to Shortlist), "Delete role…" |
-| Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared), "Delete role…" |
+| Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
+| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"). "Open employer site ↗" and "I've applied" are on the Application page (see `application.md`). |
+| Applied | "Applied <date>", Undo (back to Shortlist) |
+| Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
+
+"Block company" is a link in the company block of the vacancy page, in every stage that has a company. The page has no Delete role.
 
 **Open employer site** opens the employer's page when the search found one, else the apply address, or the original address when there is none, in a window beside the current one; only http(s) addresses without credentials are opened. It shows where it leads: "via employer site", "search for employer site" or "searching…" (see `application.md`). It moves nothing and asks nothing. Messages:
 
@@ -127,21 +129,27 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 
 ## The vacancy page
 
-**Header:**
+Two columns, one when the window is narrow. The Fit assessment in the columns is described in `assessment.md`.
 
-- the company;
-- the title;
-- "Listing expired", the publication date, each source by name as a link to the source address (hover shows "Found on <name>"), "Original listing ↗", and "Applied <date> from <profile>" when there is an application;
-- the actions of the current stage.
+**Left column, from top to bottom:**
 
-**Tabs** Overview and Application, on the Shortlist stage only; on the other stages the page shows the overview without tabs.
+1. The company, the title, and the line "Published <d Mon[ yyyy]> · <N days> ago · <location>" (the year only when it is not the current one; "Listing expired" and "Applied <date> from <profile>" when they apply), and "Original listing ↗". The sources are not named on the page.
+2. "You match" beside "Check yourself", then Skills.
+3. The Shortlist check, when a check exists.
+4. "Other requirements", unfolded, with "N of M answered".
+5. "Listing text", with its state in words: "Full text", "Listing summary only", "Blocked by site", "Not fetched" or "Text removed after 60 days unseen; it returns if the source shows the role again". It shows its first part and "Show full text ↓". The sanitised text is shown with its headings; without text: "A full description has not been retrieved…".
 
-**Overview, from top to bottom:**
+**Right column**, which stays in view while the left one scrolls: the Fit number with its word, the rows Money, Location, Work mode and Contract, the stage's two actions as buttons, then the company block.
 
-1. The Fit band (see `assessment.md`).
-2. Other requirements, a folded full-width section below the band (see `assessment.md`).
-3. Listing text, with its state in words: "Full text", "Listing summary only", "Blocked by site", "Not fetched" or "Text removed after 60 days unseen; it returns if the source shows the role again". The sanitised text is shown with its headings; without text: "A full description has not been retrieved…".
-4. The Shortlist check, in Shortlist and Archive when a check exists (see `assessment.md`).
+**The Application page** opens from "Apply →" in Shortlist and starts with "← <title> · <company>", which returns to the overview. The page has no tabs (see `application.md`).
+
+**The company block**, at the bottom of the right column, shows what the profile has with the same company (the company is matched the way a company exclusion matches it, and a vacancy with no company has no block):
+
+- the company name, and "Block company" as a link;
+- "Also open here": the company's other roles in Inbox or Shortlist of this profile that are not expired, best Fit first, at most 5, each with its title, its Fit number ("Not scored" when it has none), its stage and its location as the list shows it; the role being viewed is never among them;
+- "Your history": the company's other roles this profile dismissed or applied to, newest decision first, at most 5, each with its title, "Dismissed — <reason>" or "Applied", and the date of the decision.
+
+A list with no roles is not shown. Roles an exclusion hides do not appear in either list.
 
 Opening a vacancy never makes a network request.
 

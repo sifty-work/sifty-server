@@ -455,15 +455,33 @@ type VacancySource struct {
 	URL  string `json:"url,omitempty"`
 }
 
+type CompanyRole struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Fit      *int   `json:"fit"`
+	Stage    Stage  `json:"stage"`
+	Location string `json:"location"`
+}
+
+type CompanyDecision struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Decision string `json:"decision"`
+	Reason   string `json:"reason,omitempty"`
+	Date     string `json:"date"`
+}
+
 type VacancyView struct {
 	Row
-	Sources  []VacancySource `json:"sources"`
-	Original string          `json:"original"`
-	Status   string          `json:"status,omitempty"`
-	Actions  []Action        `json:"actions"`
-	Listing  ListingView     `json:"listing"`
-	Band     Band            `json:"band"`
-	Check    *CheckView      `json:"check"`
+	AlsoOpen []CompanyRole     `json:"also_open"`
+	History  []CompanyDecision `json:"history"`
+	Sources  []VacancySource   `json:"sources"`
+	Original string            `json:"original"`
+	Status   string            `json:"status,omitempty"`
+	Actions  []Action          `json:"actions"`
+	Listing  ListingView       `json:"listing"`
+	Band     Band              `json:"band"`
+	Check    *CheckView        `json:"check"`
 }
 
 func listingState(textState string) string {
@@ -653,8 +671,14 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		band.Score, band.Text = &f.Score, fmt.Sprintf("Fit %d /100", f.Score)
 	}
 	apiRow := toRow(row, t, inputs, rs)
+	alsoOpen, history, err := companyBlock(ctx, database, t, profileID, vacancyID, row.company, inputs, rs)
+	if err != nil {
+		return VacancyView{}, err
+	}
 	return VacancyView{
 		Row:      apiRow,
+		AlsoOpen: alsoOpen,
+		History:  history,
 		Sources:  sources,
 		Original: vd.url,
 		Status:   statusText(stage, row.reason, row.appliedAt, t),
@@ -663,4 +687,27 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		Band:     band,
 		Check:    cs.view(f.Open(), queue, t),
 	}, nil
+}
+
+func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID, vacancyID int64, company string,
+	inputs int64, analysisSet map[int64]bool) ([]CompanyRole, []CompanyDecision, error) {
+
+	vis, err := profileVisibility(ctx, database, profileID)
+	if err != nil {
+		return nil, nil, err
+	}
+	cr, err := queryCompany(ctx, database, now, profileID, vacancyID, company, vis, inputs)
+	if err != nil {
+		return nil, nil, err
+	}
+	open := make([]CompanyRole, 0, len(cr.open))
+	for _, rr := range cr.open {
+		r := toRow(rr, now, inputs, analysisSet)
+		open = append(open, CompanyRole{ID: r.ID, Title: r.Title, Fit: r.Fit.Score, Stage: r.Stage, Location: r.Location})
+	}
+	history := make([]CompanyDecision, 0, len(cr.history))
+	for _, h := range cr.history {
+		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Date: h.decidedAt})
+	}
+	return open, history, nil
 }

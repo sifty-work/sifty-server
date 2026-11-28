@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-28 — the backend gets room for the company block of the vacancy page
+
+The backend code budget goes from 22,900 lines to 23,000, counted the way `scripts/budget.sh` counts. Vacancy page redesign approved by the owner: company block. The lines are spent on the two lists the vacancy view gives about the vacancy's company, the company's other open roles and the profile's past decisions on its roles (one query each, and the view fields).
+
 ## 2026-11-28 — the frontend gets room for Auto-fill and the vacancy header
 
 The frontend budget goes from 7,500 lines to 7,700, counted the way the web client's `scripts/budget.sh` counts. Measured with the change: 7,531. The lines are spent on the vacancy header and the three application steps the owner's designer drew (Not for me with its reasons, the ⋯ menu, Prepare application, the steps strip, about 70 after the outcome dialog they replace was removed) and on Auto-fill from step 2 (finding the Sifty extension, matching the form's site against the extension's list, the button and its states, about 110). About 50 lines remain for the fixes of the next acceptance. The rise is taken under the owner's standing permission of 2026-11-24.

@@ -304,16 +304,21 @@ func scanListRows(stage string, sqlRows *sql.Rows) ([]repoRow, error) {
 		var row repoRow
 		var unread int64
 		var appliedAt, appliedName sql.NullString
-		if err := sqlRows.Scan(append([]any{
+		dest := append([]any{
 			&row.id, &row.company, &row.title, &row.location,
 			&row.publishedAt, &row.publishedBasis,
 			&unread, &row.reason,
-			&appliedAt, &appliedName, &row.expiresAt}, row.fit.Dest()...)...,
-		); err != nil {
+			&appliedAt, &appliedName, &row.expiresAt}, row.fit.Dest()...)
+		if stage == "" {
+			dest = append(dest, &row.stage)
+		}
+		if err := sqlRows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("inbox: scan: %w", err)
 		}
 		row.unread = unread != 0
-		row.stage = stage
+		if stage != "" {
+			row.stage = stage
+		}
 		row.appliedAt = appliedAt.String
 		row.appliedName = appliedName.String
 		out = append(out, row)
@@ -383,4 +388,68 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		vd.sources = append(vd.sources, src)
 	}
 	return stage, row, vd, rows2.Err()
+}
+
+type companyRoles struct {
+	open    []repoRow
+	history []historyRow
+}
+
+type historyRow struct {
+	id                   int64
+	title, stage, reason string
+	decidedAt            string
+}
+
+const companyLimit = 5
+
+func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID, vacancyID int64, company string,
+	vis candidate.Filter, inputs int64) (companyRoles, error) {
+
+	var out companyRoles
+	key := normFor("company", company)
+	if key == "" {
+		return out, nil
+	}
+	same := ` v.id!=? AND v.identity>=? AND v.identity<? AND ` + notExcludedFor
+	sameArgs := []any{vacancyID, key + "|", key + "}", profileID}
+
+	visible := ""
+	var visArgs []any
+	if vis.SQL != "" {
+		visible, visArgs = ` AND (`+vis.SQL+`)`, vis.Args
+	}
+	args := append([]any{profileID, profileID}, sameArgs...)
+	args = append(args, now.UTC().Format(time.RFC3339))
+	args = append(args, visArgs...)
+	args = append(args, inputs, companyLimit)
+	rows, err := database.QueryContext(ctx,
+		`SELECT `+listCols+`, COALESCE(d.stage,'inbox')
+		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
+		WHERE`+same+` AND `+notExpiredSQL+` AND (d.stage='shortlist' OR (d.vacancy IS NULL`+visible+`))
+		`+fit.OrderBestFit+` LIMIT ?`, args...)
+	if err != nil {
+		return out, fmt.Errorf("inbox: company roles: %w", err)
+	}
+	if out.open, err = scanListRows("", rows); err != nil {
+		return out, err
+	}
+
+	hrows, err := database.QueryContext(ctx,
+		`SELECT v.id, v.title, d.stage, d.reason, d.decided_at
+		FROM vacancy v JOIN decision d ON d.vacancy=v.id AND d.profile=? AND d.stage IN ('dismissed','applied')
+		WHERE`+same+` ORDER BY d.decided_at DESC, v.id DESC LIMIT ?`,
+		append(append([]any{profileID}, sameArgs...), companyLimit)...)
+	if err != nil {
+		return out, fmt.Errorf("inbox: company history: %w", err)
+	}
+	defer hrows.Close()
+	for hrows.Next() {
+		var h historyRow
+		if err := hrows.Scan(&h.id, &h.title, &h.stage, &h.reason, &h.decidedAt); err != nil {
+			return out, fmt.Errorf("inbox: company history scan: %w", err)
+		}
+		out.history = append(out.history, h)
+	}
+	return out, hrows.Err()
 }
