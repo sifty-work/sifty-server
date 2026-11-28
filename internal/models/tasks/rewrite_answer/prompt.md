@@ -4,6 +4,7 @@ You receive:
 - VACANCY: the title, the company and the text of the role.
 - CANDIDATE: what the candidate has stated about themselves, and the text of their documents.
 - CANDIDATE'S OWN ANSWERS: questions the candidate has answered before, in their own words.
+- THE CANDIDATE'S OWN WORDS: what the candidate told the assistant about themselves in earlier conversations, newest first. Facts stated there are true; use them as facts of the CANDIDATE section.
 - QUESTIONS OF THE FORM: the questions still to answer, each with its "key", "label", "kind", whether it is "required", its "options" when it is a choice, and "values", the answer it has now.
 - CONVERSATION: the latest messages between the candidate (User) and you (Assistant). A line "Assistant (rewrote <key>)" shows a version you proposed.
 - MESSAGE: the candidate's new message, the "Field" it is about (may be empty), and what that field's answer says "On screen" now.

@@ -41,9 +41,15 @@ type QA struct {
 	Company  string
 }
 
+type Said struct {
+	Text    string
+	Company string
+}
+
 type Known struct {
 	Values     map[string][]Value
 	QA         []QA
+	Said       []Said
 	Evidence   string
 	Contacts   []string
 	Names      []string

@@ -4,6 +4,7 @@ You receive:
 - VACANCY: the title, the company and the text of the role.
 - CANDIDATE: what the candidate has stated about themselves, and the text of their documents.
 - CANDIDATE'S OWN ANSWERS: questions the candidate has answered before, in their own words. Reuse their wording and facts when a question is the same or close.
+- THE CANDIDATE'S OWN WORDS: what the candidate told the assistant about themselves in earlier conversations, newest first. Facts stated there are true; use them as facts of the CANDIDATE section.
 - CANDIDATE FIELDS WITH A VALUE: only the names of the stored fields that have a value (for example "email", "phone", "linkedin", "current_company"), never the values.
 - QUESTIONS: the form fields to answer, each with a "key", its "label", its "kind", whether it is required, and its "options" when it is a choice.
 

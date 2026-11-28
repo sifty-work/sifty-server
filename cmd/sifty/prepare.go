@@ -191,6 +191,9 @@ func converse(ctx context.Context, database *db.DB, source modelSource, now func
 	if err := answer.AddExchange(ctx, database, vacancy, now(), asked, reply); err != nil {
 		return chatView{}, err
 	}
+	if err := candidate.SaveSaid(ctx, database, text, subject.Company, now()); err != nil {
+		logger.Warn("answer chat: the user's words were not kept", "vacancy", vacancy, "err", err)
+	}
 	return conversation(ctx, database, vacancy)
 }
 

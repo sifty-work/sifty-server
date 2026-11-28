@@ -138,6 +138,7 @@ func TestChatMessageStoresBothSidesAndSendsOneCallWithScrubbedContextAndTheLastT
 		f.chat(t, f.vacancy, fmt.Sprintf("note-%02d", i), "story", []string{"I built payment systems."})
 	}
 	last := m.asked()[11]
+	_, last, _ = strings.Cut(last, "\nCONVERSATION\n")
 	if strings.Contains(last, "note-01") || strings.Contains(last, "note-06") || !strings.Contains(last, "note-07") || !strings.Contains(last, "note-11") {
 		t.Errorf("the prompt of the twelfth message must hold the ten messages before it and nothing older")
 	}

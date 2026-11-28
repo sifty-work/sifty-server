@@ -40,6 +40,8 @@ type draftReply struct {
 	Answers []draftEntry `json:"answers"`
 }
 
+const saidLimit = 6000
+
 const retryLine = "The previous reply left \"values\" empty for the questions below. \"values\" must hold the full text of the answer.\n"
 
 func (d Drafter) Complete(ctx context.Context, v Vacancy, k Known, f formread.Form, _ Answers) (Answers, error) {
@@ -145,6 +147,21 @@ func Context(v Vacancy, k Known) string {
 	}
 	if len(own) > 0 {
 		sb.WriteString("\nCANDIDATE'S OWN ANSWERS\n" + clean(strings.Join(own, "\n\n")) + "\n")
+	}
+	var words []string
+	room := saidLimit
+	for _, w := range k.Said {
+		r := []rune(w.Text)
+		if len(r) > saidLimit {
+			r = r[:saidLimit]
+		}
+		if len(r) > room {
+			break
+		}
+		words, room = append(words, string(r)), room-len(r)
+	}
+	if len(words) > 0 {
+		sb.WriteString("\nTHE CANDIDATE'S OWN WORDS\n" + clean(strings.Join(words, "\n\n")) + "\n")
 	}
 	return sb.String()
 }

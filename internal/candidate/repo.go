@@ -199,6 +199,27 @@ func deleteQA(ctx context.Context, database *db.DB, id int64) error {
 	return err
 }
 
+func selectSaid(ctx context.Context, database *db.DB) ([]SaidItem, error) {
+	return queryAll(ctx, database, "list said", `SELECT id, text, company, created_at FROM said ORDER BY id DESC`, func(r rowScanner) (SaidItem, error) {
+		var it SaidItem
+		err := r.Scan(&it.ID, &it.Text, &it.Company, &it.CreatedAt)
+		return it, err
+	})
+}
+
+func insertSaid(ctx context.Context, database *db.DB, text, company, now string) error {
+	_, err := run(ctx, database, "save said", `INSERT INTO said (text, company, created_at) VALUES (?, ?, ?)`, text, company, now)
+	return err
+}
+
+func deleteSaid(ctx context.Context, database *db.DB, id int64) error {
+	n, err := affected(run(ctx, database, "delete said", `DELETE FROM said WHERE id=?`, id))
+	if err == nil && n == 0 {
+		return apperr.NotFound{Message: "Entry not found."}
+	}
+	return err
+}
+
 const documentCols = `id, name, kind, state, state_reason, char_count, evidence, text, file_name, address, created_at`
 
 type rowScanner interface {

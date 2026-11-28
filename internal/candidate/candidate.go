@@ -502,6 +502,24 @@ func SaveQA(ctx context.Context, database *db.DB, question, answer, company stri
 	return err
 }
 
+func SaidItems(ctx context.Context, database *db.DB) ([]SaidItem, error) {
+	return selectSaid(ctx, database)
+}
+
+func SaveSaid(ctx context.Context, database *db.DB, message, company string, at time.Time) error {
+	var kept []string
+	for _, line := range strings.Split(message, "\n") {
+		if t := strings.TrimSpace(line); !strings.HasPrefix(t, ">") && !strings.HasPrefix(t, "Q:") && !strings.HasPrefix(t, "A:") {
+			kept = append(kept, line)
+		}
+	}
+	words := strings.TrimSpace(strings.Join(kept, "\n"))
+	if words == "" {
+		return nil
+	}
+	return insertSaid(ctx, database, words, company, at.UTC().Format(time.RFC3339))
+}
+
 func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, error) {
 	if req.ID == 0 {
 		return QAItem{}, apperr.Invalid{Message: "ID is required."}

@@ -118,6 +118,17 @@ type QAItem struct {
 	Company   string `json:"-"`
 }
 
+type SaidItem struct {
+	ID        int64  `json:"id"`
+	Text      string `json:"text"`
+	Company   string `json:"company"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type SaidListResp struct {
+	Items []SaidItem `json:"items"`
+}
+
 type QAListResp struct {
 	Items []QAItem `json:"items"`
 }
@@ -453,6 +464,22 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 
 	server.Handle(mux, "DELETE /api/qa", logger, func(r *http.Request, req QADeleteReq) (struct{}, error) {
 		return struct{}{}, removeQA(r.Context(), database, req.ID)
+	})
+
+	server.Handle(mux, "GET /api/said", logger, func(r *http.Request, _ struct{}) (SaidListResp, error) {
+		items, err := SaidItems(r.Context(), database)
+		if items == nil {
+			items = []SaidItem{}
+		}
+		return SaidListResp{Items: items}, err
+	})
+
+	server.Handle(mux, "DELETE /api/said/{id}", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			return struct{}{}, apperr.NotFound{Message: "Entry not found."}
+		}
+		return struct{}{}, deleteSaid(r.Context(), database, id)
 	})
 
 	server.Handle(mux, "GET /api/reference", logger, func(r *http.Request, _ struct{}) (ReferenceResp, error) {
