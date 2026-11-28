@@ -133,13 +133,13 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 
 **Left column, from top to bottom:**
 
-1. The company, the title, and the line "Published <d Mon[ yyyy]> · <N days> ago · <location>" (the year only when it is not the current one; "Listing expired" and "Applied <date> from <profile>" when they apply), and "Original listing ↗". The sources are not named on the page.
+1. The company, the title, and a line with "Original listing ↗" ("Listing expired" and "Applied <date> from <profile>" when they apply). The sources are not named on the page.
 2. "You match" beside "Check yourself", then Skills.
 3. The Shortlist check, when a check exists.
 4. "Other requirements", unfolded, with "N of M answered".
 5. "Listing text", with its state in words: "Full text", "Listing summary only", "Blocked by site", "Not fetched" or "Text removed after 60 days unseen; it returns if the source shows the role again". It shows its first part and "Show full text ↓". The sanitised text is shown with its headings; without text: "A full description has not been retrieved…".
 
-**Right column**, which stays in view while the left one scrolls: the Fit number with its word, the rows Money, Location, Work mode and Contract, the stage's two actions as buttons, then the company block.
+**Right column**, which stays in view while the left one scrolls: the Fit number with its word, the rows Money, Location, Work mode, Contract and Published ("<d Mon[ yyyy]> · <N days> ago", the year only when it is not the current one; "Source date" with "(unverified)" when the date is the source's own), the stage's two actions as buttons, then the company block.
 
 **The Application page** opens from "Apply →" in Shortlist and starts with "← <title> · <company>", which returns to the overview. The page has no tabs (see `application.md`).
 
