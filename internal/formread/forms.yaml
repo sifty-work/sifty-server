@@ -67,6 +67,48 @@ forms:
         options: field.selectableValues
         option_label: label
         id: field.path
+  - hosts: [jobs.gem.com]
+    system: Gem
+    page: '^/(?P<board>[^/?#]+)/(?P<post>am9icG9zdD[A-Za-z0-9_-]+)'
+    data: https://jobs.gem.com/api/public/graphql?operationName=JobQ&variables=%7B%22boardId%22%3A%22{board}%22%2C%22extId%22%3A%22{post}%22%7D&query=query%20JobQ%28%24boardId%3A%20String%21%2C%20%24extId%3A%20String%21%29%20%7B%20oatsJobPostFieldsAndQuestions%28jobBoardVanityPath%3A%20%24boardId%2C%20jobPostExtId%3A%20%24extId%29%20%7B%20fields%20%7B%20fieldType%20isRequired%20%7D%20questions%20%7B%20extId%20answerType%20displayType%20text%20description%20isRequired%20options%20%7B%20extId%20value%20%7D%20%7D%20%7D%20%7D
+    gone: data.oatsJobPostFieldsAndQuestions
+    kinds:
+      EMAIL: email
+      PHONE: phone
+      LINKEDIN_URL: link
+      LOCATION: location
+      RESUME: file
+      COVER_LETTER: file
+      SHORT_TEXT: short_text
+      LONG_TEXT: long_text
+      SINGLE_SELECT: choice
+      MULTI_SELECT: multiple_choice
+      BOOLEAN: yes_no
+      NUMBER: number
+      DATE: date
+      FILE: file
+    questions:
+      - list: data.oatsJobPostFieldsAndQuestions.fields
+        label: fieldType
+        required: isRequired
+        type: fieldType
+        id: fieldType
+        labels:
+          FIRST_NAME: First name
+          LAST_NAME: Last name
+          EMAIL: Email
+          LINKEDIN_URL: LinkedIn
+          PHONE: Phone
+          LOCATION: Location
+          RESUME: Resume/CV
+          COVER_LETTER: Cover letter
+      - list: data.oatsJobPostFieldsAndQuestions.questions
+        label: text
+        required: isRequired
+        type: answerType
+        options: options
+        option_label: value
+        id: extId
   - hosts: [apply.workable.com]
     system: Workable
     page: '^/(?:[^/?#]+/)?j/(?P<code>[A-Za-z0-9]+)'

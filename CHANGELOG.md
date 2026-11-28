@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Applications: the application form of a shortlisted vacancy on Gem (`jobs.gem.com/{board}/{id}`) is read from Gem's public form data: the standard fields (first and last name, e-mail, LinkedIn, phone, location, resume, cover letter) with fixed labels and their required marks, and the employer's questions with their text, required marks, kinds and options. A consent question ("Privacy Notice & Consent") is left to you like any consent box. A posting Gem no longer has shows "This posting is closed".
+
 - Applications: the application form of a shortlisted vacancy on Lever (`jobs.lever.co/{company}/{id}`) is read from the posting's apply page: the employer's own questions with their text, required marks, kinds and options, the standard fields (resume, name, e-mail, phone, location, current company, and every link the company asks for, labelled by its name on the page) and the demographic selects, which are answered only from what the owner filled in My data; the page's hidden technical fields are skipped. A form template may now read an HTML page (`format: html`). A form whose address the site answers "not found" for, when the posting's own page is not found either (a Lever posting that was taken down, and the same on any other system), now shows "This posting is closed" with "Apply directly" instead of "could not be read"; a blocked request, or a form address missing while the posting's page is there, still shows as unreadable.
 
 - Server: on shutdown the job runner waits for its running jobs (at most 5 seconds, with a warning in the log after that) before the database is closed.
