@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { plan } = require('./plan.js');
 const { collect } = require('./collect.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 class Text {
   constructor(s) { this.s = s; this.tag = '#text'; }
@@ -132,4 +135,81 @@ test('collector reads labels, required marks, kinds and options', () => {
   assert.equal(by.cv.kind, 'file');
   assert.deepEqual([by.nick.label, by.nick.required], ['Nickname', false]);
   assert.deepEqual([by.ref.label, by.ref.required], ['Referred by?', true]);
+});
+
+const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
+
+const startWorker = (address = 'http://localhost:5173') => {
+  const calls = { created: [], injected: [], removed: 0 };
+  const external = [];
+  const updated = [];
+  const chrome = {
+    runtime: { onMessage: { addListener() {} }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest },
+    action: { onClicked: { addListener: (f) => { calls.click = f; } } },
+    storage: { local: { get: async (d) => ({ ...d, address }) } },
+    scripting: { executeScript: async (o) => { calls.injected.push(o); } },
+    tabs: {
+      create: async (o) => { calls.created.push(o); return { id: 7 }; },
+      onUpdated: { addListener: (f) => updated.push(f), removeListener: (f) => { calls.removed++; updated.splice(updated.indexOf(f), 1); } },
+    },
+  };
+  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, importScripts: (f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx) });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
+  const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
+  const settle = () => new Promise((r) => setImmediate(r));
+  const loaded = async (url) => { for (const f of [...updated]) f(7, { status: 'complete' }, { url }); await settle(); };
+  return { calls, send, loaded, settle };
+};
+
+const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
+
+test('a message from any page other than the configured Sifty address opens nothing', async () => {
+  const w = startWorker('http://localhost:5173');
+  const fill = { kind: 'fill', url: 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001' };
+  for (const origin of ['https://evil.example', 'http://localhost:5174', 'http://localhost', 'http://127.0.0.1:5173', undefined]) {
+    assert.deepEqual(await w.send(fill, origin), { error: 'refused' }, String(origin));
+    assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: 'refused' }, String(origin));
+  }
+  assert.equal(w.calls.created.length, 0);
+});
+
+test('a fill request for a host outside the job boards opens nothing, and ping lists only the job boards', async () => {
+  const w = startWorker();
+  const origin = 'http://localhost:5173';
+  for (const url of ['https://example.com/apply', 'http://jobs.lever.co/acme/1', 'https://jobs.lever.co.evil.example/acme/1', 'https://user:pw@jobs.lever.co/acme/1', 'http://localhost:5173/', 'not a url']) {
+    assert.deepEqual(await w.send({ kind: 'fill', url }, origin), { error: 'host' }, url);
+  }
+  assert.equal(w.calls.created.length, 0);
+  const ping = await w.send({ kind: 'ping' }, origin);
+  assert.equal(ping.version, manifest.version);
+  assert.ok(ping.hosts.includes('jobs.lever.co'));
+  assert.ok(!ping.hosts.some((h) => h === 'localhost' || h === '127.0.0.1'));
+});
+
+test('an opened tab gets the same scripts as the button, only on the page it was opened for', async () => {
+  const w = startWorker();
+  const origin = 'http://localhost:5173';
+  const board = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
+
+  w.calls.click({ id: 3 });
+  await w.settle();
+  const button = scriptFiles(w.calls)[0];
+  assert.ok(button.includes('plan.js') && button.includes('content.js'));
+  w.calls.injected.length = 0;
+
+  const answer = w.send({ kind: 'fill', url: board }, origin);
+  await w.settle();
+  assert.equal(w.calls.created.length, 1);
+  await w.loaded(board);
+  assert.deepEqual(await answer, { opened: true });
+  assert.deepEqual(scriptFiles(w.calls), [button]);
+  assert.equal(w.calls.removed, 1);
+
+  w.calls.injected.length = 0;
+  const redirected = w.send({ kind: 'fill', url: board }, origin);
+  await w.settle();
+  await w.loaded('https://login.example.com/sso');
+  assert.deepEqual(await redirected, { error: 'moved' });
+  assert.equal(w.calls.injected.length, 0);
+  assert.equal(w.calls.removed, 2);
 });

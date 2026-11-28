@@ -8,7 +8,13 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   show();
 
-  const { fields, handles } = SiftyCollect.collect(SiftyDom.page(document));
+  const read = () => SiftyCollect.collect(SiftyDom.page(document));
+  let found = read();
+  for (let i = 0; window.siftyWait && i < 20 && !found.fields.length; i++) {
+    await sleep(500);
+    found = read();
+  }
+  const { fields, handles } = found;
   if (!fields.length) {
     model.status = 'No form found on this page';
     show();

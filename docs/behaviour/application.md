@@ -1,6 +1,6 @@
 # Application and background work
 
-What the user gets: when a vacancy enters Shortlist, the application finds the employer's own page for it, reads its application form and prepares a draft of every answer. Code fills the fields My data can answer; one model call writes the open answers, and the Application tab lists the open questions. The browser extension fills the answers into the form on the employer's page when the user presses its button, or the user copies them; the application never submits a form. Background work never blocks the user, and the user always sees what it is doing.
+What the user gets: when a vacancy enters Shortlist, the application finds the employer's own page for it, reads its application form and prepares a draft of every answer. Code fills the fields My data can answer; one model call writes the open answers, and the Application tab lists the open questions. The browser extension fills the answers into the form on the employer's page when the user presses Auto-fill in Sifty or its own button, or the user copies them; the application never submits a form. Background work never blocks the user, and the user always sees what it is doing.
 
 ## Entering Shortlist
 
@@ -24,7 +24,7 @@ A page found later by a manual search is read again and the draft is updated; an
 - The automatic search stops after 30 seconds and the manual one after 120 seconds.
 - At startup, shortlisted vacancies whose search never ran or was interrupted are searched from the listing's link and the boards only, without web search, so no paid search is made at startup.
 - A direct link once found is never replaced. A manual search is not started while another search for the same vacancy runs.
-- The "Open employer site" button shows the result: "via employer site", "search for employer site" (which starts a manual search) or "searching…". For an aggregator listing it explains "Opens the listing on <name>…". The Application tab shows a strip of three steps, none of which blocks another: 1 Answers ("N answers", "K assumptions to check"; done when none is left: "Assumptions confirmed"); 2 Fill the form ("Open employer site ↗" with its via line, and "Then press the Sifty extension's button on that page."); 3 Applied ("Tell Sifty when you have sent it.", "I've applied"; done: "Moved to Applied on <date>."). Overview offers "Prepare application →", which opens the Application tab. The actions are described in `inbox.md`.
+- The "Open employer site" button shows the result: "via employer site", "search for employer site" (which starts a manual search) or "searching…". For an aggregator listing it explains "Opens the listing on <name>…". The Application tab shows a strip of three steps, none of which blocks another: 1 Answers ("N answers", "K assumptions to check"; done when none is left: "Assumptions confirmed"); 2 Fill the form ("Open employer site ↗" with its via line, "Auto-fill" when the extension is installed and lists the page's host, and otherwise "Then press the Sifty extension's button on that page."); 3 Applied ("Tell Sifty when you have sent it.", "I've applied"; done: "Moved to Applied on <date>."). Overview offers "Prepare application →", which opens the Application tab. The actions are described in `inbox.md`.
 
 ## Application tab
 
@@ -77,15 +77,16 @@ Diagnostic panels (questionnaire coverage, the technical record of form reading,
 
 ## Browser extension
 
-What the user gets: on the employer's page, one button fills the application form with the prepared answers; the user checks them, attaches files and submits.
+What the user gets: Auto-fill in Sifty opens the employer's page and fills the application form with the prepared answers, or on any other page one button of the extension does; the user checks them, attaches files and submits.
 
 - The extension is a folder shipped with each release (`extension/`), loaded in Chrome as an unpacked extension. Its options hold the address of Sifty, `http://127.0.0.1:8080` by default. Its origin is fixed by the key in its manifest, and the server accepts requests from that origin only.
+- **Auto-fill** (step 2 of the Application strip, only when the page's host is one the extension lists in its permissions, which are the application systems Sifty reads) opens the employer's page in a new tab and fills it as below once it has loaded and its first field has appeared; it works only after the owner presses it. Any other page keeps the manual button. The extension answers only the Sifty address set in its options, so no other web page can make it open or fill anything; if the page ends on another host, nothing is filled.
 - **Fill with Sifty** (the toolbar button) reads the form of the open page: every visible text field, text area, choice list, radio group and checkbox with its label, required mark and options, the page's title and address, and its main text. Nothing is read or sent before the button is pressed.
 - Sifty finds the vacancy by the page's address: its found employer page, its apply address or its original address, compared after the canonical cleaning. The form becomes that vacancy's application form. A page that matches no vacancy is answered from My data and Questions & Answers with its own title and text as the vacancy, and Sifty stores nothing about it.
 - Sifty answers the fields the way the Application tab prepares them (answers from My data by code, the answers drafted by preparation, an answer the user edited kept; a field with no draft is left to the user), and the extension fills them: text, choice lists, radio groups, checkboxes that are not consent, dates. A field the user already filled is not overwritten. Each filled field gets an outline and a small "Sifty" mark.
 - File fields and consent boxes are never filled; they are outlined with "Attach this yourself" or "Your consent". The extension never presses a submit control and never sends the form.
 - A panel lists the fields: filled (with where each answer came from), left to the user (file, consent, no answer, with the reason), and "Open in Sifty" for the vacancy.
-- When Sifty does not answer: "Sifty is not running on this computer". A page without a form: "No form found on this page".
+- When Sifty does not answer: "Sifty is not running on this computer". A page without a form, or whose form does not appear within 10 seconds of an Auto-fill: "No form found on this page".
 
 ## Background work
 

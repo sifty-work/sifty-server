@@ -55,6 +55,8 @@ type StatusResp struct {
 	Attention  *Attention           `json:"attention"`
 	Models     *models.ModelsStatus `json:"models,omitempty"`
 	Recovered  []RecoveredFile      `json:"recovered"`
+
+	ExtensionID string `json:"extension_id"`
 }
 
 type VersionResp struct {
@@ -93,7 +95,7 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 
 	Handle(mux, "GET /api/status", opts.Logger, func(r *http.Request, _ struct{}) (StatusResp, error) {
-		resp := StatusResp{Version: opts.Version, Offline: opts.Offline, Debug: opts.Debug, Recovered: opts.Recovered}
+		resp := StatusResp{Version: opts.Version, Offline: opts.Offline, Debug: opts.Debug, Recovered: opts.Recovered, ExtensionID: strings.TrimPrefix(opts.ExtensionOrigin, "chrome-extension://")}
 		if opts.Status != nil {
 			extra := opts.Status()
 			resp.Collecting = extra.Collecting

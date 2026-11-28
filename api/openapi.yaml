@@ -1799,6 +1799,8 @@ components:
                         - type: "null"
                 debug:
                     type: boolean
+                extension_id:
+                    type: string
                 lastRun:
                     oneOf:
                         - $ref: '#/components/schemas/LastRun'
@@ -1824,6 +1826,7 @@ components:
                 - catalogue
                 - attention
                 - recovered
+                - extension_id
             type: object
         Tile:
             properties:

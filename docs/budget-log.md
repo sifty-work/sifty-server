@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-28 — the frontend gets room for Auto-fill and the vacancy header
+
+The frontend budget goes from 7,500 lines to 7,700, counted the way the web client's `scripts/budget.sh` counts. Measured with the change: 7,531. The lines are spent on the vacancy header and the three application steps the owner's designer drew (Not for me with its reasons, the ⋯ menu, Prepare application, the steps strip, about 70 after the outcome dialog they replace was removed) and on Auto-fill from step 2 (finding the Sifty extension, matching the form's site against the extension's list, the button and its states, about 110). About 50 lines remain for the fixes of the next acceptance. The rise is taken under the owner's standing permission of 2026-11-24.
+
 ## 2026-11-28 — the frontend gets room for answer cards and Sifty's assumptions
 
 The frontend budget goes from 7,200 lines to 7,500, counted the way the web client's `scripts/budget.sh` counts. Measured with the change: 7,348. The lines are spent on the final design of the Application tab: each open answer as a card with its comment box, quick instructions, the model's reply or question, versions, the basis behind "Based on N facts", the character or word count and in-place editing; the other answers as rows of "Sifty's assumptions" with Confirm all; the facts told to Sifty with Delete; and the Rewriting model picker. The answer conversation they replace, about 140 lines, is removed. About 150 lines remain for the vacancy header the owner's designer is drawing. The rise is taken under the owner's standing permission of 2026-11-24.
