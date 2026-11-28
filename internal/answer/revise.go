@@ -7,6 +7,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 type Reviser struct{ Model models.Model }
@@ -54,11 +55,16 @@ func (r Reviser) Revise(ctx context.Context, v Vacancy, k Known, field formread.
 		}
 	}
 	for _, f := range reply.Facts {
-		if f = strings.TrimSpace(f); f != "" && !strings.Contains(f, removedMark) {
+		if f = strings.TrimSpace(f); firstPerson(f) && !strings.Contains(f, removedMark) {
 			out.Facts = append(out.Facts, f)
 		}
 	}
 	return out, nil
+}
+
+func firstPerson(s string) bool {
+	w := strings.Fields(text.Key(s))
+	return len(w) > 0 && (w[0] == "i" || w[0] == "my" || w[0] == "me")
 }
 
 func proposed(fl formread.Field, values []string) []string {

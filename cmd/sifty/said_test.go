@@ -163,8 +163,8 @@ func TestFactsAreKeptSurviveTheirVacancyAndReachAnotherFormsDraftUntilDeletedAnd
 		t.Errorf("a deleted entry reached the next drafting prompt: %q", draft)
 	}
 
-	f.revise(t, m, second, "old", factsReply("note-old "+strings.Repeat("padding ", 800)))
-	f.revise(t, m, second, "new", factsReply("note-new"))
+	f.revise(t, m, second, "old", factsReply("I note-old "+strings.Repeat("padding ", 800)))
+	f.revise(t, m, second, "new", factsReply("I note-new"))
 	f.another(t, ashbyPageOf(3), "Delta Inc")
 	if draft := m.lastDraft(); !strings.Contains(draft, "note-new") || strings.Contains(draft, "note-old") {
 		t.Errorf("the words over the limit must leave the oldest out of the prompt")
@@ -194,7 +194,7 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	f, m := speakingFix(t)
 	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
 	f.saveAnswer(t, acme, "story", []string{"I like Acme Pay's wallet focus, note-qa-acme."})
-	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("ACME PAY Inc. ran my incident review, note-said-acme."))
+	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("I confirm ACME PAY Inc. ran my incident review, note-said-acme."))
 
 	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
 	f.revise(t, m, beta, "Make it shorter.", plainRevision)
@@ -210,7 +210,7 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 
 	f.another(t, ashbyPageOf(3), "Acme Pay Inc.")
 	_, draft, _ := strings.Cut(m.lastDraft(), "\nVACANCY\nTitle:")
-	if !strings.Contains(draft, "I like Acme Pay's wallet focus, note-qa-acme.") || !strings.Contains(draft, "ACME PAY Inc. ran my incident review, note-said-acme.") || strings.Contains(draft, "[another company]") {
+	if !strings.Contains(draft, "I like Acme Pay's wallet focus, note-qa-acme.") || !strings.Contains(draft, "I confirm ACME PAY Inc. ran my incident review, note-said-acme.") || strings.Contains(draft, "[another company]") {
 		t.Errorf("the drafting prompt of the same company must hold the entries as they are: %q", draft)
 	}
 }

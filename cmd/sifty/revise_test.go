@@ -261,7 +261,7 @@ func TestRevisePromptHoldsTheOneQuestionTheAnswerOnScreenAndTheUsersWordsWithAno
 	doc := f.send(t, http.MethodPost, "/api/documents", map[string]any{"name": "cv.txt", "text": "Rowan Quill\nrowan@example.test | +000 000 0000\nPayment systems engineer with unique-evidence-marker."})
 	f.send(t, http.MethodPatch, fmt.Sprintf("/api/documents/%.0f", doc["id"]), map[string]any{"evidence": true})
 	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
-	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("ACME PAY Inc. ran my incident review, note-said-acme."))
+	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("I confirm ACME PAY Inc. ran my incident review, note-said-acme."))
 	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
 	f.saveAnswer(t, beta, "story", []string{"On-screen-marker."})
 
@@ -331,5 +331,16 @@ func TestAnAnswerMarkedReadyIsRefusedOnAStaleRevisionAndClearedByEveryNewAnswer(
 	f.send(t, http.MethodPost, path+"/version", map[string]any{"version": 0, "revision": story["revision"]})
 	if readyNow() {
 		t.Errorf("a version switch left the answer ready")
+	}
+}
+
+func TestReviseKeepsOnlyFirstPersonEnglishFactsFromTheReply(t *testing.T) {
+	f, m := speakingFix(t)
+
+	f.revise(t, m, f.vacancy, "Make it shorter and mention the ledger work. Ich habe ein Ledger gebaut.", factsReply("Make it shorter and mention X", "Ich habe ein Ledger gebaut.", "I led the ledger migration."))
+
+	kept := f.said(t)
+	if len(kept) != 1 || kept[0]["text"] != "I led the ledger migration." {
+		t.Errorf("kept words = %v, want only the first-person English fact", kept)
 	}
 }
