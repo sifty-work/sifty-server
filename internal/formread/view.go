@@ -46,6 +46,8 @@ func ViewOf(ctx context.Context, database *db.DB, vacancy int64) (ApplicationVie
 		v.State = "ready"
 	case have && stored.State == StateEmpty:
 		v.State, v.Text, v.Action = "empty", "No questions to answer", "Apply directly"
+	case have && stored.State == StateClosed:
+		v.State, v.Text, v.Action = "closed", "This posting is closed", "Apply directly"
 	case have && stored.State == StateUnreadable:
 		v.State, v.Text, v.Action = "unreadable", "The "+stored.System+" form could not be read", "Paste the form"
 	default:

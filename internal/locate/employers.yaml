@@ -1,0 +1,7 @@
+employers:
+  bridge:
+    system: greenhouse
+    board: stripe
+  privy:
+    system: greenhouse
+    board: stripe

@@ -45,9 +45,12 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 	for _, page := range pages {
 		form, err := reader.Read(ctx, page)
 		var unreadable formread.Unreadable
+		var closed formread.Closed
 		switch {
 		case errors.Is(err, formread.ErrNoTemplate):
 			continue
+		case errors.As(err, &closed):
+			return formread.Save(ctx, database, vacancy, formread.Form{URL: page, System: closed.System}, formread.StateClosed, "", now())
 		case errors.As(err, &unreadable):
 			return formread.Save(ctx, database, vacancy, formread.Form{URL: page, System: unreadable.System}, formread.StateUnreadable, unreadable.Reason, now())
 		case err != nil:

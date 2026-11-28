@@ -150,6 +150,28 @@ func TestShortlistedAshbyVacancyGetsItsFormReadWithRequiredMarksAndOptions(t *te
 	}
 }
 
+func TestClosedAshbyPostingIsShownAsClosedNotAsUnreadable(t *testing.T) {
+	cases := []struct {
+		name, answer, state, text, action string
+	}{
+		{"a posting that is null", `{"data":{"jobPosting":null}}`, "closed", "This posting is closed", "Apply directly"},
+		{"an error answer without data", `{"errors":[{"message":"x"}]}`, "unreadable", "The Ashby form could not be read", "Paste the form"},
+		{"an error answer with null data", `{"data":null,"errors":[{"message":"x"}]}`, "unreadable", "The Ashby form could not be read", "Paste the form"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFormFix(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql")
+			f.site.answer(200, tc.answer)
+			f.shortlist(t)
+
+			view := f.settled(t)
+			if view["state"] != tc.state || view["text"] != tc.text || view["action"] != tc.action {
+				t.Errorf("view = %v", view)
+			}
+		})
+	}
+}
+
 func TestKnownSystemWithoutQuestionListIsUnreadableNotAnEmptyForm(t *testing.T) {
 	f := newFormFix(t, "https://job-boards.greenhouse.io/stackworks/jobs/4001", "https://boards-api.greenhouse.io/v1/boards/stackworks/jobs/4001?")
 	f.site.answer(200, `{"id":4001,"title":"Backend Engineer"}`)

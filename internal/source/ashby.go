@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -34,7 +35,7 @@ func (s *ashbySource) List(ctx context.Context, f fetch.Fetcher, cfg Site) ([]li
 	company := trim(cfg.Name)
 	guessed := company == ""
 	if company == "" {
-		company = trim(body.Organization.Name)
+		company = cmp.Or(trim(body.Organization.Name), boardSlug(boardURL))
 	}
 	var postings []listing.Posting
 	for _, job := range body.Jobs {

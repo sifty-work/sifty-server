@@ -50,6 +50,15 @@ func (f locateFix) board(name, company string, titles ...string) {
 	f.web.Set("https://boards-api.greenhouse.io/v1/boards/"+name+"/jobs", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(body)}})
 }
 
+func (f locateFix) ashbyBoard(slug string, titles ...string) {
+	jobs := make([]string, len(titles))
+	for i, title := range titles {
+		jobs[i] = fmt.Sprintf(`{"id":"job-%d","title":%q,"jobUrl":"https://jobs.ashbyhq.com/%s/550e8400-e29b-41d4-a716-44665544000%d","isListed":true}`, i, title, slug, i)
+	}
+	body := `{"apiVersion":"1","jobs":[` + strings.Join(jobs, ",") + `]}`
+	f.web.Set("https://api.ashbyhq.com/posting-api/job-board/"+slug+"?includeCompensation=true", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(body)}})
+}
+
 func (f locateFix) shortlist(t *testing.T, id int64) {
 	t.Helper()
 	_, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/decision", id), map[string]any{"profile": 1, "from": "inbox", "to": "shortlist"})
@@ -134,6 +143,104 @@ func TestBoardJobOfAnotherTitleOrAnotherCompanyIsNotAnEmployerPage(t *testing.T)
 				return
 			}
 			if a["via"] != "search for employer site" || a["search"] != true || a["url"] != listingURL {
+				t.Fatalf("apply = %v, want the listing offered with a new search", a)
+			}
+		})
+	}
+}
+
+func TestAshbyBoardWithoutOrganizationIsSearchedUnderItsSlug(t *testing.T) {
+	cases := []struct {
+		name, vacancy, found string
+		titles               []string
+	}{
+		{"a title that is the head of the board's", "Platform Lead", "https://jobs.ashbyhq.com/acme-robotics/550e8400-e29b-41d4-a716-446655440000", []string{"Platform Lead - Remote, Worldwide", "Office Manager"}},
+		{"a title with another head", "Data Lead", "", []string{"Platform Lead - Remote, Worldwide", "Office Manager"}},
+		{"two board titles with the same head", "Platform Lead", "", []string{"Platform Lead - Remote, Worldwide", "Platform Lead - Payments"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLocateFix(t)
+			listingURL := "https://jobs.aggregator.example.test/view/3"
+			id := insertFullVacancy(t, f.d, listingURL, tc.vacancy, "Acme Robotics")
+			f.ashbyBoard("acme-robotics", tc.titles...)
+
+			f.shortlist(t, id)
+			f.searched(t, 1)
+			a := f.apply(t, id)
+			if tc.found != "" {
+				if a["via"] != "via employer site" || a["url"] != tc.found {
+					t.Fatalf("apply = %v, want via employer site at %s", a, tc.found)
+				}
+				return
+			}
+			if a["via"] != "search for employer site" || a["url"] != listingURL {
+				t.Fatalf("apply = %v, want the listing offered with a new search", a)
+			}
+		})
+	}
+}
+
+func TestEmployerPageWithJobIdAndNoTokenIsFoundOnTheBoardNamedByItsHost(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		found  string
+	}{
+		{"the board named by the host holds the job", 200, "https://boards.greenhouse.io/example-pay/jobs/7001"},
+		{"the board named by the host does not hold the job", 404, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLocateFix(t)
+			listingURL := "https://jobs.aggregator.example.test/view/5"
+			id := insertFullVacancy(t, f.d, listingURL, "Backend Engineer", "Zenith Works")
+			f.redirect(listingURL, "https://careers.example-pay.test/open-roles?gh_jid=7001")
+			f.web.Set("https://boards-api.greenhouse.io/v1/boards/example-pay/jobs/7001", fetchtest.MapEntry{Response: fetch.Response{Status: tc.status, ContentType: "application/json", Body: []byte(`{"id":7001}`)}})
+
+			f.shortlist(t, id)
+			f.searched(t, 1)
+			a := f.apply(t, id)
+			if tc.found != "" {
+				if a["via"] != "via employer site" || a["url"] != tc.found {
+					t.Fatalf("apply = %v, want via employer site at %s", a, tc.found)
+				}
+				return
+			}
+			if a["via"] != "search for employer site" || a["url"] != listingURL {
+				t.Fatalf("apply = %v, want the listing offered with a new search", a)
+			}
+		})
+	}
+}
+
+func TestBrandIsFoundOnItsParentsBoardByExactTitleThatNamesTheBrand(t *testing.T) {
+	cases := []struct {
+		name, title string
+		titles      []string
+		found       string
+	}{
+		{"the exact title naming the brand is on the parent's board", "Backend Engineer, Bridge", []string{"Office Manager", "Backend Engineer, Bridge"}, "https://boards.greenhouse.io/stripe/jobs/2"},
+		{"the exact title without the brand's name is the parent's own job", "Backend Engineer", []string{"Backend Engineer"}, ""},
+		{"a longer title on the parent's board is not accepted", "Backend Engineer, Bridge", []string{"Backend Engineer, Bridge - Payments"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLocateFix(t)
+			listingURL := "https://jobs.aggregator.example.test/view/9"
+			id := insertFullVacancy(t, f.d, listingURL, tc.title, "Bridge")
+			f.board("stripe", "Stripe", tc.titles...)
+
+			f.shortlist(t, id)
+			f.searched(t, 1)
+			a := f.apply(t, id)
+			if tc.found != "" {
+				if a["via"] != "via employer site" || a["url"] != tc.found {
+					t.Fatalf("apply = %v, want via employer site at %s", a, tc.found)
+				}
+				return
+			}
+			if a["via"] != "search for employer site" || a["url"] != listingURL {
 				t.Fatalf("apply = %v, want the listing offered with a new search", a)
 			}
 		})

@@ -111,10 +111,34 @@ func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
 	}
 	for _, re := range []*regexp.Regexp{embedToken, boardToken} {
 		if m := re.FindSubmatch(resp.Body); m != nil {
-			return Link{URL: "https://boards.greenhouse.io/" + string(m[1]) + "/jobs/" + id, System: "greenhouse", Way: WayListing}, nil
+			return greenhouseLink(string(m[1]), id), nil
 		}
 	}
-	return Link{}, nil
+	return f.hostBoard(ctx, u.Hostname(), id)
+}
+
+func greenhouseLink(token, id string) Link {
+	return Link{URL: "https://boards.greenhouse.io/" + token + "/jobs/" + id, System: "greenhouse", Way: WayListing}
+}
+
+var hostPrefixes = map[string]bool{"www": true, "jobs": true, "careers": true}
+
+func (f Finder) hostBoard(ctx context.Context, host, id string) (Link, error) {
+	labels := strings.Split(strings.ToLower(host), ".")
+	for len(labels) > 2 && hostPrefixes[labels[0]] {
+		labels = labels[1:]
+	}
+	token := labels[0]
+	if len(labels) < 2 || !boardName.MatchString(token) {
+		return Link{}, nil
+	}
+	if _, err := f.Fetcher.Get(ctx, "https://boards-api.greenhouse.io/v1/boards/"+token+"/jobs/"+id, fetch.Opt{Accept: "application/json"}); err != nil {
+		if absent(err) {
+			err = nil
+		}
+		return Link{}, err
+	}
+	return greenhouseLink(token, id), nil
 }
 
 func (f Finder) words(name string) []string {
@@ -148,6 +172,21 @@ func (f Finder) fromBoards(ctx context.Context, v Vacancy) (Link, error) {
 		return Link{}, nil
 	}
 	var first error
+	for brand, e := range employers {
+		if f.key(brand) != company {
+			continue
+		}
+		jobs, err := f.Boards.Jobs(ctx, e.System, e.Board)
+		if err != nil && !absent(err) {
+			first = err
+		}
+		for _, j := range jobs {
+			jt := f.Boards.Norm(j.Title)
+			if jt == title && strings.Contains(" "+jt+" ", " "+f.Boards.Norm(brand)+" ") {
+				return Link{URL: j.URL, System: e.System, Way: WayBoard}, nil
+			}
+		}
+	}
 	tried := map[string]bool{}
 	for _, name := range []string{strings.Join(words, "-"), company} {
 		if tried[name] || !boardName.MatchString(name) {

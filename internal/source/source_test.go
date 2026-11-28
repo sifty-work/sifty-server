@@ -510,28 +510,6 @@ func TestAshby_maps_all_fields(t *testing.T) {
 	}
 }
 
-func TestAshby_company_falls_back_to_board_name(t *testing.T) {
-	apiURL := "https://api.ashbyhq.com/posting-api/job-board/nexgen?includeCompensation=true"
-	m := fetchtest.NewMap()
-	m.Set(apiURL, fetchtest.MapEntry{
-		Response: fetch.Response{URL: apiURL, Status: 200, Body: mustReadFile(t, "testdata/ashby.json")},
-	})
-	mod, site := source.For(mustParseURL(t, "https://jobs.ashbyhq.com/nexgen"))
-	postings, err := mod.List(context.Background(), m, site)
-	if err != nil {
-		t.Fatalf("List error: %v", err)
-	}
-	if len(postings) == 0 {
-		t.Fatal("no postings")
-	}
-	if postings[0].Company != "NexGen AI" {
-		t.Errorf("company = %q, want NexGen AI (org name from API)", postings[0].Company)
-	}
-	if !postings[0].CompanyGuessed {
-		t.Error("CompanyGuessed should be true without source name")
-	}
-}
-
 func TestGetro_cents_become_whole_amounts(t *testing.T) {
 	body := mustReadFile(t, "testdata/getro.html")
 	addr := "https://jobs.framework.ventures/jobs"

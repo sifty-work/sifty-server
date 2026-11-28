@@ -17,6 +17,7 @@ const (
 	StateRead        = "read"
 	StateEmpty       = "empty"
 	StateUnreadable  = "unreadable"
+	StateClosed      = "closed"
 	StateUnsupported = "unsupported"
 )
 

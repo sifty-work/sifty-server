@@ -48,3 +48,8 @@ func text(v any) string {
 	}
 	return strings.Join(strings.Fields(s), " ")
 }
+
+func isNull(v any, path, decode string) bool {
+	r := walk(v, path, decode)
+	return len(r) == 1 && r[0] == nil
+}

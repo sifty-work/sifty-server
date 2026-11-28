@@ -18,6 +18,10 @@ func (e Unreadable) Error() string {
 	return fmt.Sprintf("formread: the %s form could not be read: %s", e.System, e.Reason)
 }
 
+type Closed struct{ System string }
+
+func (e Closed) Error() string { return fmt.Sprintf("formread: the %s posting is closed", e.System) }
+
 type Reader struct {
 	fetcher   fetch.Fetcher
 	templates Templates
@@ -44,6 +48,9 @@ func (r *Reader) Read(ctx context.Context, page string) (Form, error) {
 	var root any
 	var fields []Field
 	ok = dec.Decode(&root) == nil
+	if ok && t.Gone != "" && isNull(root, t.Gone, t.Decode) {
+		return Form{}, Closed{System: t.System}
+	}
 	if ok {
 		fields, ok = t.read(root)
 	}
