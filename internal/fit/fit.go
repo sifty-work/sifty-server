@@ -253,7 +253,13 @@ func noGoals(g candidate.GoalsView) bool {
 		(g.Compensation == nil || g.Compensation.CashMin == nil || *g.Compensation.CashMin <= 0)
 }
 
+var listCriteria = []string{"location", "work_mode", "engagement", "hours", "domain"}
+
 func tileLine(cs []Criterion, name string, stated bool) (string, string, string) {
+	free := neutral
+	if stated && slices.Contains(listCriteria, name) {
+		free = "✓"
+	}
 	for _, c := range cs {
 		if c.Name != name {
 			continue
@@ -264,7 +270,7 @@ func tileLine(cs []Criterion, name string, stated bool) (string, string, string)
 		case c.Outcome == Mismatch:
 			return c.Reason, "✕", c.Bucket
 		case c.Outcome == Skipped && c.Reason != "":
-			return c.Reason, neutral, ""
+			return c.Reason, free, ""
 		case c.Outcome == Unknown && c.Reason != "":
 			return c.Reason, "?", ""
 		case c.Outcome == Unknown && stated:
@@ -272,7 +278,7 @@ func tileLine(cs []Criterion, name string, stated bool) (string, string, string)
 		}
 	}
 	if stated {
-		return "No preference stated", neutral, ""
+		return "No preference stated", free, ""
 	}
 	return notStated, "?", ""
 }

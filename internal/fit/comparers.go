@@ -385,7 +385,7 @@ func domainTile(v Vacancy, p ProfileView, cs []Criterion) []Tile {
 	}
 	t := Tile{Name: "Domain", Value: notStated, Verdict: neutral}
 	if len(v.Domains) > 0 {
-		t.Value, t.Line = strings.Join(domainLabels(v.Domains), " · "), "Read by the model"
+		t.Value, t.Line, t.Verdict = strings.Join(domainLabels(v.Domains), " · "), "Read by the model", "✓"
 	}
 	if goal {
 		line, verdict, bucket := tileLine(cs, "domain", len(v.Domains) > 0)
