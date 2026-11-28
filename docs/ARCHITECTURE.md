@@ -171,7 +171,7 @@ type Response struct { Text string; InTokens, OutTokens int }
 | Table | Holds |
 |---|---|
 | `vacancy` | id, identity, title, company, addresses, location, tags, `source_fields`, dates, first and last seen, `seen_at`, apply address, `content_hash`, `version`, text state, `detail_requested_at`, `body` (sanitised HTML, compressed) |
-| `vacancy_fts` | contentless full-text index (`content=''`, `contentless_delete=1`), three columns `title`, `tags`, `text`; each column holds the pre-normalised text (lowercased, non-word runs collapsed to one space, padded with leading and trailing space) so that a phrase query with its own padding matches whole words |
+| `vacancy_fts` | contentless full-text index (`content=''`, `contentless_delete=1`), three columns `title`, `tags`, `text`; each column holds the pre-normalised text (lowercased, non-word runs collapsed to one space, padded with leading and trailing space) so that a phrase query with its own padding matches whole words; a collection run that added or changed a vacancy and a retention run that removed one end by merging the index's segments (`optimize`, about 0.2 s), which halves the cost of a match and keeps the profile's visibility pass inside the list budget |
 | `vacancy_source` | where and under which address a vacancy was seen |
 | `vacancy_alias` | old id → id after a merge |
 | `tombstone` | canonical address of a removed vacancy, or a legacy hash: the SHA-256 of an address under the previous application's canonical rule, `listing.LegacyKey`, which the catalogue checks next to the new canonical address |

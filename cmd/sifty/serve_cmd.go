@@ -373,6 +373,11 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 		j.Progress(done+1, len(ids), "")
 	}
 	log.Info("retention: removed expired and old undecided vacancies", "count", len(ids))
+	if len(ids) > 0 {
+		if err := cat.OptimizeIndex(ctx); err != nil {
+			log.Warn("retention: optimize index", "error", err)
+		}
+	}
 
 	modelCallCutoff := now.UTC().Add(-90 * 24 * time.Hour)
 	if _, err := database.ExecContext(ctx, `DELETE FROM model_call WHERE created_at < ?`, modelCallCutoff.Format(time.RFC3339)); err != nil {

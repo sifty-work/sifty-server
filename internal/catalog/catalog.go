@@ -533,6 +533,13 @@ func tombstoneKeys(canonURL, rawURL, applyURL string) []string {
 	return keys
 }
 
+func (c *Catalog) OptimizeIndex(ctx context.Context) error {
+	if _, err := c.db.ExecContext(ctx, `INSERT INTO vacancy_fts(vacancy_fts) VALUES('optimize')`); err != nil {
+		return fmt.Errorf("catalog: optimize index: %w", err)
+	}
+	return nil
+}
+
 func dropVacancy(ctx context.Context, tx *sql.Tx, id int64) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM vacancy_alias WHERE new_id=?`, id); err != nil {
 		return fmt.Errorf("catalog: drop: aliases %d: %w", id, err)

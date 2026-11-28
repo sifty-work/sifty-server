@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -182,6 +183,24 @@ func profileVisibility(ctx context.Context, database *db.DB, profileID int64) (c
 	return candidate.Visibility(p), nil
 }
 
+func visibleIDs(ctx context.Context, database *db.DB, vis candidate.Filter) (candidate.Filter, error) {
+	rows, err := database.QueryContext(ctx, `SELECT v.id FROM vacancy v WHERE `+vis.SQL, vis.Args...)
+	if err != nil {
+		return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	encoded, _ := json.Marshal(ids)
+	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{string(encoded)}}, rows.Err()
+}
+
 func buildCounts(cm map[string]int) Counts {
 	return Counts{
 		Inbox:     cm["inbox"],
@@ -232,6 +251,10 @@ func rowAndCounts(ctx context.Context, database *db.DB, now func() time.Time, pr
 
 func list(ctx context.Context, database *db.DB, now func() time.Time, profileID int64, stage, q, sort string, f Filters, limit, offset int, r fit.Rules) ([]Row, Counts, []SourceCount, int, int, error) {
 	vis, err := profileVisibility(ctx, database, profileID)
+	if err != nil {
+		return nil, Counts{}, nil, 0, 0, err
+	}
+	vis, err = visibleIDs(ctx, database, vis)
 	if err != nil {
 		return nil, Counts{}, nil, 0, 0, err
 	}

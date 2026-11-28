@@ -87,7 +87,7 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 	}
 	seenURLs := make(map[string]bool)
 	var mu sync.Mutex
-	var doneCount, failedCount int
+	var doneCount, failedCount, changed int
 
 	var wg sync.WaitGroup
 	for _, g := range groups {
@@ -211,6 +211,7 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 
 				mu.Lock()
 				doneCount++
+				changed += cntNew + cntUpdated
 				if listErr != nil {
 					failedCount++
 				}
@@ -220,6 +221,12 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 		}()
 	}
 	wg.Wait()
+
+	if changed > 0 {
+		if err := c.catalog.OptimizeIndex(ctx); err != nil {
+			c.log.Warn("collect: optimize index", "error", err)
+		}
+	}
 
 	if failedCount > 0 && failedCount == len(enabled) {
 		return ErrEverySourceFailed
