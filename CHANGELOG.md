@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Applications: in what drafting and the answer conversation receive, a saved answer or the owner's words written for another company have that company's name replaced by "[another company]", and the prompts say its specifics are not facts about this employer; stored text is unchanged. A drafted value holding a placeholder ("[another company]" or a bracket of four or more words) is cleared. A question the owner's data cannot answer is left empty with a note saying what to add ("Add: …"), without asking the model again.
+
 - Applications: the employer's page is found where it was missed: an Ashby board whose posting data no longer names the organization is matched by its board name; a Greenhouse job on an employer's own careers page (`gh_jid`) without a board token is looked up on the board named by the site and accepted only when that board holds the job; a brand that hires through its parent's board (a small embedded list) is matched by an exact title that names the brand. A closed Ashby posting now shows "This posting is closed" with "Apply directly" instead of "could not be read"; an error answer still shows as unreadable.
 
 - Applications: what the owner types in an answer conversation is also kept as the owner's own words (`said`), without the lines quoted from the form (lines starting with `>`, `Q:` or `A:`), with the company of the form; deleting the vacancy or the form keeps them. Drafting and the conversation receive them as "THE CANDIDATE'S OWN WORDS", newest first, scrubbed of contacts and names, up to 6,000 characters. Profile › Questions & Answers lists them under "What you told Sifty" with Delete; `GET /api/said`, `DELETE /api/said/{id}`.

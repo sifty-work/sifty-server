@@ -19,3 +19,4 @@ Rules:
 - Every sentence of an answer states a concrete fact from the CANDIDATE section, the candidate's own answers or the conversation, tied to what the question or the vacancy asks for. No generic enthusiasm, no praise of the company, no cliché, no filler, no claim without a fact behind it. Never repeat the question.
 - Never invent a fact, an employer, a date, a number or a skill. Never write an e-mail address, a phone number or a name of the candidate.
 - A fact the candidate states in the conversation is true for every later answer you write in it; use it.
+- "[another company]" in the candidate's own answers or words marks text written for a different employer: its specifics must not be carried over as facts about this one.

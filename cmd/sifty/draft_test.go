@@ -22,6 +22,7 @@ type drafting struct {
 	prompts []string
 	team    string
 	empty   bool
+	note    string
 }
 
 func (m *drafting) Complete(_ context.Context, r models.Request) (models.Response, error) {
@@ -36,9 +37,9 @@ func (m *drafting) Complete(_ context.Context, r models.Request) (models.Respons
 		story = ""
 	}
 	return models.Response{Text: fmt.Sprintf(`{"answers":[
-{"key":"story","skip":false,"values":[`+story+`],"evidence":"Payment systems engineer.","note":"","use":""},
+{"key":"story","skip":false,"values":[`+story+`],"evidence":"Payment systems engineer.","note":%q,"use":""},
 {"key":"team","skip":false,"values":[%q],"evidence":"","note":"","use":""},
-{"key":"mailbox","skip":false,"values":["wrong@example.test"],"evidence":"","note":"","use":"email"}]}`, m.team)}, nil
+{"key":"mailbox","skip":false,"values":["wrong@example.test"],"evidence":"","note":"","use":"email"}]}`, m.note, m.team)}, nil
 }
 
 func (m *drafting) asked() []string {
@@ -228,20 +229,34 @@ func TestPreparationOnPaidProviderIsRefusedBeforeAnyRequestWhileBulkWorkIsNotAll
 	}
 }
 
-func TestOpenQuestionLeftEmptyIsAskedAgainExactlyOnce(t *testing.T) {
-	f, m := draftingFix(t, "Platform")
-	m.empty = true
-	f.shortlist(t)
-	f.settled(t)
+func TestOpenQuestionLeftEmptyIsAskedAgainExactlyOnceUnlessItsNoteSaysWhatToAdd(t *testing.T) {
+	for _, c := range []struct {
+		note     string
+		calls    int
+		wantNote string
+	}{{"", 2, ""}, {"Add: a project where you used Kafka", 1, "Add: a project where you used Kafka"}} {
+		t.Run(c.note, func(t *testing.T) {
+			f, m := draftingFix(t, "Platform")
+			m.empty, m.note = true, c.note
+			f.shortlist(t)
+			f.settled(t)
 
-	prompts := m.asked()
-	if len(prompts) != 2 {
-		t.Fatalf("drafting calls = %d, want 2", len(prompts))
-	}
-	if second := prompts[1][strings.Index(prompts[1], "\nQUESTIONS\n"):]; !strings.Contains(second, "Tell us about a hard project") || strings.Contains(second, "Team preference") {
-		t.Errorf("the second call must ask only the question left empty: %q", second)
-	}
-	if vals, _ := f.field(t, "story")["values"].([]any); len(vals) != 0 {
-		t.Errorf("story = %v, want no answer after two empty replies", vals)
+			prompts := m.asked()
+			if len(prompts) != c.calls {
+				t.Fatalf("drafting calls = %d, want %d", len(prompts), c.calls)
+			}
+			if c.calls == 2 {
+				if second := prompts[1][strings.Index(prompts[1], "\nQUESTIONS\n"):]; !strings.Contains(second, "Tell us about a hard project") || strings.Contains(second, "Team preference") {
+					t.Errorf("the second call must ask only the question left empty: %q", second)
+				}
+			}
+			story := f.field(t, "story")
+			if vals, _ := story["values"].([]any); len(vals) != 0 {
+				t.Errorf("story = %v, want no answer", story)
+			}
+			if story["note"] != orElse(c.wantNote, "Sifty has no answer for this yet") {
+				t.Errorf("story note = %v, want %q", story["note"], orElse(c.wantNote, "Sifty has no answer for this yet"))
+			}
+		})
 	}
 }

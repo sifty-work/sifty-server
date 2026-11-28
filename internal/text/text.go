@@ -1,6 +1,7 @@
 package text
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -88,4 +89,37 @@ func LocateQuote(source, quote string) (start, end int, ok bool) {
 	last := hay.offsets[at+len(needle.str)-1]
 	_, sz := utf8.DecodeRuneInString(source[last:])
 	return hay.offsets[at], last + sz, true
+}
+
+func Spans(source, phrase string) [][2]int {
+	want := strings.Fields(Key(phrase))
+	hay := fold(source)
+	type word struct {
+		key      string
+		from, to int
+	}
+	var words []word
+	start := -1
+	for i, r := range hay.str + " " {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if start < 0 {
+				start = i
+			}
+		} else if start >= 0 {
+			words = append(words, word{strings.ToLower(hay.str[start:i]), start, i})
+			start = -1
+		}
+	}
+	var spans [][2]int
+	for i := 0; len(want) > 0 && i+len(want) <= len(words); {
+		if !slices.EqualFunc(want, words[i:i+len(want)], func(w string, x word) bool { return w == x.key }) {
+			i++
+			continue
+		}
+		last := hay.offsets[words[i+len(want)-1].to-1]
+		_, size := utf8.DecodeRuneInString(source[last:])
+		spans = append(spans, [2]int{hay.offsets[words[i].from], last + size})
+		i += len(want)
+	}
+	return spans
 }

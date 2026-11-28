@@ -13,9 +13,12 @@ import (
 )
 
 const (
-	noteBadChoice = "The drafted answer is not one of the options"
-	noteNotAbout  = "Not drafted: this does not ask about you. It asks: "
+	noteBadChoice   = "The drafted answer is not one of the options"
+	noteNotAbout    = "Not drafted: this does not ask about you. It asks: "
+	notePlaceholder = "Add: the fact this answer needs"
 )
+
+var placeholder = regexp.MustCompile(`(?i)\[another company\]|\[\p{L}+(?: \p{L}+){3,}\]`)
 
 type Drafter struct{ Model models.Model }
 
@@ -109,6 +112,8 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known) (Answer, bool) {
 	switch {
 	case r.Skip:
 		return Answer{Note: noteNotAbout + note}, true
+	case len(values) == 0 && strings.HasPrefix(note, "Add:"):
+		return Answer{Note: note}, true
 	case len(values) == 0:
 		return Answer{}, false
 	case isChoice(fl.Kind, fl.Options):
@@ -121,7 +126,14 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known) (Answer, bool) {
 		}
 		return Answer{Note: noteBadChoice}, true
 	}
-	return Answer{Values: []string{strings.Join(values, " ")}, Source: SourceDrafted, Note: note, Evidence: r.Evidence}, true
+	joined := strings.Join(values, " ")
+	if placeholder.MatchString(joined) {
+		if note == "" {
+			note = notePlaceholder
+		}
+		return Answer{Note: note}, true
+	}
+	return Answer{Values: []string{joined}, Source: SourceDrafted, Note: note, Evidence: r.Evidence}, true
 }
 
 func usable(k Known) string {
@@ -142,7 +154,7 @@ func Context(v Vacancy, k Known) string {
 	var own []string
 	for _, q := range k.QA {
 		if key := keyOf(q.Question, "", nil); strings.TrimSpace(q.Answer) != "" && leftOpen(key) {
-			own = append(own, "Q: "+q.Question+"\nA: "+q.Answer)
+			own = append(own, maskCompany("Q: "+q.Question+"\nA: "+q.Answer, q.Company, v.Company))
 		}
 	}
 	if len(own) > 0 {
@@ -151,7 +163,7 @@ func Context(v Vacancy, k Known) string {
 	var words []string
 	room := saidLimit
 	for _, w := range k.Said {
-		r := []rune(w.Text)
+		r := []rune(maskCompany(w.Text, w.Company, v.Company))
 		if len(r) > saidLimit {
 			r = r[:saidLimit]
 		}

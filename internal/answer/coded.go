@@ -2,6 +2,7 @@ package answer
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/formread"
@@ -15,6 +16,7 @@ const (
 	noteFile        = "Attach this file to the form yourself"
 	noteCV          = "Attach your CV to the form yourself"
 	noteNoAnswerYet = "Sifty has no answer for this yet"
+	anotherCompany  = "[another company]"
 )
 
 type Coded struct {
@@ -90,7 +92,37 @@ func companyName(company string) string {
 
 func aboutOtherCompany(q QA, company string) bool {
 	own := companyName(q.Company)
-	return own != "" && own != companyName(company) && strings.Contains(" "+text.Key(q.Answer)+" ", " "+own+" ")
+	return own != "" && own != companyName(company) && len(text.Spans(q.Answer, own)) > 0
+}
+
+var legalTail = regexp.MustCompile(`^[^\p{L}\p{N}]+([\p{L}\p{N}]+)`)
+
+func nameSpans(s, company string) [][2]int {
+	spans := text.Spans(s, companyName(company))
+	for i := range spans {
+		for {
+			m := legalTail.FindStringSubmatchIndex(s[spans[i][1]:])
+			if m == nil || !vocab.legal[text.Key(s[spans[i][1]+m[2]:spans[i][1]+m[3]])] {
+				break
+			}
+			spans[i][1] += m[3]
+		}
+	}
+	return spans
+}
+
+func maskCompany(s, written, company string) string {
+	if companyName(written) == "" || companyName(written) == companyName(company) {
+		return s
+	}
+	var sb strings.Builder
+	last := 0
+	for _, sp := range nameSpans(s, written) {
+		sb.WriteString(s[last:sp[0]] + anotherCompany)
+		last = sp[1]
+	}
+	sb.WriteString(s[last:])
+	return sb.String()
 }
 
 func Open(fl formread.Field, known Known, company string) bool {

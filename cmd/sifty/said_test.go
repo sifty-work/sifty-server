@@ -133,3 +133,28 @@ func TestConversationWordsReachTheModelWithoutTheCandidatesNamesEmailAndPhone(t 
 		}
 	}
 }
+
+func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndReachTheSameCompanyUnchanged(t *testing.T) {
+	f, m := speakingFix(t)
+	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
+	f.saveAnswer(t, acme, "story", []string{"I like Acme Pay's wallet focus, note-qa-acme."})
+	f.chat(t, acme, "ACME PAY Inc. ran my incident review, note-said-acme.", "story", nil)
+
+	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
+	f.chat(t, beta, "Make it shorter.", "story", nil)
+	for name, prompt := range map[string]string{"drafting": m.lastDraft(), "conversation": m.lastChat()} {
+		_, prompt, _ = strings.Cut(prompt, "\nVACANCY\nTitle:")
+		if strings.Contains(strings.ToLower(prompt), "acme pay") {
+			t.Errorf("the %s prompt of another company's form holds the name: %q", name, prompt)
+		}
+		if !strings.Contains(prompt, "[another company]") || !strings.Contains(prompt, "wallet focus, note-qa-acme") || !strings.Contains(prompt, "incident review, note-said-acme") {
+			t.Errorf("the %s prompt must hold the entries with the mask in place of the name: %q", name, prompt)
+		}
+	}
+
+	f.another(t, ashbyPageOf(3), "Acme Pay Inc.")
+	_, draft, _ := strings.Cut(m.lastDraft(), "\nVACANCY\nTitle:")
+	if !strings.Contains(draft, "I like Acme Pay's wallet focus, note-qa-acme.") || !strings.Contains(draft, "ACME PAY Inc. ran my incident review, note-said-acme.") || strings.Contains(draft, "[another company]") {
+		t.Errorf("the drafting prompt of the same company must hold the entries as they are: %q", draft)
+	}
+}
