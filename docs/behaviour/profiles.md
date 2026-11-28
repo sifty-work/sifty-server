@@ -28,7 +28,7 @@ What the user gets: one set of facts about themselves (My data), several profile
 
 ## Tabs
 
-Files (with a badge counting suggestions to review), Profile (opened by default), and Questions & Answers.
+Files (with a badge counting suggestions to review), Profile (opened by default), and Facts, Questions & Answers.
 
 ## Profile tab: Search setup
 
@@ -57,8 +57,6 @@ Files (with a badge counting suggestions to review), Profile (opened by default)
 **Skills.** Chips coloured by level with a legend (Beginner, Proficient, Expert); the tooltip shows the level and where the skill came from. Editing shows rows of name and level, "+ Add skill" and ×. "Copy all skills to search" adds the skill names to the active profile's Words, skipping duplicates. Errors: "Skill N: enter a name", ""X" is both in your skills and among the skills you do not have", and a duplicate name.
 
 **Skills you do not have**: chips with ×.
-
-**Confirmed by you**: "You have: …" and "You do not have: …" chips marked ✓ or ✕, and free-text facts, each with ×; "+ Add a fact" adds a free-text fact. "You have" and "You do not have" decide requirements (see `assessment.md`); free-text facts are read only by the Shortlist check and application preparation. The vacancy page also writes here: + on a requirement offers a choice when the requirement names alternatives ("Go or Rust", "A/B"), adds known skills at level Proficient, splitting a list, and otherwise adds "You have: …"; − adds skills the user does not have or "You do not have: …".
 
 **Experience:** company, role, start and end month and year, "Currently working here" (which disables the end), a Markdown summary, "Remove this role" and "+ Add role". Read mode shows "title · company" and dates ending in "– Present".
 
@@ -89,7 +87,9 @@ Files (with a badge counting suggestions to review), Profile (opened by default)
 - Personal facts (skills, experience, languages) go to My data; target facts (roles, compensation) go to the active profile.
 - Accept answers at once; the recomputation runs in the background.
 
-## Questions & Answers tab
+## Facts, Questions & Answers tab
+
+First, **Confirmed by you** (shown when it has entries): "You have: …" and "You do not have: …" chips marked ✓ or ✕, and free-text facts, each with ×; "+ Add a fact" adds a free-text fact. "You have" and "You do not have" decide requirements (see `assessment.md`); free-text facts are read only by the Shortlist check and application preparation. The vacancy page also writes here: + on a requirement offers a choice when the requirement names alternatives ("Go or Rust", "A/B"), adds known skills at level Proficient, splitting a list, and otherwise adds "You have: …"; − adds skills the user does not have or "You do not have: …".
 
 A list of questions with their answers, shared by all profiles: Edit, Delete and "Add an answer". Application preparation writes to the same list (see `application.md`). An item written by preparation remembers the company of the vacancy it was saved for; the list does not show it, and it only keeps an answer that names its company out of another company's form.
 
