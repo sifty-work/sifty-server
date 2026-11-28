@@ -2,6 +2,7 @@ package formread
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/url"
 	"time"
@@ -11,6 +12,8 @@ import (
 )
 
 const SystemPage = "page"
+
+var ErrChangedElsewhere = apperr.Conflict{Message: "This answer was changed elsewhere"}
 
 type Subject struct {
 	ID      int64
@@ -68,29 +71,58 @@ func Merge(ctx context.Context, database *db.DB, vacancy int64, page string, fie
 }
 
 func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Field) error {
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, f := range fields {
 		values, _ := json.Marshal(append([]string{}, f.Values...))
-		if _, err := database.ExecContext(ctx,
+		res, err := tx.ExecContext(ctx,
 			`UPDATE application_field SET answer=?, source=?, note=?, evidence=?, revision=revision+1
 			 WHERE form=? AND key=? AND source<>? AND (answer<>? OR source<>? OR note<>? OR evidence<>?)`,
-			string(values), f.Source, f.Note, f.Evidence, form, f.ID, SourceUser, string(values), f.Source, f.Note, f.Evidence); err != nil {
+			string(values), f.Source, f.Note, f.Evidence, form, f.ID, SourceUser, string(values), f.Source, f.Note, f.Evidence)
+		if err != nil {
 			return err
 		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			if err := appendVersion(ctx, tx, form, f.ID, string(values), f.Source); err != nil {
+				return err
+			}
+		}
 	}
-	return nil
+	return tx.Commit()
 }
 
-func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, values []string, revision int64) error {
+func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, values []string, revision int64, source string) error {
+	if source != SourceUser && source != SourceDrafted {
+		return apperr.Invalid{Message: "The source of an answer is user or drafted."}
+	}
 	encoded, _ := json.Marshal(append([]string{}, values...))
-	res, err := database.ExecContext(ctx,
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := edit(ctx, tx, vacancy, key, string(encoded), source, revision); err != nil {
+		return err
+	}
+	if err := appendVersion(ctx, tx, vacancy, key, string(encoded), source); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source string, revision int64) error {
+	res, err := tx.ExecContext(ctx,
 		`UPDATE application_field SET answer=?, source=?, note='', evidence='', revision=revision+1
 		 WHERE form=? AND key=? AND revision=?`,
-		string(encoded), SourceUser, vacancy, key, revision)
+		encoded, source, vacancy, key, revision)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return apperr.Conflict{Message: "This answer was changed elsewhere"}
+		return ErrChangedElsewhere
 	}
 	return nil
 }

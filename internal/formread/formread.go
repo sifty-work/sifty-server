@@ -11,16 +11,18 @@ const (
 )
 
 type Field struct {
-	ID       string   `json:"key"`
-	Label    string   `json:"label"`
-	Kind     string   `json:"kind"`
-	Required bool     `json:"required"`
-	Options  []string `json:"options"`
-	Values   []string `json:"values"`
-	Source   string   `json:"source"`
-	Note     string   `json:"note"`
-	Evidence string   `json:"evidence"`
-	Revision int64    `json:"revision"`
+	ID       string    `json:"key"`
+	Label    string    `json:"label"`
+	Kind     string    `json:"kind"`
+	Required bool      `json:"required"`
+	Options  []string  `json:"options"`
+	Values   []string  `json:"values"`
+	Source   string    `json:"source"`
+	Note     string    `json:"note"`
+	Evidence string    `json:"evidence"`
+	Revision int64     `json:"revision"`
+	Versions []Version `json:"versions"`
+	Version  int       `json:"version"`
 }
 
 type Form struct {

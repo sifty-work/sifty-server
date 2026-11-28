@@ -36,6 +36,9 @@ func ViewOf(ctx context.Context, database *db.DB, vacancy int64) (ApplicationVie
 	v := ApplicationView{System: stored.System, Fields: []Field{}}
 	if stored.State == StateRead {
 		v.Fields = stored.Fields
+		if err := attachVersions(ctx, database, vacancy, v.Fields); err != nil {
+			return ApplicationView{}, err
+		}
 	}
 	switch {
 	case job == "queued" || job == "running":

@@ -506,18 +506,14 @@ func SaidItems(ctx context.Context, database *db.DB) ([]SaidItem, error) {
 	return selectSaid(ctx, database)
 }
 
-func SaveSaid(ctx context.Context, database *db.DB, message, company string, at time.Time) error {
-	var kept []string
-	for _, line := range strings.Split(message, "\n") {
-		if t := strings.TrimSpace(line); !strings.HasPrefix(t, ">") && !strings.HasPrefix(t, "Q:") && !strings.HasPrefix(t, "A:") {
-			kept = append(kept, line)
-		}
-	}
-	words := strings.TrimSpace(strings.Join(kept, "\n"))
+func SaveSaid(ctx context.Context, database *db.DB, fact, company string, at time.Time) (SaidItem, error) {
+	words := strings.TrimSpace(fact)
 	if words == "" {
-		return nil
+		return SaidItem{}, apperr.Invalid{Message: "The fact is empty."}
 	}
-	return insertSaid(ctx, database, words, company, at.UTC().Format(time.RFC3339))
+	now := at.UTC().Format(time.RFC3339)
+	id, err := insertSaid(ctx, database, words, company, now)
+	return SaidItem{ID: id, Text: words, Company: company, CreatedAt: now}, err
 }
 
 func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, error) {

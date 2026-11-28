@@ -207,9 +207,8 @@ func selectSaid(ctx context.Context, database *db.DB) ([]SaidItem, error) {
 	})
 }
 
-func insertSaid(ctx context.Context, database *db.DB, text, company, now string) error {
-	_, err := run(ctx, database, "save said", `INSERT INTO said (text, company, created_at) VALUES (?, ?, ?)`, text, company, now)
-	return err
+func insertSaid(ctx context.Context, database *db.DB, text, company, now string) (int64, error) {
+	return insertRow(ctx, database, "save said", `INSERT INTO said (text, company, created_at) VALUES (?, ?, ?)`, text, company, now)
 }
 
 func deleteSaid(ctx context.Context, database *db.DB, id int64) error {

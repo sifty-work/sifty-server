@@ -1,10 +1,11 @@
 {
   "type": "object",
   "properties": {
-    "comment": {"type": "string"},
-    "field":   {"type": "string"},
-    "values":  {"type": "array", "items": {"type": "string"}}
+    "values":   {"type": "array", "items": {"type": "string"}},
+    "note":     {"type": "string"},
+    "question": {"type": "string"},
+    "facts":    {"type": "array", "items": {"type": "string"}}
   },
-  "required": ["comment", "field", "values"],
+  "required": ["values", "note", "question", "facts"],
   "additionalProperties": false
 }

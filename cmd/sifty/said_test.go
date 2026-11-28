@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -12,23 +13,33 @@ import (
 )
 
 type speaking struct {
-	mu     sync.Mutex
-	drafts []string
-	chats  []string
+	mu      sync.Mutex
+	drafts  []string
+	revises []string
+	reply   string
+	noDraft bool
 }
+
+const plainRevision = `{"values":["Rewritten."],"note":"Rewrote it.","question":"","facts":[]}`
 
 func (m *speaking) Complete(_ context.Context, r models.Request) (models.Response, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	switch {
-	case strings.Contains(r.Prompt, "\nQUESTIONS OF THE FORM\n"):
-		m.chats = append(m.chats, r.Prompt)
-		return models.Response{Text: `{"comment":"Done.","field":"","values":[]}`}, nil
-	case strings.Contains(r.Prompt, "\nQUESTIONS\n"):
+	case strings.Contains(r.Prompt, "\nQUESTION OF THE FORM\n"):
+		m.revises = append(m.revises, r.Prompt)
+		return models.Response{Text: cmp.Or(m.reply, plainRevision)}, nil
+	case strings.Contains(r.Prompt, "\nQUESTIONS\n") && !m.noDraft:
 		m.drafts = append(m.drafts, r.Prompt)
-		return models.Response{Text: `{"answers":[{"key":"story","skip":false,"values":["I built payment systems."],"evidence":"","note":"","use":""}]}`}, nil
+		return models.Response{Text: `{"answers":[{"key":"story","skip":false,"values":["I built payment systems."],"evidence":"","note":"","use":""},{"key":"team","skip":false,"values":["Product"],"evidence":"","note":"","use":""}]}`}, nil
 	}
 	return models.Response{Text: `{"answers":[]}`}, nil
+}
+
+func (m *speaking) say(reply string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reply = reply
 }
 
 func (m *speaking) lastDraft() string {
@@ -37,10 +48,16 @@ func (m *speaking) lastDraft() string {
 	return m.drafts[len(m.drafts)-1]
 }
 
-func (m *speaking) lastChat() string {
+func (m *speaking) lastRevise() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.chats[len(m.chats)-1]
+	return m.revises[len(m.revises)-1]
+}
+
+func (m *speaking) revised() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.revises)
 }
 
 func speakingFix(t *testing.T) (formFix, *speaking) {
@@ -70,13 +87,13 @@ func ashbyPageOf(n int) string {
 	return fmt.Sprintf("https://jobs.ashbyhq.com/acme/%d0000000-0000-4000-8000-000000000000", n)
 }
 
-func TestConversationWordsAreKeptWithoutQuotesSurviveTheirVacancyAndReachAnotherFormsDraftUntilDeletedAndOldestFallOutOfTheLimit(t *testing.T) {
+func TestFactsAreKeptSurviveTheirVacancyAndReachAnotherFormsDraftUntilDeletedAndOldestFallOutOfTheLimit(t *testing.T) {
 	f, m := speakingFix(t)
-	f.chat(t, f.vacancy, "> Q: Tell us about a hard project\n> A: I built payment systems quoted-marker.\n>\n>   Second paragraph quoted-marker.\n\nI also ran an incident review for a carrier, note-said-01.", "story", nil)
-	f.chat(t, f.vacancy, "> Q: Why this team?\n> A: quoted-marker again\n>\n> more quoted-marker", "story", nil)
+	f.revise(t, m, f.vacancy, "I also ran an incident review for a carrier.", factsReply("I also ran an incident review for a carrier, note-said-01."))
+	f.revise(t, m, f.vacancy, "Make it shorter.", plainRevision)
 	items := f.said(t)
 	if len(items) != 1 || items[0]["text"] != "I also ran an incident review for a carrier, note-said-01." || items[0]["company"] != "Stackworks" {
-		t.Fatalf("kept words = %v, want the one message without its quote lines", items)
+		t.Fatalf("kept words = %v, want the one fact", items)
 	}
 
 	if _, status := apiSend(t, http.MethodDelete, f.base, fmt.Sprintf("/api/vacancies/%d?profile=1", f.vacancy), nil); status != http.StatusOK {
@@ -88,8 +105,8 @@ func TestConversationWordsAreKeptWithoutQuotesSurviveTheirVacancyAndReachAnother
 
 	second := f.another(t, ashbyPageOf(1), "Beta Inc")
 	draft := m.lastDraft()
-	if !strings.Contains(draft, "\nTHE CANDIDATE'S OWN WORDS\n") || !strings.Contains(draft, "note-said-01") || strings.Contains(draft, "quoted-marker") {
-		t.Errorf("the drafting prompt of another form must hold the words and no quote: %q", draft)
+	if !strings.Contains(draft, "\nTHE CANDIDATE'S OWN WORDS\n") || !strings.Contains(draft, "note-said-01") {
+		t.Errorf("the drafting prompt of another form must hold the words: %q", draft)
 	}
 
 	id := items[0]["id"].(float64)
@@ -104,25 +121,22 @@ func TestConversationWordsAreKeptWithoutQuotesSurviveTheirVacancyAndReachAnother
 		t.Errorf("a deleted entry reached the next drafting prompt: %q", draft)
 	}
 
-	f.chat(t, second, "note-old "+strings.Repeat("padding ", 800), "story", nil)
-	f.chat(t, second, "note-new", "story", nil)
+	f.revise(t, m, second, "old", factsReply("note-old "+strings.Repeat("padding ", 800)))
+	f.revise(t, m, second, "new", factsReply("note-new"))
 	f.another(t, ashbyPageOf(3), "Delta Inc")
 	if draft := m.lastDraft(); !strings.Contains(draft, "note-new") || strings.Contains(draft, "note-old") {
 		t.Errorf("the words over the limit must leave the oldest out of the prompt")
 	}
 }
 
-func TestConversationWordsReachTheModelWithoutTheCandidatesNamesEmailAndPhone(t *testing.T) {
+func TestFactsReachTheModelWithoutTheCandidatesNamesEmailAndPhone(t *testing.T) {
 	f, m := speakingFix(t)
 	f.send(t, http.MethodPatch, "/api/me", map[string]any{"legalName": "Rowan Quill", "email": "rowan@example.test", "phone": "+000 000 0000"})
-	f.chat(t, f.vacancy, "I'm Rowan Quill, reach me at rowan@example.test or +000 000 0000. I led a migration, note-said-02.", "story", nil)
-	if items := f.said(t); len(items) != 1 || !strings.Contains(items[0]["text"].(string), "rowan@example.test") {
-		t.Fatalf("the kept words must stay as the user typed them: %v", items)
-	}
+	f.revise(t, m, f.vacancy, "I led a migration.", factsReply("I led a migration, note-said-02, and my address is rowan@example.test, I'm Rowan Quill, +000 000 0000."))
 
 	other := f.another(t, ashbyPageOf(1), "Beta Inc")
-	f.chat(t, other, "Make it shorter.", "story", nil)
-	for name, prompt := range map[string]string{"drafting": m.lastDraft(), "conversation": m.lastChat()} {
+	f.revise(t, m, other, "Make it shorter.", plainRevision)
+	for name, prompt := range map[string]string{"drafting": m.lastDraft(), "revise": m.lastRevise()} {
 		if !strings.Contains(prompt, "note-said-02") {
 			t.Errorf("the %s prompt lacks the words", name)
 		}
@@ -138,11 +152,11 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	f, m := speakingFix(t)
 	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
 	f.saveAnswer(t, acme, "story", []string{"I like Acme Pay's wallet focus, note-qa-acme."})
-	f.chat(t, acme, "ACME PAY Inc. ran my incident review, note-said-acme.", "story", nil)
+	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("ACME PAY Inc. ran my incident review, note-said-acme."))
 
 	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
-	f.chat(t, beta, "Make it shorter.", "story", nil)
-	for name, prompt := range map[string]string{"drafting": m.lastDraft(), "conversation": m.lastChat()} {
+	f.revise(t, m, beta, "Make it shorter.", plainRevision)
+	for name, prompt := range map[string]string{"drafting": m.lastDraft(), "revise": m.lastRevise()} {
 		_, prompt, _ = strings.Cut(prompt, "\nVACANCY\nTitle:")
 		if strings.Contains(strings.ToLower(prompt), "acme pay") {
 			t.Errorf("the %s prompt of another company's form holds the name: %q", name, prompt)

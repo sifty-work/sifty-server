@@ -22,8 +22,9 @@ const (
 )
 
 const (
-	Kind       = "prepare"
-	SourceUser = "user"
+	Kind          = "prepare"
+	SourceUser    = "user"
+	SourceDrafted = "drafted"
 )
 
 type Stored struct {
@@ -80,7 +81,10 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 		}
 		s.Fields = append(s.Fields, f)
 	}
-	return s, true, rows.Err()
+	if err := rows.Err(); err != nil {
+		return Stored{}, false, err
+	}
+	return s, true, nil
 }
 
 func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, reason string, at time.Time) error {
@@ -129,6 +133,9 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key=? AND source<>?`, vacancy, key, SourceUser); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM answer_version WHERE form=? AND key NOT IN (SELECT key FROM application_field WHERE form=?)`, vacancy, vacancy); err != nil {
+		return err
 	}
 	for i, field := range fields {
 		options, _ := json.Marshal(append([]string{}, field.Options...))

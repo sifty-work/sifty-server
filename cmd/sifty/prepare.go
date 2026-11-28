@@ -145,64 +145,107 @@ type fieldEdit struct {
 	Revision int64    `json:"revision"`
 }
 
-type chatPost struct {
-	Message string   `json:"message"`
-	Field   string   `json:"field"`
-	Values  []string `json:"values"`
+type versionPick struct {
+	Version  int   `json:"version"`
+	Revision int64 `json:"revision"`
 }
 
-type chatView struct {
-	Messages []answer.ChatMessage `json:"messages"`
+type reviseBody struct {
+	Message  string   `json:"message"`
+	Asked    string   `json:"asked"`
+	Values   []string `json:"values"`
+	Revision int64    `json:"revision"`
 }
 
-const chatFailure = "The model could not answer. Try again."
+type reviseFact struct {
+	candidate.SaidItem
+	Question string `json:"question"`
+}
 
-func converse(ctx context.Context, database *db.DB, source modelSource, now func() time.Time, logger *slog.Logger, vacancy int64, body chatPost) (chatView, error) {
+type reviseView struct {
+	Field    formread.Field `json:"field"`
+	Note     string         `json:"note"`
+	Question string         `json:"question"`
+	Facts    []reviseFact   `json:"facts"`
+}
+
+const reviseFailure = "The model could not answer. Try again."
+
+const reviseNothing = "The model changed nothing. Try again."
+
+func revise(ctx context.Context, database *db.DB, source modelSource, now func() time.Time, logger *slog.Logger, vacancy int64, key string, body reviseBody) (reviseView, error) {
 	a, err := loadApplication(ctx, database, vacancy)
 	if err == nil {
 		err = requirePrepared(a.form)
 	}
-	if err == nil && body.Field != "" && !slices.ContainsFunc(a.form, func(f formread.Field) bool { return f.ID == body.Field }) {
-		err = apperr.NotFound{Message: "This question is not in the form."}
-	}
-	text := strings.TrimSpace(body.Message)
-	if err == nil && text == "" {
-		err = apperr.Invalid{Message: "The message is empty."}
-	}
 	if err != nil {
-		return chatView{}, err
+		return reviseView{}, err
+	}
+	i := slices.IndexFunc(a.view.Fields, func(f formread.Field) bool { return f.ID == key })
+	if i < 0 {
+		return reviseView{}, apperr.NotFound{Message: "This question is not in the form."}
+	}
+	field := a.view.Fields[i]
+	text := strings.TrimSpace(body.Message)
+	switch {
+	case text == "":
+		return reviseView{}, apperr.Invalid{Message: "The message is empty."}
+	case field.Revision != body.Revision:
+		return reviseView{}, formread.ErrChangedElsewhere
 	}
 	subject, err := vacancyForAnswers(ctx, database, vacancy)
 	if err != nil {
-		return chatView{}, err
+		return reviseView{}, err
 	}
-	history, err := answer.Messages(ctx, database, vacancy)
-	if err != nil {
-		return chatView{}, err
-	}
-	chatter := answer.Chatter{Model: source.For(models.NamedTask("rewrite_answer").Work, "user", vacancy)}
-	reply, err := chatter.Reply(ctx, subject, a.known, a.view.Fields, history, answer.Turn{Text: text, Field: body.Field, Values: body.Values})
+	reviser := answer.Reviser{Model: source.For(models.NamedTask("rewrite_answer").Work, "user", vacancy)}
+	revision, err := reviser.Revise(ctx, subject, a.known, field, body.Values, body.Asked, text)
 	if err != nil {
 		var explained runner.Explained
 		if errors.As(err, &explained) {
-			return chatView{}, apperr.Invalid{Message: explained.Sentence()}
+			return reviseView{}, apperr.Invalid{Message: explained.Sentence()}
 		}
-		logger.Warn("answer chat failed", "vacancy", vacancy, "err", err)
-		return chatView{}, apperr.Invalid{Message: chatFailure}
+		logger.Warn("answer revise failed", "vacancy", vacancy, "err", err)
+		return reviseView{}, apperr.Invalid{Message: reviseFailure}
 	}
-	asked := answer.ChatMessage{Role: answer.RoleUser, Text: text, Field: body.Field}
-	if err := answer.AddExchange(ctx, database, vacancy, now(), asked, reply); err != nil {
-		return chatView{}, err
+	if len(revision.Values) == 0 && revision.Question == "" && len(revision.Facts) == 0 {
+		return reviseView{}, apperr.Invalid{Message: reviseNothing}
 	}
-	if err := candidate.SaveSaid(ctx, database, text, subject.Company, now()); err != nil {
-		logger.Warn("answer chat: the user's words were not kept", "vacancy", vacancy, "err", err)
+	if len(revision.Values) > 0 {
+		if err := formread.Edit(ctx, database, vacancy, key, revision.Values, body.Revision, formread.SourceDrafted); err != nil {
+			return reviseView{}, err
+		}
 	}
-	return conversation(ctx, database, vacancy)
+	out := reviseView{Field: field, Note: revision.Note, Question: revision.Question, Facts: []reviseFact{}}
+	for _, fact := range revision.Facts {
+		saved, err := candidate.SaveSaid(ctx, database, fact, a.company, now())
+		if err != nil {
+			return reviseView{}, err
+		}
+		out.Facts = append(out.Facts, reviseFact{saved, field.Label})
+	}
+	if len(revision.Values) > 0 {
+		stored, err := loadApplication(ctx, database, vacancy)
+		if err != nil {
+			return reviseView{}, err
+		}
+		if i := slices.IndexFunc(stored.view.Fields, func(f formread.Field) bool { return f.ID == key }); i >= 0 {
+			out.Field = stored.view.Fields[i]
+		}
+	}
+	return out, nil
 }
 
-func conversation(ctx context.Context, database *db.DB, vacancy int64) (chatView, error) {
-	messages, err := answer.Messages(ctx, database, vacancy)
-	return chatView{Messages: messages}, err
+func keptApplication(ctx context.Context, database *db.DB, now func() time.Time, vacancy int64, key string, values []string) (formread.ApplicationView, error) {
+	a, err := loadApplication(ctx, database, vacancy)
+	if err != nil {
+		return formread.ApplicationView{}, err
+	}
+	if i := slices.IndexFunc(a.view.Fields, func(f formread.Field) bool { return f.ID == key }); i >= 0 {
+		if err := candidate.SaveQA(ctx, database, a.view.Fields[i].Label, strings.Join(values, ", "), a.company, now()); err != nil {
+			return formread.ApplicationView{}, err
+		}
+	}
+	return a.view, nil
 }
 
 func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(kind, subject string) (int64, error), source modelSource, now func() time.Time) {
@@ -223,42 +266,33 @@ func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database
 	server.Handle(mux, "PATCH /api/vacancies/{id}/application/fields/{field}", logger, func(r *http.Request, body fieldEdit) (formread.ApplicationView, error) {
 		vacancy, err := vacancyOf(r)
 		if err == nil {
-			err = formread.Edit(r.Context(), database, vacancy, r.PathValue("field"), body.Values, body.Revision)
+			err = formread.Edit(r.Context(), database, vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser)
 		}
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}
-		a, err := loadApplication(r.Context(), database, vacancy)
+		return keptApplication(r.Context(), database, now, vacancy, r.PathValue("field"), body.Values)
+	})
+	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/version", logger, func(r *http.Request, body versionPick) (formread.ApplicationView, error) {
+		vacancy, err := vacancyOf(r)
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}
-		if i := slices.IndexFunc(a.view.Fields, func(f formread.Field) bool { return f.ID == r.PathValue("field") }); i >= 0 {
-			if err := candidate.SaveQA(r.Context(), database, a.view.Fields[i].Label, strings.Join(body.Values, ", "), a.company, now()); err != nil {
-				return formread.ApplicationView{}, err
-			}
+		picked, err := formread.SwitchVersion(r.Context(), database, vacancy, r.PathValue("field"), body.Version, body.Revision)
+		if err != nil {
+			return formread.ApplicationView{}, err
 		}
-		return a.view, nil
+		if picked.Source != formread.SourceUser {
+			return applicationView(r.Context(), database, vacancy)
+		}
+		return keptApplication(r.Context(), database, now, vacancy, r.PathValue("field"), picked.Values)
 	})
-	server.Handle(mux, "GET /api/vacancies/{id}/application/chat", logger, func(r *http.Request, _ struct{}) (chatView, error) {
+	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/revise", logger, func(r *http.Request, body reviseBody) (reviseView, error) {
 		vacancy, err := vacancyOf(r)
 		if err != nil {
-			return chatView{}, err
+			return reviseView{}, err
 		}
-		view, err := formread.ViewOf(r.Context(), database, vacancy)
-		if err == nil {
-			err = requirePrepared(view.Fields)
-		}
-		if err != nil {
-			return chatView{}, err
-		}
-		return conversation(r.Context(), database, vacancy)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/chat", logger, func(r *http.Request, body chatPost) (chatView, error) {
-		vacancy, err := vacancyOf(r)
-		if err != nil {
-			return chatView{}, err
-		}
-		return converse(r.Context(), database, source, now, logger, vacancy, body)
+		return revise(r.Context(), database, source, now, logger, vacancy, r.PathValue("field"), body)
 	})
 	server.Handle(mux, "POST /api/vacancies/{id}/application/retry", logger, func(r *http.Request, _ struct{}) (formread.ApplicationView, error) {
 		vacancy, err := vacancyOf(r)
