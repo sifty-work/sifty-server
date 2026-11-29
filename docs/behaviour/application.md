@@ -66,7 +66,7 @@ A page found later by a manual search is read again and the draft is updated; an
 
 
 
-**A file field** lets the user choose a CV from Profile › Files, with Open and Download links and the text "Attach this file to the form yourself". A photo field does the same with the profile photo.
+**The CV** is the PDF marked "CV" in Profile › Files; a file field is left to the user (see above).
 
 **Other actions:**
 

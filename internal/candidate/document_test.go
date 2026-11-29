@@ -588,3 +588,47 @@ func TestPatchNonExistentDocumentIs404(t *testing.T) {
 		t.Errorf("patch nonexistent: status %d, want 404", status)
 	}
 }
+
+func TestOnlyOneDocumentIsTheCV(t *testing.T) {
+	ts := newDocServer(t, openTestDB(t))
+	first, _ := uploadDoc(t, ts, "first.pdf", buildPDF(), "application/pdf")
+	second, _ := uploadDoc(t, ts, "second.pdf", append(buildPDF(), '\n'), "application/pdf")
+	notes, _ := uploadDoc(t, ts, "notes.txt", []byte("some notes"), "text/plain")
+	path := func(doc map[string]any) string { return fmt.Sprintf("/api/documents/%.0f", doc["id"]) }
+	marked := func() []string {
+		list, _ := getDoc(t, ts, "/api/documents")
+		var names []string
+		for _, d := range list["documents"].([]any) {
+			if item := d.(map[string]any); item["cv"] == true {
+				names = append(names, item["name"].(string))
+			}
+		}
+		return names
+	}
+	mark := func(doc map[string]any, cv bool) (map[string]any, int) {
+		return send(t, ts, http.MethodPatch, path(doc), map[string]any{"cv": cv})
+	}
+
+	if _, status := mark(first, true); status != http.StatusOK {
+		t.Fatalf("mark first: status %d", status)
+	}
+	if got := marked(); len(got) != 1 || got[0] != "first.pdf" {
+		t.Fatalf("after marking the first, marked = %v", got)
+	}
+	if _, status := mark(second, true); status != http.StatusOK {
+		t.Fatalf("mark second: status %d", status)
+	}
+	if got := marked(); len(got) != 1 || got[0] != "second.pdf" {
+		t.Fatalf("after marking the second, marked = %v", got)
+	}
+	if _, status := mark(second, false); status != http.StatusOK {
+		t.Fatalf("unmark second: status %d", status)
+	}
+	if got := marked(); len(got) != 0 {
+		t.Fatalf("after unmarking, marked = %v", got)
+	}
+	body, status := mark(notes, true)
+	if status != http.StatusUnprocessableEntity || body["error"] != "Only a PDF can be the CV." {
+		t.Errorf("marking a text document: status %d, body %v", status, body)
+	}
+}

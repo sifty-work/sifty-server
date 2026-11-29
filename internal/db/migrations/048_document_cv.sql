@@ -1,0 +1,2 @@
+ALTER TABLE document ADD COLUMN cv INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX document_one_cv ON document(cv) WHERE cv = 1;

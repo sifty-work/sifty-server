@@ -488,6 +488,8 @@ components:
                     type: integer
                 createdAt:
                     type: string
+                cv:
+                    type: boolean
                 evidence:
                     type: boolean
                 id:
@@ -508,6 +510,7 @@ components:
                 - charCount
                 - state
                 - evidence
+                - cv
                 - createdAt
             type: object
         DocumentListResp:
@@ -521,6 +524,10 @@ components:
             type: object
         DocumentPatchReq:
             properties:
+                cv:
+                    oneOf:
+                        - type: boolean
+                        - type: "null"
                 evidence:
                     oneOf:
                         - type: boolean

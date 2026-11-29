@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- In Profile › Files one PDF can be marked as your CV.
 - The extension opens the form page of Ashby, Lever and Workable postings in the same window, waits for the form to appear, brings the vacancy's prepared answers to a form page, and picks the matching suggestion in search fields such as Ashby's location.
 - An employer search now stops after 30 seconds, or 120 seconds when you asked for it, and then offers "search for employer site" instead of staying "searching…".
 - A question about a place (location, city, country) is answered from My data only with your location, city or country, so a model slip no longer puts your current employer into it; without them it says "Not in My data".

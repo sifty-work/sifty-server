@@ -254,7 +254,7 @@ func deleteSaid(ctx context.Context, database *db.DB, id int64) error {
 	return err
 }
 
-const documentCols = `id, name, kind, state, state_reason, char_count, evidence, text, file_name, address, created_at`
+const documentCols = `id, name, kind, state, state_reason, char_count, evidence, cv, text, file_name, address, created_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -262,7 +262,7 @@ type rowScanner interface {
 
 func scanDocument(s rowScanner) (documentRow, error) {
 	var row documentRow
-	err := s.Scan(&row.ID, &row.Name, &row.Kind, &row.State, &row.StateReason, &row.CharCount, &row.Evidence, &row.Text, &row.FileName, &row.Address, &row.CreatedAt)
+	err := s.Scan(&row.ID, &row.Name, &row.Kind, &row.State, &row.StateReason, &row.CharCount, &row.Evidence, &row.CV, &row.Text, &row.FileName, &row.Address, &row.CreatedAt)
 	return row, err
 }
 
@@ -317,6 +317,23 @@ func updateDocumentEvidence(ctx context.Context, database *db.DB, id int64, evid
 	if err == nil && n == 0 {
 		return apperr.NotFound{Message: "Document not found."}
 	}
+	return err
+}
+
+func updateDocumentCV(ctx context.Context, database *db.DB, id int64, cv bool) error {
+	row, err := loadDocumentRow(ctx, database, id)
+	if err != nil {
+		return err
+	}
+	if cv && row.Kind != "pdf" {
+		return apperr.Invalid{Message: "Only a PDF can be the CV."}
+	}
+	if cv {
+		if _, err := run(ctx, database, "clear cv", `UPDATE document SET cv=0 WHERE cv=1`); err != nil {
+			return err
+		}
+	}
+	_, err = run(ctx, database, "set cv", `UPDATE document SET cv=? WHERE id=?`, cv, id)
 	return err
 }
 

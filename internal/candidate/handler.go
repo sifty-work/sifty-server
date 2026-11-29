@@ -588,10 +588,10 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if err != nil {
 			return DocumentItem{}, err
 		}
-		if req.Evidence == nil {
-			return DocumentItem{}, apperr.Invalid{Message: "Evidence field is required."}
+		if req.Evidence == nil && req.CV == nil {
+			return DocumentItem{}, apperr.Invalid{Message: "Evidence or cv is required."}
 		}
-		return setDocumentEvidence(r.Context(), database, id, *req.Evidence)
+		return setDocumentMarks(r.Context(), database, id, req)
 	})
 
 	server.HandleRaw(mux, "GET /api/documents/{id}/text", "text/plain", func(w http.ResponseWriter, r *http.Request) {

@@ -24,6 +24,7 @@ type DocumentItem struct {
 	State       string `json:"state"`
 	StateReason string `json:"stateReason,omitempty"`
 	Evidence    bool   `json:"evidence"`
+	CV          bool   `json:"cv"`
 	Address     string `json:"address,omitempty"`
 	CreatedAt   string `json:"createdAt"`
 }
@@ -34,6 +35,7 @@ type DocumentListResp struct {
 
 type DocumentPatchReq struct {
 	Evidence *bool `json:"evidence,omitempty"`
+	CV       *bool `json:"cv,omitempty"`
 }
 
 type documentRow struct {
@@ -44,6 +46,7 @@ type documentRow struct {
 	StateReason string
 	CharCount   int
 	Evidence    bool
+	CV          bool
 	Text        string
 	FileName    string
 	Address     string
@@ -220,6 +223,7 @@ func rowToItem(row documentRow) DocumentItem {
 		State:       row.State,
 		StateReason: row.StateReason,
 		Evidence:    row.Evidence,
+		CV:          row.CV,
 		Address:     row.Address,
 		CreatedAt:   row.CreatedAt,
 	}
@@ -304,9 +308,16 @@ func DocumentName(ctx context.Context, database *db.DB, id int64) (string, error
 	return row.Name, err
 }
 
-func setDocumentEvidence(ctx context.Context, database *db.DB, id int64, evidence bool) (DocumentItem, error) {
-	if err := updateDocumentEvidence(ctx, database, id, evidence); err != nil {
-		return DocumentItem{}, err
+func setDocumentMarks(ctx context.Context, database *db.DB, id int64, req DocumentPatchReq) (DocumentItem, error) {
+	if req.CV != nil {
+		if err := updateDocumentCV(ctx, database, id, *req.CV); err != nil {
+			return DocumentItem{}, err
+		}
+	}
+	if req.Evidence != nil {
+		if err := updateDocumentEvidence(ctx, database, id, *req.Evidence); err != nil {
+			return DocumentItem{}, err
+		}
 	}
 	row, err := loadDocumentRow(ctx, database, id)
 	if err != nil {
