@@ -156,7 +156,7 @@ func toRow(rr repoRow, now time.Time, inputs int64, analysisSet map[int64]bool) 
 	nowStr := now.UTC().Format(time.RFC3339)
 	loc, full := "Location unstated", ""
 	if rr.location != "" {
-		loc, full = places.Short(strings.Split(strings.ReplaceAll(rr.location, "TELECOMMUTE", "Remote"), places.Separator))
+		loc, full = places.Short(strings.Split(rr.location, places.Separator))
 	}
 	return Row{
 		ID:           rr.id,
