@@ -101,6 +101,9 @@ func registerAllRoutes(
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened)
 	registerApplicationRoutes(mux, logger, database, enqueue, source, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
+	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
+		return fit.FactSources(r.Context(), database)
+	})
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)

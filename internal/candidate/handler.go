@@ -124,6 +124,7 @@ type SaidItem struct {
 	Text      string `json:"text"`
 	State     string `json:"state"`
 	Company   string `json:"company"`
+	Title     string `json:"title"`
 	Question  string `json:"question"`
 	CreatedAt string `json:"createdAt"`
 }

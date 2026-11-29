@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for the facts page and the employer search steps
+
+The backend code budget goes from 23,420 lines to 23,600. The web search providers took 209 lines instead of the 110 planned, because the specification promises the quota left where a provider reports it and three providers rather than one, so the room raised for both parts of web search was spent on the first. The new lines are for the profile's facts page (each fact's own wording and the vacancies its requirement came from, matched the way requirements are decided) and for the third and fourth steps of the employer search, the application e-mail address a careers page may show instead of the job, and the stored quota refusal.
+
 ## 2026-11-29 — the backend gets room for web search
 
 The backend code budget goes from 23,200 lines to 23,420, counted the way `scripts/budget.sh` counts. The specification already describes web search as the third and fourth steps of the employer search and Settings › Web search, but only its interface was built, so a vacancy from a job site that hides the employer's page could not be applied to. The lines are spent on the three providers the specification names behind one interface, the provider setting and its key, the two search steps with the choice among results and the scan of a careers page, and the stored quota refusal shown on the vacancy and in the status bar. The backend sits at its limit and no simplification of this size was at hand.

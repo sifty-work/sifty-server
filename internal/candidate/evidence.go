@@ -1,6 +1,7 @@
 package candidate
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -68,9 +69,9 @@ func EvidenceText(me MeData, p ProfileData, documents []string) string {
 	}
 	for _, f := range me.ConfirmedFacts {
 		if f.Have {
-			facts = append(facts, "Has: "+f.Text)
+			facts = append(facts, "Has: "+cmp.Or(f.Wording, f.Text))
 		} else {
-			facts = append(facts, "Does not have: "+f.Text)
+			facts = append(facts, "Does not have: "+cmp.Or(f.Wording, f.Text))
 		}
 	}
 	for _, e := range me.Experience {

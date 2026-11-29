@@ -238,7 +238,7 @@ The web client lives in `github.com/sifty-works/sifty-web`. Its source is in tha
 | Collection | `GET/POST/PATCH/DELETE /api/sources`; `PUT /api/sources/schedule`; `POST /api/collect {force}` |
 | Profiles | `GET/PATCH /api/me`; `PUT/DELETE/GET /api/me/photo` (png, jpg or webp, at most 2 MiB, real type checked from bytes); `GET/POST/PATCH/DELETE /api/profiles`; `GET /api/profiles/{id}`; `PUT /api/active-profile`; `POST /api/me/skills` (+ and − from a vacancy) |
 | Documents | `POST /api/documents` (file upload, pasted text or a link); `GET /api/documents` (list, newest first); `DELETE /api/documents/{id}`; `PATCH /api/documents/{id}` (set evidence); `GET /api/documents/{id}/text` (extracted text); `GET /api/documents/{id}/original` (stored file); `POST /api/documents/{id}/analyze`, `POST /api/documents/{id}/refresh`; `GET /api/proposals` (to review, newest first); `POST /api/proposals/{id}/accept`, `/reject` |
-| Questions & Answers | `GET/POST/PATCH/DELETE /api/qa`; `GET /api/said` (the user's kept words, newest first, each with its `question`; `?vacancy={id}` lists only the entries saved on that vacancy), `DELETE /api/said/{id}` |
+| Questions & Answers | `GET/POST/PATCH/DELETE /api/qa`; `GET /api/said` (the user's kept words, newest first, each with its `question` and the `title` of its vacancy; `?vacancy={id}` lists only the entries saved on that vacancy), `PATCH /api/said/{id}`, `DELETE /api/said/{id}`; `GET /api/facts/sources` (the source line of each confirmed fact, worked out when read) |
 | Reference | `GET /api/reference` (countries, regions and time-zone bands from the `places` vocabulary, and option sets; shipped as embedded data) |
 | Application | `GET /api/vacancies/{id}/application`; `PATCH …/application/fields/{field}`; `POST …/application/fields/{field}/{revise,version,ready}`; `POST …/application/{write,paste,questions,retry}`; `POST /api/vacancies/{id}/locate`; `POST /api/vacancies/{id}/shortlist-check/retry` |
 | Settings and status | `GET/PUT /api/settings`, `GET/PUT /api/settings/file`; `GET/PATCH /api/models` (providers with their cost and state, the provider of each kind of work, paid bulk permission, precise reading, the pause switch, the daily limit and the day's background calls); `POST /api/providers/{name}/check`; `GET /api/secrets`, `PUT/DELETE /api/secrets/{name}` (the key variables providers name, with whether set, last four characters and source, never the value); `GET /api/work` (running jobs, and queued jobs by kind with the reason they wait); `GET /api/logs` (failures of the last 7 days, and the last 200 warnings and errors of the log with keys masked); `GET /api/status` (or event stream); `GET /api/version` |
@@ -249,7 +249,7 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 23,420 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
+| Backend code | at most 23,600 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
 | Frontend code | at most 7,700 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |

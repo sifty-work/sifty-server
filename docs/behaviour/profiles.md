@@ -28,7 +28,7 @@ What the user gets: one set of facts about themselves (My data), several profile
 
 ## Tabs
 
-Files (with a badge counting suggestions to review), Profile (opened by default), and Questions & Answers.
+Files (with a badge counting suggestions to review), Profile (opened by default), and Facts and answers.
 
 ## Profile tab: Search setup
 
@@ -58,7 +58,7 @@ Files (with a badge counting suggestions to review), Profile (opened by default)
 
 **Skills you do not have**: chips with ×.
 
-**Confirmed by you**: "You have: …" and "You do not have: …" chips marked ✓ or ✕, and free-text facts, each with ×; "+ Add a fact" adds a free-text fact. "You have" and "You do not have" decide requirements (see `assessment.md`); free-text facts are read only by the Shortlist check and application preparation. The vacancy page also writes here: + on a requirement offers a choice when the requirement names alternatives ("Go or Rust", "A/B"), adds known skills at level Proficient, splitting a list, and otherwise adds "You have: …"; − adds skills the user does not have or "You do not have: …".
+**Confirmed by you**: the facts marked from vacancies are listed and edited on the Facts and answers tab. "You have" and "You do not have" decide requirements (see `assessment.md`); the vacancy page also writes here: + on a requirement offers a choice when the requirement names alternatives ("Go or Rust", "A/B"), adds known skills at level Proficient, splitting a list, and otherwise adds "You have: …"; − adds skills the user does not have or "You do not have: …".
 
 **Experience:** company, role, start and end month and year, "Currently working here" (which disables the end), a Markdown summary, "Remove this role" and "+ Add role". Read mode shows "title · company" and dates ending in "– Present".
 
@@ -89,11 +89,19 @@ Files (with a badge counting suggestions to review), Profile (opened by default)
 - Personal facts (skills, experience, languages) go to My data; target facts (roles, compensation) go to the active profile.
 - Accept answers at once; the recomputation runs in the background.
 
-## Questions & Answers tab
+## Facts and answers tab
 
-A list of questions with their answers, shared by all profiles: Edit, Delete and "Add an answer". Application preparation writes to the same list (see `application.md`). An item written by preparation remembers the company of the vacancy it was saved for; the list does not show it, and it only keeps an answer that names its company out of another company's form.
+Two columns, each with its own search field and count and its own scrolling, and a narrow column of notes at the right: how facts get here (answering "I have it" or "I don't" on a vacancy, and telling Sifty something while it writes an answer; click ✓ or ✕ to switch a fact; remove one and Sifty asks again next time), what the answers are, and that facts and answers are shared across all profiles, which it names. Every item is shown; nothing is loaded in parts.
 
-Below it, a second list, **What you told Sifty**, shows the facts the user kept from those proposed while revising answers (see `application.md`), newest first; proposed and dismissed facts are not listed: each entry with its text, its date, the company of the form and the question it was written for (when it came from an answer of a form) and Delete. Deleting an entry removes it from every later draft and revision. The list has no Edit and no Add; entries leave only by Delete, and deleting a vacancy or a form does not remove them.
+**Facts about you** is one list of the facts confirmed from vacancies and the facts kept from comments, with the filter All, You have, You don't and From comments, and a search over the text and the source line.
+
+- A confirmed fact has ✓ (you have it) or ✕ (you do not). Clicking the mark switches it. A fact kept from a comment has a ✓ that does not switch.
+- Each fact has a source line: "N vacancies" when its text matches a requirement of more than one vacancy, "title · company" when it matches exactly one, nothing when no vacancy asks for it now, and "Your comment · title, company" (the vacancy and company it was said on) for a fact from a comment. The match is the one that decides a requirement: the same text compared ignoring case, extra spaces and punctuation at the ends. The lines are worked out when the list is opened, over the vacancies the application holds, so a removed vacancy stops counting.
+- Clicking the text edits it in place: Enter saves, Escape cancels, an empty text is not saved. The edited wording is what the list shows and what a model receives in the Shortlist check and in application preparation; the requirements the fact decides stay as they were, because they are matched on the text it was confirmed with. Editing a fact's wording makes the Shortlist checks outdated, as any change of evidence does; Fit is not changed. Editing a fact kept from a comment changes its text for every later draft.
+- × removes a fact. Removing a confirmed fact leaves its requirements undecided again; removing a fact kept from a comment removes it from every later draft and revision, and deleting a vacancy or a form does not remove it.
+- Facts are in one list; they are not grouped by topic.
+
+**Answers** is the list of questions with their answers, shared by all profiles: Edit, Delete and "Add an answer". Application preparation writes to the same list (see `application.md`). An item written by preparation remembers the company of the vacancy it was saved for; the list does not show it, and it only keeps an answer that names its company out of another company's form.
 
 ## Recomputation and model calls
 

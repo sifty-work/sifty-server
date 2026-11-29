@@ -319,3 +319,42 @@ func writeBatch(ctx context.Context, database *db.DB, batch []listed, sets map[i
 	}
 	return int(n), tx.Commit()
 }
+
+func FactSources(ctx context.Context, database *db.DB) (map[string]string, error) {
+	me, err := candidate.LoadMe(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+	own := map[string]string{}
+	for _, f := range me.ConfirmedFacts {
+		own[normalizeKey(f.Text)] = f.Text
+	}
+	rows, err := database.QueryContext(ctx,
+		`SELECT f.value, v.id, v.title || ' · ' || v.company FROM fact f JOIN vacancy v ON v.id=f.vacancy AND v.version=f.version WHERE f.kind=?`, facts.Requirement)
+	if err != nil {
+		return nil, fmt.Errorf("fit: fact sources: %w", err)
+	}
+	defer rows.Close()
+	ids := map[string]map[int64]bool{}
+	out := map[string]string{}
+	for rows.Next() {
+		var value, label string
+		var id int64
+		if err := rows.Scan(&value, &id, &label); err != nil {
+			return nil, fmt.Errorf("fit: fact sources: scan: %w", err)
+		}
+		text := own[normalizeKey(value)]
+		if text == "" {
+			continue
+		}
+		if ids[text] == nil {
+			ids[text] = map[int64]bool{}
+		}
+		ids[text][id] = true
+		out[text] = label
+		if n := len(ids[text]); n > 1 {
+			out[text] = fmt.Sprintf("%d vacancies", n)
+		}
+	}
+	return out, rows.Err()
+}

@@ -202,12 +202,12 @@ func deleteQA(ctx context.Context, database *db.DB, id int64) error {
 
 func selectSaid(ctx context.Context, database *db.DB, vacancy int64, states []string) ([]SaidItem, error) {
 	return queryAll(ctx, database, "list said",
-		`SELECT id, text, state, company, question, created_at FROM said
-		 WHERE (?=0 OR vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?))
-		   AND instr(','||?||',', ','||state||',')>0 ORDER BY id DESC`,
+		`SELECT s.id, s.text, s.state, s.company, COALESCE(v.title, ''), s.question, s.created_at FROM said s LEFT JOIN vacancy v ON v.id=s.vacancy
+		 WHERE (?=0 OR s.vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?))
+		   AND instr(','||?||',', ','||s.state||',')>0 ORDER BY s.id DESC`,
 		func(r rowScanner) (SaidItem, error) {
 			var it SaidItem
-			err := r.Scan(&it.ID, &it.Text, &it.State, &it.Company, &it.Question, &it.CreatedAt)
+			err := r.Scan(&it.ID, &it.Text, &it.State, &it.Company, &it.Title, &it.Question, &it.CreatedAt)
 			return it, err
 		}, vacancy, vacancy, vacancy, strings.Join(states, ","))
 }

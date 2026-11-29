@@ -335,6 +335,8 @@ components:
                     type: boolean
                 text:
                     type: string
+                wording:
+                    type: string
             required:
                 - text
                 - have
@@ -1656,11 +1658,14 @@ components:
                     type: string
                 text:
                     type: string
+                title:
+                    type: string
             required:
                 - id
                 - text
                 - state
                 - company
+                - title
                 - question
                 - createdAt
             type: object
@@ -2771,6 +2776,20 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/FillResponse'
+                    description: OK
+    /api/facts/sources:
+        get:
+            operationId: getApiFactsSources
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                additionalProperties:
+                                    type: string
+                                type: object
                     description: OK
     /api/logs:
         get:
