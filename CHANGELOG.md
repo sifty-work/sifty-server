@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The Application page's first step applies in one press: its button fills the form with the extension, opens the employer's form or opens the mail (or copies the e-mail when it is too long for a mail link), then step 3 is current; step 2 shows only after a failed fill, with the reason.
 - A vacancy outside your work authorizations (remote only in other countries, or onsite where you may not work and would not move) no longer sits at 15 or at exactly 40: Fit is 15 + 25 × how well the rest matches, so 40 when everything else matches and lower as skills, pay or role fall short, whatever the source of the place; it is no longer placed last in Best fit, and it drops to 15 only when another must breaks too, such as a missing required language.
 - A company name loses a trailing address or accelerator tag ("Hedge (YC)", "ParadeDB (YC S23, https://paradedb.com)", "Snout https://snout.com/" are "Hedge", "ParadeDB", "Snout"), so a company exclusion matches the name from every month; other parentheses such as "Acme (Europe)" stay, and vacancies already stored are renamed at the next collection that lists them.
 
