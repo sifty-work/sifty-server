@@ -158,13 +158,17 @@ func Resolve(label string) Place {
 	}
 	var p Place
 	seen := map[string]bool{}
-	for _, part := range splitLabel(label) {
+	parts := splitLabel(label)
+	for i, part := range parts {
 		low := strings.ToLower(part)
 		if seen[low] || ignored[low] {
 			continue
 		}
 		seen[low] = true
 		cs, ok := lookup(part)
+		if code, city := cityOf(parts[max(i-1, 0)]); i > 0 && len(parts[i-1]) > 2 && IsState(part) && !HasCountries(parts[i-1]) && (!city || code == "US") {
+			cs, ok = []string{"US"}, true
+		}
 		switch {
 		case !ok:
 			p.Cities = append(p.Cities, part)
@@ -178,10 +182,21 @@ func Resolve(label string) Place {
 			}
 		}
 	}
+	named := len(p.Countries) > 0
+	for _, c := range p.Cities {
+		if code, city := cityOf(c); city && !named && !slices.Contains(p.Countries, code) {
+			p.Countries = append(p.Countries, code)
+		}
+	}
 	if len(p.Countries) > 0 || len(p.Cities) > 0 {
 		p.Worldwide = false
 	}
 	return p
+}
+
+func cityOf(label string) (string, bool) {
+	code, ok := cityIndex[strings.ToLower(strings.TrimSpace(label))]
+	return code, ok && unicode.IsUpper([]rune(strings.TrimSpace(label))[0])
 }
 
 func CountryName(code string) (string, bool) {
@@ -195,8 +210,8 @@ func CountryName(code string) (string, bool) {
 }
 
 func IsCity(label string) bool {
-	_, ok := cityIndex[strings.ToLower(strings.TrimSpace(label))]
-	return ok && unicode.IsUpper([]rune(strings.TrimSpace(label))[0])
+	_, ok := cityOf(label)
+	return ok
 }
 
 func IsState(token string) bool { return slices.Contains(vocab.States, strings.TrimSpace(token)) }

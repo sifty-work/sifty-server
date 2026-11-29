@@ -81,3 +81,15 @@ func TestResolve_country_name_containing_a_region_name_stays_one_country(t *test
 		t.Errorf("Resolve(%q).Countries = %v, want [ZA]", "South Africa", p.Countries)
 	}
 }
+
+func TestResolveReadsCitiesAndUSStates(t *testing.T) {
+	for label, want := range map[string][]string{
+		"Boston, MA":     {"US"},
+		"Toronto, CA":    {"CA"},
+		"London, Canada": {"CA"},
+	} {
+		if got := places.Resolve(label).Countries; !slices.Equal(got, want) {
+			t.Errorf("Resolve(%q).Countries = %v, want %v", label, got, want)
+		}
+	}
+}
