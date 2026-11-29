@@ -176,6 +176,9 @@ func getSecrets(gate *Gate) secretsResp {
 			users[pc.KeyEnv] = append(users[pc.KeyEnv], provider)
 		}
 	}
+	for _, p := range config.SearchProviders {
+		users[p.KeyEnv] = append(users[p.KeyEnv], p.Label)
+	}
 	for _, name := range slices.Sorted(maps.Keys(users)) {
 		v := secretView{Name: name, Providers: slices.Sorted(slices.Values(users[name]))}
 		value := os.Getenv(name)

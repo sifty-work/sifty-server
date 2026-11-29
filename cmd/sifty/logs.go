@@ -51,6 +51,9 @@ func heldKeys(store *config.Store, secrets *models.Secrets) func() []string {
 		for _, pc := range store.Get().Providers {
 			keys = append(keys, os.Getenv(pc.KeyEnv))
 		}
+		for _, p := range config.SearchProviders {
+			keys = append(keys, os.Getenv(p.KeyEnv))
+		}
 		return keys
 	}
 }

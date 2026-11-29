@@ -295,6 +295,10 @@ providers:
 	if !strings.Contains(err.Error(), "A key is never kept in the settings file.") || strings.Contains(err.Error(), "mysecret") {
 		t.Errorf("error message: %v", err)
 	}
+	_, err = loadContent(t, "web_search:\n  provider: brave\n  api_key: mysecret\n")
+	if err == nil || !strings.Contains(err.Error(), "A key is never kept in the settings file.") || strings.Contains(err.Error(), "mysecret") {
+		t.Errorf("web search section with a key: error %v", err)
+	}
 }
 
 func TestWeightsAndRatesKeepDefaultsForAbsentKeys(t *testing.T) {

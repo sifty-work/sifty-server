@@ -193,13 +193,30 @@ func TestKeyWithLineBreakIsRefusedAndFileUnchanged(t *testing.T) {
 }
 
 func TestKeyNameNoProviderUsesIsRefused(t *testing.T) {
+	t.Setenv("BRAVE_API_KEY", "")
 	f := startKeysServe(t, "")
-	for _, name := range []string{"HTTPS_PROXY", "OTHER_KEY"} {
+	for _, name := range []string{"HTTPS_PROXY", "OTHER_KEY", "BRAVE_API_KEY_X"} {
 		if body, status := f.put(t, name, "sk-invented-0123456789"); status != http.StatusUnprocessableEntity {
 			t.Errorf("PUT %s: status %d, body %s, want 422", name, status, body)
 		}
 	}
 	if _, err := os.Stat(f.secretsPath()); !os.IsNotExist(err) {
 		t.Errorf("secrets.env exists after refused names (%v), want none", err)
+	}
+	if body, status := f.put(t, "BRAVE_API_KEY", "sk-invented-0123456789"); status != http.StatusOK {
+		t.Errorf("PUT BRAVE_API_KEY: status %d, body %s, want 200", status, body)
+	}
+}
+
+func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
+	const key = "search-key-invented-0123456789"
+	t.Setenv("BRAVE_API_KEY", key)
+	f := startKeysServe(t, "")
+	f.appendLog(t, logLine("ERROR", "search failed with "+key, "error", "echoed "+key))
+
+	body, _ := f.call(t, "GET", "/api/logs", nil)
+
+	if strings.Contains(body, key) || !strings.Contains(body, "search failed with ***") {
+		t.Errorf("logs = %s, want the search key masked", body)
 	}
 }

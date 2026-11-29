@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +34,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 	"github.com/sifty-works/sifty-server/internal/source"
+	"github.com/sifty-works/sifty-server/internal/websearch"
 	"github.com/sifty-works/sifty-server/web"
 )
 
@@ -151,6 +153,10 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		})
 	}
 
+	search := websearch.New(store, func(env string) string {
+		return cmp.Or(os.Getenv(env), gate.Secrets().Get(env))
+	}, offline)
+
 	cat := catalog.New(database, time.Now)
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
 	r.SetPause(gate.IsPaused)
@@ -226,7 +232,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate)
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search)
 	})
 
 	srv := &http.Server{

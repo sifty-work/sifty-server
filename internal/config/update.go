@@ -138,6 +138,9 @@ func applyDiff(root *yaml.Node, old, new Config) {
 		doc.Encode(append([]string{}, new.OnlyWhenStated...))
 		setNodeValue(root, "only_when_stated", &doc)
 	}
+	if old.WebSearch != new.WebSearch {
+		setScalar(root, "web_search", new.WebSearch, "!!str")
+	}
 	if old.DailyModelLimit != new.DailyModelLimit {
 		setScalar(root, "daily_model_limit", strconv.Itoa(new.DailyModelLimit), "!!int")
 	}

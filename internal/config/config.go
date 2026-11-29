@@ -120,7 +120,18 @@ type Config struct {
 	DailyModelLimit int                       `yaml:"daily_model_limit,omitempty"`
 	PreciseReading  *bool                     `yaml:"precise_reading,omitempty"`
 	OnlyWhenStated  []string                  `yaml:"only_when_stated"`
+	WebSearch       string                    `yaml:"web_search"`
 }
+
+type SearchProvider struct{ Name, Label, KeyEnv string }
+
+var SearchProviders = []SearchProvider{
+	{"brave", "Brave", "BRAVE_API_KEY"},
+	{"firecrawl", "Firecrawl", "FIRECRAWL_API_KEY"},
+	{"tavily", "Tavily", "TAVILY_API_KEY"},
+}
+
+const NoSearch = "none"
 
 func Defaults() Config {
 	return Config{
@@ -135,6 +146,7 @@ func Defaults() Config {
 			"time_zone": 0.10, "work_mode": 0.04, "engagement": 0.03, "domain": 0.10, "hours": 0.03, "requirements": 0.15},
 		Rates:          defaultRates(),
 		OnlyWhenStated: []string{"Languages", "Work authorization"},
+		WebSearch:      NoSearch,
 	}
 }
 
@@ -233,7 +245,7 @@ func parse(data []byte) (Config, []string, error) {
 	}
 
 	knownTop := map[string]bool{"port": true, "debug": true, "collection": true, "sources": true, "weights": true, "rates": true,
-		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true, "only_when_stated": true}
+		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true, "only_when_stated": true, "web_search": true}
 	knownCollection := map[string]bool{"auto": true, "interval": true, "max_age_months": true}
 	knownSource := map[string]bool{"name": true, "url": true, "enabled": true}
 	knownProvider := map[string]bool{"type": true, "model": true, "endpoint": true, "cost": true, "timeout": true, "context": true, "key_env": true}
@@ -261,6 +273,10 @@ func parse(data []byte) (Config, []string, error) {
 						}
 					}
 				}
+			}
+		case "web_search":
+			if v.Kind == yaml.MappingNode {
+				return c, nil, errors.New("A key is never kept in the settings file. Web search must take its key from an environment variable, or the key goes in the secrets file.")
 			}
 		case "work":
 			if v.Kind == yaml.MappingNode {
@@ -389,6 +405,9 @@ func Validate(c Config) error {
 		if r := c.Rates[k]; !(r > 0) || math.IsInf(r, 0) {
 			return fmt.Errorf("The rate for %s must be a number above 0.", k)
 		}
+	}
+	if c.WebSearch != NoSearch && !slices.ContainsFunc(SearchProviders, func(p SearchProvider) bool { return p.Name == c.WebSearch }) {
+		return fmt.Errorf("The web search provider is one of brave, firecrawl, tavily or none.")
 	}
 	validCosts := map[string]bool{"local": true, "free": true, "paid": true, "": true}
 	for _, name := range slices.Sorted(maps.Keys(c.Providers)) {

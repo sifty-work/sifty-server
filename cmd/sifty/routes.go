@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
+	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
 func enqueueRecomputeFit(database *db.DB, r *runner.Runner, log *slog.Logger, rd *reading) func() {
@@ -49,6 +50,7 @@ func registerAllRoutes(
 	heldKeys func() []string,
 	rd *reading,
 	source modelSource,
+	search *websearch.Client,
 ) {
 	enqueue := func(kind, subject string) (int64, error) {
 		if r == nil {
@@ -91,6 +93,8 @@ func registerAllRoutes(
 	server.Handle(mux, "PATCH /api/models", logger, models.PatchModelsHandler(gate, recomputeFit))
 	server.Handle(mux, "GET /api/vacancy-page", logger, fit.VacancyPageHandler(gate.Store))
 	server.Handle(mux, "PATCH /api/vacancy-page", logger, fit.PatchVacancyPageHandler(gate.Store))
+	server.Handle(mux, "GET /api/web-search", logger, search.Handler())
+	server.Handle(mux, "PATCH /api/web-search", logger, search.PatchHandler())
 	server.Handle(mux, "GET /api/secrets", logger, models.SecretsHandler(gate))
 	server.Handle(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
 	server.Handle(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))
