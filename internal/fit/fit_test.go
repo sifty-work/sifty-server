@@ -188,6 +188,9 @@ func TestPresenceOutsideAuthorizationsAndRelocationPlacesCapsFit(t *testing.T) {
 		{"no work mode stated", "Austin, United States", "", "", nil, "Based in United States — not in your work authorizations or relocation places"},
 		{"moving anywhere", "Austin, United States · Onsite", "", "yes", nil, covered},
 		{"an unknown city beside a known country", "Fremont · United States · Onsite", "", "", nil, "Onsite in Fremont or United States — not in your work authorizations or relocation places"},
+		{"no place stated", "Onsite", "", "places", []string{"north_america"}, "Onsite in a place not stated — not in your work authorizations or relocation places"},
+		{"no place stated, visa sponsorship", "Onsite", "<p>We sponsor visas.</p>", "places", []string{"north_america"}, covered},
+		{"no place stated, no relocation", "Onsite", "", "", nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -196,7 +199,8 @@ func TestPresenceOutsideAuthorizationsAndRelocationPlacesCapsFit(t *testing.T) {
 			g.Relocation, g.RelocateTo = c.relocation, c.to
 			f := score(goals(g, france), v)
 			i := slices.IndexFunc(f.Criteria, func(c fit.Criterion) bool { return c.Name == "remote_restriction" })
-			if f.Criteria[i].Reason != c.reason || (f.Score == fit.CapWeak) != (c.reason != covered) || f.Broken || c.reason == covered && f.Score != score(goals(roles), v).Score {
+			capped := c.reason != covered && c.reason != ""
+			if f.Criteria[i].Reason != c.reason || (f.Score == fit.CapWeak) != capped || f.Broken || !capped && f.Score != score(goals(roles), v).Score {
 				t.Errorf("Fit = %d, broken %v, reason %q, want %q", f.Score, f.Broken, f.Criteria[i].Reason, c.reason)
 			}
 		})

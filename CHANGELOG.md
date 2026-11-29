@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- With Relocation set to To these places, an onsite or hybrid vacancy, or one that states no work mode, that names no place at all is at most 40 (Weak) with the reason "Onsite in a place not stated", unless it offers visa sponsorship.
 - On the Application page, the line under the title counts only the answers filled from My data; drafted answers still to confirm are counted in "N to confirm".
 - More place labels are read: "Czechia", "Türkiye" and "Côte d’Ivoire"; "US-NYC", "IN-Bengaluru", "US-SF-HQ" and "NYC-Privy"; "Bethesda MD" and "Cambridge UK"; "South San Francisco HQ"; and "Beaverton, OR", whose state code was taken for "or". A city Sifty does not know beside a known country ("Fremont · California · United States") no longer makes the vacancy's places unknown, so its work authorization and relocation can be checked.
 - Settings: Models and Background work are laid out in titled bands, with a row for each provider and kind of work, Limits as switches and a field, and the pause switch, now in Background work with the last collection.

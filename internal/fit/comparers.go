@@ -154,6 +154,9 @@ func compareAuthorization(v Vacancy, p ProfileView, s Strictness) Verdict {
 		}
 		moves := p.Goals.Relocation == "yes" || v.Visa == "offered" || slices.ContainsFunc(p.Goals.RelocateTo, func(t string) bool { return overlap(places.Codes(t), g.countries) == 1 })
 		u, _ := restriction(p.Authorizations, g.places, moves, g.known && len(g.countries) > 0)
+		if len(v.Locations) == 0 && p.Goals.Relocation == "places" && !moves {
+			u, where = 0, "a place not stated"
+		}
 		if u != 0 {
 			return Verdict{Outcome: Skipped, Reason: map[bool]string{true: "You can work there or move there"}[u == 1]}
 		}
