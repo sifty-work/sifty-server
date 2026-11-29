@@ -1192,24 +1192,37 @@ func TestPlaceholder_place_gives_way_to_the_vacancy_page(t *testing.T) {
 func TestDetail_unreadable_careers_page_reads_its_greenhouse_job(t *testing.T) {
 	const pageURL = "https://www.acme-labs.example/careers/positions/4401?gh_jid=4401"
 	const api = "https://boards-api.greenhouse.io/v1/boards/acme-labs/jobs"
+	const otherAPI = "https://boards-api.greenhouse.io/v1/boards/ledger-co/jobs"
+	const embed = "https://boards.greenhouse.io/embed/job_app?token=4401"
 	const ledger = `{"id":4401,"content":"&lt;p&gt;Build the ledger &amp;amp; reports&lt;/p&gt;","location":{"name":"Dublin, Ireland"}}`
+	const shell = `<html><body><main><div class="careers-greenhouse-embed"></div></main></body></html>`
+	const empty = `<html><head><script src="app.js"></script></head><body></body></html>`
 	cases := []struct {
 		name     string
 		page     int
+		body     string
 		job      string
+		redirect string
 		wantText string
 		wantErr  bool
 	}{
-		{"the board holds the job", 403, ledger, "<p>Build the ledger &amp; reports</p>", false},
-		{"the page is read but holds no posting", 200, ledger, "<p>Build the ledger &amp; reports</p>", false},
-		{"the board does not hold the job", 403, "", "", true},
+		{"the board holds the job", 403, empty, ledger, "", "<p>Build the ledger &amp; reports</p>", false},
+		{"the page is read but holds no posting", 200, empty, ledger, "", "<p>Build the ledger &amp; reports</p>", false},
+		{"the board does not hold the job", 403, empty, "", "", "", true},
+		{"the page holds only an empty embed element", 200, shell, ledger, "https://job-boards.greenhouse.io/embed/job_app?for=ledger-co&token=4401", "<p>Build the ledger &amp; reports</p>", false},
+		{"the embed address does not know the job", 200, shell, "", "", "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := fetchtest.NewMap()
-			m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: tc.page, Body: []byte(`<html><head><script src="app.js"></script></head><body></body></html>`)}})
+			m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: tc.page, Body: []byte(tc.body)}})
 			m.Set(api, fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: []byte(`{"id":1,"content":"another job","location":{"name":"Paris"}}`)}})
-			if tc.job != "" {
+			m.Set(otherAPI, fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: []byte(`{"id":1,"content":"another job","location":{"name":"Paris"}}`)}})
+			if tc.redirect != "" {
+				m.Set(api+"/4401", fetchtest.MapEntry{Err: fetch.ErrNotFound})
+				m.Set(otherAPI+"/4401", fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: []byte(tc.job)}})
+				m.Set(embed, fetchtest.MapEntry{Response: fetch.Response{URL: tc.redirect, Status: 200}})
+			} else if tc.job != "" {
 				m.Set(api+"/4401", fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: []byte(tc.job)}})
 			}
 			got, err := source.Detail(context.Background(), m, listing.Posting{URL: pageURL, Title: "Ledger Engineer"}, source.Site{Address: pageURL})
@@ -1219,7 +1232,7 @@ func TestDetail_unreadable_careers_page_reads_its_greenhouse_job(t *testing.T) {
 			if got.Text != tc.wantText {
 				t.Errorf("text = %q, want %q", got.Text, tc.wantText)
 			}
-			if tc.wantErr {
+			if tc.wantText == "" {
 				return
 			}
 			if got.TextState != listing.TextFull || got.Location != "Dublin, Ireland" {

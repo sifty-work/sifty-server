@@ -114,12 +114,21 @@ func GreenhouseJob(ctx context.Context, f fetch.Fetcher, raw string) (string, li
 	if _, err := strconv.ParseUint(id, 10, 64); err != nil || len(labels) < 2 {
 		return "", listing.Posting{}, fetch.ErrNotFound
 	}
+	board := labels[0]
 	var job ghJob
-	if err := fetchJSON(ctx, f, "https://boards-api.greenhouse.io/v1/boards/"+labels[0]+"/jobs/"+id, &job); err != nil {
+	err = fetchJSON(ctx, f, "https://boards-api.greenhouse.io/v1/boards/"+board+"/jobs/"+id, &job)
+	if errors.Is(err, fetch.ErrNotFound) {
+		resp, gerr := f.Get(ctx, "https://boards.greenhouse.io/embed/job_app?token="+id, fetch.Opt{})
+		if eu, perr := url.Parse(resp.URL); gerr == nil && perr == nil && eu.Query().Get("for") != "" {
+			board = eu.Query().Get("for")
+			err = fetchJSON(ctx, f, "https://boards-api.greenhouse.io/v1/boards/"+board+"/jobs/"+id, &job)
+		}
+	}
+	if err != nil {
 		if errors.Is(err, ErrNothingRecognised) {
 			err = fetch.ErrNotFound
 		}
 		return "", listing.Posting{}, err
 	}
-	return labels[0], listing.Posting{Text: html.UnescapeString(job.Content), Location: job.Location.Name}, nil
+	return board, listing.Posting{Text: html.UnescapeString(job.Content), Location: job.Location.Name}, nil
 }

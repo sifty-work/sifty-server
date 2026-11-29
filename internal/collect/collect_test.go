@@ -709,6 +709,35 @@ func TestRunDetailSkipsWithin7DaysAndRetriesAfter(t *testing.T) {
 	run(5)
 }
 
+func TestCollect_stored_vacancy_without_words_is_read_again(t *testing.T) {
+	e := newEnv(t)
+	const listURL = "https://generic.example.com/jobs"
+	const emptyURL, wordsURL = "https://generic.example.com/jobs/1", "https://generic.example.com/jobs/2"
+	item := func(u, desc string) string {
+		return `<item><title>Role ` + u + `</title><company>Northwind</company><link>` + u + `</link>` + desc + `</item>`
+	}
+	feed := func(desc1, desc2 string) fetchtest.MapEntry {
+		return fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml",
+			Body: []byte(`<rss version="2.0"><channel>` + item(emptyURL, desc1) + item(wordsURL, desc2) + `</channel></rss>`)}}
+	}
+	e.fm.Set(listURL, feed(`<description><![CDATA[<div class="embed"></div>]]></description>`, `<description><![CDATA[<p>Run the ledger.</p>]]></description>`))
+	addSource(t, e, listURL)
+	runCollect(t, e)
+	e.fm.Set(listURL, feed("", ""))
+	e.fm.Set(emptyURL, fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte(`<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Role ` + emptyURL + `","hiringOrganization":{"name":"Northwind"},"url":"` + emptyURL + `","description":"<p>Now with words.</p>"}</script></head></html>`)}})
+	runCollect(t, e)
+	var body []byte
+	e.db.QueryRow(`SELECT body FROM vacancy WHERE url = ?`, emptyURL).Scan(&body)
+	if text, _ := catalog.Body(body); !strings.Contains(text, "Now with words.") {
+		t.Errorf("text of the vacancy without words = %q, want the description of its page", text)
+	}
+	for _, u := range e.fm.Requests() {
+		if u == wordsURL {
+			t.Errorf("the page of the vacancy with a text was requested")
+		}
+	}
+}
+
 func TestRunRemovedAddressGetsNoRequest(t *testing.T) {
 	e := newEnv(t)
 	const vacURL = "https://generic.example.com/jobs/3"

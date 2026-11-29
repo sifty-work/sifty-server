@@ -612,13 +612,13 @@ func (c *Catalog) Known(ctx context.Context, p listing.Posting) (Known, error) {
 		return Known{New: true}, nil
 	}
 	sort.Slice(r.matchIDs, func(i, j int) bool { return r.matchIDs[i] < r.matchIDs[j] })
-	var textState, requestedAt, company string
+	var textState, requestedAt, company, hash string
 	if err := tx.QueryRowContext(ctx,
-		`SELECT text_state, detail_requested_at, company FROM vacancy WHERE id = ?`, r.matchIDs[0]).
-		Scan(&textState, &requestedAt, &company); err != nil {
+		`SELECT text_state, detail_requested_at, company, content_hash FROM vacancy WHERE id = ?`, r.matchIDs[0]).
+		Scan(&textState, &requestedAt, &company, &hash); err != nil {
 		return Known{}, fmt.Errorf("catalog: known: load: %w", err)
 	}
-	hasText := textState == string(listing.TextFull) || textState == string(listing.TextSummary)
+	hasText := hash != "" && (textState == string(listing.TextFull) || textState == string(listing.TextSummary))
 	var requested time.Time
 	if requestedAt != "" {
 		requested, _ = time.Parse(time.RFC3339, requestedAt)

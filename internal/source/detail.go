@@ -164,7 +164,7 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 		tryPageTitle = true
 	}
 	if useBody {
-		if raw := extractBodyText(resp.Body, s.Content); raw != "" {
+		if raw := extractBodyText(resp.Body, s.Content); listing.PlainText(raw) != "" {
 			p.Text = raw
 			p.TextState = listing.TextFull
 		}

@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A vacancy page that a script fills (Zipline) no longer keeps its empty markup as the text: the description is read from the Greenhouse board that Greenhouse's embed address names for the job, and vacancies already stored with a text of no words are read again at the next collection.
 - A description that arrived with its HTML escaped, with tags left without their "<", or with "•" items in one paragraph is read as blocks and lines, so its requirement section shows and no markup stays in its lines; vacancies already collected are read the same way and analysed again, and their pages show as headings the section titles recognised today.
 - Settings › Monitor › Background work shows the last collection as its time, the postings seen and the vacancies stored as new ("28 Nov 06:24 · 3,512 seen · 41 new").
 - The status of the last collection run also gives how many postings its sources listed (`seen`) and how many vacancies it stored as new (`newCount`).
