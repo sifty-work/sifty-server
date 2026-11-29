@@ -127,9 +127,9 @@ func maskCompany(s, written, company string) string {
 	return sb.String()
 }
 
-func Open(fl formread.Field, known Known, company string) bool {
-	if fl.Source == string(SourceMyData) {
-		return false
+func Listed(fl formread.Field, known Known, company string) bool {
+	if fl.Source == string(SourceMyData) || fl.Source == string(SourceUser) {
+		return true
 	}
 	_, _, open := answerField(fl, known, savedQA(known, company))
 	return open

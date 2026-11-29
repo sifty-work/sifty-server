@@ -116,8 +116,17 @@ func TestDraftingPromptHoldsEvidenceAnswersAndVacancyButNoContacts(t *testing.T)
 			mailbox = a
 		}
 	}
-	if mailbox["value"] != "rowan@example.test" || mailbox["source"] != "my_data" || f.field(t, "mailbox") != nil {
-		t.Errorf("a field the model named as the email = %v (listed: %v), want the My data value, not listed", mailbox, f.field(t, "mailbox"))
+	listed := f.field(t, "mailbox")
+	if mailbox["value"] != "rowan@example.test" || mailbox["source"] != "my_data" || listed == nil || fmt.Sprint(listed["values"]) != "[rowan@example.test]" {
+		t.Errorf("a field the model named as the email = %v (listed: %v), want the My data value, listed with it", mailbox, listed)
+	}
+	name := f.field(t, "_systemfield_name")
+	if name == nil || fmt.Sprint(name["values"]) != "[Rowan Quill]" {
+		t.Fatalf("name field = %v, want it listed with the My data value", name)
+	}
+	f.send(t, http.MethodPatch, fmt.Sprintf("/api/vacancies/%d/application/fields/_systemfield_name", f.vacancy), map[string]any{"values": []string{"Rowan Q. Quill"}, "revision": name["revision"]})
+	if edited := f.field(t, "_systemfield_name"); edited == nil || fmt.Sprint(edited["values"]) != "[Rowan Q. Quill]" || edited["source"] != "user" {
+		t.Errorf("a My data answer edited on the page = %v, want it listed with the new value and source user", edited)
 	}
 	for _, banned := range []string{"rowan@example.test", "+000 000 0000", "Rowan Quill", "linkedin.example.test"} {
 		if strings.Contains(prompts[0], banned) {
@@ -126,7 +135,7 @@ func TestDraftingPromptHoldsEvidenceAnswersAndVacancyButNoContacts(t *testing.T)
 	}
 }
 
-func TestDraftedChoiceOutsideTheOptionsIsClearedAndOnlyOpenQuestionsAreListed(t *testing.T) {
+func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBesideTheOpenQuestions(t *testing.T) {
 	f, _ := draftingFix(t, "Marketing")
 	f.shortlist(t)
 	view := f.settled(t)
@@ -134,9 +143,10 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndOnlyOpenQuestionsAreListed(t 
 	want := []string{
 		"team|Team preference|choice|false|Platform,Product",
 		"story|Tell us about a hard project|long_text|true|",
+		"mailbox|Where can we write to you?|short_text|false|",
 	}
 	if got := fieldLines(view); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("listed fields = %q, want only the open questions %q", got, want)
+		t.Errorf("listed fields = %q, want the open questions and the answers from My data %q", got, want)
 	}
 	team := f.field(t, "team")
 	if vals, _ := team["values"].([]any); len(vals) != 0 || team["source"] != "" || team["note"] == "" {

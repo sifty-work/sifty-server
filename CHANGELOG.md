@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The Application page lists the answers filled from My data beside the open questions, so they are shown as rows of "Sifty's assumptions" and counted with the rest.
 - A requirement is Nice to have only when the marker qualifies the whole line (it opens or closes it, such as "Bonus: …", "Rust is a plus" or "Kubernetes (nice to have)"); "plus" used as "and", or a preferred tool named inside a required line, no longer moves the line, and its years now count in the key facts.
 - On the Application page, an answered question whose type, required flag or options changed on the employer's form is marked "Question requirements changed" and needs your confirmation again; the mark goes when you change the answer or mark it ready.
 - The headings "Standout Qualities", "Soft skills and experience to screen for" and "What the role involves day to day" are recognised, so their items are listed as Nice to have, Required and role duties instead of under the wrong list.

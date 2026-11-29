@@ -38,7 +38,7 @@ func TestPastedQuestionsAreAnsweredWhileTheFormIsStillBeingRead(t *testing.T) {
 
 	release()
 	waitFor(t, 5*time.Second, func() bool { return jobs("prepare", "done") == 1 })
-	if fields, _ := f.application(t)["fields"].([]any); len(fields) != 2 || fields[1].(map[string]any)["label"] != "Tell us about a hard project" {
+	if fields, _ := f.application(t)["fields"].([]any); len(fields) != 3 || fields[2].(map[string]any)["label"] != "Tell us about a hard project" {
 		t.Errorf("fields after reading = %v, want the questions of the read form", fields)
 	}
 }

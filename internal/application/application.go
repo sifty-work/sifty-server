@@ -92,7 +92,7 @@ func load(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64
 		return loaded{}, err
 	}
 	a.company = subject.Company
-	a.view.Fields = slices.DeleteFunc(slices.Clone(v.Fields), func(f formread.Field) bool { return !answer.Open(f, a.known, a.company) })
+	a.view.Fields = slices.DeleteFunc(slices.Clone(v.Fields), func(f formread.Field) bool { return !answer.Listed(f, a.known, a.company) })
 	answer.Annotate(a.view.Fields)
 	return a, nil
 }
