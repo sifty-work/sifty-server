@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Closing notes are no longer listed as requirements: how pay is set ("Starting pay is determined by…", "the range provided"), E-Verify, criminal histories, personal information, relocation eligibility, office locations, "Multiple Positions Available" and the unfilled "Physical demands—the physical demands of the job" template. "Desired skills", "Great to have", "Strong plus", "Especially valuable" and "Experience that helps" open Nice to have.
 - A site location such as "Los Angeles · CA · US" or "Chicago · IL · United States" no longer adds Canada or Israel, and "United States · Georgia" no longer adds the country Georgia.
 - A place the text names without a restriction ("Based in South America") no longer drops the countries of the vacancy's location field that it does not cover ("Mexico" stays), so their work authorization and relocation are checked; a restriction ("must be based in Brazil") and a field that lists more than five countries still give way to the text.
 - More stated places are read: a place in the title ("Solutions Architect, UK", "Account Executive (Chicago)", "Protocol Engineer NYC") when nothing else gives one, also over an aggregator's "Anywhere in the World"; the place line under a title the site reshaped; "Location San Francisco Workplace type Hybrid", "On-site at Lausanne office", "commute to our London office" and "based in Miami FL". Kosovo is a place, and East Asia and South Asia are regions you can choose.
