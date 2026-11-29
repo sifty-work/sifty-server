@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A call to an Ollama model now ends at the provider's timeout from Settings (10 minutes when not set) instead of up to 12 minutes later, and a reply longer than 16,384 tokens fails that piece of work instead of being used cut short.
 - The same role from two boards is one Inbox row even when one board adds a work mode to the title, such as "- Remote, Worldwide" or "(Remote)"; a Hybrid or On-site tail still keeps the titles apart.
 - We Work Remotely vacancies now state a remote work mode, so a remote goal matches them in Fit; a site entry in `sites.yaml` can say `remote: true` for a site that lists only remote jobs.
 - South America, Central America, Southeast Asia, the Middle East and Africa are regions you can choose in Can work in, in relocation places and in location goals, and a vacancy that names one of them gets its countries.

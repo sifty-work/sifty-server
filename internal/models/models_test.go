@@ -1,6 +1,7 @@
 package models_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -844,5 +845,46 @@ func TestIdleCallIsRefusedOnPaidAndAtTheDailyLimitLikeAnyBackgroundCall(t *testi
 	}
 	if _, err := gate2.For("reading", "idle").Complete(ctx, models.Request{Prompt: "second"}); !errors.As(err, new(models.WaitError)) {
 		t.Errorf("idle call at the daily limit: got %v, want WaitError", err)
+	}
+}
+
+func TestOllamaCallBoundedInTimeAndLength(t *testing.T) {
+	cases := []struct {
+		name    string
+		handler func(w http.ResponseWriter, r *http.Request)
+		want    error
+	}{
+		{"no answer before the timeout", func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}, models.ErrProviderUnavailable},
+		{"reply cut at the token cap", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"response":"cut sho","done":true,"done_reason":"length"}`))
+		}, models.ErrOutputTooLong},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				if bytes.Contains(b, []byte(`"prompt":"hello"`)) {
+					tc.handler(w, r)
+					return
+				}
+				w.Write(ollamaReply(""))
+			}))
+			defer srv.Close()
+			pc := providerConfig("ollama", srv.URL, "phi3", "local")
+			pc.Timeout = config.Duration(200 * time.Millisecond)
+			cfg := config.Defaults()
+			cfg.Providers = map[string]config.ProviderConfig{"local": pc}
+			cfg.Work = config.WorkConfig{"reading": "local"}
+			gate := models.NewGate(openTestDB(t), openTestStore(t, cfg), false, nil, nil)
+			defer gate.Stop(context.Background())
+
+			started := time.Now()
+			resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
+			if !errors.Is(err, tc.want) || resp.Text != "" || time.Since(started) > time.Second {
+				t.Fatalf("got %q, %v after %v, want %v", resp.Text, err, time.Since(started), tc.want)
+			}
+		})
 	}
 }

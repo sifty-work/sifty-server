@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
+
+const ollamaMaxReply = 16384
 
 type ollamaAdapter struct {
 	endpoint string
@@ -15,6 +18,7 @@ type ollamaAdapter struct {
 	timeout  time.Duration
 	maxCtx   int
 	client   *http.Client
+	lastCall atomic.Int64
 }
 
 func newOllama(endpoint, model, _ string, timeoutMS, contextChars int, _ map[string]string) (Model, error) {
@@ -27,7 +31,7 @@ func newOllama(endpoint, model, _ string, timeoutMS, contextChars int, _ map[str
 		model:    model,
 		timeout:  t,
 		maxCtx:   contextChars,
-		client:   &http.Client{Timeout: t + 10*time.Minute},
+		client:   &http.Client{Timeout: max(t, 10*time.Minute)},
 	}, nil
 }
 
@@ -39,6 +43,7 @@ type ollamaRequest struct {
 	Think     *bool           `json:"think,omitempty"`
 	KeepAlive string          `json:"keep_alive,omitempty"`
 	NumCtx    int             `json:"num_ctx,omitempty"`
+	Options   map[string]int  `json:"options,omitempty"`
 }
 
 type ollamaResponse struct {
@@ -46,6 +51,7 @@ type ollamaResponse struct {
 	PromptEvalCount int    `json:"prompt_eval_count"`
 	EvalCount       int    `json:"eval_count"`
 	Done            bool   `json:"done"`
+	DoneReason      string `json:"done_reason"`
 }
 
 func (a *ollamaAdapter) Load(ctx context.Context) error {
@@ -62,6 +68,13 @@ func (a *ollamaAdapter) Complete(ctx context.Context, r Request) (Response, erro
 	if err := checkPromptLength(r.Prompt, a.maxCtx); err != nil {
 		return Response{}, err
 	}
+	if last := a.lastCall.Load(); last != 0 && time.Since(time.Unix(0, last)) >= time.Hour {
+		if err := a.Load(ctx); err != nil {
+			return Response{}, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, a.timeout)
+	defer cancel()
 	numCtx := len(r.Prompt) + 512
 	if a.maxCtx > 0 && numCtx > a.maxCtx {
 		numCtx = a.maxCtx
@@ -73,6 +86,7 @@ func (a *ollamaAdapter) Complete(ctx context.Context, r Request) (Response, erro
 		KeepAlive: "1h",
 		NumCtx:    numCtx,
 		Format:    r.Schema,
+		Options:   map[string]int{"num_predict": ollamaMaxReply},
 	}
 	if r.Think != "" {
 		b := r.Think == "on"
@@ -82,6 +96,9 @@ func (a *ollamaAdapter) Complete(ctx context.Context, r Request) (Response, erro
 	if err := a.send(ctx, req, &resp); err != nil {
 		return Response{}, err
 	}
+	if resp.DoneReason == "length" {
+		return Response{}, requestFailure(fmt.Errorf("ollama: %w (%d tokens)", ErrOutputTooLong, ollamaMaxReply))
+	}
 	return Response{
 		Text:      resp.Response,
 		InTokens:  resp.PromptEvalCount,
@@ -90,6 +107,7 @@ func (a *ollamaAdapter) Complete(ctx context.Context, r Request) (Response, erro
 }
 
 func (a *ollamaAdapter) send(ctx context.Context, body ollamaRequest, out interface{}) error {
+	a.lastCall.Store(time.Now().UnixNano())
 	b, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("ollama: marshal: %w", err)
