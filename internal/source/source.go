@@ -26,12 +26,26 @@ type Site struct {
 	LinkPattern string `yaml:"link_pattern"`
 	ScriptVar   string `yaml:"script_var"`
 	SkipJSONLD  bool   `yaml:"skip_json_ld"`
+	Remote      bool   `yaml:"remote"`
 	TitlesOnly  bool   `yaml:"-"`
 }
 
 type Module interface {
 	Name() string
 	List(ctx context.Context, f fetch.Fetcher, s Site) ([]listing.Posting, error)
+}
+
+func List(ctx context.Context, f fetch.Fetcher, mod Module, site Site) ([]listing.Posting, error) {
+	postings, err := mod.List(ctx, f, site)
+	for i, p := range postings {
+		if site.Remote && p.Fields["workplace_type"] == "" {
+			if p.Fields == nil {
+				postings[i].Fields = map[string]string{}
+			}
+			postings[i].Fields["workplace_type"] = "remote"
+		}
+	}
+	return postings, err
 }
 
 type Matcher interface {

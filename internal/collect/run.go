@@ -247,7 +247,7 @@ func (c *Collector) listSource(ctx context.Context, s config.SourceConfig) ([]li
 	u, _ := url.Parse(s.URL)
 	mod, site := source.For(u)
 	site.Name = s.Name
-	return mod.List(ctx, c.fetcher, site)
+	return source.List(ctx, c.fetcher, mod, site)
 }
 
 func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s config.SourceConfig, excluded bool) (listing.Posting, bool) {

@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- We Work Remotely vacancies now state a remote work mode, so a remote goal matches them in Fit; a site entry in `sites.yaml` can say `remote: true` for a site that lists only remote jobs.
 - South America, Central America, Southeast Asia, the Middle East and Africa are regions you can choose in Can work in, in relocation places and in location goals, and a vacancy that names one of them gets its countries.
 - The profile's Money and place section is two sections, Money (salary, day rate, payment) and Place (where you live, relocation, where you can work, time zones), each with its own editor and Save; relocation and time zones now have rows of their own.
 - The Search section of a profile shows, beside each role, word and All of these term, how many vacancies it finds, and under the section how many collected roles match no profile's search (`GET /api/profiles/{id}/reach`).

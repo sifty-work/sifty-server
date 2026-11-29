@@ -34,7 +34,7 @@ func (b boardLists) Jobs(ctx context.Context, system, board string) ([]locate.Jo
 	}
 	mod, site := source.For(u)
 	site.TitlesOnly = true
-	postings, err := mod.List(ctx, b.fetcher, site)
+	postings, err := source.List(ctx, b.fetcher, mod, site)
 	if errors.Is(err, source.ErrNothingRecognised) {
 		return nil, fetch.ErrNotFound
 	}

@@ -1089,3 +1089,35 @@ func TestBraintrust_reads_only_first_page(t *testing.T) {
 		t.Errorf("requests = %v, want only %s", reqs, braintrustListAddress)
 	}
 }
+
+func TestARemoteOnlySiteStatesRemoteOnItsPostings(t *testing.T) {
+	feed := func(host string) []byte {
+		return []byte(`<rss version="2.0"><channel><item><title>Acme: Support Engineer</title><link>https://` + host + `/jobs/1</link><description>Answer tickets.</description></item></channel></rss>`)
+	}
+	leverURL := "https://api.lever.co/v0/postings/techstartup?mode=json"
+	m := fetchtest.NewMap()
+	m.Set("https://weworkremotely.com/remote-jobs.rss", fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: feed("weworkremotely.com")}})
+	m.Set("https://jobs.example.com/feed", fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: feed("jobs.example.com")}})
+	m.Set(leverURL, fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: mustReadFile(t, "testdata/lever.json")}})
+	for _, tc := range []struct {
+		name, addr string
+		remote     bool
+		want       string
+	}{
+		{"remote-only site", "https://weworkremotely.com/remote-jobs", false, "remote"},
+		{"other site", "https://jobs.example.com/feed", false, ""},
+		{"posting that states its own mode", "https://jobs.lever.co/techstartup", true, "hybrid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod, site := source.For(mustParseURL(t, tc.addr))
+			site.Remote = site.Remote || tc.remote
+			postings, err := source.List(context.Background(), m, mod, site)
+			if err != nil || len(postings) != 1 {
+				t.Fatalf("postings = %d, err = %v", len(postings), err)
+			}
+			if got := postings[0].Fields["workplace_type"]; got != tc.want {
+				t.Errorf("workplace_type = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
