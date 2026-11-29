@@ -1,0 +1,138 @@
+package locate
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/sifty-works/sifty-server/internal/fetch"
+	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/websearch"
+)
+
+const WayWeb = "web"
+
+var (
+	anchor  = regexp.MustCompile(`(?is)<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>`)
+	tag     = regexp.MustCompile(`(?s)<[^>]*>`)
+	address = regexp.MustCompile(`(?i)(mailto:)?([a-z0-9._+-]+)@([a-z0-9-]+(?:\.[a-z0-9-]+)+)`)
+)
+
+func (f Finder) fromWeb(ctx context.Context, v Vacancy) (Link, error) {
+	link, err := f.byTitle(ctx, v)
+	if link.URL == "" && err == nil {
+		link, err = f.byCareers(ctx, v)
+	}
+	var quota websearch.QuotaError
+	switch {
+	case errors.As(err, &quota):
+		return Link{Quota: quota.Error()}, nil
+	case errors.Is(err, websearch.ErrNotConfigured):
+		return Link{}, nil
+	}
+	return link, cmp.Or(err, ctx.Err())
+}
+
+func (f Finder) own(host, company string) bool {
+	labels := strings.Split(strings.ToLower(host), ".")
+	if n := len(labels); n >= 3 && slices.Contains([]string{"co", "com", "org", "net", "gov", "edu", "ac"}, labels[n-2]) {
+		labels = labels[:n-1]
+	}
+	key := f.key(company)
+	return len(labels) >= 2 && key != "" && strings.ReplaceAll(labels[len(labels)-2], "-", "") == key
+}
+
+func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
+	title := f.Boards.Norm(v.Title)
+	titled := f.head(r.Title) == title || f.Boards.Norm(r.Title) == title
+	if system, canon, ok := f.Boards.Posting(r.URL); ok {
+		named := strings.Contains(" "+f.Boards.Norm(canon+" "+r.Title)+" ", " "+strings.Join(f.words(v.Company), " ")+" ")
+		return Link{URL: canon, System: system, Way: WayWeb}, titled && named
+	}
+	u, err := url.Parse(r.URL)
+	return Link{URL: r.URL, System: "site", Way: WayWeb}, err == nil && titled && f.own(u.Hostname(), v.Company)
+}
+
+func (f Finder) byTitle(ctx context.Context, v Vacancy) (Link, error) {
+	results, err := f.Search.Search(ctx, `"`+v.Title+`" `+v.Company)
+	if err != nil {
+		return Link{}, err
+	}
+	passed := slices.DeleteFunc(results, func(r websearch.Result) bool { _, ok := f.accept(v, r); return !ok })
+	if len(passed) > 1 {
+		if passed, err = f.choose(ctx, v, passed); err != nil {
+			return Link{}, err
+		}
+	}
+	if len(passed) == 0 {
+		return Link{}, nil
+	}
+	link, _ := f.accept(v, passed[0])
+	return link, nil
+}
+
+func (f Finder) choose(ctx context.Context, v Vacancy, passed []websearch.Result) ([]websearch.Result, error) {
+	task := models.NamedTask("choose_employer_page")
+	class := "background"
+	if v.Manual {
+		class = "user"
+	}
+	list, _ := json.Marshal(passed)
+	var reply struct{ Choice int }
+	prompt := task.Prompt + fmt.Sprintf("\nJOB\n%q at %q\n\nPAGES\n%s\n", v.Title, v.Company, list)
+	if _, err := task.Ask(ctx, f.Model(task.Work, class, v.ID), prompt, models.Asks, &reply); err != nil {
+		return nil, err
+	}
+	if reply.Choice < 1 || reply.Choice > len(passed) {
+		return nil, nil
+	}
+	return passed[reply.Choice-1 : reply.Choice], nil
+}
+
+func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
+	results, err := f.Search.Search(ctx, v.Company+" careers jobs")
+	if err != nil {
+		return Link{}, err
+	}
+	own := slices.DeleteFunc(results, func(r websearch.Result) bool {
+		u, err := url.Parse(r.URL)
+		return err != nil || !f.own(u.Hostname(), v.Company)
+	})
+	var email string
+	for _, r := range own[:min(2, len(own))] {
+		if resp, err := f.Fetcher.Get(ctx, r.URL, fetch.Opt{}); err == nil {
+			base, _ := url.Parse(cmp.Or(resp.URL, r.URL))
+			found := f.scan(v, base, resp.Body)
+			if found.URL != "" {
+				return found, nil
+			}
+			email = cmp.Or(email, found.Email)
+		}
+	}
+	return Link{Email: email}, nil
+}
+
+func (f Finder) scan(v Vacancy, base *url.URL, body []byte) Link {
+	title := f.Boards.Norm(v.Title)
+	for _, m := range anchor.FindAllSubmatch(body, -1) {
+		ref, err := base.Parse(html.UnescapeString(string(m[1])))
+		if system, canon, ok := f.Boards.Posting(ref.String()); err == nil && ok && f.head(html.UnescapeString(tag.ReplaceAllString(string(m[2]), " "))) == title {
+			return Link{URL: canon, System: system, Way: WayWeb}
+		}
+	}
+	careers := strings.Contains(base.Path, "career") || strings.Contains(base.Path, "job")
+	for _, m := range address.FindAllSubmatch(body, -1) {
+		local, domain := strings.ToLower(string(m[2])), strings.ToLower(string(m[3]))
+		if f.own(domain, v.Company) && (slices.Contains([]string{"careers", "jobs", "hiring", "talent"}, local) || len(m[1]) > 0 && careers) {
+			return Link{Email: local + "@" + domain}
+		}
+	}
+	return Link{}
+}

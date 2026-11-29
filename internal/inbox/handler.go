@@ -234,6 +234,9 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			return VacancyView{}, err
 		}
 		if enqueue != nil {
+			if err := requestSearch(r.Context(), database, vacancyID); err != nil {
+				return VacancyView{}, err
+			}
 			if _, err := enqueue("locate", strconv.FormatInt(vacancyID, 10)); err != nil {
 				return VacancyView{}, err
 			}

@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
+	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
 const (
@@ -18,17 +20,19 @@ const (
 )
 
 type Vacancy struct {
-	ID       int64
-	Title    string
-	Company  string
-	URL      string
-	ApplyURL string
+	ID               int64
+	Title            string
+	Company          string
+	URL              string
+	ApplyURL         string
+	Searched, Manual bool
 }
 
 type Link struct {
-	URL    string
-	System string
-	Way    string
+	URL          string
+	System       string
+	Way          string
+	Email, Quota string
 }
 
 type Job struct {
@@ -50,6 +54,8 @@ type Locator interface {
 type Finder struct {
 	Fetcher fetch.Fetcher
 	Boards  Boards
+	Search  websearch.WebSearch
+	Model   func(kind, class string, vacancy ...int64) models.Model
 }
 
 var boardSystems = []string{"greenhouse", "lever", "ashby"}
@@ -67,7 +73,7 @@ var (
 	jobIDDigits = regexp.MustCompile(`^[0-9]+$`)
 )
 
-func (f Finder) Locate(ctx context.Context, v Vacancy, _ bool) (Link, error) {
+func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) {
 	var first error
 	for _, step := range []func(context.Context, Vacancy) (Link, error){f.fromListing, f.fromBoards} {
 		link, err := step(ctx, v)
@@ -77,6 +83,13 @@ func (f Finder) Locate(ctx context.Context, v Vacancy, _ bool) (Link, error) {
 		if first == nil {
 			first = err
 		}
+	}
+	if deep {
+		link, err := f.fromWeb(ctx, v)
+		if link != (Link{}) {
+			return link, err
+		}
+		first = cmp.Or(err, first)
 	}
 	return Link{}, first
 }
@@ -153,9 +166,14 @@ func (f Finder) key(name string) string {
 	return strings.Join(f.words(name), "")
 }
 
-var titleSeparators = []string{" - ", " – ", " | ", " (", ", "}
+var titleSeparators = []string{" - ", " – ", " | ", " (", ", ", " @ ", " at "}
+
+const applicationPrefix = "Job Application for "
 
 func (f Finder) head(title string) string {
+	if len(title) > len(applicationPrefix) && strings.EqualFold(title[:len(applicationPrefix)], applicationPrefix) {
+		title = title[len(applicationPrefix):]
+	}
 	cut := len(title)
 	for _, sep := range titleSeparators {
 		if i := strings.Index(title, sep); i >= 0 && i < cut {

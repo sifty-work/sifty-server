@@ -464,6 +464,7 @@ type Action struct {
 	URL     string         `json:"url,omitempty"`
 	Via     string         `json:"via,omitempty"`
 	Search  bool           `json:"search,omitempty"`
+	Note    string         `json:"note,omitempty"`
 	Message string         `json:"message,omitempty"`
 	Confirm ConfirmDialog  `json:"confirm,omitempty"`
 	Reasons []ReasonChoice `json:"reasons,omitempty"`
@@ -616,6 +617,7 @@ func buildApplyAction(vd viewData) Action {
 		a.Via = "searching…"
 	default:
 		a.Via, a.Search = "search for employer site", true
+		a.Note = vd.note
 	}
 	for _, u := range []string{vd.employer, vd.applyURL, vd.url} {
 		if validApplyURL(u) {
@@ -735,4 +737,9 @@ func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID
 		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Date: h.decidedAt})
 	}
 	return open, history, nil
+}
+
+func requestSearch(ctx context.Context, database *db.DB, vacancyID int64) error {
+	_, err := database.ExecContext(ctx, `UPDATE employer_page SET manual=1 WHERE vacancy=? AND url=''`, vacancyID)
+	return err
 }

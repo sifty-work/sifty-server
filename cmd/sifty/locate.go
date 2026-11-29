@@ -66,7 +66,7 @@ func queueUnsearched(ctx context.Context, database *db.DB, r *runner.Runner, log
 		return
 	}
 	for _, id := range ids {
-		if _, err := r.Enqueue(runner.Spec{Kind: locate.Kind, Subject: locate.Subject(id)}); err != nil {
+		if _, err := r.Enqueue(runner.Spec{Kind: locate.Kind, Subject: locate.Subject(id), Priority: -1}); err != nil {
 			log.Warn("employer page not queued", "vacancy", id, "err", err)
 		}
 	}

@@ -31,6 +31,8 @@ components:
                     type: string
                 message:
                     type: string
+                note:
+                    type: string
                 reasons:
                     items:
                         $ref: '#/components/schemas/ReasonChoice'
@@ -2458,10 +2460,13 @@ components:
                     items:
                         $ref: '#/components/schemas/workWaiting'
                     type: array
+                webSearch:
+                    type: string
             required:
                 - running
                 - waiting
                 - load
+                - webSearch
             type: object
         workRunning:
             properties:

@@ -28,7 +28,7 @@ func Run(database *db.DB, finder Locator, now func() time.Time) func(context.Con
 			return err
 		}
 		defer rel()
-		link, err := finder.Locate(ctx, v, false)
+		link, err := finder.Locate(ctx, v, j.Attempts <= 1 && (v.Manual || !v.Searched && j.Priority >= 0))
 		if errors.Is(err, fetch.ErrOffline) {
 			return runner.Permanent(err)
 		}

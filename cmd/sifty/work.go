@@ -11,7 +11,9 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
@@ -130,6 +132,7 @@ type workResp struct {
 	Running []workRunning `json:"running"`
 	Waiting []workWaiting `json:"waiting"`
 	Load    *int          `json:"load"`
+	Search  string        `json:"webSearch"`
 }
 
 func cpuLoad() *int {
@@ -163,6 +166,11 @@ func workHandler(database *db.DB, gate *models.Gate, r *runner.Runner, now func(
 		}
 		ctx := req.Context()
 		var err error
+		if gate == nil || gate.Store().Get().WebSearch != config.NoSearch {
+			if out.Search, err = locate.Notice(ctx, database); err != nil {
+				return workResp{}, err
+			}
+		}
 		for _, j := range r.Running() {
 			item := workRunning{ID: j.ID, Kind: j.Kind, Label: label(j.Kind), Since: j.Started.UTC().Format(time.RFC3339)}
 			if item.Subject, err = subjectOf(ctx, database, j); err != nil {

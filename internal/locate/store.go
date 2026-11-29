@@ -13,9 +13,9 @@ import (
 func load(ctx context.Context, database *db.DB, id int64) (v Vacancy, found, exists bool, err error) {
 	var page string
 	err = database.QueryRowContext(ctx,
-		`SELECT v.id, v.title, v.company, v.url, v.apply_url, COALESCE(e.url,'')
+		`SELECT v.id, v.title, v.company, v.url, v.apply_url, COALESCE(e.url,''), e.vacancy IS NOT NULL, COALESCE(e.manual,0)
 		 FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id WHERE v.id=?`, id).
-		Scan(&v.ID, &v.Title, &v.Company, &v.URL, &v.ApplyURL, &page)
+		Scan(&v.ID, &v.Title, &v.Company, &v.URL, &v.ApplyURL, &page, &v.Searched, &v.Manual)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Vacancy{}, false, false, nil
 	}
@@ -27,10 +27,11 @@ func load(ctx context.Context, database *db.DB, id int64) (v Vacancy, found, exi
 
 func save(ctx context.Context, database *db.DB, id int64, l Link, now time.Time) error {
 	_, err := database.ExecContext(ctx,
-		`INSERT INTO employer_page (vacancy, url, system, way, searched_at)
-		 SELECT id, ?, ?, ?, ? FROM vacancy WHERE id=?
-		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, way=excluded.way, searched_at=excluded.searched_at`,
-		l.URL, l.System, l.Way, now.UTC().Format(time.RFC3339), id)
+		`INSERT INTO employer_page (vacancy, url, system, way, searched_at, email, quota)
+		 SELECT id, ?, ?, ?, ?, ?, ? FROM vacancy WHERE id=?
+		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, way=excluded.way, searched_at=excluded.searched_at,
+		   email=excluded.email, quota=excluded.quota, manual=0`,
+		l.URL, l.System, l.Way, now.UTC().Format(time.RFC3339), l.Email, l.Quota, id)
 	if err != nil {
 		return fmt.Errorf("locate: save: %w", err)
 	}
@@ -57,4 +58,9 @@ func Unsearched(ctx context.Context, database *db.DB) ([]int64, error) {
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func Notice(ctx context.Context, database *db.DB) (quota string, err error) {
+	err = database.QueryRowContext(ctx, `SELECT COALESCE((SELECT quota FROM employer_page ORDER BY searched_at DESC LIMIT 1), '')`).Scan(&quota)
+	return quota, err
 }

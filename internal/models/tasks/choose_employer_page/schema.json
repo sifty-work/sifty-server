@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "choice": {"type": "integer"}
+  },
+  "required": ["choice"],
+  "additionalProperties": false
+}

@@ -28,6 +28,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
+	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
 func openTestDB(t *testing.T) *db.DB {
@@ -115,7 +116,7 @@ func registerKindsOn(t *testing.T, r *runner.Runner, d *db.DB, source func(*db.D
 		t.Fatalf("open settings: %v", err)
 	}
 	src := source(d, store)
-	registerJobKinds(r, d, store, src, cat, f, slog.New(slog.NewTextHandler(io.Discard, nil)), false, now, formread.NewReader(f, formread.Embedded()))
+	registerJobKinds(r, d, store, src, cat, f, slog.New(slog.NewTextHandler(io.Discard, nil)), false, now, formread.NewReader(f, formread.Embedded()), websearch.New(store, func(string) string { return "" }, false))
 	return src
 }
 
