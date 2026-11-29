@@ -74,3 +74,10 @@ func TestResolve_latam_and_apac(t *testing.T) {
 		})
 	}
 }
+
+func TestResolve_country_name_containing_a_region_name_stays_one_country(t *testing.T) {
+	p := places.Resolve("South Africa")
+	if !slices.Equal(p.Countries, []string{"ZA"}) {
+		t.Errorf("Resolve(%q).Countries = %v, want [ZA]", "South Africa", p.Countries)
+	}
+}

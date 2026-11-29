@@ -285,6 +285,26 @@ regions:
     name: Oceania
     aliases: []
     countries: [AU, NZ, FJ, FM, KI, MH, NR, PG, PW, SB, TO, TV, VU, WS]
+  - code: south_america
+    name: South America
+    aliases: []
+    countries: [AR, BO, BR, CL, CO, EC, FK, GF, GY, PY, PE, SR, UY, VE]
+  - code: central_america
+    name: Central America
+    aliases: []
+    countries: [BZ, CR, SV, GT, HN, MX, NI, PA]
+  - code: southeast_asia
+    name: Southeast Asia
+    aliases: [South East Asia, South-East Asia]
+    countries: [BN, KH, ID, LA, MY, MM, PH, SG, TH, TL, VN]
+  - code: middle_east
+    name: Middle East
+    aliases: []
+    countries: [BH, EG, IR, IQ, IL, JO, KW, LB, OM, PS, QA, SA, SY, TR, AE, YE]
+  - code: africa
+    name: Africa
+    aliases: []
+    countries: [DZ, EG, LY, MA, SD, TN, EH, BI, KM, DJ, ER, ET, KE, MG, MW, MU, YT, MZ, RE, RW, SC, SO, SS, UG, TZ, ZM, ZW, AO, CM, CF, TD, CG, CD, GQ, GA, ST, BW, SZ, LS, NA, ZA, BJ, BF, CV, CI, GM, GH, GN, GW, LR, ML, MR, NE, NG, SH, SN, SL, TG]
 
 worldwide: [worldwide, anywhere, anywhere in the world, earth, global, international, remote, telecommute, telecommuting, telework, teleworking]
 
