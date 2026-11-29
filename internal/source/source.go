@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -245,11 +246,16 @@ func isPlaceholderPlace(s string) bool {
 	return false
 }
 
+var companyAnnotation = regexp.MustCompile(`(?i)(?:\s*:?\s*https?://\S+|\s*\((?:[^()]*(?:https?://|[a-z0-9-]\.[a-z]{2,}\b)[^()]*|YC\b[^()]*|Techstars[^()]*|Series [a-z]\b[^()]*)\))$`)
+
 func finalise(p listing.Posting, base string) (listing.Posting, bool) {
 	p.URL = resolveURL(trim(p.URL), base)
 	p.ApplyURL = resolveURL(trim(p.ApplyURL), base)
 	p.Title = trim(p.Title)
 	p.Company = trim(p.Company)
+	if cut := trim(companyAnnotation.ReplaceAllString(p.Company, "")); cut != "" {
+		p.Company = cut
+	}
 	p.Location = trim(p.Location)
 	if isPlaceholderPlace(p.Location) {
 		p.Location = ""

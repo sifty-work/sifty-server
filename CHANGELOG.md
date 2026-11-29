@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A company name loses a trailing address or accelerator tag ("Hedge (YC)", "ParadeDB (YC S23, https://paradedb.com)", "Snout https://snout.com/" are "Hedge", "ParadeDB", "Snout"), so a company exclusion matches the name from every month; other parentheses such as "Acme (Europe)" stay, and vacancies already stored are renamed at the next collection that lists them.
+
 ## 0.24.0
 
 - Collection reads a vacancy on jobs.gem.com through Gem's public job post instead of its script page, so it has its full description, and the place the post names ("Córdoba, Argentina") replaces the listed one; a post Gem does not hold leaves the vacancy without text.

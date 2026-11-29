@@ -555,6 +555,35 @@ func TestAshby_1_YEAR_interval_gives_per_year(t *testing.T) {
 	}
 }
 
+func TestCompanyName_loses_addresses_and_funding_tags(t *testing.T) {
+	apiURL := "https://api.lever.co/v0/postings/techstartup?mode=json"
+	m := fetchtest.NewMap()
+	m.Set(apiURL, fetchtest.MapEntry{
+		Response: fetch.Response{URL: apiURL, Status: 200, Body: mustReadFile(t, "testdata/lever.json")},
+	})
+	for _, tc := range []struct{ name, want string }{
+		{"Hedge (YC)", "Hedge"},
+		{"Baserow (https://baserow.example)", "Baserow"},
+		{"Code Shop: https://codeshop.example", "Code Shop"},
+		{"Acme (Europe)", "Acme (Europe)"},
+		{"etc. (Exploration Technology Corp.)", "etc. (Exploration Technology Corp.)"},
+		{"Company: esumry.example", "Company: esumry.example"},
+		{"https://acme.example", "https://acme.example"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod, site := source.For(mustParseURL(t, "https://jobs.lever.co/techstartup"))
+			site.Name = tc.name
+			postings, err := mod.List(context.Background(), m, site)
+			if err != nil || len(postings) == 0 {
+				t.Fatalf("List: %v, %d postings", err, len(postings))
+			}
+			if postings[0].Company != tc.want {
+				t.Errorf("company = %q, want %q", postings[0].Company, tc.want)
+			}
+		})
+	}
+}
+
 func TestLever_keeps_every_location(t *testing.T) {
 	body := mustReadFile(t, "testdata/lever.json")
 	apiURL := "https://api.lever.co/v0/postings/techstartup?mode=json"
