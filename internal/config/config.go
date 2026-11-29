@@ -151,12 +151,14 @@ func Defaults() Config {
 }
 
 type Currency struct {
-	Code, Symbol string
-	Rate         float64
+	Code, Symbol, Name string
+	Rate               float64
 }
 
 var Currencies = []Currency{
-	{"USD", "$", 0.92}, {"EUR", "€", 1}, {"GBP", "£", 1.17}, {"CAD", "", 0.68}, {"AUD", "", 0.60}, {"CHF", "", 1.08}, {"JPY", "", 0.0062},
+	{"USD", "$", "US dollar", 0.92}, {"EUR", "€", "Euro", 1}, {"GBP", "£", "Pound sterling", 1.17},
+	{"CAD", "", "Canadian dollar", 0.68}, {"AUD", "", "Australian dollar", 0.60},
+	{"CHF", "", "Swiss franc", 1.08}, {"JPY", "", "Japanese yen", 0.0062},
 }
 
 func defaultRates() map[string]float64 {

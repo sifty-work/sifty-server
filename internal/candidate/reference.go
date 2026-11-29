@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/places"
 )
@@ -51,6 +52,9 @@ func mustLoadReference() ReferenceResp {
 	r := ReferenceResp{Countries: places.Countries(), Regions: places.Regions(), TimeZoneBands: places.Bands()}
 	if err := json.Unmarshal(optionsJSON, &r); err != nil {
 		panic(fmt.Sprintf("candidate: load options.json: %v", err))
+	}
+	for _, c := range config.Currencies {
+		r.Options.Currencies = append(r.Options.Currencies, OptionItem{Value: c.Code, Label: c.Code + " — " + c.Name})
 	}
 	for _, d := range facts.Domains {
 		r.Options.Domains = append(r.Options.Domains, OptionItem{Value: d.Name, Label: d.Label})

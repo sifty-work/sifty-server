@@ -48,16 +48,6 @@
         "label": "Native"
       }
     ],
-    "currencies": [
-      {
-        "value": "EUR",
-        "label": "EUR — Euro"
-      },
-      {
-        "value": "USD",
-        "label": "USD — US dollar"
-      }
-    ],
     "periods": [
       {
         "value": "month",
