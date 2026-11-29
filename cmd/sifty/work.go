@@ -36,6 +36,7 @@ var jobKinds = map[string]jobKind{
 	"collect":          {label: "Collection"},
 	"recompute_fit":    {label: "Recomputing Fit"},
 	"retention":        {label: "Text retention"},
+	"exchange_rates":   {label: "Updating exchange rates"},
 	"analyze_vacancy":  {label: "Analyzing vacancy", subject: analysisSubject},
 	"shortlist_check":  {label: "Shortlist check", work: "shortlist_check", subject: shortlistSubject},
 	"locate":           {label: "Employer's page", subject: vacancySubject},

@@ -6,6 +6,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 - The Paste the form panel has a link, "Open the employer’s page ↗", that opens the employer's page (else the listing's apply address or the original listing) in a new tab, and the daily limit of background calls in Settings is labelled as covering models and web searches.
 - A model run through opencode is told the shape of the answer a task needs; an answer of another shape is asked again once and then refused, so a wrong shape is never stored as a result.
+- Salaries in other currencies are converted with the European Central Bank's reference rates, refreshed weekly; the built-in rates serve until the first refresh and offline, and a rate you write in the settings file that differs from the built-in one still wins.
 - "Collect jobs" and the collection asked for when Sifty opens work in a browser with a content blocker such as uBlock Origin, which blocked the old collection address (`POST /api/collect` is now `POST /api/collection/start`).
 - Automatic web searches for an employer's page now count in the daily limit of background calls and wait at it (or while background work is paused); "Search again" is never held.
 - The employer search takes a link with the job's title on the company's careers page as the employer page on any host except an aggregator or the listing's own site, and when the search finds only the company's home page it looks at the careers page that page links to.

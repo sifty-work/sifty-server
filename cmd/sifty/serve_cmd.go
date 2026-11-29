@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -35,6 +36,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 	"github.com/sifty-works/sifty-server/internal/source"
+	"github.com/sifty-works/sifty-server/internal/upkeep"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 	"github.com/sifty-works/sifty-server/web"
 )
@@ -162,14 +164,13 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
 	r.SetPause(gate.IsPaused)
 
-	registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search)
+	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search)
 	queueUnsearched(ctx, database, r, logger)
 	if n, err := candidate.ResetInterruptedAnalyses(ctx, database); err != nil {
 		logger.Warn("interrupted analyses not reset", "err", err)
 	} else if n > 0 {
 		logger.Info("interrupted analyses set back to ready", "count", n)
 	}
-	rules := fitRules(store)
 	rd := &reading{database: database, store: store, runner: r, ready: gate.Ready}
 	recomputeFit := enqueueRecomputeFit(database, r, logger, rd)
 	recomputeFit()
@@ -181,15 +182,8 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	col.Register()
 
-	col.OnTick = func(now time.Time) {
-		if retentionDue(now, r) {
-			r.Enqueue(runner.Spec{Kind: "retention"})
-		}
-	}
-
-	if retentionDue(time.Now(), r) {
-		r.Enqueue(runner.Spec{Kind: "retention"})
-	}
+	col.OnTick = func(now time.Time) { queueDue(now, r, !blocked, false) }
+	queueDue(time.Now(), r, !blocked, true)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", cfg.Port)
 	ln, err := net.Listen("tcp", addr)
@@ -393,12 +387,18 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 	return nil
 }
 
-func retentionDue(now time.Time, r *runner.Runner) bool {
-	last, ok := r.Last("retention")
-	if !ok {
-		return true
+func due(now time.Time, r *runner.Runner, kind string, period time.Duration, never bool) bool {
+	last, ok := r.Last(kind)
+	return !ok && never || ok && now.After(last.Created.Add(period))
+}
+
+func queueDue(now time.Time, r *runner.Runner, online, start bool) {
+	if due(now, r, "retention", 24*time.Hour, true) {
+		r.Enqueue(runner.Spec{Kind: "retention"})
 	}
-	return now.After(last.Created.Add(24 * time.Hour))
+	if online && due(now, r, upkeep.RatesKind, 7*24*time.Hour, !start) {
+		r.Enqueue(runner.Spec{Kind: upkeep.RatesKind, Priority: -1})
+	}
 }
 
 type modelSource interface {
@@ -406,14 +406,34 @@ type modelSource interface {
 	CountSearch(ctx context.Context, class string, vacancy int64) error
 }
 
-func fitRules(store *config.Store) func() fit.Rules {
+func fitRules(store *config.Store, kept *upkeep.Rates) func() fit.Rules {
 	return func() fit.Rules {
 		c := store.Get()
-		return fit.Rules{Weights: c.Weights, Rates: c.Rates, OnlyWhenStated: c.OnlyWhenStated}
+		rates, fetched := map[string]float64{}, kept.Get()
+		maps.Copy(rates, c.Rates)
+		for _, cur := range config.Currencies {
+			if rate, ok := fetched[cur.Code]; ok && c.Rates[cur.Code] == cur.Rate {
+				rates[cur.Code] = rate
+			}
+		}
+		return fit.Rules{Weights: c.Weights, Rates: rates, OnlyWhenStated: c.OnlyWhenStated}
 	}
 }
 
-func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader, search websearch.WebSearch) {
+func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader, search websearch.WebSearch) func() fit.Rules {
+	kept := upkeep.NewRates(database)
+	if err := kept.Load(context.Background()); err != nil {
+		logger.Warn("kept exchange rates not loaded", "err", err)
+	}
+	rules := fitRules(store, kept)
+	r.Register(runner.Kind{
+		Name:   upkeep.RatesKind,
+		Resume: true,
+		After:  []string{"recompute_fit"},
+		Then:   []string{"recompute_fit"},
+		Run:    func(runCtx context.Context, _ *runner.Job) error { return kept.Refresh(runCtx, fetcher) },
+	})
+
 	r.Register(runner.Kind{
 		Name:   "recompute_fit",
 		Resume: true,
@@ -424,7 +444,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 				return err
 			}
 			defer rel()
-			return fit.Recompute(runCtx, database, fitRules(store), j.Progress)
+			return fit.Recompute(runCtx, database, rules, j.Progress)
 		},
 	})
 
@@ -509,4 +529,5 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 			return runRetention(runCtx, j, cat, database, logger, now(), store.Get().Collection.MaxAgeMonths)
 		},
 	})
+	return rules
 }
