@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for pay shown close to the minimum, skill families and a CV the extension can attach
+
+The backend code budget goes from 25,247 lines to 25,294. Measured on this day: 25,247. The lines go to three approved changes. About 5 lines show pay just below the minimum as close, and further below with its percentage. About 7 lines count a skill you lack as close when you hold another skill of its family. About 35 lines let one PDF in Files be marked as the CV, serve it to the Sifty extension and say so in a note. The rise was accepted instead of making other code smaller because all three are approved changes the owner asked for, and no room was left under the previous figure.
+
 ## 2026-11-29 — room for the Shortlist check queued in the background after a quiet pause
 
 The backend code budget goes from 25,221 lines to 25,247. Measured on this day: 25,216. About 31 lines go to one approved change, 13 more than the 18 kept for it: every time Fit has been recomputed, and once at start, the Shortlist checks of the vacancies in Shortlist that are missing or out of date are queued in the background through the vacancy page's own rule, after two minutes without a further change so a run of edits costs one round of checks. The rise was accepted instead of making other code smaller because the owner asked for the check to be ready when a vacancy is opened and for the pause, and the room left under the previous figure was 5 lines.
