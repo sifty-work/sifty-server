@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for editing the settings file in the application
+
+The backend code budget goes from 24,730 lines to 24,790. Measured on this day: 24,711. About 78 lines go to Settings › Advanced, the settings file edited as text: reading the file and replacing it from text under the store's lock with the same check as at start (a key in plain text, an empty text or an invalid file is refused and nothing is written), a backup of each saved text in the one backups folder, the cached adapter of every provider whose configuration changed dropped so the next call uses the new one, the two routes, and the refusal and ignored-keys sentences moved into one place each. The rise was accepted instead of making other code smaller because the editor is described behaviour that was never built, the only way to add a provider was to edit the file by hand and restart, and the room left under the previous figure was 19 lines.
+
 ## 2026-11-29 — room for reach counts per profile and one company-name rule
 
 The backend code budget goes from 24,660 lines to 24,730. Measured on this day: 24,574. About 98 lines go to the reach counts of a profile: how many vacancies each target role, keyword and "All of these" term finds on its own by the rule the visibility filter uses, and how many collected vacancies no profile's search finds, counted in one pass over the set the Inbox draws from. About 7 lines went to one rule for a company name without its legal suffix, used wherever two names of one employer are compared. The rise was accepted instead of making other code smaller because the reach counts are an approved change of the profile and the room left under the previous figure was 86 lines.
