@@ -71,10 +71,12 @@ type GoalsView struct {
 	Hours          *Hours
 	Locations      PlaceBuckets
 	Domain         Buckets
+	Relocation     string
+	RelocateTo     []string
 }
 
 func Goals(p ProfileData) GoalsView {
-	return GoalsView{p.TargetRoles, p.Compensation, p.EngagementType, p.WorkingTime, p.WorkMode, p.TimeZones, p.Hours, p.Locations, p.Domain}
+	return GoalsView{p.TargetRoles, p.Compensation, p.EngagementType, p.WorkingTime, p.WorkMode, p.TimeZones, p.Hours, p.Locations, p.Domain, p.Relocation, p.RelocationPlaces}
 }
 
 func InheritedFields(p, base ProfileData) []string {

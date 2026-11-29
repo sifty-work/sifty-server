@@ -204,9 +204,8 @@ func (f Fit) Open() []Open {
 }
 
 const (
-	notStated  = "Not stated"
-	notChecked = "Not checked"
-	neutral    = "–"
+	notStated = "Not stated"
+	neutral   = "–"
 )
 
 var tiles = []struct {
@@ -257,7 +256,7 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		case cr.Outcome == Unknown:
 			unknown = append(unknown, cr.Reason)
 		case cr.Outcome == Mismatch && (s == Must || cr.Bucket == candidate.Never):
-			if weakSource(cr.Source) {
+			if weakSource(cr.Source) || cr.Weak {
 				capAt, weak = min(capAt, CapWeak), append(weak, cr.Reason)
 			} else {
 				capAt, f.Broken, text = min(capAt, CapBroken), true, append(text, cr.Reason)
@@ -296,7 +295,7 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 	}
 	f.Tiles = append(f.Tiles, keyFactTiles(v, p, f.Criteria)...)
 	f.Tiles = slices.DeleteFunc(f.Tiles, func(t Tile) bool {
-		return slices.Contains(r.OnlyWhenStated, t.Name) && slices.Contains([]string{"", notStated, notChecked}, strings.TrimSpace(t.Value))
+		return slices.Contains(r.OnlyWhenStated, t.Name) && slices.Contains([]string{"", notStated}, strings.TrimSpace(t.Value))
 	})
 	switch {
 	case !v.Full:

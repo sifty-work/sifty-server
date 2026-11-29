@@ -144,10 +144,19 @@ func compareLocation(v Vacancy, p ProfileView, s Strictness) Verdict {
 
 func compareAuthorization(v Vacancy, p ProfileView, s Strictness) Verdict {
 	g := geoOf(v)
-	if !g.remote {
-		return Verdict{Outcome: Skipped, Reason: "Checked for remote vacancies only"}
-	}
 	where := places.Names(v.Locations)
+	if !g.remote {
+		mode := map[bool]string{true: "Onsite", false: "Based"}[has(v.WorkModes, "onsite")]
+		if has(v.WorkModes, "hybrid") {
+			mode = "Hybrid"
+		}
+		moves := p.Goals.Relocation == "yes" || v.Visa == "offered" || slices.ContainsFunc(p.Goals.RelocateTo, func(t string) bool { return overlap(places.Codes(t), g.countries) == 1 })
+		u, _ := restriction(p.Authorizations, g.places, moves, g.known && len(g.countries) > 0)
+		if u != 0 {
+			return Verdict{Outcome: Skipped, Reason: map[bool]string{true: "You can work there or move there"}[u == 1]}
+		}
+		return Verdict{Outcome: Mismatch, Source: v.Sources[facts.Place], Reason: mode + " in " + where + " — not in your work authorizations or relocation places", Weak: true}
+	}
 	u, listed := restriction(p.Authorizations, g.places, g.anywhere, g.known)
 	mismatch, unknown := "Remote only in "+where+" — not in your work authorizations", "Work authorization not stated"
 	if listed {
@@ -335,9 +344,6 @@ func timeZoneTile(v Vacancy, g geo, _ map[string]float64) (string, string, strin
 }
 
 func authorizationTile(v Vacancy, g geo, _ map[string]float64) (string, string, string) {
-	if !g.remote {
-		return notChecked, "", ""
-	}
 	if g.anywhere {
 		return "No restriction", "", ""
 	}

@@ -163,16 +163,40 @@ func TestRemoteRestrictionIsCheckedAgainstWorkAuthorizations(t *testing.T) {
 		{"an eligible authorization in one country of the free movement zone covers the others", "Remote - Spain", []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}, 1},
 		{"restricted remote and no authorization in the profile", "Remote (US only)", nil, -1},
 		{"unknown place", "Remote - Atlantis", []candidate.WorkAuthorization{eligibleEU}, -1},
-		{"not remote", "Lisbon, Portugal", []candidate.WorkAuthorization{eligibleEU}, -1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			v := vacancy{Location: c.location}
-			if c.name != "not remote" {
-				v.Location += " · Remote"
-			}
-			if got := criterion(t, score(goals(g, c.auths...), v), "remote_restriction"); got != c.want {
+			if got := criterion(t, score(goals(g, c.auths...), vacancy{Location: c.location + " · Remote"}), "remote_restriction"); got != c.want {
 				t.Errorf("remote_restriction = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestPresenceOutsideAuthorizationsAndRelocationPlacesCapsFit(t *testing.T) {
+	france := candidate.WorkAuthorization{Country: "FR", Status: "eligible"}
+	covered := "You can work there or move there"
+	cases := []struct {
+		name, location, text, relocation string
+		to                               []string
+		reason                           string
+	}{
+		{"no relocation", "Austin, United States · Onsite", "", "", nil, "Onsite in United States — not in your work authorizations or relocation places"},
+		{"a country the user may work in", "Paris, France · Onsite", "", "", nil, covered},
+		{"a region the user would move to", "Austin, United States · Onsite", "", "places", []string{"north_america"}, covered},
+		{"visa sponsorship", "Austin, United States · Onsite", "<p>We sponsor visas.</p>", "", nil, covered},
+		{"no work mode stated", "Austin, United States", "", "", nil, "Based in United States — not in your work authorizations or relocation places"},
+		{"moving anywhere", "Austin, United States · Onsite", "", "yes", nil, covered},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			roles := candidate.GoalsView{TargetRoles: []string{"Backend Engineer"}}
+			g, v := roles, vacancy{Title: "Senior Backend Engineer", Location: c.location, Text: c.text}
+			g.Relocation, g.RelocateTo = c.relocation, c.to
+			f := score(goals(g, france), v)
+			i := slices.IndexFunc(f.Criteria, func(c fit.Criterion) bool { return c.Name == "remote_restriction" })
+			if f.Criteria[i].Reason != c.reason || (f.Score == fit.CapWeak) != (c.reason != covered) || f.Broken || c.reason == covered && f.Score != score(goals(roles), v).Score {
+				t.Errorf("Fit = %d, broken %v, reason %q, want %q", f.Score, f.Broken, f.Criteria[i].Reason, c.reason)
 			}
 		})
 	}

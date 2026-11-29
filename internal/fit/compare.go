@@ -25,6 +25,7 @@ type Verdict struct {
 	Source  facts.Source
 	Reason  string
 	Bucket  string
+	Weak    bool
 }
 
 type Comparer interface {

@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- An onsite or hybrid vacancy, or one that states no work mode, in a country outside Can work in and outside your relocation places is at most 40 (Weak) unless it offers visa sponsorship; Relocation Anywhere covers every country. The Work authorization fact of such a vacancy shows its places (or your authorization that covers them) instead of "Not checked".
 - An answer you marked ready is kept when its question disappears from the employer's form on a later read, like an answer you wrote yourself.
 - Paste is refused, before any model call, for a form already read from an applicant tracking system, whose pasted questions nothing would answer.
 - A vacancy in "San Francisco, CA" or "Boston, MA" is in the United States (it was read as Canada or Morocco), and a vacancy naming only a known city ("NYC", "Toronto", "Bengaluru") is in that city's country, so Location, Remote restriction and Time zone can compare it.
