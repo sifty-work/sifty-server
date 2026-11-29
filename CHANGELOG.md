@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The Sifty switch in the status bar and in Settings › Background work, and the Models settings, now change together at once instead of up to 30 seconds apart.
 - Settings: Exclusions, Web search, Logs and the Settings file are laid out in titled bands like the other sections: exclusions and failed jobs are rows with a remove icon or a time, the web search providers are rows with a choice, and the log is a list of lines.
 - With Relocation set to To these places, an onsite or hybrid vacancy, or one that states no work mode, that names no place at all is at most 40 (Weak) with the reason "Onsite in a place not stated", unless it offers visa sponsorship.
 - On the Application page, the line under the title counts only the answers filled from My data; drafted answers still to confirm are counted in "N to confirm".
