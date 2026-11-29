@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
@@ -20,6 +21,8 @@ var boardRoots = map[string]string{
 	"lever":      "https://jobs.lever.co/",
 	"ashby":      "https://jobs.ashbyhq.com/",
 }
+
+var searchLimits = [2]time.Duration{30 * time.Second, 2 * time.Minute}
 
 type boardLists struct{ fetcher fetch.Fetcher }
 

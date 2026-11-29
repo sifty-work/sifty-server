@@ -13,7 +13,7 @@ import (
 
 const Kind = "locate"
 
-func Run(database *db.DB, finder Locator, now func() time.Time) func(context.Context, *runner.Job) error {
+func Run(database *db.DB, finder Locator, now func() time.Time, auto, manual time.Duration) func(context.Context, *runner.Job) error {
 	return func(ctx context.Context, j *runner.Job) error {
 		id, err := strconv.ParseInt(j.Subject, 10, 64)
 		if err != nil {
@@ -28,11 +28,17 @@ func Run(database *db.DB, finder Locator, now func() time.Time) func(context.Con
 			return err
 		}
 		defer rel()
-		link, err := finder.Locate(ctx, v, j.Attempts <= 1 && (v.Manual || !v.Searched && j.Priority >= 0))
+		limit := auto
+		if v.Manual {
+			limit = manual
+		}
+		sctx, stop := context.WithTimeout(ctx, limit)
+		defer stop()
+		link, err := finder.Locate(sctx, v, j.Attempts <= 1 && (v.Manual || !v.Searched && j.Priority >= 0))
 		if errors.Is(err, fetch.ErrOffline) {
 			return runner.Permanent(err)
 		}
-		if err != nil {
+		if err != nil && (ctx.Err() != nil || sctx.Err() == nil) {
 			return err
 		}
 		return save(ctx, database, id, link, now())
