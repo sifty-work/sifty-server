@@ -2,9 +2,12 @@ package models_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -302,5 +305,72 @@ func TestCLIOpencodeTimeoutKillsScript(t *testing.T) {
 	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
 	if err == nil {
 		t.Fatal("expected error from timeout")
+	}
+}
+
+func textEvent(t *testing.T, text string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"type": "text", "part": map[string]any{"type": "text", "text": text}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b) + "\n"
+}
+
+func TestCLIOpencodeAnswerMatchesTheSchema(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"],"additionalProperties":false}`)
+	wrong, right := textEvent(t, `[1]`), textEvent(t, `{"n":1}`)
+	cases := []struct {
+		name    string
+		replies []string
+		want    string
+		runs    int
+		failure string
+	}{
+		{"a repeat that matches is returned", []string{wrong, right}, `{"n":1}`, 2, ""},
+		{"two answers of the wrong shape fail the call", []string{wrong, wrong}, "", 2, "does not match the asked shape"},
+		{"a tool event on the repeat is refused", []string{wrong, toolCallReply}, "", 2, "tool call"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for i, reply := range tc.replies {
+				if err := os.WriteFile(filepath.Join(dir, "reply."+strconv.Itoa(i+1)), []byte(reply), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := makeScript(t, "d="+dir+`
+n=$(cat $d/n 2>/dev/null || echo 0)
+n=$((n+1))
+echo $n > $d/n
+cat > $d/in.$n
+env | cut -d= -f1 | sort > $d/env.$n
+cat $d/reply.$n
+`)
+			t.Setenv("SIFTY_TEST_SECRET_KEY", "invented")
+			gate := cliGate(t, providerConfig("cli-opencode", script, "m", "local"))
+			resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "rate this", Schema: schema})
+			if tc.failure == "" && err != nil || tc.failure != "" && (err == nil || !strings.Contains(err.Error(), tc.failure)) {
+				t.Fatalf("error = %v, want one containing %q", err, tc.failure)
+			}
+			if resp.Text != tc.want {
+				t.Errorf("text = %q, want %q", resp.Text, tc.want)
+			}
+			ran, _ := os.ReadFile(filepath.Join(dir, "n"))
+			if got := strings.TrimSpace(string(ran)); got != strconv.Itoa(tc.runs) {
+				t.Fatalf("the script ran %s times, want %d", got, tc.runs)
+			}
+			for n := 1; n <= tc.runs; n++ {
+				names, _ := os.ReadFile(filepath.Join(dir, "env."+strconv.Itoa(n)))
+				if slices.Contains(strings.Fields(string(names)), "SIFTY_TEST_SECRET_KEY") {
+					t.Errorf("run %d received the synthetic secret variable", n)
+				}
+			}
+			first, _ := os.ReadFile(filepath.Join(dir, "in.1"))
+			second, _ := os.ReadFile(filepath.Join(dir, "in.2"))
+			if !strings.Contains(string(first), "JSON Schema") || !strings.Contains(string(second), "$ is array, want object") {
+				t.Errorf("the prompts do not carry the schema and the first mismatch")
+			}
+		})
 	}
 }

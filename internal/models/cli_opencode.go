@@ -28,11 +28,33 @@ func newCLIOpencode(endpoint, model, _ string, timeoutMS, contextChars int, _ ma
 }
 
 func (a *cliOpencodeAdapter) Complete(ctx context.Context, r Request) (Response, error) {
-	if err := checkPromptLength(r.Prompt, a.maxCtx); err != nil {
+	prompt := r.Prompt
+	if len(r.Schema) > 0 {
+		prompt += "\n\nAnswer with one JSON value that matches this JSON Schema: " + string(r.Schema)
+	}
+	if err := checkPromptLength(prompt, a.maxCtx); err != nil {
 		return Response{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
+	ask := prompt
+	for run := 0; ; run++ {
+		text, err := a.runOnce(ctx, ask)
+		if err != nil || len(r.Schema) == 0 {
+			return Response{Text: text}, err
+		}
+		mismatch := schemaMismatch(r.Schema, text)
+		if mismatch == "" {
+			return Response{Text: text}, nil
+		}
+		if run == 1 {
+			return Response{}, requestFailure(fmt.Errorf("The model's answer does not match the asked shape: %s", mismatch))
+		}
+		ask = prompt + "\n\nYour previous answer did not match the schema: " + mismatch + ". Answer again."
+	}
+}
+
+func (a *cliOpencodeAdapter) runOnce(ctx context.Context, prompt string) (string, error) {
 	env := append(IsolatedEnv(),
 		"OPENCODE_DISABLE_PROJECT_CONFIG=1",
 		"OPENCODE_DISABLE_EXTERNAL_SKILLS=1",
@@ -40,9 +62,9 @@ func (a *cliOpencodeAdapter) Complete(ctx context.Context, r Request) (Response,
 	)
 	out, err := RunCLI(ctx, a.program,
 		[]string{"run", "--pure", "--format", "json", "--model", a.model},
-		r.Prompt, env, maxModelCLIOutput)
+		prompt, env, maxModelCLIOutput)
 	if err != nil {
-		return Response{}, cliRunFailure(err)
+		return "", cliRunFailure(err)
 	}
 	var text strings.Builder
 	for _, line := range strings.Split(out, "\n") {
@@ -62,17 +84,17 @@ func (a *cliOpencodeAdapter) Complete(ctx context.Context, r Request) (Response,
 			continue
 		}
 		if ev.Type == "error" {
-			return Response{}, fmt.Errorf("opencode error: %v", ev.Error)
+			return "", fmt.Errorf("opencode error: %v", ev.Error)
 		}
 		if strings.Contains(ev.Type, "tool") || ev.Part.Type == "tool" {
-			return Response{}, requestFailure(fmt.Errorf("provider attempted a tool call"))
+			return "", requestFailure(fmt.Errorf("provider attempted a tool call"))
 		}
 		if ev.Type == "text" {
 			text.WriteString(ev.Part.Text)
 		}
 	}
 	if text.Len() == 0 {
-		return Response{}, fmt.Errorf("No text from opencode: check the sign-in and the model")
+		return "", fmt.Errorf("No text from opencode: check the sign-in and the model")
 	}
-	return Response{Text: unwrapFence(text.String())}, nil
+	return unwrapFence(text.String()), nil
 }
