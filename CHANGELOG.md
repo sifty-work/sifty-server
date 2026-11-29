@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The profile's Money and place section is two sections, Money (salary, day rate, payment) and Place (where you live, relocation, where you can work, time zones), each with its own editor and Save; relocation and time zones now have rows of their own.
 - The Search section of a profile shows, beside each role, word and All of these term, how many vacancies it finds, and under the section how many collected roles match no profile's search (`GET /api/profiles/{id}/reach`).
 - Fit counts a skill from the vocabulary that My data does not hold as not met; its chip stays unknown until you answer it.
 - Relocation in the profile is No, To these places (countries and regions chosen like Can work in) or Anywhere, and the Shortlist check is told it in words ("willing to relocate to: Canada, North America"); Can work in refuses a place that is not a country or region of the vocabulary.
