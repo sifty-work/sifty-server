@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for the Shortlist check queued in the background after a quiet pause
+
+The backend code budget goes from 25,221 lines to 25,247. Measured on this day: 25,216. About 31 lines go to one approved change, 13 more than the 18 kept for it: every time Fit has been recomputed, and once at start, the Shortlist checks of the vacancies in Shortlist that are missing or out of date are queued in the background through the vacancy page's own rule, after two minutes without a further change so a run of edits costs one round of checks. The rise was accepted instead of making other code smaller because the owner asked for the check to be ready when a vacancy is opened and for the pause, and the room left under the previous figure was 5 lines.
+
 ## 2026-11-29 — room for clean company names and a Shortlist check ready before it is opened
 
 The backend code budget goes from 25,210 lines to 25,221. Measured on this day: 25,197. The lines go to two approved changes. About 6 lines drop from a company name a trailing web address and a parenthesis that holds an address or an accelerator or funding tag ("Hedge (YC)" becomes "Hedge"). About 18 lines queue the Shortlist check of a vacancy when it is moved to the Shortlist, and once at start for every Shortlist vacancy whose check is missing or out of date, so the check is ready when the vacancy is opened. The rise was accepted instead of making other code smaller because both are approved changes the owner asked for, and the room left under the previous figure was 13 lines.
