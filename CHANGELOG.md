@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- On the Application page, the line under the title counts only the answers filled from My data; drafted answers still to confirm are counted in "N to confirm".
 - More place labels are read: "Czechia", "Türkiye" and "Côte d’Ivoire"; "US-NYC", "IN-Bengaluru", "US-SF-HQ" and "NYC-Privy"; "Bethesda MD" and "Cambridge UK"; "South San Francisco HQ"; and "Beaverton, OR", whose state code was taken for "or". A city Sifty does not know beside a known country ("Fremont · California · United States") no longer makes the vacancy's places unknown, so its work authorization and relocation can be checked.
 - Settings: Models and Background work are laid out in titled bands, with a row for each provider and kind of work, Limits as switches and a field, and the pause switch, now in Background work with the last collection.
 - Settings: the Sources and Vacancy page sections are laid out in titled bands, the sites are a list with a switch and a remove icon, a switched-off site shows "Paused", the vacancy page facts use a two-way choice, and the "Facts" item is named "Vacancy page".
