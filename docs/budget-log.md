@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for a place question answered only with a place, and the employer search's time limits
+
+The backend code budget goes from 25,294 lines to 25,307. Measured on this day: 25,254, with the 40 lines left under the previous figure kept for two approved changes not yet merged. The lines go to two changes. About 5 lines let a question about a place take from My data only the location, city or country, so a slip of the drafting model can no longer put the current employer into it. About 8 lines stop the employer search after 30 seconds, or 120 seconds when the user asked for it, as `docs/behaviour/application.md` already promised. The rise was accepted instead of making other code smaller because the first fixes a wrong answer found on a real form and the second makes the code keep a documented promise, and no room was left.
+
 ## 2026-11-29 — room for pay shown close to the minimum, skill families and a CV the extension can attach
 
 The backend code budget goes from 25,247 lines to 25,294. Measured on this day: 25,247. The lines go to three approved changes. About 5 lines show pay just below the minimum as close, and further below with its percentage. About 7 lines count a skill you lack as close when you hold another skill of its family. About 35 lines let one PDF in Files be marked as the CV, serve it to the Sifty extension and say so in a note. The rise was accepted instead of making other code smaller because all three are approved changes the owner asked for, and no room was left under the previous figure.
