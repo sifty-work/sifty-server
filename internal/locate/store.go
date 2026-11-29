@@ -90,3 +90,13 @@ func Notice(ctx context.Context, database *db.DB) (quota string, err error) {
 	err = database.QueryRowContext(ctx, `SELECT COALESCE((SELECT quota FROM employer_page ORDER BY searched_at DESC LIMIT 1), '')`).Scan(&quota)
 	return quota, err
 }
+
+func RequestSearch(ctx context.Context, database *db.DB, vacancy int64) error {
+	_, err := database.ExecContext(ctx, `UPDATE employer_page SET manual=1 WHERE vacancy=? AND url=''`, vacancy)
+	return err
+}
+
+func Page(ctx context.Context, database *db.DB, vacancy int64) (url, note string, err error) {
+	err = database.QueryRowContext(ctx, `SELECT COALESCE(MAX(url),''), COALESCE(MAX(CASE WHEN email<>'' THEN 'Apply by e-mail: '||email ELSE quota END),'') FROM employer_page WHERE vacancy=?`, vacancy).Scan(&url, &note)
+	return url, note, err
+}

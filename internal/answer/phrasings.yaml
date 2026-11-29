@@ -7,7 +7,6 @@ ethnicity_options: [hispanic, latino]
 race_options: [white]
 generic: [passionate about, innovative solutions, fast paced, excited to contribute, deeply aligned, unique opportunity, cutting edge, leverage, leveraging, synergy, team player, hit the ground running, thrive in]
 controls: [submit, submit application, apply, apply now, send application, next, back]
-legal_suffixes: [inc, incorporated, ltd, limited, llc, llp, plc, corp, corporation, co, gmbh, ag, sa, bv, nv, srl, oy, ab, pty]
 contains:
   work_authorization: [authorized to work, authorised to work, eligible to work, legally allowed to work, legally permitted to work, permitted to work, right to work, legally entitled to work, work authorization, work authorisation, work permit]
   how_heard: [how did you hear, how did you find out about, referral source]

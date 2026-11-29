@@ -348,8 +348,6 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		       (SELECT profile_name FROM application WHERE vacancy=v.id ORDER BY applied_at DESC LIMIT 1),
 		       v.expires_at,
 		       v.url, v.apply_url, v.text_state, v.body,
-		       COALESCE((SELECT url FROM employer_page WHERE vacancy=v.id),''),
-		       COALESCE((SELECT CASE WHEN email<>'' THEN 'Apply by e-mail: '||email ELSE quota END FROM employer_page WHERE vacancy=v.id),''),
 		       `+fit.Columns+`
 		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
 		WHERE v.id=? AND `+notExcludedFor,
@@ -359,7 +357,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		&unread, &row.reason,
 		&appliedAt, &appliedName,
 		&row.expiresAt,
-		&vd.url, &vd.applyURL, &vd.textState, &vd.body, &vd.employer, &vd.note}, row.fit.Dest()...)...)
+		&vd.url, &vd.applyURL, &vd.textState, &vd.body}, row.fit.Dest()...)...)
 	if err == sql.ErrNoRows {
 		return "", repoRow{}, viewData{}, apperr.NotFound{Message: "Role not found."}
 	}

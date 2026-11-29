@@ -629,13 +629,19 @@ func buildApplyAction(vd viewData) Action {
 	return a
 }
 
-func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
+func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error), page func(ctx context.Context, database *db.DB, vacancyID int64) (string, string, error),
 	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules) (VacancyView, error) {
 
 	t := now()
 	stage, row, vd, err := loadVacancyFull(ctx, database, profileID, vacancyID)
 	if err != nil {
 		return VacancyView{}, err
+	}
+
+	if page != nil {
+		if vd.employer, vd.note, err = page(ctx, database, vacancyID); err != nil {
+			return VacancyView{}, err
+		}
 	}
 
 	sources := make([]VacancySource, 0, len(vd.sources))
@@ -737,9 +743,4 @@ func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID
 		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Date: h.decidedAt})
 	}
 	return open, history, nil
-}
-
-func requestSearch(ctx context.Context, database *db.DB, vacancyID int64) error {
-	_, err := database.ExecContext(ctx, `UPDATE employer_page SET manual=1 WHERE vacancy=? AND url=''`, vacancyID)
-	return err
 }

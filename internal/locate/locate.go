@@ -11,6 +11,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/text"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
@@ -68,12 +69,6 @@ type Finder struct {
 }
 
 var boardSystems = []string{"greenhouse", "lever", "ashby"}
-
-var legalSuffixes = map[string]bool{
-	"inc": true, "llc": true, "ltd": true, "gmbh": true, "ag": true, "corp": true, "corporation": true,
-	"co": true, "bv": true, "sa": true, "plc": true, "limited": true, "oy": true, "ab": true,
-	"srl": true, "sas": true, "pty": true, "incorporated": true,
-}
 
 var (
 	boardName   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -163,16 +158,8 @@ func (f Finder) hostBoard(ctx context.Context, host, id string) (Link, error) {
 	return greenhouseLink(token, id), nil
 }
 
-func (f Finder) words(name string) []string {
-	w := strings.Fields(f.Boards.Norm(name))
-	for len(w) > 1 && legalSuffixes[w[len(w)-1]] {
-		w = w[:len(w)-1]
-	}
-	return w
-}
-
-func (f Finder) key(name string) string {
-	return strings.Join(f.words(name), "")
+func companyKey(name string) string {
+	return strings.Join(text.CompanyWords(name), "")
 }
 
 var titleSeparators = []string{" - ", " – ", " | ", " (", ", ", " @ ", " at "}
@@ -193,14 +180,14 @@ func (f Finder) head(title string) string {
 }
 
 func (f Finder) fromBoards(ctx context.Context, v Vacancy) (Link, error) {
-	words := f.words(v.Company)
-	company, title := f.key(v.Company), f.Boards.Norm(v.Title)
+	words := text.CompanyWords(v.Company)
+	company, title := companyKey(v.Company), f.Boards.Norm(v.Title)
 	if company == "" || title == "" {
 		return Link{}, nil
 	}
 	var first error
 	for brand, e := range employers {
-		if f.key(brand) != company {
+		if companyKey(brand) != company {
 			continue
 		}
 		jobs, err := f.Boards.Jobs(ctx, e.System, e.Board)
@@ -230,7 +217,7 @@ func (f Finder) fromBoards(ctx context.Context, v Vacancy) (Link, error) {
 			}
 			var loose []Job
 			for _, j := range jobs {
-				if f.key(j.Company) != company {
+				if companyKey(j.Company) != company {
 					continue
 				}
 				switch jt := f.Boards.Norm(j.Title); {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/text"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
@@ -45,7 +46,7 @@ func (f Finder) own(host, company string) bool {
 	if n := len(labels); n >= 3 && slices.Contains([]string{"co", "com", "org", "net", "gov", "edu", "ac"}, labels[n-2]) {
 		labels = labels[:n-1]
 	}
-	key := f.key(company)
+	key := companyKey(company)
 	return len(labels) >= 2 && key != "" && strings.ReplaceAll(labels[len(labels)-2], "-", "") == key
 }
 
@@ -53,7 +54,7 @@ func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
 	title := f.Boards.Norm(v.Title)
 	titled := f.head(r.Title) == title || f.Boards.Norm(r.Title) == title
 	if system, canon, ok := f.Boards.Posting(r.URL); ok {
-		named := strings.Contains(" "+f.Boards.Norm(canon+" "+r.Title)+" ", " "+strings.Join(f.words(v.Company), " ")+" ")
+		named := strings.Contains(" "+f.Boards.Norm(canon+" "+r.Title)+" ", " "+strings.Join(text.CompanyWords(v.Company), " ")+" ")
 		return Link{URL: canon, System: system, Way: WayWeb}, titled && named
 	}
 	u, err := url.Parse(r.URL)

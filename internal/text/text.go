@@ -1,11 +1,33 @@
 package text
 
 import (
+	_ "embed"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
+
+//go:embed legal_suffixes.txt
+var legalSuffixList string
+
+var legalSuffixes = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(legalSuffixList) {
+		m[w] = true
+	}
+	return m
+}()
+
+func IsLegalSuffix(word string) bool { return legalSuffixes[word] }
+
+func CompanyWords(name string) []string {
+	words := strings.Fields(Key(name))
+	for len(words) > 1 && legalSuffixes[words[len(words)-1]] {
+		words = words[:len(words)-1]
+	}
+	return words
+}
 
 type folded struct {
 	str     string

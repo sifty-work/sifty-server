@@ -84,11 +84,7 @@ func savedQA(known Known, company string) map[string]QA {
 }
 
 func companyName(company string) string {
-	words := strings.Fields(text.Key(company))
-	for len(words) > 1 && vocab.legal[words[len(words)-1]] {
-		words = words[:len(words)-1]
-	}
-	return strings.Join(words, " ")
+	return strings.Join(text.CompanyWords(company), " ")
 }
 
 func aboutOtherCompany(q QA, company string) bool {
@@ -103,7 +99,7 @@ func nameSpans(s, company string) [][2]int {
 	for i := range spans {
 		for {
 			m := legalTail.FindStringSubmatchIndex(s[spans[i][1]:])
-			if m == nil || !vocab.legal[text.Key(s[spans[i][1]+m[2]:spans[i][1]+m[3]])] {
+			if m == nil || !text.IsLegalSuffix(text.Key(s[spans[i][1]+m[2]:spans[i][1]+m[3]])) {
 				break
 			}
 			spans[i][1] += m[3]
