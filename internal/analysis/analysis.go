@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"hash/fnv"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -135,9 +136,21 @@ func digest(fs []facts.Fact) string {
 
 func effective(all []facts.Fact) []facts.Fact {
 	inText, siteFact, textPlace, sitePlace := map[facts.Kind]bool{}, map[facts.Kind]bool{}, false, false
+	named, listed, restricts := map[string]bool{}, map[string]bool{}, false
 	for _, f := range all {
+		for _, c := range places.Resolve(f.Value).Countries {
+			if f.Kind == facts.Place && f.Source.Way == facts.Vocabulary {
+				named[c], restricts = true, restricts || f.Flag == facts.Required
+			} else if f.Kind == facts.Place && f.Source.Way == facts.SiteField {
+				listed[c] = true
+			}
+		}
 		textPlace = textPlace || f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value != places.Worldwide
 		sitePlace = sitePlace || f.Kind == facts.Place && f.Source.Way == facts.SiteField
+	}
+	replaced := func(f facts.Fact) bool {
+		cs := places.Resolve(f.Value).Countries
+		return f.Kind == facts.Place && textPlace && f.Source.Way == facts.SiteField && f.End == f.Start && (len(cs) == 0 || restricts || len(listed) > max(len(named), 5) || slices.ContainsFunc(cs, func(c string) bool { return named[c] }))
 	}
 	if sitePlace {
 		kept := make([]facts.Fact, 0, len(all))
@@ -149,7 +162,7 @@ func effective(all []facts.Fact) []facts.Fact {
 		all = kept
 	}
 	for _, f := range all {
-		if f.Kind == facts.Place && textPlace && f.Source.Way == facts.SiteField && f.End == f.Start {
+		if replaced(f) {
 			continue
 		}
 		inText[f.Kind] = inText[f.Kind] || f.End > f.Start
@@ -159,7 +172,9 @@ func effective(all []facts.Fact) []facts.Fact {
 	for _, f := range all {
 		fieldOnly := f.Source.Way == facts.SiteField && f.End == f.Start
 		switch {
-		case f.Kind == facts.Place && textPlace && fieldOnly:
+		case replaced(f):
+		case f.Kind == facts.Place && textPlace:
+			out = append(out, f)
 		case f.Source.Origin == facts.Aggregator && fieldOnly && inText[f.Kind]:
 		case f.Source.Origin == facts.Employer && f.Source.Way == facts.Vocabulary && siteFact[f.Kind]:
 		default:

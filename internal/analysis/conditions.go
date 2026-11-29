@@ -43,6 +43,7 @@ var (
 	zoneOffsetRe                                                                                    = regexp.MustCompile(`(?i)\b(?:UTC|GMT)\s*[+\-]`)
 	placeCueRes, eligibilityRe, citizenRe, worldwideRe                                              = placePatterns()
 	basedOnlyRe                                                                                     = regexp.MustCompile(`\b(\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)?),? based(?: only)?\b`)
+	restrictionRe                                                                                   = regexp.MustCompile(`(?i)\b(?:` + alt(append(vocab.Place["restriction_cues"], vocab.Place["eligibility_cues"]...)) + `)\b`)
 	titleTailRe                                                                                     = regexp.MustCompile(`(?:\(([^()]{2,40})\)|(?:,| [-–|])\s*([^,()|–]{2,40}))\s*$`)
 	inlineLocationRe                                                                                = regexp.MustCompile(`\bLocation (\p{Lu}[^.;:|\n]{1,40}?) Workplace type\b`)
 	placeLeadRe                                                                                     = regexp.MustCompile(`(?i)^(?:(?:anywhere\s+)?(?:in|within)\s+)?(?:(?:the|our|an?|their|its)\s+)?(?:greater\s+)?`)
@@ -135,7 +136,7 @@ type conditions struct{}
 
 func (conditions) Name() string { return "conditions" }
 
-func (conditions) Version() int { return derivedVersion(24) }
+func (conditions) Version() int { return derivedVersion(25) }
 
 func (conditions) Produces() []facts.Kind {
 	return []facts.Kind{facts.Money, facts.WorkMode, facts.Engagement, facts.Place, facts.TimeZone, facts.Hours, facts.Language}
@@ -564,10 +565,16 @@ func withoutWorldwide(in []facts.Fact) []facts.Fact {
 }
 
 func linePlaces(line Line, section string) []facts.Fact {
-	if section == SectionProcess {
-		return cuePlaces(line, eligibilityRe)
+	out := cuePlaces(line, eligibilityRe)
+	if section != SectionProcess {
+		out = placesIn(line)
 	}
-	return placesIn(line)
+	for i := range out {
+		if restrictionRe.MatchString(line.Text) {
+			out[i].Flag = facts.Required
+		}
+	}
+	return out
 }
 
 func textRestrictsPlace(doc *Doc) bool {
