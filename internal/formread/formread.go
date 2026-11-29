@@ -4,6 +4,7 @@ import "context"
 
 const (
 	KindShortText      = "short_text"
+	KindLongText       = "long_text"
 	KindChoice         = "choice"
 	KindMultipleChoice = "multiple_choice"
 	KindYesNo          = "yes_no"

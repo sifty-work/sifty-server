@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — more room for applying by e-mail
+
+The backend code budget goes from 23,850 lines to 23,950. Paste took 168 lines instead of the 65 planned, because finding the questions and storing the corrected list are two steps the user confirms between, and a stored form is answered again without reading the site only when the user retries; applying by e-mail took 93 instead of 60, because the address the user types must survive every later search and the e-mail form must give way to a readable form found later. Both are delivered as the specification describes, and the reviews found no simplification of this size.
+
 ## 2026-11-29 — room for pasting a form and applying by e-mail
 
 The backend code budget goes from 23,700 lines to 23,850 and the frontend budget from 7,700 lines to 7,850. The specification describes Paste on the Application page, and a vacancy whose only way to apply is an e-mail address now gets a drafted subject and letter the user sends from their own mail program. The backend lines are spent on reading the questions of a pasted form from its text with one model call when code finds none, and on the address the user types and the letter drafted as two fields of the form; the frontend lines on the paste field and the e-mail step of the Application page. Both are delivered capabilities of the application that the owner asked for, and no simplification of this size was at hand.

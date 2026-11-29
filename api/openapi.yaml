@@ -74,6 +74,8 @@ components:
             properties:
                 action:
                     type: string
+                email:
+                    type: string
                 fields:
                     items:
                         $ref: '#/components/schemas/Field'
@@ -89,6 +91,7 @@ components:
                 - text
                 - system
                 - action
+                - email
                 - fields
             type: object
         Attention:
@@ -2083,6 +2086,13 @@ components:
             required:
                 - force
             type: object
+        emailEdit:
+            properties:
+                address:
+                    type: string
+            required:
+                - address
+            type: object
         factSetting:
             properties:
                 name:
@@ -3382,6 +3392,24 @@ paths:
     /api/vacancies/{id}/application:
         get:
             operationId: getApiVacanciesIdApplication
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ApplicationView'
+                    description: OK
+    /api/vacancies/{id}/application/email:
+        put:
+            operationId: putApiVacanciesIdApplicationEmail
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/emailEdit'
+                required: true
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'

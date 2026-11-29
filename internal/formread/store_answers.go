@@ -11,7 +11,21 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
-const SystemPage = "page"
+const (
+	SystemPage   = "page"
+	SystemEmail  = "email"
+	EmailSubject = "email_subject"
+	EmailLetter  = "email_letter"
+	subjectLabel = "E-mail subject"
+	letterLabel  = "E-mail cover letter"
+)
+
+func EmailForm() Form {
+	return Form{System: SystemEmail, Fields: []Field{
+		{ID: EmailSubject, Label: subjectLabel, Kind: KindShortText, Required: true},
+		{ID: EmailLetter, Label: letterLabel, Kind: KindLongText, Required: true},
+	}}
+}
 
 var ErrChangedElsewhere = apperr.Conflict{Message: "This answer was changed elsewhere"}
 
@@ -54,7 +68,7 @@ func Merge(ctx context.Context, database *db.DB, vacancy int64, page string, fie
 		return nil, err
 	}
 	form, old, byKey := stored.Form, map[string]string{}, map[string]Field{}
-	if stored.State != StateRead {
+	if stored.State != StateRead || stored.System == SystemEmail {
 		form = Form{URL: page, System: SystemPage}
 	}
 	for _, f := range form.Fields {

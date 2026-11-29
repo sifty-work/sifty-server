@@ -22,6 +22,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -53,6 +54,26 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 			return answerStored(ctx, j, database, answerer, vacancy)
 		}
 	}
+	draft := func(form formread.Form) error {
+		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
+			return err
+		}
+		return answerStored(ctx, j, database, answerer, vacancy)
+	}
+	unread := func(form formread.Form, state, reason string) error {
+		email, err := locate.Email(ctx, database, vacancy)
+		if err != nil {
+			return err
+		}
+		stored, have, err := formread.Load(ctx, database, vacancy)
+		if err != nil {
+			return err
+		}
+		if email != "" && !(have && stored.System == formread.SystemPage) {
+			return draft(formread.EmailForm())
+		}
+		return formread.Save(ctx, database, vacancy, form, state, reason, now())
+	}
 	for _, page := range pages {
 		form, err := reader.Read(ctx, page)
 		var unreadable formread.Unreadable
@@ -63,19 +84,16 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 		case errors.As(err, &closed):
 			return formread.Save(ctx, database, vacancy, formread.Form{URL: page, System: closed.System}, formread.StateClosed, "", now())
 		case errors.As(err, &unreadable):
-			return formread.Save(ctx, database, vacancy, formread.Form{URL: page, System: unreadable.System}, formread.StateUnreadable, unreadable.Reason, now())
+			return unread(formread.Form{URL: page, System: unreadable.System}, formread.StateUnreadable, unreadable.Reason)
 		case err != nil:
 			if errors.Is(err, fetch.ErrOffline) {
 				return runner.Permanent(err)
 			}
 			return err
 		}
-		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
-			return err
-		}
-		return answerStored(ctx, j, database, answerer, vacancy)
+		return draft(form)
 	}
-	return formread.Save(ctx, database, vacancy, formread.Form{}, formread.StateUnsupported, "", now())
+	return unread(formread.Form{}, formread.StateUnsupported, "")
 }
 
 func answerStored(ctx context.Context, j *runner.Job, database *db.DB, answerer func(vacancy int64) answer.Answerer, vacancy int64) error {
@@ -123,6 +141,9 @@ type application struct {
 
 func loadApplication(ctx context.Context, database *db.DB, vacancy int64) (application, error) {
 	v, err := formread.ViewOf(ctx, database, vacancy)
+	if err == nil {
+		v.Email, err = locate.Email(ctx, database, vacancy)
+	}
 	a := application{view: v, form: v.Fields}
 	if err != nil || len(v.Fields) == 0 {
 		return a, err
@@ -167,6 +188,21 @@ func queuePrepare(ctx context.Context, database *db.DB, enqueue func(runner.Spec
 type fieldEdit struct {
 	Values   []string `json:"values"`
 	Revision int64    `json:"revision"`
+}
+
+type emailEdit struct {
+	Address string `json:"address"`
+}
+
+func keepEmail(ctx context.Context, database *db.DB, now func() time.Time, vacancy int64, address string) error {
+	stored, have, err := formread.Load(ctx, database, vacancy)
+	if err != nil {
+		return err
+	}
+	if have && stored.System != formread.SystemEmail && stored.State != formread.StateUnsupported && stored.State != formread.StateUnreadable {
+		return apperr.Conflict{Message: "This role has an application form."}
+	}
+	return locate.SetEmail(ctx, database, vacancy, strings.TrimSpace(address), now())
 }
 
 type versionPick struct {
@@ -306,8 +342,8 @@ func revise(ctx context.Context, database *db.DB, source modelSource, now func()
 
 func keptApplication(ctx context.Context, database *db.DB, now func() time.Time, vacancy int64, key string, values []string) (formread.ApplicationView, error) {
 	a, err := loadApplication(ctx, database, vacancy)
-	if err != nil {
-		return formread.ApplicationView{}, err
+	if err != nil || a.view.System == formread.SystemEmail {
+		return a.view, err
 	}
 	if i := slices.IndexFunc(a.view.Fields, func(f formread.Field) bool { return f.ID == key }); i >= 0 {
 		if err := candidate.SaveQA(ctx, database, a.view.Fields[i].Label, strings.Join(values, ", "), a.company, vacancy, now()); err != nil {
@@ -341,6 +377,19 @@ func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database
 			return formread.ApplicationView{}, err
 		}
 		return keptApplication(r.Context(), database, now, vacancy, r.PathValue("field"), body.Values)
+	})
+	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, func(r *http.Request, body emailEdit) (formread.ApplicationView, error) {
+		vacancy, err := vacancyOf(r)
+		if err == nil {
+			err = keepEmail(r.Context(), database, now, vacancy, body.Address)
+		}
+		if err == nil {
+			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: strconv.FormatInt(vacancy, 10)})
+		}
+		if err != nil {
+			return formread.ApplicationView{}, err
+		}
+		return applicationView(r.Context(), database, vacancy)
 	})
 	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/version", logger, func(r *http.Request, body versionPick) (formread.ApplicationView, error) {
 		vacancy, err := vacancyOf(r)

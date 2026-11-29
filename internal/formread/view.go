@@ -15,6 +15,7 @@ type ApplicationView struct {
 	Text   string  `json:"text"`
 	System string  `json:"system"`
 	Action string  `json:"action"`
+	Email  string  `json:"email"`
 	Fields []Field `json:"fields"`
 }
 
@@ -45,6 +46,8 @@ func ViewOf(ctx context.Context, database *db.DB, vacancy int64) (ApplicationVie
 		v.State, v.Text = "reading", "Reading the application form…"
 	case job == "failed" || job == "interrupted":
 		v.State, v.Text, v.Action = "failed", cmp.Or(failure, "Reading the form was interrupted."), "Retry preparation"
+	case have && stored.State == StateRead && stored.System == SystemEmail:
+		v.State = "email"
 	case have && stored.State == StateRead:
 		v.State = "ready"
 	case have && stored.State == StateEmpty:

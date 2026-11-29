@@ -110,6 +110,9 @@ func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, re
 		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, state=excluded.state, reason=excluded.reason, read_at=excluded.read_at, employer_text=excluded.employer_text
 		 WHERE application_form.system<>? OR excluded.state=?`,
 		vacancy, f.URL, f.System, state, reason, at.UTC().Format(time.RFC3339), f.Text, SystemPage, StateRead)
+	if err == nil && f.System != SystemEmail {
+		_, err = tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key IN (?, ?)`, vacancy, EmailSubject, EmailLetter)
+	}
 	if err == nil && (state == StateRead || state == StateEmpty) {
 		err = saveFields(ctx, tx, vacancy, f.Fields)
 	}
