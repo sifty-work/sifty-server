@@ -76,7 +76,7 @@ func (f formFix) retry(t *testing.T) map[string]any {
 }
 
 const mailboxEntry = `,
-{"id":"e5","field":{"path":"mailbox","title":"Where can we write to you?","type":"String"},"isRequired":false,"isHidden":null}
+{"id":"e5","field":{"path":"mailbox","title":"Which email address can we write to?","type":"String"},"isRequired":false,"isHidden":null}
 ]}]}}}}`
 
 func draftingFix(t *testing.T, team string) (formFix, *drafting) {
@@ -143,7 +143,7 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBes
 	want := []string{
 		"team|Team preference|choice|false|Platform,Product",
 		"story|Tell us about a hard project|long_text|true|",
-		"mailbox|Where can we write to you?|short_text|false|",
+		"mailbox|Which email address can we write to?|short_text|false|",
 	}
 	if got := fieldLines(view); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("listed fields = %q, want the open questions and the answers from My data %q", got, want)
@@ -309,16 +309,22 @@ func (namesFields) Complete(_ context.Context, r models.Request) (models.Respons
 	return models.Response{Text: `{"answers":[
 {"key":"workplace","values":[],"asks":[],"sources":[],"note":"","use":"current_company"},
 {"key":"workcity","values":[],"asks":[],"sources":[],"note":"","use":"current_company"},
-{"key":"relocate","values":[],"asks":[],"sources":[],"note":"","use":"city"}]}`}, nil
+{"key":"relocate","values":[],"asks":[],"sources":[],"note":"","use":"city"},
+{"key":"education","values":[],"asks":[],"sources":[],"note":"","use":"current_company"},
+{"key":"employer","values":[],"asks":[],"sources":[],"note":"","use":"current_company"},
+{"key":"motivation","values":[],"asks":[],"sources":[],"note":"","use":"current_company"}]}`}, nil
 }
 
 const placeForm = `{"data":{"jobPosting":{"applicationForm":{"sections":[{"fieldEntries":[
 {"id":"e1","field":{"path":"workplace","title":"Anticipated Work Location (City, Country)","type":"Location"},"isRequired":true,"isHidden":null},
 {"id":"e2","field":{"path":"workcity","title":"Preferred city of work","type":"String"},"isRequired":false,"isHidden":null},
-{"id":"e3","field":{"path":"relocate","title":"Which city would you relocate to?","type":"String"},"isRequired":false,"isHidden":null}
+{"id":"e3","field":{"path":"relocate","title":"Which city would you relocate to?","type":"String"},"isRequired":false,"isHidden":null},
+{"id":"e4","field":{"path":"education","title":"Education history","type":"String"},"isRequired":false,"isHidden":null},
+{"id":"e5","field":{"path":"employer","title":"Who is your current or previous employer?","type":"String"},"isRequired":false,"isHidden":null},
+{"id":"e6","field":{"path":"motivation","title":"Why do you want to join our company?","type":"String"},"isRequired":false,"isHidden":null}
 ]}]}}}}`
 
-func TestPlaceQuestionTakesOnlyAPlaceFieldOfMyData(t *testing.T) {
+func TestModelNamedMyDataFieldIsTakenOnlyWhenTheQuestionNamesIt(t *testing.T) {
 	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", namesFields{})
 	f.site.answer(200, placeForm)
 	f.send(t, http.MethodPatch, "/api/me", map[string]any{
@@ -328,11 +334,14 @@ func TestPlaceQuestionTakesOnlyAPlaceFieldOfMyData(t *testing.T) {
 	f.shortlist(t)
 	f.settled(t)
 
-	for _, key := range []string{"workplace", "workcity"} {
+	for _, key := range []string{"workplace", "workcity", "education", "motivation"} {
 		fl := f.field(t, key)
-		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "Not in My data" {
-			t.Errorf("%s = %v, want no answer and the note Not in My data", key, fl)
+		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "" && fl["note"] != nil {
+			t.Errorf("%s = %v, want an open question with no answer", key, fl)
 		}
+	}
+	if fl := f.field(t, "employer"); fl == nil || fmt.Sprint(fl["values"]) != "[Quillworks]" || fl["source"] != "my_data" {
+		t.Errorf("employer = %v, want the company from My data", fl)
 	}
 	if fl := f.field(t, "relocate"); fl == nil || fmt.Sprint(fl["values"]) != "[Lisbon]" || fl["source"] != "my_data" {
 		t.Errorf("relocate = %v, want the city from My data", fl)

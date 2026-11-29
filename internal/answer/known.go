@@ -17,11 +17,11 @@ var phrasingsYAML []byte
 
 var vocab = func() (v struct {
 	phrases     map[string]string
+	named       map[string][]string
 	contains    map[string][]string
 	leads       []string
 	consent     []string
 	residence   []string
-	place       []string
 	sensitive   map[string]bool
 	drafted     map[string]bool
 	ethnicity   []string
@@ -33,7 +33,7 @@ var vocab = func() (v struct {
 		Leads            []string
 		Consent          []string
 		Residence        []string
-		Place            []string
+		Loose            []string
 		Sensitive        []string
 		Drafted          []string
 		EthnicityOptions []string `yaml:"ethnicity_options"`
@@ -52,10 +52,13 @@ var vocab = func() (v struct {
 		}
 		return out
 	}
-	v.phrases = map[string]string{}
+	v.phrases, v.named = map[string]string{}, map[string][]string{}
 	for key, list := range raw.Keys {
 		for _, p := range list {
 			n := text.Key(p)
+			if !slices.Contains(raw.Loose, n) {
+				v.named[key] = append(v.named[key], " "+n+" ")
+			}
 			if other, dup := v.phrases[n]; dup {
 				panic(fmt.Sprintf("answer: phrasing %q is under %s and %s", p, other, key))
 			}
@@ -66,7 +69,7 @@ var vocab = func() (v struct {
 	for key, list := range raw.Contains {
 		v.contains[key] = norms(list)
 	}
-	v.leads, v.consent, v.residence, v.place = norms(raw.Leads), norms(raw.Consent), norms(raw.Residence), norms(raw.Place)
+	v.leads, v.consent, v.residence = norms(raw.Leads), norms(raw.Consent), norms(raw.Residence)
 	v.ethnicity, v.raceOptions = norms(raw.EthnicityOptions), norms(raw.RaceOptions)
 	v.sensitive, v.drafted = map[string]bool{}, map[string]bool{}
 	for _, k := range raw.Sensitive {
