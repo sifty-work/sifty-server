@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -230,12 +231,21 @@ func (e notSettingsFile) Error() string { return "settings file is not valid: " 
 
 func (e notSettingsFile) Unwrap() error { return e.cause }
 
+var yamlLine = regexp.MustCompile(`line (\d+): ([^\n]*)`)
+
 func RefusalSentence(err error) string {
 	var invalid notSettingsFile
-	if errors.As(err, &invalid) {
+	if !errors.As(err, &invalid) {
+		return err.Error()
+	}
+	m := yamlLine.FindStringSubmatch(invalid.cause.Error())
+	if m == nil {
 		return NotSettingsFileSentence
 	}
-	return err.Error()
+	if strings.Contains(m[2], "cannot unmarshal") {
+		m[2] = "a value has the wrong type"
+	}
+	return NotSettingsFileSentence + " Line " + m[1] + ": " + m[2] + "."
 }
 
 func IgnoredSentence(keys []string) string {

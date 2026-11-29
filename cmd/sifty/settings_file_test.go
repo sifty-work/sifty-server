@@ -143,3 +143,21 @@ func TestSettingsFileSavedFromTheEditorIsUsedAtOnceAndBackedUp(t *testing.T) {
 		t.Errorf("model of the next call = %q, want m2 (calls so far %v)", got, f.models)
 	}
 }
+
+func TestSettingsFileRefusalNamesTheLineButNeverTheValue(t *testing.T) {
+	const key = "sk-test-0000invented"
+	f := startSettingsFileServe(t, fileStart)
+
+	body, status := f.call(t, "PUT", "/api/settings/file", map[string]string{"text": "port: " + key + "\n"})
+
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "Line 1: a value has the wrong type.") {
+		t.Errorf("PUT: status %d, body %s, want 422 naming line 1", status, body)
+	}
+	logs, _ := f.call(t, "GET", "/api/logs", nil)
+	logFile, _ := os.ReadFile(filepath.Join(f.dir, logDir, logFileName))
+	for name, got := range map[string]string{"422 body": body, "/api/logs": logs, "log file": string(logFile)} {
+		if strings.Contains(got, key[:7]) {
+			t.Errorf("%s holds part of the value: %s", name, got)
+		}
+	}
+}

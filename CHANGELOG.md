@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A settings file that is not valid is refused with the line and the reason, such as "Line 3: did not find expected key.", so it can be fixed in Settings › Advanced; a value from the file is never quoted.
 - The Visa fact no longer reads application-form questions about sponsorship or a Visa payment card as an offer, and reads "Visa sponsorship or transfer is not available", "will not be provided" and "ineligible for visa sponsorship" as no sponsorship.
 - A heading is no longer placed at an earlier line that holds the same words, so text before a requirements heading, such as a sentence about requirements gathering, is not read as requirements.
 - When the settings file on disk cannot be read, a change in a Settings form is refused with a sentence that points to Settings › Advanced instead of failing with an internal error.
