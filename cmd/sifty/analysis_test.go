@@ -232,37 +232,26 @@ func TestOriginFollowsTheRoleOfTheHost(t *testing.T) {
 	d := openTestDB(t)
 	cat := catalog.New(d, time.Now)
 	ctx := context.Background()
-	for _, tc := range []struct {
-		name, url, apply string
-		want             facts.Origin
-	}{
-		{"hiring system host", "https://jobs.gem.com/acme-labs/abc123", "", facts.Employer},
-		{"collected aggregator", "https://weworkremotely.com/remote-jobs/acme-engineer", "https://careers.acme-labs.example/jobs/1", facts.Aggregator},
-		{"collected aggregator with its own apply address", "https://weworkremotely.com/remote-jobs/acme-designer", "https://weworkremotely.com/remote-jobs/acme-designer/apply", facts.Aggregator},
-		{"host in no list with its own apply address", "https://jobs.acme-labs.example/1", "https://jobs.acme-labs.example/1/apply", facts.Employer},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			id, _, err := cat.Upsert(ctx, listing.Posting{
-				URL: tc.url, Title: "Platform Engineer " + tc.name, Company: "Acme Labs " + tc.name, TextState: listing.TextFull,
-				Text: "<p>Fully remote. Salary: $100k - $120k per year.</p>",
-			}, "src")
-			if err != nil {
-				t.Fatalf("upsert: %v", err)
-			}
-			if _, err := d.Exec(`UPDATE vacancy SET apply_url=? WHERE id=?`, tc.apply, id); err != nil {
-				t.Fatalf("set apply address: %v", err)
-			}
-			if err := analysis.Analyse(ctx, d, loadForAnalysis(d), id, 1); err != nil {
-				t.Fatalf("analyse: %v", err)
-			}
-			var got string
-			if err := d.QueryRow(`SELECT origin FROM fact WHERE vacancy=? AND kind=? LIMIT 1`, id, facts.Analysed).Scan(&got); err != nil {
-				t.Fatalf("read origin: %v", err)
-			}
-			if got != string(tc.want) {
-				t.Errorf("origin = %q, want %q", got, tc.want)
-			}
-		})
+	registerKindsAt(t, runner.New(d, nil, time.Now, slog.Default()), d, &models.FakeModel{}, cat, time.Now)
+	id, _, err := cat.Upsert(ctx, listing.Posting{
+		URL: "https://weworkremotely.com/remote-jobs/acme-designer", Title: "Platform Engineer", Company: "Acme Labs", TextState: listing.TextFull,
+		Text: "<p>Fully remote. Salary: $100k - $120k per year.</p>",
+	}, "src")
+	if err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	if _, err := d.Exec(`UPDATE vacancy SET apply_url=? WHERE id=?`, "https://weworkremotely.com/remote-jobs/acme-designer/apply", id); err != nil {
+		t.Fatalf("set apply address: %v", err)
+	}
+	if err := analysis.Analyse(ctx, d, loadForAnalysis(d), id, 1); err != nil {
+		t.Fatalf("analyse: %v", err)
+	}
+	var got string
+	if err := d.QueryRow(`SELECT origin FROM fact WHERE vacancy=? AND kind=? LIMIT 1`, id, facts.Analysed).Scan(&got); err != nil {
+		t.Fatalf("read origin: %v", err)
+	}
+	if got != string(facts.Aggregator) {
+		t.Errorf("origin = %q, want %q", got, facts.Aggregator)
 	}
 }
 

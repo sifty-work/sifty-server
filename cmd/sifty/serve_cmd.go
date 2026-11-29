@@ -448,6 +448,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		},
 	})
 
+	analysis.HostRoles = analysis.Roles{Of: source.Role, Pairs: source.Roles}
 	r.Register(runner.Kind{
 		Name:   analysis.Kind,
 		Resume: true,

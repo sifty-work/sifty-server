@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/analysis"
+	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/listing"
 )
@@ -490,6 +491,56 @@ func TestConditionFactsAreReadFromWhatTheVacancyStates(t *testing.T) {
 			}
 			if joined := strings.Join(got, "; "); joined != tc.want {
 				t.Errorf("condition facts = %q, want %q", joined, tc.want)
+			}
+		})
+	}
+}
+
+func TestOriginFollowsTheRoleOfTheHost(t *testing.T) {
+	saved := analysis.HostRoles
+	t.Cleanup(func() { analysis.HostRoles = saved })
+	analysis.HostRoles = analysis.Roles{Of: func(host string) string {
+		switch host {
+		case "ats.example":
+			return "ats"
+		case "board.example":
+			return "aggregator"
+		}
+		return ""
+	}}
+	database, err := db.Open(t.TempDir()+"/test.db", db.Migrations)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { database.Close() })
+	ctx := context.Background()
+	for i, tc := range []struct {
+		name, url, apply string
+		want             facts.Origin
+	}{
+		{"hiring system host", "https://ats.example/acme-labs/abc123", "", facts.Employer},
+		{"aggregator host", "https://board.example/jobs/acme-engineer", "https://careers.acme-labs.example/jobs/1", facts.Aggregator},
+		{"aggregator host with its own apply address", "https://board.example/jobs/acme-designer", "https://board.example/jobs/acme-designer/apply", facts.Aggregator},
+		{"host in no list with its own apply address", "https://jobs.acme-labs.example/1", "https://jobs.acme-labs.example/1/apply", facts.Employer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := int64(i + 1)
+			if _, err := database.Exec(`INSERT INTO vacancy (id, identity, title, company, url, first_seen, last_seen) VALUES (?, ?, 'Platform Engineer', 'Acme Labs', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, id, tc.url, tc.url); err != nil {
+				t.Fatalf("insert vacancy: %v", err)
+			}
+			load := func(context.Context, int64) (*analysis.Doc, int64, bool, error) {
+				body := listing.Normalize("<p>Fully remote. Salary: $100k - $120k per year.</p>")
+				return &analysis.Doc{URL: tc.url, ApplyURL: tc.apply, Title: "Platform Engineer", Company: "Acme Labs", Body: body, Original: listing.PlainText(body), FirstSeen: time.Now()}, 1, true, nil
+			}
+			if err := analysis.Analyse(ctx, database, load, id, 1); err != nil {
+				t.Fatalf("analyse: %v", err)
+			}
+			var got string
+			if err := database.QueryRow(`SELECT origin FROM fact WHERE vacancy=? AND kind=? LIMIT 1`, id, facts.Analysed).Scan(&got); err != nil {
+				t.Fatalf("read origin: %v", err)
+			}
+			if got != string(tc.want) {
+				t.Errorf("origin = %q, want %q", got, tc.want)
 			}
 		})
 	}
