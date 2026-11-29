@@ -54,6 +54,7 @@ type Boards interface {
 	Posting(raw string) (system, address string, ok bool)
 	Norm(s string) string
 	Role(host string) string
+	HostJob(ctx context.Context, raw string) (board string, err error)
 }
 
 type Locator interface {
@@ -109,10 +110,10 @@ func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
 	}
 	resp, err := f.Fetcher.Get(ctx, raw, fetch.Opt{})
 	if err != nil {
-		if absent(err) {
-			err = nil
+		if !absent(err) {
+			return Link{}, err
 		}
-		return Link{}, err
+		return f.hostBoard(ctx, raw)
 	}
 	final := cmp.Or(resp.URL, raw)
 	if system, address, ok := f.Boards.Posting(final); ok {
@@ -131,31 +132,23 @@ func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
 			return greenhouseLink(string(m[1]), id), nil
 		}
 	}
-	return f.hostBoard(ctx, u.Hostname(), id)
+	return f.hostBoard(ctx, final)
 }
 
 func greenhouseLink(token, id string) Link {
 	return Link{URL: "https://boards.greenhouse.io/" + token + "/jobs/" + id, System: "greenhouse", Way: WayListing}
 }
 
-var hostPrefixes = map[string]bool{"www": true, "jobs": true, "careers": true}
-
-func (f Finder) hostBoard(ctx context.Context, host, id string) (Link, error) {
-	labels := strings.Split(strings.ToLower(host), ".")
-	for len(labels) > 2 && hostPrefixes[labels[0]] {
-		labels = labels[1:]
-	}
-	token := labels[0]
-	if len(labels) < 2 || !boardName.MatchString(token) {
-		return Link{}, nil
-	}
-	if _, err := f.Fetcher.Get(ctx, "https://boards-api.greenhouse.io/v1/boards/"+token+"/jobs/"+id, fetch.Opt{Accept: "application/json"}); err != nil {
+func (f Finder) hostBoard(ctx context.Context, raw string) (Link, error) {
+	board, err := f.Boards.HostJob(ctx, raw)
+	if err != nil {
 		if absent(err) {
 			err = nil
 		}
 		return Link{}, err
 	}
-	return greenhouseLink(token, id), nil
+	u, _ := url.Parse(raw)
+	return greenhouseLink(board, u.Query().Get("gh_jid")), nil
 }
 
 func companyKey(name string) string {

@@ -2,9 +2,11 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
@@ -95,4 +97,29 @@ type ghJob struct {
 	} `json:"departments"`
 	FirstPublished string `json:"first_published"`
 	Content        string `json:"content"`
+}
+
+var hostPrefixes = map[string]bool{"www": true, "jobs": true, "careers": true}
+
+func GreenhouseJob(ctx context.Context, f fetch.Fetcher, raw string) (string, listing.Posting, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", listing.Posting{}, fetch.ErrNotFound
+	}
+	id := u.Query().Get("gh_jid")
+	labels := strings.Split(strings.ToLower(u.Hostname()), ".")
+	for len(labels) > 2 && hostPrefixes[labels[0]] {
+		labels = labels[1:]
+	}
+	if _, err := strconv.ParseUint(id, 10, 64); err != nil || len(labels) < 2 {
+		return "", listing.Posting{}, fetch.ErrNotFound
+	}
+	var job ghJob
+	if err := fetchJSON(ctx, f, "https://boards-api.greenhouse.io/v1/boards/"+labels[0]+"/jobs/"+id, &job); err != nil {
+		if errors.Is(err, ErrNothingRecognised) {
+			err = fetch.ErrNotFound
+		}
+		return "", listing.Posting{}, err
+	}
+	return labels[0], listing.Posting{Text: html.UnescapeString(job.Content), Location: job.Location.Name}, nil
 }

@@ -3,6 +3,7 @@ package source
 import (
 	"bytes"
 	"context"
+	"errors"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	xhtml "golang.org/x/net/html"
@@ -132,6 +133,11 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 	}
 	resp, err := f.Get(ctx, p.URL, fetch.Opt{})
 	if err != nil {
+		if errors.Is(err, fetch.ErrNotFound) || errors.Is(err, fetch.ErrBlocked) || errors.Is(err, fetch.ErrRefused) {
+			if _, m, gerr := GreenhouseJob(ctx, f, p.URL); gerr == nil {
+				return mergeDetail(p, m), nil
+			}
+		}
 		return p, err
 	}
 	base := resp.URL
@@ -161,6 +167,11 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 		if raw := extractBodyText(resp.Body, s.Content); raw != "" {
 			p.Text = raw
 			p.TextState = listing.TextFull
+		}
+	}
+	if p.Text == "" {
+		if _, m, gerr := GreenhouseJob(ctx, f, p.URL); gerr == nil {
+			p = mergeDetail(p, m)
 		}
 	}
 	if tryPageTitle && p.Company == "" {
@@ -193,13 +204,13 @@ func mergeDetail(p, m listing.Posting) listing.Posting {
 		p.Text = m.Text
 		p.TextState = listing.TextFull
 	}
-	if isPlaceholderPlace(p.Location) {
-		p.Location = ""
-	}
 	for _, kv := range [][2]*string{{&p.Company, &m.Company}, {&p.Location, &m.Location}} {
-		if *kv[0] == "" {
+		if isPlaceholderPlace(*kv[0]) {
 			*kv[0] = *kv[1]
 		}
+	}
+	if isPlaceholderPlace(p.Location) {
+		p.Location = ""
 	}
 	if p.Published.IsZero() && !m.Published.IsZero() {
 		p.Published, p.PublishedBasis = m.Published, m.PublishedBasis

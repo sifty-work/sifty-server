@@ -55,6 +55,11 @@ func (b boardLists) Jobs(ctx context.Context, system, board string) ([]locate.Jo
 	return jobs, nil
 }
 
+func (b boardLists) HostJob(ctx context.Context, raw string) (string, error) {
+	board, _, err := source.GreenhouseJob(ctx, b.fetcher, raw)
+	return board, err
+}
+
 func (boardLists) Posting(raw string) (string, string, bool) { return source.Posting(raw) }
 
 func (boardLists) Norm(s string) string { return strings.TrimSpace(listing.FTSNorm(s)) }
