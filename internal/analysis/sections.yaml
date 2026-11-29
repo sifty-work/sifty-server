@@ -120,6 +120,7 @@ headings:
   - {text: "benefits", kind: offer}
   - {text: "perks", kind: offer}
   - {text: "perks and benefits", kind: offer}
+  - {text: "what we offer", kind: offer}
   - {text: "we offer", kind: offer}
   - {text: "compensation", kind: offer}
   - {text: "salary", kind: offer}
@@ -192,7 +193,6 @@ contains:
   - {text: "strong plus", kind: nice_to_have}
   - {text: "especially valuable", kind: nice_to_have}
   - {text: "experience that helps", kind: nice_to_have}
-  - {text: "what we offer", kind: offer}
   - {text: "nice to have", kind: nice_to_have}
   - {text: "nice-to-have", kind: nice_to_have}
   - {text: "preferred", kind: nice_to_have}

@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- 32 more skills are recognised in requirement lines, so a vacancy that asks for them is compared with My data: Pulumi, Slurm, vLLM, FSDP, Megatron-LM, SGLang, SwiftUI, Three.js, AWS CloudTrail, Amazon GuardDuty, AWS KMS, OSCP, AML, KYC, KYB, multi-party computation (MPC), zero-knowledge proofs, DEX, AMM, real-world assets, ERC token standards, STIG, jQuery, Fivetran, SOAP, Jest, Erlang, Microsoft 365, Debezium, Airbyte, Marketo and DATEV.
 - Closing notes are no longer listed as requirements: how pay is set ("Starting pay is determined by…", "the range provided"), E-Verify, criminal histories, personal information, relocation eligibility, office locations, "Multiple Positions Available" and the unfilled "Physical demands—the physical demands of the job" template. "Desired skills", "Great to have", "Strong plus", "Especially valuable" and "Experience that helps" open Nice to have.
 - A site location such as "Los Angeles · CA · US" or "Chicago · IL · United States" no longer adds Canada or Israel, and "United States · Georgia" no longer adds the country Georgia.
 - A place the text names without a restriction ("Based in South America") no longer drops the countries of the vacancy's location field that it does not cover ("Mexico" stays), so their work authorization and relocation are checked; a restriction ("must be based in Brazil") and a field that lists more than five countries still give way to the text.

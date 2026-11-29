@@ -723,3 +723,68 @@ groups:
     ambiguous_terms:
       - Sanity
   - name: Matplotlib
+  - name: Pulumi
+  - name: Slurm
+  - name: vLLM
+  - name: FSDP
+  - name: Megatron-LM
+    terms:
+      - Megatron
+  - name: SGLang
+  - name: SwiftUI
+  - name: Three.js
+  - name: AWS CloudTrail
+    terms:
+      - CloudTrail
+  - name: Amazon GuardDuty
+    terms:
+      - GuardDuty
+  - name: AWS KMS
+    ambiguous_terms:
+      - KMS
+  - name: OSCP
+  - name: AML
+    terms:
+      - Anti-Money Laundering
+  - name: KYC
+    terms:
+      - Know Your Customer
+  - name: KYB
+  - name: Multi-Party Computation
+    ambiguous_terms:
+      - MPC
+  - name: Zero-knowledge proofs
+    terms:
+      - ZK
+      - ZKP
+      - zero-knowledge
+  - name: DEX
+  - name: AMM
+    terms:
+      - AMMs
+  - name: Real-world assets
+    terms:
+      - tokenized assets
+  - name: ERC standards
+    terms:
+      - ERC-20
+      - ERC-721
+    ambiguous_terms:
+      - ERC
+  - name: STIG
+    terms:
+      - STIGs
+  - name: jQuery
+  - name: Fivetran
+  - name: SOAP
+    ambiguous_terms:
+      - SOAP
+  - name: Jest
+    ambiguous_terms:
+      - Jest
+  - name: Erlang
+  - name: Microsoft 365
+  - name: Debezium
+  - name: Airbyte
+  - name: Marketo
+  - name: DATEV
