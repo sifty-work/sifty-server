@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for the next collection time and kept skill lines
+
+The backend code budget goes from 24,200 lines to 24,240. About 18 lines go to two small changes the user sees: the server states when the next collection runs (none while paused, with automatic collection off, or offline), so the status line stops promising a run that will not come; and a skill named in several requirement lines keeps all of them, so no requirement line disappears from the vacancy page. The rest is room for the careers-page link to a job on any hiring system.
+
 ## 2026-11-29 — room for one list of host roles
 
 The backend code budget goes from 24,180 lines to 24,200. The lines go to one list of host roles: `sites.yaml` now says which hosts are applicant tracking systems and which are aggregators, `source.Role` answers by domain suffix, and analysis reads the origin of an address from it instead of its own list of employer hosts, which is removed. The lines are spent on the role field and its validation, `source.Role` and the fingerprint of the roles that moves the worker versions.
