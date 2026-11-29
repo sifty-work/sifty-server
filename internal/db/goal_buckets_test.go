@@ -2,38 +2,16 @@ package db_test
 
 import (
 	"context"
-	"io/fs"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
 func TestMigrationConvertsStoredGoalsIntoBuckets(t *testing.T) {
-	before := fstest.MapFS{}
-	names, err := fs.Glob(db.Migrations, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if name >= "026" {
-			break
-		}
-		data, err := fs.ReadFile(db.Migrations, name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		before[name] = &fstest.MapFile{Data: data}
-	}
-	path := filepath.Join(t.TempDir(), "test.db")
-	d, err := db.Open(path, before)
-	if err != nil {
-		t.Fatalf("open before: %v", err)
-	}
+	d, path := openBefore(t, "026")
 	profiles := []string{
 		`{"name":"First","targetRoles":["Engineer"],"workModes":["remote"],"engagement":["contract"],"hours":{"mode":"part_time","weekly":20},"preferredLocations":[{"country":"DE","city":"Berlin"},{"country":"EU"}]}`,
 		`{"name":"Second","targetRoles":["Designer"]}`,
@@ -50,7 +28,7 @@ func TestMigrationConvertsStoredGoalsIntoBuckets(t *testing.T) {
 	}
 	d.Close()
 
-	d, err = db.Open(path, db.Migrations)
+	d, err := db.Open(path, db.Migrations)
 	if err != nil {
 		t.Fatalf("open after: %v", err)
 	}

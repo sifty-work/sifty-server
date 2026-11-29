@@ -1,37 +1,14 @@
 package db_test
 
 import (
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"testing"
-	"testing/fstest"
 
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
 func TestDroppingAnswerChatKeepsTheUsersMessagesAsTheirWords(t *testing.T) {
-	before := fstest.MapFS{}
-	names, err := fs.Glob(db.Migrations, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if name >= "035" {
-			break
-		}
-		data, err := fs.ReadFile(db.Migrations, name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		before[name] = &fstest.MapFile{Data: data}
-	}
-
-	path := filepath.Join(t.TempDir(), "test.db")
-	d, err := db.Open(path, before)
-	if err != nil {
-		t.Fatalf("open before: %v", err)
-	}
+	d, path := openBefore(t, "035")
 	for _, q := range []string{
 		`INSERT INTO vacancy (id, identity, title, company, url, first_seen, last_seen)
 		 VALUES (1, 'a|b', 'Engineer', 'Acme', 'https://example.com/jobs/1', '2024-01-01', '2024-01-01')`,
@@ -69,7 +46,7 @@ My own text.', '2024-01-03T10:05:00Z')`,
 	}
 	d.Close()
 
-	d, err = db.Open(path, db.Migrations)
+	d, err := db.Open(path, db.Migrations)
 	if err != nil {
 		t.Fatalf("open after: %v", err)
 	}

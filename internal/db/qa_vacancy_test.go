@@ -1,36 +1,13 @@
 package db_test
 
 import (
-	"io/fs"
-	"path/filepath"
 	"testing"
-	"testing/fstest"
 
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
 func TestMigrationKeepsEverySavedAnswerAndLetsItsVacancyGo(t *testing.T) {
-	before := fstest.MapFS{}
-	names, err := fs.Glob(db.Migrations, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if name >= "041" {
-			break
-		}
-		data, err := fs.ReadFile(db.Migrations, name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		before[name] = &fstest.MapFile{Data: data}
-	}
-
-	path := filepath.Join(t.TempDir(), "test.db")
-	d, err := db.Open(path, before)
-	if err != nil {
-		t.Fatalf("open before: %v", err)
-	}
+	d, path := openBefore(t, "041")
 	for _, q := range []string{
 		`INSERT INTO qa (id, question, answer, company, created_at, updated_at) VALUES
 		 (1, 'Why do you want to work here?', 'I like the product.', 'Acme', '2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z'),
@@ -43,7 +20,7 @@ func TestMigrationKeepsEverySavedAnswerAndLetsItsVacancyGo(t *testing.T) {
 	}
 	d.Close()
 
-	d, err = db.Open(path, db.Migrations)
+	d, err := db.Open(path, db.Migrations)
 	if err != nil {
 		t.Fatalf("open after: %v", err)
 	}
