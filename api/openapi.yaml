@@ -1340,12 +1340,18 @@ components:
             properties:
                 answer:
                     type: string
+                company:
+                    type: string
                 createdAt:
+                    type: string
+                group:
                     type: string
                 id:
                     format: int64
                     type: integer
                 question:
+                    type: string
+                title:
                     type: string
                 updatedAt:
                     type: string
@@ -1355,6 +1361,9 @@ components:
                 - answer
                 - createdAt
                 - updatedAt
+                - company
+                - title
+                - group
             type: object
         QAListResp:
             properties:

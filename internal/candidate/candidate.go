@@ -454,8 +454,17 @@ func loadProfileDetail(ctx context.Context, database *db.DB, id int64, own Profi
 	}, nil
 }
 
-func QAItems(ctx context.Context, database *db.DB) ([]QAItem, error) {
-	return selectQAs(ctx, database)
+func LatestAnswers(ctx context.Context, database *db.DB) ([]QAItem, error) {
+	items, err := selectQAs(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	return slices.DeleteFunc(items, func(it QAItem) bool {
+		skip := strings.TrimSpace(it.Answer) == "" || it.Group == "" || seen[it.Group]
+		seen[it.Group] = true
+		return skip
+	}), nil
 }
 
 func listQA(ctx context.Context, database *db.DB) (QAListResp, error) {
@@ -476,14 +485,14 @@ func createQA(ctx context.Context, database *db.DB, req QACreateReq) (QAItem, er
 	}
 	a := strings.TrimSpace(req.Answer)
 	now := time.Now().UTC().Format(time.RFC3339)
-	id, err := insertQA(ctx, database, q, a, "", now)
+	id, err := insertQA(ctx, database, q, a, "", 0, now)
 	if err != nil {
 		return QAItem{}, err
 	}
-	return QAItem{ID: id, Question: q, Answer: a, CreatedAt: now, UpdatedAt: now}, nil
+	return QAItem{ID: id, Question: q, Answer: a, CreatedAt: now, UpdatedAt: now, Group: text.Key(q)}, nil
 }
 
-func SaveQA(ctx context.Context, database *db.DB, question, answer, company string, at time.Time) error {
+func SaveQA(ctx context.Context, database *db.DB, question, answer, company string, vacancy int64, at time.Time) error {
 	question, answer = strings.TrimSpace(question), strings.TrimSpace(answer)
 	if text.Key(question) == "" || answer == "" {
 		return nil
@@ -493,12 +502,12 @@ func SaveQA(ctx context.Context, database *db.DB, question, answer, company stri
 		return err
 	}
 	now := at.UTC().Format(time.RFC3339)
-	if i := slices.IndexFunc(items, func(it QAItem) bool { return text.Key(it.Question) == text.Key(question) }); i >= 0 {
+	if i := slices.IndexFunc(items, func(it QAItem) bool { return it.Vacancy == vacancy && it.Group == text.Key(question) }); i >= 0 {
 		it := items[i]
 		it.Answer, it.Company, it.UpdatedAt = answer, company, now
 		return updateQA(ctx, database, it)
 	}
-	_, err = insertQA(ctx, database, question, answer, company, now)
+	_, err = insertQA(ctx, database, question, answer, company, vacancy, now)
 	return err
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 type execer interface {
@@ -164,26 +165,29 @@ func deleteProfileCascade(ctx context.Context, tx *sql.Tx, id int64) error {
 	return nil
 }
 
-func selectQAs(ctx context.Context, database *db.DB) ([]QAItem, error) {
-	return queryAll(ctx, database, "list qa", `SELECT id, question, answer, created_at, updated_at, company FROM qa ORDER BY id`, func(r rowScanner) (QAItem, error) {
-		var it QAItem
-		err := r.Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company)
-		return it, err
-	})
-}
+const qaColumns = `SELECT q.id, q.question, q.answer, q.created_at, q.updated_at, q.company, COALESCE(v.title, ''), COALESCE(q.vacancy, 0)
+	FROM qa q LEFT JOIN vacancy v ON v.id=q.vacancy`
 
-func selectQA(ctx context.Context, database *db.DB, id int64) (QAItem, error) {
+func scanQA(r rowScanner) (QAItem, error) {
 	var it QAItem
-	err := lookup(database.QueryRowContext(ctx,
-		`SELECT id, question, answer, created_at, updated_at, company FROM qa WHERE id=?`, id).
-		Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company), "load qa", apperr.NotFound{Message: "Q&A entry not found."})
+	err := r.Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company, &it.Title, &it.Vacancy)
+	it.Group = text.Key(it.Question)
 	return it, err
 }
 
-func insertQA(ctx context.Context, database *db.DB, question, answer, company, now string) (int64, error) {
+func selectQAs(ctx context.Context, database *db.DB) ([]QAItem, error) {
+	return queryAll(ctx, database, "list qa", qaColumns+` ORDER BY q.updated_at DESC, q.id DESC`, scanQA)
+}
+
+func selectQA(ctx context.Context, database *db.DB, id int64) (QAItem, error) {
+	it, err := scanQA(database.QueryRowContext(ctx, qaColumns+` WHERE q.id=?`, id))
+	return it, lookup(err, "load qa", apperr.NotFound{Message: "Q&A entry not found."})
+}
+
+func insertQA(ctx context.Context, database *db.DB, question, answer, company string, vacancy int64, now string) (int64, error) {
 	return insertRow(ctx, database, "create qa",
-		`INSERT INTO qa (question, answer, company, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		question, answer, company, now, now)
+		`INSERT INTO qa (question, answer, company, vacancy, created_at, updated_at) VALUES (?, ?, ?, NULLIF(?, 0), ?, ?)`,
+		question, answer, company, vacancy, now, now)
 }
 
 func updateQA(ctx context.Context, database *db.DB, it QAItem) error {

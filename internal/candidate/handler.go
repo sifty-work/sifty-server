@@ -116,7 +116,10 @@ type QAItem struct {
 	Answer    string `json:"answer"`
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
-	Company   string `json:"-"`
+	Company   string `json:"company"`
+	Title     string `json:"title"`
+	Group     string `json:"group"`
+	Vacancy   int64  `json:"-"`
 }
 
 type SaidItem struct {

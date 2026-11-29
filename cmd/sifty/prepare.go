@@ -251,7 +251,7 @@ func keptApplication(ctx context.Context, database *db.DB, now func() time.Time,
 		return formread.ApplicationView{}, err
 	}
 	if i := slices.IndexFunc(a.view.Fields, func(f formread.Field) bool { return f.ID == key }); i >= 0 {
-		if err := candidate.SaveQA(ctx, database, a.view.Fields[i].Label, strings.Join(values, ", "), a.company, now()); err != nil {
+		if err := candidate.SaveQA(ctx, database, a.view.Fields[i].Label, strings.Join(values, ", "), a.company, vacancy, now()); err != nil {
 			return formread.ApplicationView{}, err
 		}
 	}
