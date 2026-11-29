@@ -261,13 +261,13 @@ func TestCollectDeduplication(t *testing.T) {
 	addSource(t, e, "https://feeds.example.com/jobs.xml")
 
 	e.store.Update(func(c *config.Config) error { c.Collection.Auto = false; return nil })
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
 	if _, ok := e.r.Last("collect"); ok {
 		t.Fatal("a scheduled collection was queued with automatic collection off")
 	}
 	e.store.Update(func(c *config.Config) error { c.Collection.Auto = true; return nil })
 
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
 	if _, ok := e.r.Last("collect"); !ok {
 		t.Fatal("no scheduled collection was queued with no prior run and auto on")
 	}
@@ -294,13 +294,13 @@ func TestScheduledCollectionWaitsForTheIntervalSinceTheLastRunWasQueued(t *testi
 	runCollect(t, e)
 
 	now = base.Add(2*time.Hour - time.Minute)
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
 	if j, _ := e.r.Last("collect"); !j.Created.Equal(base) {
 		t.Fatalf("a scheduled collection was queued before the interval had passed, at %v", j.Created)
 	}
 
 	now = base.Add(2 * time.Hour)
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
 	if j, _ := e.r.Last("collect"); !j.Created.Equal(now) {
 		t.Errorf("no collection was queued once the interval passed; last queued at %v", j.Created)
 	}
@@ -315,7 +315,7 @@ func TestPostCollectForceTrueIgnoresAutoSetting(t *testing.T) {
 		c.Collection.Auto = false
 		return nil
 	})
-	_, status := e.mutate(t, "POST", "/api/collect", map[string]any{"force": true})
+	_, status := e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": true})
 	if status != 200 {
 		t.Fatalf("status: %d", status)
 	}
@@ -327,11 +327,11 @@ func TestPostCollectForceTrueIgnoresAutoSetting(t *testing.T) {
 
 func TestPostCollectOfflineBlocksAutomatic(t *testing.T) {
 	e := newEnvClock(t, func() time.Time { return base }, true)
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
 	if len(e.r.Active()) != 0 {
 		t.Error("force=false should not enqueue when offline")
 	}
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": true})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": true})
 	waitJob(t, e.r)
 }
 
@@ -1063,12 +1063,12 @@ func TestPausedInstanceStartsNoScheduledCollectionButCollectNowStillRuns(t *test
 	paused := true
 	e.r.SetPause(func(context.Context) (bool, error) { return paused, nil })
 
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
 	if _, ok := e.r.Last("collect"); ok {
 		t.Fatal("a due scheduled collection was queued while paused")
 	}
 
-	e.mutate(t, "POST", "/api/collect", map[string]any{"force": true})
+	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": true})
 	if j := waitJob(t, e.r); j.State != "done" {
 		t.Errorf("Collect now while paused ended %q, want done", j.State)
 	}

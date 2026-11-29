@@ -196,7 +196,7 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		})
 	})
 
-	server.Handle(mux, "POST /api/collect", c.log, func(r *http.Request, req collectReq) (server.StatusExtra, error) {
+	server.Handle(mux, "POST /api/collection/start", c.log, func(r *http.Request, req collectReq) (server.StatusExtra, error) {
 		if req.Force || c.scheduled(r.Context(), c.now()) {
 			c.runner.Enqueue(runner.Spec{Kind: "collect"})
 		}

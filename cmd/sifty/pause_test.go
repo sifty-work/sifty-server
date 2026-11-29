@@ -32,8 +32,8 @@ func TestPausedInstanceHoldsQueuedWorkWhileCollectNowStillRuns(t *testing.T) {
 		t.Fatalf("queued recompute_fit while paused: reason %q, want paused", got)
 	}
 
-	if _, status := apiSend(t, http.MethodPost, base, "/api/collect", `{"force":true}`); status != http.StatusOK {
-		t.Fatalf("POST /api/collect: status %d", status)
+	if _, status := apiSend(t, http.MethodPost, base, "/api/collection/start", `{"force":true}`); status != http.StatusOK {
+		t.Fatalf("POST /api/collection/start: status %d", status)
 	}
 	waitFor(t, 5*time.Second, func() bool {
 		body, _ := apiGet(t, base, "/api/status")

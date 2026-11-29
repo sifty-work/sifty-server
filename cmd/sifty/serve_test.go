@@ -234,7 +234,7 @@ func TestReplayFetchesFromFixtureAndLogsUnrecordedAddress(t *testing.T) {
 	postJSON("/api/sources", `{"url":"https://boards.greenhouse.io/testco"}`)
 	postJSON("/api/sources", `{"url":"https://feeds.unrecorded.example.com/jobs.xml"}`)
 
-	postJSON("/api/collect", `{"force":true}`)
+	postJSON("/api/collection/start", `{"force":true}`)
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {

@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- "Collect jobs" and the collection asked for when Sifty opens work in a browser with a content blocker such as uBlock Origin, which blocked the old collection address (`POST /api/collect` is now `POST /api/collection/start`).
 - The employer search takes a link with the job's title on the company's careers page as the employer page on any host except an aggregator or the listing's own site, and when the search finds only the company's home page it looks at the careers page that page links to.
 - The profile's currency menus offer every currency Sifty converts (USD, EUR, GBP, CAD, AUD, CHF, JPY), not only EUR and USD.
 - A skill named in several requirement lines keeps all of them, so no requirement line disappears from the vacancy page.

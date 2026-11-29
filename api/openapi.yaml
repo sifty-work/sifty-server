@@ -2618,9 +2618,9 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/ProfileListResp'
                     description: OK
-    /api/collect:
+    /api/collection/start:
         post:
-            operationId: postApiCollect
+            operationId: postApiCollectionStart
             requestBody:
                 content:
                     application/json:
