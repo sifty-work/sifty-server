@@ -420,7 +420,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		return listProfiles(ctx, database)
 	})
 
-	server.HandleRaw(mux, "PUT /api/me/photo", func(w http.ResponseWriter, r *http.Request) {
+	server.HandleRaw(mux, "PUT /api/me/photo", nil, func(w http.ResponseWriter, r *http.Request) {
 		if filesDir == "" {
 			server.MapError(w, fmt.Errorf("candidate: no files dir configured"), logger)
 			return
@@ -461,7 +461,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		return struct{}{}, nil
 	})
 
-	server.HandleRaw(mux, "GET /api/me/photo", func(w http.ResponseWriter, r *http.Request) {
+	server.HandleRaw(mux, "GET /api/me/photo", "application/octet-stream", func(w http.ResponseWriter, r *http.Request) {
 		serveStoredFile(w, r, logger, filesDir, "No photo set.", func(*http.Request) (string, error) {
 			return photoFileName, nil
 		})
@@ -518,7 +518,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		return referenceData, nil
 	})
 
-	server.HandleRaw(mux, "POST /api/documents", func(w http.ResponseWriter, r *http.Request) {
+	server.HandleRaw(mux, "POST /api/documents", DocumentItem{}, func(w http.ResponseWriter, r *http.Request) {
 		if filesDir == "" {
 			server.MapError(w, fmt.Errorf("candidate: no files dir configured"), logger)
 			return
@@ -594,7 +594,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		return setDocumentEvidence(r.Context(), database, id, *req.Evidence)
 	})
 
-	server.HandleRaw(mux, "GET /api/documents/{id}/text", func(w http.ResponseWriter, r *http.Request) {
+	server.HandleRaw(mux, "GET /api/documents/{id}/text", "text/plain", func(w http.ResponseWriter, r *http.Request) {
 		id, err := parseDocumentID(r)
 		if err != nil {
 			server.MapError(w, err, logger)
@@ -604,7 +604,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if server.MapError(w, err, logger) {
 			return
 		}
-		if row.State != "ready" {
+		if row.Text == "" {
 			server.MapError(w, apperr.NotFound{Message: "No text available for this document."}, logger)
 			return
 		}
@@ -613,7 +613,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		w.Write([]byte(row.Text))
 	})
 
-	server.HandleRaw(mux, "GET /api/documents/{id}/original", func(w http.ResponseWriter, r *http.Request) {
+	server.HandleRaw(mux, "GET /api/documents/{id}/original", "application/octet-stream", func(w http.ResponseWriter, r *http.Request) {
 		serveStoredFile(w, r, logger, filesDir, "No original file for this document.", func(r *http.Request) (string, error) {
 			id, err := parseDocumentID(r)
 			if err != nil {

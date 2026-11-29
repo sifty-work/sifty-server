@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The API description now states what the document and photo routes answer (the new document as JSON, the text of a document as plain text, the original file and the photo as files), and the text of a document can be read in any state while it has text.
 - A settings file that is not valid is refused with the line and the reason, such as "Line 3: did not find expected key.", so it can be fixed in Settings › Advanced; a value from the file is never quoted.
 - The Visa fact no longer reads application-form questions about sponsorship or a Visa payment card as an offer, and reads "Visa sponsorship or transfer is not available", "will not be provided" and "ineligible for visa sponsorship" as no sponsorship.
 - A heading is no longer placed at an earlier line that holds the same words, so text before a requirements heading, such as a sentence about requirements gathering, is not read as requirements.

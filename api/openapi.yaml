@@ -2720,8 +2720,12 @@ paths:
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'
-                "204":
-                    description: No Content
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DocumentItem'
+                    description: OK
     /api/documents/{id}:
         delete:
             operationId: deleteApiDocumentsId
@@ -2777,8 +2781,13 @@ paths:
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'
-                "204":
-                    description: No Content
+                "200":
+                    content:
+                        application/octet-stream:
+                            schema:
+                                format: binary
+                                type: string
+                    description: OK
     /api/documents/{id}/refresh:
         post:
             operationId: postApiDocumentsIdRefresh
@@ -2797,8 +2806,12 @@ paths:
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'
-                "204":
-                    description: No Content
+                "200":
+                    content:
+                        text/plain:
+                            schema:
+                                type: string
+                    description: OK
     /api/exclusions:
         delete:
             operationId: deleteApiExclusions
@@ -2987,8 +3000,13 @@ paths:
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'
-                "204":
-                    description: No Content
+                "200":
+                    content:
+                        application/octet-stream:
+                            schema:
+                                format: binary
+                                type: string
+                    description: OK
         put:
             operationId: putApiMePhoto
             responses:

@@ -18,6 +18,7 @@ type RouteInfo struct {
 	Pattern  string
 	ReqType  reflect.Type
 	RespType reflect.Type
+	Raw      any
 }
 
 var (
@@ -46,9 +47,9 @@ func normType[T any]() (t reflect.Type) {
 	return
 }
 
-func HandleRaw(mux *http.ServeMux, pattern string, fn http.HandlerFunc) {
+func HandleRaw(mux *http.ServeMux, pattern string, answer any, fn http.HandlerFunc) {
 	routeMu.Lock()
-	routeMap[pattern] = RouteInfo{Pattern: pattern}
+	routeMap[pattern] = RouteInfo{Pattern: pattern, Raw: answer}
 	routeMu.Unlock()
 	mux.HandleFunc(pattern, fn)
 }

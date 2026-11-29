@@ -83,9 +83,20 @@ func genDoc(routes []server.RouteInfo) ([]byte, error) {
 			}
 		}
 		resp := map[string]any{"4XX": map[string]any{"$ref": "#/components/responses/Error"}}
-		if ri.RespType != nil {
+		media, _ := ri.Raw.(string)
+		if ri.Raw != nil && media == "" {
+			ri.RespType = reflect.TypeOf(ri.Raw)
+		}
+		switch {
+		case media != "":
+			schema := map[string]any{"type": "string"}
+			if media == "application/octet-stream" {
+				schema["format"] = "binary"
+			}
+			resp["200"] = map[string]any{"description": "OK", "content": map[string]any{media: map[string]any{"schema": schema}}}
+		case ri.RespType != nil:
 			resp["200"] = map[string]any{"description": "OK", "content": map[string]any{"application/json": map[string]any{"schema": genSchema(ri.RespType, schemas)}}}
-		} else {
+		default:
 			resp["204"] = map[string]any{"description": "No Content"}
 		}
 		op["responses"] = resp
