@@ -26,6 +26,8 @@ type LastRun struct {
 	State    string `json:"state"`
 	Finished string `json:"finished"`
 	Message  string `json:"message"`
+	Seen     int    `json:"seen"`
+	NewCount int    `json:"newCount"`
 }
 
 type Attention struct {

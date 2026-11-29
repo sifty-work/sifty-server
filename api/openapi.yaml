@@ -845,12 +845,20 @@ components:
                     type: string
                 message:
                     type: string
+                newCount:
+                    format: int64
+                    type: integer
+                seen:
+                    format: int64
+                    type: integer
                 state:
                     type: string
             required:
                 - state
                 - finished
                 - message
+                - seen
+                - newCount
             type: object
         ListResp:
             properties:

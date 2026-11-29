@@ -80,10 +80,13 @@ func (c *Collector) buildStatusExtra() server.StatusExtra {
 			if j.State == "failed" {
 				msg = j.Error
 			}
+			seen, stored := c.sourceRunTotals(j.ID)
 			lastRun = &server.LastRun{
 				State:    j.State,
 				Finished: j.Updated.UTC().Format(time.RFC3339),
 				Message:  msg,
+				Seen:     seen,
+				NewCount: stored,
 			}
 		}
 	}

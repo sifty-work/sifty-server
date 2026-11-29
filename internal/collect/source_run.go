@@ -45,6 +45,14 @@ func (c *Collector) writeSourceRun(jobID int64, key string, started, finished ti
 	}
 }
 
+func (c *Collector) sourceRunTotals(jobID int64) (seen, stored int) {
+	err := c.db.QueryRow(`SELECT COALESCE(SUM(found), 0), COALESCE(SUM(new), 0) FROM source_run WHERE job_id = ?`, jobID).Scan(&seen, &stored)
+	if err != nil {
+		c.log.Warn("collect: source_run totals", "job", jobID, "error", err)
+	}
+	return seen, stored
+}
+
 func (c *Collector) querySourceRuns(key string) []sourceRunRec {
 	rows, err := c.db.Query(
 		`SELECT started, status, found, new, refused, error
