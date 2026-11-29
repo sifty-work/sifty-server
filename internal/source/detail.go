@@ -130,6 +130,9 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 				return d.Detail(ctx, f, p)
 			}
 		}
+		if gp, isGem, err := gemJobPost(ctx, f, u, p); isGem {
+			return gp, err
+		}
 	}
 	resp, err := f.Get(ctx, p.URL, fetch.Opt{})
 	if err != nil {
@@ -227,4 +230,34 @@ func mergeDetail(p, m listing.Posting) listing.Posting {
 		}
 	}
 	return p
+}
+
+func gemJobPost(ctx context.Context, f fetch.Fetcher, u *url.URL, p listing.Posting) (listing.Posting, bool, error) {
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if !strings.EqualFold(u.Hostname(), "jobs.gem.com") || len(parts) != 2 {
+		return p, false, nil
+	}
+	var post struct {
+		Content string `json:"content"`
+		Offices []struct {
+			Location struct {
+				Name string `json:"name"`
+			} `json:"location"`
+		} `json:"offices"`
+	}
+	err := fetchJSON(ctx, f, "https://api.gem.com/job_board/v0/"+parts[0]+"/job_posts/"+parts[1], &post)
+	if errors.Is(err, fetch.ErrNotFound) || errors.Is(err, ErrNothingRecognised) {
+		return p, true, nil
+	}
+	if err == nil && trim(post.Content) != "" {
+		p.Text, p.TextState = post.Content, listing.TextFull
+		var places []string
+		for _, o := range post.Offices {
+			places = append(places, trim(o.Location.Name))
+		}
+		if loc := strings.Join(places, " · "); !isPlaceholderPlace(loc) {
+			p.Location = loc
+		}
+	}
+	return p, true, err
 }

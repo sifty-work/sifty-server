@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -553,5 +554,39 @@ func TestList_generic_xml_that_is_not_a_feed_falls_to_links(t *testing.T) {
 	ps, err := listGeneric(t, m, addr)
 	if err != nil || len(ps) != 1 || ps[0].Title != "Linked Engineer" {
 		t.Fatalf("List err=%v postings=%+v, want the link posting", err, ps)
+	}
+}
+
+func TestDetail_gem_vacancy_reads_its_job_post(t *testing.T) {
+	const api = "https://api.gem.com/job_board/v0/fund-a/job_posts/"
+	m := fetchtest.NewMap()
+	shell := []byte(`<html><body><script>window.__GEM_ENV = {}</script></body></html>`)
+	post := func(id, body string) {
+		m.Set(api+id, fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: []byte(body)}})
+		page := "https://jobs.gem.com/fund-a/" + id
+		m.Set(page, fetchtest.MapEntry{Response: fetch.Response{URL: page, Status: 200, Body: shell}})
+	}
+	post("AbC1", `{"content":"<p>Build the ledger</p>","location":{"name":"Córdoba, Argentina"},"offices":[{"location":{"name":"Córdoba, Argentina"}},{"location":{"name":"Rosario, Argentina"}}]}`)
+	post("AbC2", `{"content":"<p>Run the desk</p>","location":{"name":"Mexico City"},"offices":[{"location":{"name":"Mexico City"}}]}`)
+	m.Set("https://jobs.gem.com/fund-a/Gone", fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: shell}})
+	detail := func(id, place string) listing.Posting {
+		got, err := source.Detail(context.Background(), m, listing.Posting{URL: "https://jobs.gem.com/fund-a/" + id, Title: "Engineer", Location: place}, source.Site{})
+		if err != nil {
+			t.Fatalf("Detail %s: %v", id, err)
+		}
+		return got
+	}
+	if got := detail("AbC1", "Córdoba"); got.Text != "<p>Build the ledger</p>" || got.TextState != listing.TextFull || got.Location != "Córdoba, Argentina · Rosario, Argentina" {
+		t.Errorf("post with a place = %q %q %q, want its text and its place over the listed one", got.Text, got.TextState, got.Location)
+	}
+	if got := detail("AbC2", ""); got.Text != "<p>Run the desk</p>" || got.Location != "Mexico City" {
+		t.Errorf("post for a vacancy listed without a place = %q %q", got.Text, got.Location)
+	}
+	if got := detail("Gone", "Berlin"); got.Text != "" || got.TextState == listing.TextFull || got.Location != "Berlin" {
+		t.Errorf("post Gem does not hold = %q %q %q, want the vacancy unchanged", got.Text, got.TextState, got.Location)
+	}
+	m.Set(api+"Shut", fetchtest.MapEntry{Err: fetch.ErrBlocked})
+	if _, err := source.Detail(context.Background(), m, listing.Posting{URL: "https://jobs.gem.com/fund-a/Shut", Title: "Engineer"}, source.Site{}); !errors.Is(err, fetch.ErrBlocked) {
+		t.Errorf("post Gem blocks: error %v, want blocked", err)
 	}
 }
