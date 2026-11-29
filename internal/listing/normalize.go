@@ -2,6 +2,7 @@ package listing
 
 import (
 	"html"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -29,8 +30,26 @@ func FTSNorm(s string) string {
 	return b.String()
 }
 
+var (
+	escapedRe = regexp.MustCompile(`(?i)(^|<p>)\s*&lt;(?:p|li|ul|ol|div|br|h[1-6])\b[^<]*`)
+	orphanRe  = regexp.MustCompile(`(?i)(?:^|\s)/?(?:p|li|div)&gt;`)
+	bulletRe  = regexp.MustCompile(`(^|<p>)[^<]*•[^<]*`)
+)
+
 func Normalize(raw string) string {
-	return sanitise(raw)
+	raw = escapedRe.ReplaceAllStringFunc(raw, html.UnescapeString)
+	raw = orphanRe.ReplaceAllString(raw, "</p><p>")
+	return sanitise(bulletRe.ReplaceAllStringFunc(raw, splitBullets))
+}
+
+func splitBullets(s string) string {
+	parts := strings.Split(s, "•")
+	for _, p := range parts[1:] {
+		if len(strings.Fields(p)) < 4 {
+			return s
+		}
+	}
+	return strings.Join(parts, "</p><p>•")
 }
 
 func PlainText(h string) string {
@@ -77,7 +96,7 @@ var containerBlocks = map[atom.Atom]bool{
 	atom.Div: true, atom.Section: true, atom.Article: true,
 	atom.Table: true, atom.Tbody: true, atom.Thead: true, atom.Tfoot: true,
 	atom.Tr: true, atom.Td: true, atom.Th: true,
-	atom.Blockquote: true, atom.Pre: true,
+	atom.Blockquote: true, atom.Pre: true, atom.Li: true,
 	atom.Dl: true, atom.Dt: true, atom.Dd: true,
 	atom.Header: true, atom.Footer: true,
 	atom.Main: true, atom.Nav: true, atom.Aside: true,

@@ -109,3 +109,57 @@ func TestPlainText_NeverTwoBlankLines(t *testing.T) {
 		t.Errorf("got two blank lines in a row: %q", got)
 	}
 }
+
+func TestNormalize_decodes_escaped_markup_only_when_it_is_markup(t *testing.T) {
+	escaped := `&lt;p&gt;&lt;u&gt;About the role:&lt;/u&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Build things&lt;/li&gt;&lt;li&gt;Ship them&lt;/li&gt;&lt;/ul&gt;`
+	got := listing.Normalize(escaped)
+	want := `<h3>About the role</h3><ul><li>Build things</li><li>Ship them</li></ul>`
+	if got != want {
+		t.Fatalf("escaped markup: got %q, want %q", got, want)
+	}
+	stored := `<p>&lt;p&gt;Intro text&lt;/p&gt;&lt;p&gt;Second part&lt;/p&gt;</p>`
+	if got, want := listing.Normalize(stored), `<p>Intro text</p><p>Second part</p>`; got != want {
+		t.Fatalf("stored escaped markup: got %q, want %q", got, want)
+	}
+
+	decoded := listing.Normalize(`&lt;p&gt;Use &amp;lt;div&amp;gt; sparingly in markup.&lt;/p&gt;`)
+	if twice := listing.Normalize(decoded); twice != decoded {
+		t.Fatalf("second pass changed %q into %q", decoded, twice)
+	}
+
+	for _, in := range []string{
+		`<p>We write semantic HTML: &lt;p&gt;, &lt;li&gt; and friends.</p>`,
+		`<p>Experience with &lt;div&gt; layouts is welcome.</p>`,
+	} {
+		once := listing.Normalize(in)
+		if once != in {
+			t.Fatalf("mention changed: got %q, want %q", once, in)
+		}
+		if twice := listing.Normalize(once); twice != once {
+			t.Fatalf("second pass changed %q into %q", once, twice)
+		}
+	}
+}
+
+func TestNormalize_bullets_and_orphan_tags_end_blocks(t *testing.T) {
+	got := listing.Normalize(`<p>Requirements: • Bachelor degree in computer science • Three years of backend work</p>`)
+	want := `<h3>Requirements</h3><p>• Bachelor degree in computer science</p><p>• Three years of backend work</p>`
+	if got != want {
+		t.Fatalf("bullets: got %q, want %q", got, want)
+	}
+	if again := listing.Normalize(got); again != got {
+		t.Fatalf("second pass changed %q into %q", got, again)
+	}
+
+	got = listing.Normalize(`p&gt;• A /p&gt; p&gt;• B /p&gt;`)
+	want = `<p>• A</p><p>• B</p>`
+	if got != want {
+		t.Fatalf("orphan tags: got %q, want %q", got, want)
+	}
+
+	for _, in := range []string{`<p>Berlin • Hybrid • Full-time</p>`, `<p>Go • Rust • SQL</p>`} {
+		if got := listing.Normalize(in); got != in {
+			t.Fatalf("short labels changed: got %q, want %q", got, in)
+		}
+	}
+}

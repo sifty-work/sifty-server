@@ -60,7 +60,7 @@ func Body(blob []byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("catalog: body: decompress: %w", err)
 	}
-	return string(b), nil
+	return listing.Normalize(string(b)), nil
 }
 
 func WriteFTS(ctx context.Context, tx *sql.Tx, id int64, title, tagsJSON string, body []byte) error {
