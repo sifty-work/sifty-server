@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -93,6 +94,8 @@ func startServerWithStderr(t *testing.T, dir string, offline bool, stderr io.Wri
 type fixedModel struct{ models.Model }
 
 func (f fixedModel) For(string, string, ...int64) models.Model { return f.Model }
+
+func (fixedModel) Ready(string) error { return errors.New("no model chosen") }
 
 func (fixedModel) CountSearch(context.Context, string, int64) error { return nil }
 

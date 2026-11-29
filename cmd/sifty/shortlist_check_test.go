@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,10 +21,13 @@ import (
 	"github.com/sifty-works/sifty-server/internal/analysis"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
+	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
+	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
 type checkFix struct {
@@ -541,5 +546,141 @@ func TestCheckOfTheVacancyOpenedLastRunsNext(t *testing.T) {
 	}
 	if n := len(f.fm.Calls()); n != 3 {
 		t.Errorf("model calls = %d, want 3", n)
+	}
+}
+
+type readySource struct {
+	fixedModel
+	ready *atomic.Bool
+}
+
+func (s readySource) Ready(string) error {
+	if s.ready.Load() {
+		return nil
+	}
+	return errors.New("no model chosen")
+}
+
+func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
+	d := openTestDB(t)
+	var clockMu sync.Mutex
+	clock := time.Now()
+	now := func() time.Time { clockMu.Lock(); defer clockMu.Unlock(); return clock }
+	advance := func(d time.Duration) { clockMu.Lock(); clock = clock.Add(d); clockMu.Unlock() }
+	r := runner.New(d, nil, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	fm := &models.FakeModel{}
+	ready := &atomic.Bool{}
+	src := readySource{fixedModel{fm}, ready}
+	registerKindsOn(t, r, d, func(*db.DB, *config.Store) modelSource { return src },
+		filepath.Join(t.TempDir(), "sifty.yaml"), catalog.New(d, time.Now), time.Now, fetchtest.NewMap())
+	r.Register(runner.Kind{Name: shortlistcheck.Kind, Serial: true, Run: func(ctx context.Context, _ *runner.Job) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}})
+	base := newRouteServerOn(t, d, r, candidate.Readers{}, nil, nil)
+	insertProfile(t, d, 1, "Backend Engineer")
+	var vid [5]int64
+	for i := range vid {
+		vid[i] = insertFullVacancy(t, d, fmt.Sprintf("https://jobs.example.com/early-%d", i), "Backend Engineer", "Stackworks")
+		seedFacts(t, d, vid[i], "2026-01-01T00:00:00Z", "Fluent German")
+	}
+	current, outdated, never, failed, dismissed := vid[0], vid[1], vid[2], vid[3], vid[4]
+	for _, v := range []int64{current, outdated, never, failed} {
+		d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'shortlist','','2026-01-01T00:00:00Z')`, v)
+	}
+	d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'dismissed','','2026-01-01T00:00:00Z')`, dismissed)
+	digest, err := shortlistcheck.Digest(t.Context(), d, 1, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for v, dg := range map[int64]string{current: digest, outdated: "stale", failed: "stale"} {
+		if err := shortlistcheck.Save(t.Context(), d, 1, v, dg, shortlistcheck.Check{}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	d.Exec(`INSERT INTO job (kind,subject,priority,state,error,not_before,created,updated) VALUES ('shortlist_check',?,0,'failed','model down',?,?,?)`, shortlistcheck.Subject(1, failed), stamp, stamp, stamp)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go r.Start(ctx)
+
+	tick := func(after time.Duration) {
+		t.Helper()
+		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recomputed := func() {
+		t.Helper()
+		waitFor(t, 5*time.Second, func() bool {
+			var n int
+			d.QueryRow(`SELECT count(*) FROM job WHERE kind='recompute_fit' AND state IN ('queued','running')`).Scan(&n)
+			return n == 0
+		})
+	}
+	recompute := func() {
+		t.Helper()
+		r.Enqueue(runner.Spec{Kind: "recompute_fit"})
+		recomputed()
+		tick(3 * time.Minute)
+	}
+	queued := func() map[string]int {
+		t.Helper()
+		got := map[string]int{}
+		rows, err := d.Query(`SELECT subject, priority FROM job WHERE kind='shortlist_check' AND state!='failed'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var subject string
+			var priority int
+			rows.Scan(&subject, &priority)
+			if priority != 0 {
+				t.Errorf("check %s queued at priority %d, want the usual 0", subject, priority)
+			}
+			got[subject]++
+		}
+		return got
+	}
+	sub := func(vs ...int64) map[string]int {
+		m := map[string]int{}
+		for _, v := range vs {
+			m[shortlistcheck.Subject(1, v)] = 1
+		}
+		return m
+	}
+
+	recompute()
+	if got := queued(); len(got) != 0 {
+		t.Fatalf("checks queued with no model chosen: %v", got)
+	}
+	ready.Store(true)
+	recompute()
+	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {
+		t.Fatalf("queued checks = %v, want the outdated and the never checked one only", got)
+	}
+	recompute()
+	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {
+		t.Errorf("a second recompute changed the queue: %v", got)
+	}
+
+	for _, level := range []string{"C1", "C2"} {
+		if _, status := apiSend(t, http.MethodPatch, base, "/api/me", map[string]any{"languages": []map[string]any{{"name": "German", "level": level}}}); status != http.StatusOK {
+			t.Fatalf("PATCH /api/me: status %d", status)
+		}
+		recomputed()
+		tick(90 * time.Second)
+		advance(90 * time.Second)
+	}
+	if got := queued(); got[shortlistcheck.Subject(1, current)] != 0 {
+		t.Fatalf("a check queued before the inputs were quiet: %v", got)
+	}
+	tick(3 * time.Minute)
+	if got := queued(); !reflect.DeepEqual(got, sub(current, outdated, never)) {
+		t.Fatalf("after two edits of My data the queue = %v, want one check each for the three due vacancies", got)
+	}
+	if got := queued(); got[shortlistcheck.Subject(1, dismissed)] != 0 || got[shortlistcheck.Subject(1, failed)] != 0 {
+		t.Errorf("a check queued for the dismissed vacancy or the failed one: %v", got)
 	}
 }

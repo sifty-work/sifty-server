@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -30,6 +31,8 @@ type routed struct {
 }
 
 func (r routed) For(kind, _ string, _ ...int64) models.Model { return routedCall{r, kind} }
+
+func (routed) Ready(string) error { return errors.New("no model chosen") }
 
 func (routed) CountSearch(context.Context, string, int64) error { return nil }
 

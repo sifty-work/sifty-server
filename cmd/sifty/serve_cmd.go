@@ -29,6 +29,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/formread"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -181,7 +182,12 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	col.Register()
 
-	col.OnTick = func(now time.Time) { queueDue(now, r, !blocked, false) }
+	col.OnTick = func(now time.Time) {
+		queueDue(now, r, !blocked, false)
+		if err := queueShortlistChecks(context.Background(), now, r, database, gate); err != nil {
+			logger.Warn("shortlist checks not queued", "err", err)
+		}
+	}
 	queueDue(time.Now(), r, !blocked, true)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", cfg.Port)
@@ -391,6 +397,14 @@ func due(now time.Time, r *runner.Runner, kind string, period time.Duration, nev
 	return !ok && never || ok && now.After(last.Created.Add(period))
 }
 
+func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource) error {
+	last, ok := r.Last("recompute_fit")
+	if !ok || len(r.Active("recompute_fit", analysis.Kind, analysis.ReadKind)) > 0 || now.Before(last.Updated.Add(2*time.Minute)) || gate.Ready(models.NamedTask("shortlist_check").Work) != nil {
+		return nil
+	}
+	return inbox.QueueDueChecks(ctx, database, func(kind, subject string) (int64, error) { return r.Enqueue(runner.Spec{Kind: kind, Subject: subject}) })
+}
+
 func queueDue(now time.Time, r *runner.Runner, online, start bool) {
 	if due(now, r, "retention", 24*time.Hour, true) {
 		r.Enqueue(runner.Spec{Kind: "retention"})
@@ -401,6 +415,7 @@ func queueDue(now time.Time, r *runner.Runner, online, start bool) {
 }
 
 type modelSource interface {
+	Ready(work string) error
 	For(kind, class string, vacancy ...int64) models.Model
 	CountSearch(ctx context.Context, class string, vacancy int64) error
 }
