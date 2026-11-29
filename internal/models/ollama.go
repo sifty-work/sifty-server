@@ -42,7 +42,6 @@ type ollamaRequest struct {
 	Format    json.RawMessage `json:"format,omitempty"`
 	Think     *bool           `json:"think,omitempty"`
 	KeepAlive string          `json:"keep_alive,omitempty"`
-	NumCtx    int             `json:"num_ctx,omitempty"`
 	Options   map[string]int  `json:"options,omitempty"`
 }
 
@@ -75,16 +74,11 @@ func (a *ollamaAdapter) Complete(ctx context.Context, r Request) (Response, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
-	numCtx := len(r.Prompt) + 512
-	if a.maxCtx > 0 && numCtx > a.maxCtx {
-		numCtx = a.maxCtx
-	}
 	req := ollamaRequest{
 		Model:     a.model,
 		Prompt:    r.Prompt,
 		Stream:    false,
 		KeepAlive: "1h",
-		NumCtx:    numCtx,
 		Format:    r.Schema,
 		Options:   map[string]int{"num_predict": ollamaMaxReply},
 	}
