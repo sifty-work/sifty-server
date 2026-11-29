@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for weekly exchange rates and answers in the shape asked
+
+The backend code budget goes from 24,300 lines to 24,400. About 75 lines go to exchange rates: salaries were converted by rates fixed in the code, so a vacancy paid in pounds or francs drifted against the user's minimum; the reference rates of the European Central Bank are now fetched once a week, stored, and used unless the settings name a rate, with the built-in ones when offline. The rest goes to the command-line adapter for opencode, which did not tell the model the shape of the answer, so a structured task through it succeeded by chance: the shape now goes into the prompt, the answer is checked against it and asked again once.
+
 ## 2026-11-29 — room for one application module
 
 The backend code budget goes from 24,240 lines to 24,300. About 35 lines go to moving the application policy out of the command wiring into a module of its own (which form a vacancy gets, closed, unreadable and e-mail applications, a pasted form, Retry), where the wiring only wires; about 5 to keeping a second paid drafting call from starting while one for the same vacancy is queued; the shared company key saves about 5; the rest is room for the careers page reached from the employer's home page.
