@@ -140,7 +140,11 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 	}
 	useBody := s.SkipJSONLD
 	tryPageTitle := false
-	if cs := parseJSONLD(resp.Body, base, true); len(cs) > 0 {
+	gm, isGetro := getroCurrentJob(resp.Body)
+	if isGetro {
+		p = mergeDetail(p, gm)
+		useBody = false
+	} else if cs := parseJSONLD(resp.Body, base, true); len(cs) > 0 {
 		if m, ok, ambig := matchJSONLD(cs, p); ok {
 			if s.SkipJSONLD {
 				m.Text = ""
@@ -188,6 +192,9 @@ func mergeDetail(p, m listing.Posting) listing.Posting {
 	if m.Text != "" {
 		p.Text = m.Text
 		p.TextState = listing.TextFull
+	}
+	if isPlaceholderPlace(p.Location) {
+		p.Location = ""
 	}
 	for _, kv := range [][2]*string{{&p.Company, &m.Company}, {&p.Location, &m.Location}} {
 		if *kv[0] == "" {

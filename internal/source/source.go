@@ -234,12 +234,26 @@ func salaryRangeText(currency string, min, max float64, period string) string {
 	return strings.Join(parts, " ") + per
 }
 
+func isPlaceholderPlace(s string) bool {
+	if s == "NA" {
+		return false
+	}
+	switch strings.ReplaceAll(foldTitle(s), " ", "") {
+	case "", "na", "location", "tbd":
+		return true
+	}
+	return false
+}
+
 func finalise(p listing.Posting, base string) (listing.Posting, bool) {
 	p.URL = resolveURL(trim(p.URL), base)
 	p.ApplyURL = resolveURL(trim(p.ApplyURL), base)
 	p.Title = trim(p.Title)
 	p.Company = trim(p.Company)
 	p.Location = trim(p.Location)
+	if isPlaceholderPlace(p.Location) {
+		p.Location = ""
+	}
 	p.Text = trim(p.Text)
 	var tags []string
 	for _, t := range p.Tags {

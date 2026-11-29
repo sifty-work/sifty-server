@@ -1121,3 +1121,70 @@ func TestARemoteOnlySiteStatesRemoteOnItsPostings(t *testing.T) {
 		})
 	}
 }
+
+func TestDetail_getro_page_gives_its_own_job_description_and_places(t *testing.T) {
+	body := mustReadFile(t, "testdata/getro_vacancy.html")
+	const pageURL = "https://jobs.harborventures.example/companies/quillmark/jobs/protocol-designer-12"
+	m := fetchtest.NewMap()
+	m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: body}})
+	p := listing.Posting{URL: pageURL, Title: "Protocol Designer", Company: "Quillmark"}
+	got, err := source.Detail(context.Background(), m, p, source.Site{Address: pageURL})
+	if err != nil {
+		t.Fatalf("Detail: %v", err)
+	}
+	if got.TextState != listing.TextFull || !strings.Contains(got.Text, "settlement protocol") {
+		t.Errorf("text = %q (%s), want the current job's description", got.Text, got.TextState)
+	}
+	if strings.Contains(got.Text, "Oslo") || strings.Contains(got.Text, "Home Investments") {
+		t.Errorf("text %q holds the other job or the board shell", got.Text)
+	}
+	if got.Location != "Lisbon · Porto" {
+		t.Errorf("location = %q, want Lisbon · Porto", got.Location)
+	}
+	if got.Fields["workplace_type"] != "hybrid" {
+		t.Errorf("workplace_type = %q, want hybrid", got.Fields["workplace_type"])
+	}
+}
+
+func TestDetail_two_postings_with_the_same_folded_title_give_no_place(t *testing.T) {
+	const body = `<html><head><script type="application/ld+json">
+[
+  {"@type":"JobPosting","title":"Senior Designer, Growth","jobLocation":{"address":{"addressLocality":"Berlin"}},"description":"<p>first</p>"},
+  {"@type":"JobPosting","title":"Senior Designer Growth","jobLocation":{"address":{"addressLocality":"Madrid"}},"description":"<p>second</p>"}
+]
+</script></head></html>`
+	const pageURL = "https://jobs.example.com/vacancy/777"
+	m := fetchtest.NewMap()
+	m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: []byte(body)}})
+	p := listing.Posting{URL: pageURL, Title: "Senior Designer Growth"}
+	got, err := source.Detail(context.Background(), m, p, source.Site{Address: pageURL})
+	if err != nil {
+		t.Fatalf("Detail: %v", err)
+	}
+	if got.Location != "" {
+		t.Errorf("location = %q, want none when two items match", got.Location)
+	}
+}
+
+func TestPlaceholder_place_gives_way_to_the_vacancy_page(t *testing.T) {
+	const body = `<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Payments Engineer","jobLocation":{"address":{"addressLocality":"Cork","addressCountry":"IE"}},"description":"<p>text</p>"}</script></head></html>`
+	const pageURL = "https://jobs.example.com/vacancy/321"
+	for _, tc := range []struct{ listed, want string }{
+		{"N/A", "Cork · IE"},
+		{"N · A", "Cork · IE"},
+		{"NA", "NA"},
+	} {
+		t.Run(tc.listed, func(t *testing.T) {
+			m := fetchtest.NewMap()
+			m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: []byte(body)}})
+			p := listing.Posting{URL: pageURL, Title: "Payments Engineer", Location: tc.listed}
+			got, err := source.Detail(context.Background(), m, p, source.Site{Address: pageURL})
+			if err != nil {
+				t.Fatalf("Detail: %v", err)
+			}
+			if got.Location != tc.want {
+				t.Errorf("location = %q, want %q", got.Location, tc.want)
+			}
+		})
+	}
+}

@@ -3,7 +3,9 @@ package source
 import (
 	"bytes"
 	"encoding/json"
+	"html"
 	"strings"
+	"unicode"
 
 	"github.com/sifty-works/sifty-server/internal/listing"
 	xhtml "golang.org/x/net/html"
@@ -132,10 +134,10 @@ func matchJSONLD(cs []listing.Posting, p listing.Posting) (listing.Posting, bool
 			return ms[0], true, false
 		}
 	}
-	pt, pco := strings.ToLower(trim(p.Title)), strings.ToLower(trim(p.Company))
+	pt, pco := foldTitle(p.Title), strings.ToLower(trim(p.Company))
 	var ms []listing.Posting
 	for _, c := range cs {
-		ct, cc := strings.ToLower(trim(c.Title)), strings.ToLower(trim(c.Company))
+		ct, cc := foldTitle(c.Title), strings.ToLower(trim(c.Company))
 		if ct == pt && (pco == "" || pco == "unknown" || cc == pco) {
 			ms = append(ms, c)
 		}
@@ -143,11 +145,8 @@ func matchJSONLD(cs []listing.Posting, p listing.Posting) (listing.Posting, bool
 	if len(ms) == 1 {
 		return ms[0], true, false
 	}
-	if len(ms) == 0 && len(cs) == 1 {
-		ct := strings.ToLower(removePunct(trim(cs[0].Title)))
-		if ct != "" && ct == strings.ToLower(removePunct(trim(p.Title))) {
-			return cs[0], true, false
-		}
+	if len(ms) == 0 && len(cs) == 1 && pt != "" && foldTitle(cs[0].Title) == pt {
+		return cs[0], true, false
 	}
 	return listing.Posting{}, false, len(ms) > 1
 }
@@ -198,12 +197,12 @@ func ldSalaryText(v any) string {
 	return salaryRangeText(ldStr(m, "currency"), lo, hi, ldStr(qv, "unitText"))
 }
 
-func removePunct(s string) string {
+func foldTitle(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == ' ' {
-			return r
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
 		}
 		return ' '
-	}, s)
+	}, html.UnescapeString(s))
 	return strings.Join(strings.Fields(s), " ")
 }

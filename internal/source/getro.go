@@ -20,6 +20,7 @@ type ndJob struct {
 	LocationDetails      []ndLocationDetail `json:"locationDetails"`
 	CreatedAt            float64            `json:"createdAt"`
 	WorkMode             string             `json:"workMode"`
+	Description          string             `json:"description"`
 	CompensationMinCents int                `json:"compensationAmountMinCents"`
 	CompensationMaxCents int                `json:"compensationAmountMaxCents"`
 	CompensationCurrency string             `json:"compensationCurrency"`
@@ -30,20 +31,50 @@ type ndJob struct {
 	} `json:"organization"`
 }
 
-func parseGetro(body []byte, base string, _ Site) ([]listing.Posting, bool) {
+type ndData struct {
+	Props struct {
+		PageProps struct {
+			InitialState struct {
+				Jobs struct {
+					Found      []ndJob `json:"found"`
+					CurrentJob *ndJob  `json:"currentJob"`
+				} `json:"jobs"`
+			} `json:"initialState"`
+		} `json:"pageProps"`
+	} `json:"props"`
+}
+
+func readNextData(body []byte) (ndData, bool) {
+	var nd ndData
 	raw := findScript(body, `id="__NEXT_DATA__"`)
-	var nd struct {
-		Props struct {
-			PageProps struct {
-				InitialState struct {
-					Jobs struct {
-						Found []ndJob `json:"found"`
-					} `json:"jobs"`
-				} `json:"initialState"`
-			} `json:"pageProps"`
-		} `json:"props"`
+	return nd, raw != "" && json.Unmarshal([]byte(raw), &nd) == nil
+}
+
+func (j ndJob) place() string {
+	var parts []string
+	for _, ld := range j.LocationDetails {
+		if n := trim(ld.Name); n != "" {
+			parts = append(parts, n)
+		}
 	}
-	if raw == "" || json.Unmarshal([]byte(raw), &nd) != nil {
+	if len(parts) == 0 {
+		parts = j.Locations
+	}
+	return strings.Join(parts, " · ")
+}
+
+func getroCurrentJob(body []byte) (listing.Posting, bool) {
+	nd, ok := readNextData(body)
+	job := nd.Props.PageProps.InitialState.Jobs.CurrentJob
+	if !ok || job == nil || trim(job.Description) == "" {
+		return listing.Posting{}, false
+	}
+	return listing.Posting{Text: job.Description, Location: job.place(), Fields: setFields("workplace_type", job.WorkMode)}, true
+}
+
+func parseGetro(body []byte, base string, _ Site) ([]listing.Posting, bool) {
+	nd, ok := readNextData(body)
+	if !ok {
 		return nil, false
 	}
 	var out []listing.Posting
@@ -51,21 +82,12 @@ func parseGetro(body []byte, base string, _ Site) ([]listing.Posting, bool) {
 		if f.Title == "" || f.Org.Name == "" || f.Slug == "" {
 			continue
 		}
-		var locParts []string
-		for _, ld := range f.LocationDetails {
-			if n := trim(ld.Name); n != "" {
-				locParts = append(locParts, n)
-			}
-		}
-		if len(locParts) == 0 {
-			locParts = f.Locations
-		}
 		salary := salaryRangeText(f.CompensationCurrency, float64(f.CompensationMinCents)/100, float64(f.CompensationMaxCents)/100, f.CompensationPeriod)
 		p := listing.Posting{
 			URL:      resolveURL("/companies/"+f.Org.Slug+"/jobs/"+f.Slug, base),
 			Title:    f.Title,
 			Company:  f.Org.Name,
-			Location: strings.Join(locParts, " · "),
+			Location: f.place(),
 			Fields:   setFields("workplace_type", f.WorkMode, "salary", salary),
 		}
 		p.ApplyURL = resolveURL(f.ApplyURL, base)

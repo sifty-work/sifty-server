@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Collection takes a Getro vacancy page's own description, places and work mode instead of the board's shell, matches a vacancy page's JSON-LD item by its title ignoring punctuation and entities ("Designer, Growth" is "Designer Growth"), and treats "N/A", "LOCATION" or "TBD" as no place so the vacancy page's place fills it.
 - 32 more skills are recognised in requirement lines, so a vacancy that asks for them is compared with My data: Pulumi, Slurm, vLLM, FSDP, Megatron-LM, SGLang, SwiftUI, Three.js, AWS CloudTrail, Amazon GuardDuty, AWS KMS, OSCP, AML, KYC, KYB, multi-party computation (MPC), zero-knowledge proofs, DEX, AMM, real-world assets, ERC token standards, STIG, jQuery, Fivetran, SOAP, Jest, Erlang, Microsoft 365, Debezium, Airbyte, Marketo and DATEV.
 - Closing notes are no longer listed as requirements: how pay is set ("Starting pay is determined by…", "the range provided"), E-Verify, criminal histories, personal information, relocation eligibility, office locations, "Multiple Positions Available" and the unfilled "Physical demands—the physical demands of the job" template. "Desired skills", "Great to have", "Strong plus", "Especially valuable" and "Experience that helps" open Nice to have.
 - A site location such as "Los Angeles · CA · US" or "Chicago · IL · United States" no longer adds Canada or Israel, and "United States · Georgia" no longer adds the country Georgia.
