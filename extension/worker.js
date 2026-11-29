@@ -1,13 +1,43 @@
 importScripts('address.js', 'pages.js');
 
-const PAGE_SCRIPTS = ['plan.js', 'pages.js', 'collect.js', 'dom.js', 'fill.js', 'panel.js', 'content.js'];
+const PAGE_SCRIPTS = ['plan.js', 'pages.js', 'collect.js', 'dom.js', 'fill.js', 'panel.js', 'submit.js', 'content.js'];
 
 const OPEN_TIMEOUT_MS = 30000;
+const RUN_LIMIT_MS = 600000;
 
-const inject = (tabId) => chrome.scripting.executeScript({ target: { tabId }, files: PAGE_SCRIPTS });
+const inject = async (tabId, mode) => {
+  await chrome.scripting.executeScript({ target: { tabId }, func: (m) => { window.siftyMode = m; }, args: [mode] });
+  return chrome.scripting.executeScript({ target: { tabId }, files: PAGE_SCRIPTS });
+};
 
 chrome.action.onClicked.addListener((tab) => {
-  inject(tab.id);
+  inject(tab.id, 'fill');
+});
+
+const session = {
+  get: async (key, fallback) => (await chrome.storage.session.get({ [key]: fallback }))[key],
+  set: (key, value) => chrome.storage.session.set({ [key]: value }),
+};
+
+const outcomes = async () => (await chrome.storage.local.get({ outcomes: {} })).outcomes;
+
+const rememberTab = async (address, id) => session.set('tabs', { ...(await session.get('tabs', {})), [address]: id });
+
+const running = async () => {
+  const run = await session.get('running', null);
+  return run && Date.now() - run.at < RUN_LIMIT_MS ? run : null;
+};
+
+const finish = async (run, pressed, reason) => {
+  const all = await outcomes();
+  all[run.address] = { pressed, at: new Date().toISOString(), ...(pressed ? {} : { reason }) };
+  await chrome.storage.local.set({ outcomes: all });
+  await session.set('running', null);
+};
+
+chrome.tabs.onRemoved.addListener(async (id) => {
+  const run = await running();
+  if (run && run.tab === id) await finish(run, false, 'the page changed');
 });
 
 const formHosts = () => chrome.runtime.getManifest().host_permissions
@@ -21,11 +51,11 @@ const formPage = (raw) => {
   return u;
 };
 
-const openAndInject = (u, from) => new Promise((resolve) => {
+const openAndInject = (u, from, mode, remember) => new Promise((resolve) => {
   let tabId = null;
   let handled = false;
   const early = [];
-  const finish = (answer) => {
+  const end = (answer) => {
     clearTimeout(timer);
     chrome.tabs.onUpdated.removeListener(onUpdated);
     resolve(answer);
@@ -33,18 +63,48 @@ const openAndInject = (u, from) => new Promise((resolve) => {
   const settle = (id, change, now) => {
     if (handled || id !== tabId || change.status !== 'complete') return;
     handled = true;
-    if (!formPage(now && now.url)) return finish({ error: 'moved' });
-    inject(id).then(() => finish({ opened: true }), () => finish({ error: 'inject' }));
+    if (!formPage(now && now.url)) return end({ error: 'moved' });
+    inject(id, mode).then(() => end({ opened: true }), () => end({ error: 'inject' }));
   };
   const onUpdated = (...event) => (tabId === null ? early.push(event) : settle(...event));
-  const timer = setTimeout(() => finish({ error: 'timeout' }), OPEN_TIMEOUT_MS);
+  const timer = setTimeout(() => end({ error: 'timeout' }), OPEN_TIMEOUT_MS);
   chrome.tabs.onUpdated.addListener(onUpdated);
   const where = from ? { windowId: from.windowId, openerTabId: from.id, index: from.index + 1 } : {};
   chrome.tabs.create({ url: SiftyPages.formAddress(u.href), active: true, ...where }).then((tab) => {
     tabId = tab.id;
+    remember(tab.id);
     early.forEach((event) => settle(...event));
-  }, () => finish({ error: 'open' }));
+  }, () => end({ error: 'open' }));
 });
+
+let starting = false;
+
+const submit = async (u, repeat, from) => {
+  if (starting) return { error: 'busy' };
+  starting = true;
+  try {
+    const address = SiftyPages.formAddress(u.href);
+    if (await running()) return { error: 'busy' };
+    const done = (await outcomes())[address];
+    if (done && done.pressed && !repeat) return { error: 'pressed', at: done.at };
+    const claim = (id) => session.set('running', { address, tab: id, at: Date.now() });
+    await claim(null);
+    const known = (await session.get('tabs', {}))[address];
+    const tab = known === undefined ? null : await chrome.tabs.get(known).catch(() => null);
+    let answer;
+    if (tab && SiftyPages.postingAddress(tab.url || '') === SiftyPages.postingAddress(u.href)) {
+      await claim(known);
+      await chrome.tabs.update(known, { active: true });
+      answer = await inject(known, 'submit').then(() => ({ opened: true }), () => ({ error: 'inject' }));
+    } else {
+      answer = await openAndInject(u, from, 'submit', (id) => Promise.all([claim(id), rememberTab(address, id)]));
+    }
+    if (answer.error) await session.set('running', null);
+    return answer.error ? answer : { started: true };
+  } finally {
+    starting = false;
+  }
+};
 
 const external = async (msg, sender) => {
   let origin;
@@ -55,7 +115,16 @@ const external = async (msg, sender) => {
   }
   if (msg.kind === 'fill' && typeof msg.url === 'string') {
     const u = formPage(msg.url);
-    return u ? openAndInject(u, sender.tab) : { error: 'host' };
+    return u ? openAndInject(u, sender.tab, 'fill', (id) => rememberTab(SiftyPages.formAddress(u.href), id)) : { error: 'host' };
+  }
+  if (msg.kind === 'submit' && typeof msg.url === 'string') {
+    const u = formPage(msg.url);
+    return u ? submit(u, msg.repeat === true, sender.tab) : { error: 'host' };
+  }
+  if (msg.kind === 'status' && typeof msg.url === 'string') {
+    const address = SiftyPages.formAddress(msg.url);
+    const run = await running();
+    return run && run.address === address ? { running: true } : (await outcomes())[address] || {};
   }
   return { error: 'refused' };
 };
@@ -85,7 +154,33 @@ const call = async (msg) => {
   }
 };
 
+const ofRun = (run, sender) => run && sender.tab && sender.tab.id === run.tab;
+
+const cv = async (sender) => {
+  if (!ofRun(await running(), sender)) return { error: 'refused' };
+  const address = await siftyAddress();
+  try {
+    const res = await fetch(address + '/api/extension/cv');
+    if (res.status === 404) return { error: 'nocv' };
+    if (!res.ok) return { error: 'http', status: res.status };
+    const named = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') || '');
+    let binary = '';
+    for (const b of new Uint8Array(await res.arrayBuffer())) binary += String.fromCharCode(b);
+    return { name: named ? named[1] : 'CV.pdf', type: res.headers.get('Content-Type') || 'application/pdf', data: btoa(binary) };
+  } catch {
+    return { error: 'offline' };
+  }
+};
+
+const outcome = async (msg, sender) => {
+  const run = await running();
+  if (!ofRun(run, sender) || typeof msg.pressed !== 'boolean') return { error: 'refused' };
+  await finish(run, msg.pressed, String(msg.reason || '').slice(0, 300));
+  return {};
+};
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-  call(msg).then(respond);
+  const kind = msg && msg.kind;
+  (kind === 'cv' ? cv(sender) : kind === 'outcome' ? outcome(msg, sender) : call(msg)).then(respond);
   return true;
 });

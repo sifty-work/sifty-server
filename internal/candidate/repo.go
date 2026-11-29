@@ -274,6 +274,10 @@ func loadDocumentRow(ctx context.Context, database *db.DB, id int64) (documentRo
 	return row, nil
 }
 
+func selectCVDocument(ctx context.Context, database *db.DB) (documentRow, error) {
+	return scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE cv=1`))
+}
+
 func selectDocumentByKey(ctx context.Context, database *db.DB, key string) (documentRow, bool, error) {
 	row, err := scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE address_key=?`, key))
 	if err == sql.ErrNoRows {

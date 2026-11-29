@@ -27,6 +27,7 @@ class El {
   textWithout(x) { return this === x ? '' : this.kids.map((k) => k.textWithout(x)).join(' '); }
   hasControl() { return ['input', 'select', 'textarea'].includes(this.tag) || this.kids.some((k) => k.hasControl()); }
   prevText() {
+    if (!this.up) return '';
     const sibs = this.up.kids;
     for (let i = sibs.indexOf(this) - 1; i >= 0; i--) {
       if (!sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i].text();
@@ -139,26 +140,47 @@ test('collector reads labels, required marks, kinds and options', () => {
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 
-const startWorker = (address = 'http://localhost:5173') => {
-  const calls = { created: [], injected: [], removed: 0 };
+const storageArea = (initial) => {
+  const data = { ...initial };
+  return {
+    get: async (defaults) => ({ ...defaults, ...structuredClone(Object.fromEntries(Object.entries(data).filter(([k]) => k in defaults))) }),
+    set: async (values) => { Object.assign(data, structuredClone(values)); },
+  };
+};
+
+const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
+  const calls = { created: [], injected: [], removed: 0, tabs: {} };
   const external = [];
+  const internal = [];
   const updated = [];
+  const modes = {};
+  let nextTab = 7;
   const chrome = {
-    runtime: { onMessage: { addListener() {} }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest },
+    runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
-    storage: { local: { get: async (d) => ({ ...d, address }) } },
-    scripting: { executeScript: async (o) => { calls.injected.push(o); } },
+    storage: { local: storageArea({ address }), session: storageArea({}) },
+    scripting: {
+      executeScript: async (o) => {
+        calls.injected.push(o);
+        if (o.func) modes[o.target.tabId] = o.args[0];
+        if (o.files && hooks.page) hooks.page(o.target.tabId, modes[o.target.tabId]);
+      },
+    },
     tabs: {
-      create: async (o) => { calls.created.push(o); return { id: 7 }; },
+      create: async (o) => { const id = nextTab++; calls.created.push(o); calls.tabs[id] = o.url; return { id }; },
+      get: async (id) => { if (!(id in calls.tabs)) throw new Error('no tab'); return { id, url: calls.tabs[id] }; },
+      update: async () => ({}),
+      onRemoved: { addListener() {} },
       onUpdated: { addListener: (f) => updated.push(f), removeListener: (f) => { calls.removed++; updated.splice(updated.indexOf(f), 1); } },
     },
   };
-  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
+  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: hooks.fetch, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
   const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
+  const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const settle = () => new Promise((r) => setImmediate(r));
-  const loaded = async (url) => { for (const f of [...updated]) f(7, { status: 'complete' }, { url }); await settle(); };
-  return { calls, send, loaded, settle };
+  const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
+  return { calls, send, fromPage, loaded, settle };
 };
 
 const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
@@ -208,7 +230,7 @@ test('an opened tab gets the same scripts as the button, only on the page it was
   w.calls.injected.length = 0;
   const redirected = w.send({ kind: 'fill', url: board }, origin);
   await w.settle();
-  await w.loaded('https://login.example.com/sso');
+  await w.loaded('https://login.example.com/sso', 8);
   assert.deepEqual(await redirected, { error: 'moved' });
   assert.equal(w.calls.injected.length, 0);
   assert.equal(w.calls.removed, 2);
@@ -311,4 +333,214 @@ test('a search field gets the suggestion that appears after typing, never one th
   } finally {
     mock.timers.reset();
   }
+});
+
+const pageContext = vm.createContext({ URL });
+for (const f of ['plan.js', 'pages.js', 'submit.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), pageContext);
+const SiftySubmit = vm.runInContext('SiftySubmit', pageContext);
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+const pageView = {
+  atob: (s) => atob(s),
+  Event: class { constructor(type) { this.type = type; } },
+  File: class { constructor(parts, name, options) { this.parts = parts; this.name = name; this.type = options.type; } },
+  DataTransfer: class { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
+};
+
+const applyForm = ({ name = 'Ada Example', statement = false } = {}) => {
+  const log = { presses: [], clicked: [], files: [], events: [] };
+  const box = (key, text, extra) => h('label', {}, h('input', { type: 'checkbox', name: key, ...extra }), h('span', {}, text));
+  const root = h('div', {},
+    h('form', {},
+      h('label', {}, 'Full name', h('input', { type: 'text', name: 'name', required: true, value: name })),
+      h('label', {}, 'City', h('input', { type: 'text', name: 'city' })),
+      h('label', {}, 'Resume', h('input', { type: 'file', name: 'resume', required: true })),
+      h('label', {}, 'Cover letter', h('input', { type: 'file', name: 'cover' })),
+      box('privacy', 'I agree to the privacy policy', { required: true }),
+      box('news', 'Send me job news', {}),
+      ...(statement ? [box('truth', 'I confirm the information is true', { required: true })] : []),
+      h('button', { type: 'button' }, 'Cancel'),
+      h('button', { type: 'submit' }, 'Submit application')));
+  for (const el of root.all().filter((n) => n.tag === 'input' || n.tag === 'button')) {
+    const own = el.attrs;
+    el.raw = {
+      ownerDocument: { defaultView: pageView },
+      get checked() { return !!own.checked; },
+      click() {
+        if (own.type === 'checkbox') own.checked = !own.checked;
+        (own.type === 'submit' ? log.presses : log.clicked).push(own.name || el.text());
+      },
+      set files(list) {
+        own.value = 'C:\\fakepath\\' + list[0].name;
+        log.files.push({ field: own.name, name: list[0].name, bytes: list[0].parts[0].length });
+      },
+      dispatchEvent(ev) { log.events.push(own.name + ':' + ev.type); },
+    };
+  }
+  const named = (key) => root.all().find((n) => n.attrs.name === key);
+  return { root, log, ticked: (key) => !!named(key).attrs.checked, fileValue: (key) => named(key).attrs.value || '' };
+};
+
+const serverAnswer = (extra = {}) => ({
+  answers: [{ key: 'name', value: 'Ada Example', source: 'my_data', note: '' }],
+  left: [
+    { key: 'resume', reason: 'Attach your CV to the form yourself', role: 'cv' },
+    { key: 'cover', reason: 'Attach this file to the form yourself' },
+    { key: 'privacy', reason: 'Your consent', role: 'consent' },
+    { key: 'news', reason: 'Your consent', role: 'consent' },
+    { key: 'truth', reason: 'Sifty has no answer for this yet' },
+  ],
+  ...extra,
+});
+
+const posting = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
+const cvFile = { name: 'cv.pdf', type: 'application/pdf', data: btoa('%PDF-1.4 invented bytes') };
+
+const runPage = (form, options = {}) => {
+  const outcomes = [];
+  const result = SiftySubmit.run({
+    mode: 'submit',
+    data: serverAnswer(),
+    found: collect(docOf(form.root)),
+    expected: posting,
+    href: () => posting + '/apply',
+    stopped: () => false,
+    read: () => collect(docOf(form.root)),
+    controls: () => docOf(form.root).controls(),
+    cv: async () => cvFile,
+    wait: async () => {},
+    report: async (o) => { outcomes.push(o); },
+    ...options,
+  });
+  return result.then((r) => ({ result: plain(r), outcomes: plain(outcomes) }));
+};
+
+const startBrowser = (options = {}) => {
+  const forms = {};
+  const pages = [];
+  const w = startWorker('http://localhost:5173', {
+    fetch: async () => {
+      await options.gate;
+      return { status: 200, ok: true, headers: { get: (n) => (n === 'Content-Type' ? 'application/pdf' : 'attachment; filename=cv.pdf') }, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.4 invented bytes').buffer };
+    },
+    page: (tabId, mode) => {
+      forms[tabId] = forms[tabId] || applyForm();
+      const here = () => w.calls.tabs[tabId];
+      pages.push(runPage(forms[tabId], {
+        mode,
+        expected: require('./pages.js').postingAddress(here()),
+        href: here,
+        cv: () => w.fromPage({ kind: 'cv' }, tabId),
+        report: (o) => w.fromPage({ kind: 'outcome', ...o }, tabId),
+      }));
+    },
+  });
+  return { w, forms, pages };
+};
+
+const sifty = 'http://localhost:5173';
+const modesInjected = (calls) => calls.injected.filter((o) => o.func).map((o) => o.args[0]);
+
+test('a submit control is pressed only on a Submit application request, never by Auto-fill or the button', async () => {
+  const b = startBrowser();
+  const { w, forms } = b;
+  const quiet = (form) => assert.deepEqual([form.log.presses, form.log.clicked, form.log.files, form.ticked('privacy'), form.ticked('news')], [[], [], [], false, false]);
+
+  w.calls.click({ id: 3 });
+  await w.settle();
+  const fillOpened = w.send({ kind: 'fill', url: posting }, sifty);
+  await w.settle();
+  await w.loaded(posting + '/apply');
+  assert.deepEqual(await fillOpened, { opened: true });
+  assert.deepEqual(modesInjected(w.calls), ['fill', 'fill']);
+  await Promise.all(b.pages);
+  quiet(forms[3]);
+  quiet(forms[7]);
+
+  let letGo;
+  const held = startBrowser({ gate: new Promise((r) => { letGo = r; }) });
+  const second = held.w;
+  second.calls.click({ id: 3 });
+  const filled = second.send({ kind: 'fill', url: posting }, sifty);
+  await second.settle();
+  await second.loaded(posting + '/apply');
+  await filled;
+  const first = await second.send({ kind: 'submit', url: posting }, sifty);
+  const again = await second.send({ kind: 'submit', url: posting }, sifty);
+  assert.deepEqual([first, again], [{ started: true }, { error: 'busy' }]);
+  assert.deepEqual(await second.send({ kind: 'status', url: posting }, sifty), { running: true });
+  letGo();
+  await Promise.all(held.pages);
+  assert.deepEqual(held.forms[7].log.presses, ['Submit application']);
+  assert.equal((await second.send({ kind: 'status', url: posting }, sifty)).pressed, true);
+
+  const other = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000002';
+  const moved = startBrowser();
+  const opened = moved.w.send({ kind: 'fill', url: other }, sifty);
+  await moved.w.settle();
+  await moved.w.loaded(other + '/apply');
+  await opened;
+  await Promise.all(moved.pages);
+  moved.w.calls.tabs[7] = 'https://login.example.com/sso';
+  const pending = moved.w.send({ kind: 'submit', url: other }, sifty);
+  assert.deepEqual(await moved.w.send({ kind: 'submit', url: other }, sifty), { error: 'busy' });
+  await moved.w.settle();
+  await moved.w.loaded('https://login.example.com/sso', 8);
+  assert.deepEqual(await pending, { error: 'moved' });
+  await Promise.all(moved.pages);
+  assert.deepEqual(moved.forms[7].log.presses, []);
+  assert.equal(moved.forms[8], undefined);
+
+  const form = applyForm();
+  let at = posting + '/apply';
+  const wandered = await runPage(form, { cv: async () => { at = 'https://example.com/elsewhere'; return cvFile; }, href: () => at });
+  assert.deepEqual([wandered.result, form.log.presses], [{ pressed: false, reason: 'the page changed' }, []]);
+});
+
+test('a submit request presses nothing while a required field is empty, and only from the Sifty address', async () => {
+  const empty = applyForm({ name: '' });
+  const missing = await runPage(empty, { data: serverAnswer({ answers: [] }) });
+  assert.deepEqual([missing.result, missing.outcomes, empty.log.presses], [{ pressed: false, reason: 'Full name need you' }, [{ pressed: false, reason: 'Full name need you' }], []]);
+
+  const drafted = applyForm();
+  const unsure = await runPage(drafted, { data: serverAnswer({ answers: [{ key: 'name', value: 'Ada Example', source: 'drafted', note: '', confirm: true }] }) });
+  assert.deepEqual([unsure.result, drafted.log.presses], [{ pressed: false, reason: 'Full name need you' }, []]);
+
+  const statement = applyForm({ statement: true });
+  const stopped = await runPage(statement);
+  assert.deepEqual(stopped.result, { pressed: false, reason: 'I confirm the information is true need you' });
+  assert.deepEqual([statement.ticked('privacy'), statement.ticked('news'), statement.ticked('truth'), statement.log.presses], [true, false, false, []]);
+
+  const clean = applyForm();
+  const sent = await runPage(clean);
+  assert.deepEqual([sent.result, sent.outcomes], [{ pressed: true }, [{ pressed: true }]]);
+  assert.deepEqual([clean.ticked('privacy'), clean.ticked('news'), clean.log.presses], [true, false, ['Submit application']]);
+  assert.deepEqual(clean.log.files, [{ field: 'resume', name: 'cv.pdf', bytes: 23 }]);
+  assert.deepEqual([clean.fileValue('cover'), clean.log.events], ['', ['resume:input', 'resume:change']]);
+
+  const noCv = applyForm();
+  const refused = await runPage(noCv, { cv: async () => ({ error: 'nocv' }) });
+  assert.deepEqual([refused.result, noCv.log.presses, noCv.log.files], [{ pressed: false, reason: 'mark your CV in Profile › Files' }, [], []]);
+
+  const b = startBrowser();
+  for (const origin of ['https://evil.example', 'http://localhost:5174']) {
+    assert.deepEqual(await b.w.send({ kind: 'submit', url: posting }, origin), { error: 'refused' });
+  }
+  assert.equal(b.w.calls.created.length, 0);
+
+  const started = b.w.send({ kind: 'submit', url: posting }, sifty);
+  await b.w.settle();
+  await b.w.loaded(posting + '/apply');
+  assert.deepEqual(await started, { started: true });
+  await Promise.all(b.pages);
+  assert.deepEqual(b.forms[7].log.presses, ['Submit application']);
+  assert.deepEqual(b.forms[7].log.files.map((f) => f.name), ['cv.pdf']);
+  const refusedAgain = await b.w.send({ kind: 'submit', url: posting }, sifty);
+  assert.equal(refusedAgain.error, 'pressed');
+  assert.match(refusedAgain.at, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(b.w.calls.created.length, 1);
+  assert.deepEqual(b.forms[7].log.presses, ['Submit application']);
+  assert.deepEqual(await b.w.send({ kind: 'submit', url: posting, repeat: true }, sifty), { started: true });
+  await Promise.all(b.pages);
+  assert.deepEqual(b.forms[7].log.presses, ['Submit application', 'Submit application']);
 });

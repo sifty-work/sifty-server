@@ -3,10 +3,12 @@ package candidate
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -624,6 +626,17 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 				return "", err
 			}
 			return row.FileName, nil
+		})
+	})
+
+	server.HandleRaw(mux, "GET /api/extension/cv", "application/octet-stream", func(w http.ResponseWriter, r *http.Request) {
+		serveStoredFile(w, r, logger, filesDir, "Mark your CV in Profile › Files.", func(r *http.Request) (string, error) {
+			row, err := selectCVDocument(r.Context(), database)
+			if err == sql.ErrNoRows {
+				return "", nil
+			}
+			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": row.Name}))
+			return row.FileName, err
 		})
 	})
 

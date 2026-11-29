@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -44,16 +45,18 @@ type FillVacancy struct {
 }
 
 type FillAnswer struct {
-	Key    string   `json:"key"`
-	Value  string   `json:"value,omitempty"`
-	Values []string `json:"values,omitempty"`
-	Source string   `json:"source"`
-	Note   string   `json:"note"`
+	Key     string   `json:"key"`
+	Value   string   `json:"value,omitempty"`
+	Values  []string `json:"values,omitempty"`
+	Source  string   `json:"source"`
+	Note    string   `json:"note"`
+	Confirm bool     `json:"confirm,omitempty"`
 }
 
 type FillLeft struct {
 	Key    string `json:"key"`
 	Reason string `json:"reason"`
+	Role   string `json:"role,omitempty"`
 }
 
 type FillResponse struct {
@@ -136,7 +139,18 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 	if err != nil {
 		return FillResponse{}, err
 	}
+	stored := map[string]formread.Field{}
+	if subject.ID > 0 {
+		saved, _, err := formread.Load(ctx, database, subject.ID)
+		if err != nil {
+			return FillResponse{}, err
+		}
+		for _, f := range saved.Fields {
+			stored[f.ID] = f
+		}
+	}
 	for i := range answers {
+		answers[i].Kind, answers[i].Ready = fields[i].Kind, stored[answers[i].ID].Ready
 		answers[i].ID = req.Fields[i].Key
 	}
 	return reply(subject, answers), nil
@@ -149,10 +163,11 @@ func reply(subject formread.Subject, fields []formread.Field) FillResponse {
 	}
 	for _, fl := range fields {
 		if len(fl.Values) == 0 {
-			out.Left = append(out.Left, FillLeft{Key: fl.ID, Reason: cmp.Or(fl.Note, noteNoAnswerYet)})
+			out.Left = append(out.Left, FillLeft{Key: fl.ID, Reason: cmp.Or(fl.Note, noteNoAnswerYet), Role: map[string]string{noteConsent: "consent", noteCV: "cv"}[fl.Note]})
 			continue
 		}
-		out.Answers = append(out.Answers, FillAnswer{Key: fl.ID, Value: fl.Values[0], Values: fl.Values, Source: fl.Source, Note: fl.Note})
+		toConfirm := fl.Source == string(SourceDrafted) && !fl.Ready && fl.Kind != formread.KindLongText && len(strings.Fields(strings.Join(fl.Values, " "))) <= 12
+		out.Answers = append(out.Answers, FillAnswer{Key: fl.ID, Value: fl.Values[0], Values: fl.Values, Source: fl.Source, Note: fl.Note, Confirm: toConfirm})
 	}
 	return out
 }

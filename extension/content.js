@@ -3,9 +3,22 @@
   let closed = false;
   const panel = SiftyPanel.create(() => { closed = true; });
   window.siftyPanel = panel;
+  const me = {};
+  window.siftyRun = me;
+  const submitting = window.siftyMode === 'submit';
+  const posting = SiftyPages.postingAddress(location.href);
   const model = { status: 'Reading the form…', entries: [], vacancy: null, open: '' };
   const show = () => panel.render(model);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ask = async (msg) => (await chrome.runtime.sendMessage(msg).catch(() => null)) || { error: 'unreachable' };
+  const report = async (outcome) => {
+    if (window.siftyRun === me) await ask({ kind: 'outcome', url: SiftyPages.formAddress(posting), ...outcome });
+  };
+  const halt = async (status, reason) => {
+    model.status = status;
+    show();
+    if (submitting) await report({ pressed: false, reason });
+  };
   show();
 
   const read = () => SiftyCollect.collect(SiftyDom.page(document));
@@ -18,8 +31,7 @@
   }
   const { fields, handles } = found;
   if (!fields.length) {
-    model.status = 'No form found on this page';
-    show();
+    await halt('No form found on this page', 'no form found on this page');
     return;
   }
 
@@ -63,14 +75,32 @@
     return 'Sifty could not be reached';
   };
 
-  const ask = async (msg) => (await chrome.runtime.sendMessage(msg).catch(() => null)) || { error: 'unreachable' };
+  const submit = async (data) => {
+    model.status = 'Submitting…';
+    show();
+    const result = await SiftySubmit.run({
+      mode: window.siftyMode,
+      data,
+      found,
+      expected: posting,
+      href: () => location.href,
+      stopped: () => closed,
+      read,
+      controls: () => SiftyDom.page(document).controls(),
+      cv: () => ask({ kind: 'cv' }),
+      wait: sleep,
+      report,
+    });
+    model.status = result.pressed ? 'Submitted: check the page for the confirmation.' : 'Not submitted: ' + result.reason;
+    show();
+  };
+
   const started = Date.now();
   let res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, ...f }) => f) } });
 
   while (!closed) {
     if (res.error) {
-      model.status = failure(res);
-      show();
+      await halt(failure(res), 'Sifty could not be reached');
       return;
     }
     const data = res.data;
@@ -82,17 +112,18 @@
       model.entries = model.entries.map((e) => (e.action === 'pending' ? { ...e, action: 'left', reason: 'No answer' } : e));
       model.status = '';
       show();
+      if (submitting) await submit(data);
       return;
     }
     if (Date.now() - started > 300000) {
-      model.status = 'Sifty did not finish the answers';
-      show();
+      await halt('Sifty did not finish the answers', 'Sifty could not be reached');
       return;
     }
     model.status = pending ? 'Drafting ' + pending + ' answers…' : 'Drafting answers…';
     show();
     await sleep(2000);
-    if (closed) return;
+    if (closed) break;
     res = await ask({ kind: 'poll', form: data.form });
   }
+  if (submitting) await report({ pressed: false, reason: 'you closed the panel' });
 })();

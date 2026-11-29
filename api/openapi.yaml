@@ -656,6 +656,8 @@ components:
             type: object
         FillAnswer:
             properties:
+                confirm:
+                    type: boolean
                 key:
                     type: string
                 note:
@@ -707,6 +709,8 @@ components:
                 key:
                     type: string
                 reason:
+                    type: string
+                role:
                     type: string
             required:
                 - key
@@ -2908,6 +2912,19 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PreviewResp'
+                    description: OK
+    /api/extension/cv:
+        get:
+            operationId: getApiExtensionCv
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/octet-stream:
+                            schema:
+                                format: binary
+                                type: string
                     description: OK
     /api/extension/fill:
         post:

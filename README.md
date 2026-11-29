@@ -1,6 +1,6 @@
 # Sifty Server
 
-Sifty is a personal job-search application that runs on your own machine. It collects vacancies from the job sites you choose, shows each one once with clean readable text, scores how well it fits the goals of each of your search profiles, and prepares draft answers for the application forms of the vacancies you shortlist. Its browser extension puts the answers into the form on the employer's page; you attach files, give consent and submit. Sifty never submits anything.
+Sifty is a personal job-search application that runs on your own machine. It collects vacancies from the job sites you choose, shows each one once with clean readable text, scores how well it fits the goals of each of your search profiles, and prepares draft answers for the application forms of the vacancies you shortlist. Its browser extension puts the answers into the form on the employer's page; you attach files, give consent and submit, or press Submit application for one vacancy and the extension does it in your browser. Sifty never submits anything by itself.
 
 Your data stays in one folder on your machine. Sifty sends requests only to the job sites you list, to the web search providers you configure, and to the model providers you choose: a local model through Ollama or any OpenAI-compatible server, a remote OpenAI-compatible service with your own API key, or the Claude or opencode command-line tools. Scoring is done by code; a model is used only to read the requirements of a vacancy once, to check a shortlisted vacancy, and to draft application answers.
 
