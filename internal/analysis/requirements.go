@@ -47,7 +47,7 @@ type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(11) }
+func (requirements) Version() int { return derivedVersion(12) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 

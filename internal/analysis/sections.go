@@ -67,6 +67,7 @@ const (
 	maxInlineWords        = 8
 	maxLeadHeadingWords   = 6
 	maxLeadInWords        = 12
+	minSentenceWords      = 5
 )
 
 func normHeading(s string) string {
@@ -177,11 +178,12 @@ func findHeadings(body, company string) []heading {
 				short := words <= maxHeadingWords
 				labelled := strings.Contains(strings.TrimSuffix(l.text, ":"), ":")
 				sentence := strings.ContainsAny(l.text[len(l.text)-1:], ".!?")
+				stop := words >= minSentenceWords && sentence && !strings.HasSuffix(l.text, "?")
 				whole := exactOnly
 				if marked {
 					whole = anyPhrase
 				}
-				if short && !labelled && add(l.text, lineLevel, false, whole) {
+				if short && !stop && !labelled && add(l.text, lineLevel, false, whole) {
 					continue
 				}
 				if hs := gluedHeadings(l.text, company); len(hs) > 0 {
@@ -192,7 +194,7 @@ func findHeadings(body, company string) []heading {
 					continue
 				}
 				switch {
-				case short && marked:
+				case short && !stop && marked:
 					add(l.text, lineLevel, true, anyPhrase)
 				case !labelled && !sentence && (words <= maxInlineWords || ended && words <= maxLeadInWords) && followed(len(lines)-j-1, nodes[i+1:]):
 					add(l.text, lineLevel, false, multiWordPhrase)
