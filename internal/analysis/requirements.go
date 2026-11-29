@@ -24,8 +24,14 @@ const (
 	maxLongParagraphWords = 25
 )
 
+const preferredMarkers = `preferred|bonus|plus|ideally|nice to have|nice-to-have|desirable|advantage|beneficial|even better`
+
 var (
-	preferredRe      = regexp.MustCompile(`(?i)\b(?:preferred|bonus|plus|ideally|nice to have|nice-to-have|desirable|advantage|beneficial|even better|not (?:strictly )?(?:required|essential|necessary))\b`)
+	preferredRe      = regexp.MustCompile(`(?i)\b(?:` + preferredMarkers + `|not (?:strictly )?(?:required|essential|necessary))\b`)
+	openingMarkerRe  = regexp.MustCompile(`(?i)^\W*(?:(?:preferred|bonus(?: points?)?|ideally|nice[- ]to[- ]have|desirable|even better)\b|plus\s*:)`)
+	closingMarkerRe  = regexp.MustCompile(`(?i)\b(?:` + preferredMarkers + `|would be nice)\W*$`)
+	markerNoteRe     = regexp.MustCompile(`(?i)\(\s*(?:an?\s+)?(?:` + preferredMarkers + `|would be nice)\s*\)\W*$`)
+	trailingNoteRe   = regexp.MustCompile(`\s*\([^()]*\)\W*$`)
 	requiredRe       = regexp.MustCompile(`(?i)\b(?:must|required|mandatory|essential|you(?:'ll| will) need)\b`)
 	notReqRe         = regexp.MustCompile(`(?i)\bnot (?:strictly )?(?:required|essential|necessary)\b`)
 	bulletRe         = regexp.MustCompile(`^(?:[-*•·–—▪●◦]|\d{1,2}[.)])\s+`)
@@ -47,7 +53,7 @@ type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(12) }
+func (requirements) Version() int { return derivedVersion(13) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 
@@ -277,13 +283,21 @@ func keepLong(ls []Line) []Line {
 	return out
 }
 
+func marksWholeLine(text string) bool {
+	text = strings.TrimSpace(text)
+	if notReqRe.MatchString(text) || openingMarkerRe.MatchString(text) || markerNoteRe.MatchString(text) {
+		return true
+	}
+	return closingMarkerRe.MatchString(trailingNoteRe.ReplaceAllString(text, ""))
+}
+
 func requirementFact(l Line, base facts.Flag) facts.Fact {
 	flag := base
 	required := requiredRe.MatchString(notReqRe.ReplaceAllString(l.Text, " "))
 	switch {
 	case required:
 		flag = facts.Required
-	case preferredRe.MatchString(l.Text):
+	case marksWholeLine(l.Text):
 		flag = facts.Preferred
 	}
 	return vocabFact(facts.Requirement, l.Text, flag, l.Start, l.End)
