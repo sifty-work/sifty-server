@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for answers checked against their shape, the application module and the daily limit of web searches
+
+The backend code budget goes from 24,400 lines to 24,460. About 20 lines more than planned go to checking an answer from the opencode command-line adapter against the asked shape: a small checker of the keywords the task shapes use (object, array, string, integer, boolean, required and unknown keys, allowed values, the most items), so a wrong shape is asked again once and then refused instead of being stored. About 20 more than planned went to moving the application policy into its own module: the interfaces to profiles and the catalogue with their adapters, and a copy of one answer type that keeps the interface description unchanged. The rest goes to automatic web searches counting in the daily limit of background calls, and to the weekly exchange rates.
+
 ## 2026-11-29 — room for weekly exchange rates and answers in the shape asked
 
 The backend code budget goes from 24,300 lines to 24,400. About 75 lines go to exchange rates: salaries were converted by rates fixed in the code, so a vacancy paid in pounds or francs drifted against the user's minimum; the reference rates of the European Central Bank are now fetched once a week, stored, and used unless the settings name a rate, with the built-in ones when offline. The rest goes to the command-line adapter for opencode, which did not tell the model the shape of the answer, so a structured task through it succeeded by chance: the shape now goes into the prompt, the answer is checked against it and asked again once.
