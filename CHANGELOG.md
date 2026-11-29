@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+## 0.24.0
+
 - Collection reads a vacancy on jobs.gem.com through Gem's public job post instead of its script page, so it has its full description, and the place the post names ("Córdoba, Argentina") replaces the listed one; a post Gem does not hold leaves the vacancy without text.
 - A vacancy page that a script fills (Zipline) no longer keeps its empty markup as the text: the description is read from the Greenhouse board that Greenhouse's embed address names for the job, and vacancies already stored with a text of no words are read again at the next collection.
 - A description that arrived with its HTML escaped, with tags left without their "<", or with "•" items in one paragraph is read as blocks and lines, so its requirement section shows and no markup stays in its lines; vacancies already collected are read the same way and analysed again, and their pages show as headings the section titles recognised today.
