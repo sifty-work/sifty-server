@@ -29,7 +29,7 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 	if err != nil {
 		return nil, err
 	}
-	saved := savedQA(known, v.Company)
+	picked := savedQA(known, v.Company)
 	out := Answers{}
 	var left []formread.Field
 	for _, fl := range f.Fields {
@@ -37,7 +37,7 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 			out[fl.ID] = h
 			continue
 		}
-		a, toRest, _ := answerField(fl, known, saved)
+		a, toRest, _ := answerField(fl, known, picked)
 		if h, ok := have[fl.ID]; toRest && ok && len(h.Values) > 0 && (h.Source == SourceDrafted || h.Source == SourceMyData) {
 			a, toRest = h, false
 		}
@@ -72,15 +72,20 @@ func fromMyData(fl formread.Field, key string, vals []Value, note string) Answer
 	return Answer{Note: "Profile says " + joinTexts(vals) + "; none of the options match"}
 }
 
-func savedQA(known Known, company string) map[string]QA {
-	saved := map[string]QA{}
-	for _, q := range known.QA {
-		n := text.Key(q.Question)
-		if _, have := saved[n]; n != "" && !have && strings.TrimSpace(q.Answer) != "" && !aboutOtherCompany(q, company) {
-			saved[n] = q
+func saved(k Known, keep func(QA) bool) (map[string]QA, []QA) {
+	byKey := map[string]QA{}
+	var ordered []QA
+	for _, q := range k.QA {
+		if n := text.Key(q.Question); byKey[n].Answer == "" && strings.TrimSpace(q.Answer) != "" && keep(q) {
+			byKey[n], ordered = q, append(ordered, q)
 		}
 	}
-	return saved
+	return byKey, ordered
+}
+
+func savedQA(known Known, company string) map[string]QA {
+	m, _ := saved(known, func(q QA) bool { return text.Key(q.Question) != "" && !aboutOtherCompany(q, company) })
+	return m
 }
 
 func companyName(company string) string {

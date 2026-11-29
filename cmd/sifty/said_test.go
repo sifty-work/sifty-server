@@ -216,6 +216,7 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	f, m := speakingFix(t)
 	acme := f.another(t, ashbyPageOf(1), "Acme Pay Inc.")
 	f.saveAnswer(t, acme, "story", []string{"I like Acme Pay's wallet focus, note-qa-acme."})
+	f.send(t, http.MethodPost, "/api/qa", map[string]any{"question": "Full name", "answer": "note-qa-name"})
 	f.revise(t, m, acme, "ACME PAY Inc. ran my incident review.", factsReply("I confirm ACME PAY Inc. ran my incident review, note-said-acme."))
 	f.keepFacts(t)
 
@@ -225,6 +226,9 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 		_, prompt, _ = strings.Cut(prompt, "\nVACANCY\nTitle:")
 		if strings.Contains(strings.ToLower(prompt), "acme pay") {
 			t.Errorf("the %s prompt of another company's form holds the name: %q", name, prompt)
+		}
+		if strings.Contains(prompt, "note-qa-name") {
+			t.Errorf("the %s prompt holds an answer to a question that code answers: %q", name, prompt)
 		}
 		if !strings.Contains(prompt, "[another company]") || !strings.Contains(prompt, "wallet focus, note-qa-acme") || !strings.Contains(prompt, "incident review, note-said-acme") {
 			t.Errorf("the %s prompt must hold the entries with the mask in place of the name: %q", name, prompt)

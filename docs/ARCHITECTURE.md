@@ -176,7 +176,7 @@ type Response struct { Text string; InTokens, OutTokens int }
 | `vacancy_fts` | contentless full-text index (`content=''`, `contentless_delete=1`), three columns `title`, `tags`, `text`; each column holds the pre-normalised text (lowercased, non-word runs collapsed to one space, padded with leading and trailing space) so that a phrase query with its own padding matches whole words; a collection run that added or changed a vacancy and a retention run that removed one end by merging the index's segments (`optimize`, about 0.2 s), which halves the cost of a match and keeps the profile's visibility pass inside the list budget |
 | `exchange_rate` | owned by `upkeep`: currency, the rate in euros kept from the ECB (1 / the ECB rate) and the ECB's date; a rate is replaced only when the new one differs by more than 1%, and none that is not a number above 0 is stored |
 | `vacancy_source` | where and under which address a vacancy was seen |
-| `vacancy_alias` | old id → id after a merge |
+| `vacancy_alias` | old id → id after a merge; the merge also moves the decisions (one per profile, the furthest stage), the `application` rows and the `said` rows of the merged vacancies to the kept one, the one place where `catalog` writes rows that other modules own |
 | `tombstone` | canonical address of a removed vacancy, or a legacy hash: the SHA-256 of an address under the previous application's canonical rule, `listing.LegacyKey`, which the catalogue checks next to the new canonical address |
 | `exclusion` | scope (all profiles or one), kind (word or company), value |
 | `domain_block` | blocked domain and until when |
