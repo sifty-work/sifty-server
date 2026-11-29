@@ -201,6 +201,57 @@ func visibleIDs(ctx context.Context, database *db.DB, vis candidate.Filter) (can
 	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{string(encoded)}}, rows.Err()
 }
 
+func profileReach(ctx context.Context, database *db.DB, now time.Time, profileID int64) (ReachResp, error) {
+	own, err := candidate.ProfileSearch(ctx, database, profileID)
+	if err != nil {
+		return ReachResp{}, err
+	}
+	ids, err := fit.ProfileIDs(ctx, database)
+	if err != nil {
+		return ReachResp{}, err
+	}
+	var clauses []candidate.Filter
+	at := map[string]int{}
+	column := func(clause func(string) (string, []any)) func(string) (string, []any) {
+		return func(term string) (string, []any) {
+			sql, args := clause(term)
+			i, ok := at[sql+fmt.Sprint(args)]
+			if !ok {
+				i = len(clauses)
+				at[sql+fmt.Sprint(args)] = i
+				clauses = append(clauses, candidate.Filter{SQL: sql, Args: args})
+			}
+			return fmt.Sprintf("v.c%d", i), nil
+		}
+	}
+	role, term := column(candidate.RoleClause), column(candidate.TermClause)
+	profiles := make([]profileFilter, len(ids))
+	for i, id := range ids {
+		p, err := candidate.ProfileSearch(ctx, database, id)
+		if err != nil {
+			return ReachResp{}, err
+		}
+		profiles[i] = profileFilter{id, candidate.VisibilityWith(p, role, term)}
+	}
+	var resp ReachResp
+	dest := []any{&resp.Total, &resp.Unseen}
+	var sums []string
+	pairs := func(list []string, ref func(string) (string, []any)) []TermCount {
+		out := make([]TermCount, 0, len(list))
+		for _, t := range list {
+			if t = strings.TrimSpace(t); t != "" {
+				sum, _ := ref(t)
+				sums = append(sums, sum)
+				out = append(out, TermCount{Term: t})
+				dest = append(dest, &out[len(out)-1].Count)
+			}
+		}
+		return out
+	}
+	resp.Roles, resp.Keywords, resp.AllOf = pairs(own.TargetRoles, role), pairs(own.Keywords, term), pairs(own.AllOf, term)
+	return resp, reachCounts(ctx, database, now, profileID, clauses, sums, profiles, dest)
+}
+
 func buildCounts(cm map[string]int) Counts {
 	return Counts{
 		Inbox:     cm["inbox"],

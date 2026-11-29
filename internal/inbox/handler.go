@@ -90,6 +90,19 @@ type PreviewResp struct {
 	Text string `json:"text"`
 }
 
+type TermCount struct {
+	Term  string `json:"term"`
+	Count int    `json:"count"`
+}
+
+type ReachResp struct {
+	Roles    []TermCount `json:"roles"`
+	Keywords []TermCount `json:"keywords"`
+	AllOf    []TermCount `json:"allOf"`
+	Unseen   int         `json:"unseen"`
+	Total    int         `json:"total"`
+}
+
 type SkillsDecisionReq struct {
 	VacancyID int64  `json:"vacancyId"`
 	Skill     string `json:"skill,omitempty"`
@@ -339,6 +352,14 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			text = fmt.Sprintf("Would hide %d roles", n)
 		}
 		return PreviewResp{Text: text}, nil
+	})
+
+	server.Handle(mux, "GET /api/profiles/{id}/reach", logger, func(r *http.Request, _ struct{}) (ReachResp, error) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id <= 0 {
+			return ReachResp{}, apperr.NotFound{Message: "Profile not found."}
+		}
+		return profileReach(r.Context(), database, now(), id)
 	})
 }
 

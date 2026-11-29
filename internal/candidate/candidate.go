@@ -106,6 +106,10 @@ type Filter struct {
 }
 
 func Visibility(p Profile) Filter {
+	return VisibilityWith(p, RoleClause, TermClause)
+}
+
+func VisibilityWith(p Profile, role, term func(string) (string, []any)) Filter {
 	hasRoles := len(p.TargetRoles) > 0
 	hasKeywords := len(p.Keywords) > 0
 
@@ -123,7 +127,7 @@ func Visibility(p Profile) Filter {
 			if r == "" {
 				continue
 			}
-			part, roleArgs := roleClause(r)
+			part, roleArgs := role(r)
 			parts = append(parts, part)
 			args = append(args, roleArgs...)
 		}
@@ -139,7 +143,7 @@ func Visibility(p Profile) Filter {
 			if kw == "" {
 				continue
 			}
-			part, kwArgs := termClause(kw)
+			part, kwArgs := term(kw)
 			parts = append(parts, part)
 			args = append(args, kwArgs...)
 		}
@@ -148,12 +152,12 @@ func Visibility(p Profile) Filter {
 		}
 	}
 
-	for _, term := range p.AllOf {
-		term = strings.TrimSpace(term)
-		if term == "" {
+	for _, t := range p.AllOf {
+		t = strings.TrimSpace(t)
+		if t == "" {
 			continue
 		}
-		part, termArgs := termClause(term)
+		part, termArgs := term(t)
 		clauses = append(clauses, part)
 		args = append(args, termArgs...)
 	}
@@ -241,11 +245,11 @@ func normalizeDemographics(d *Demographics) *Demographics {
 	return d
 }
 
-func roleClause(role string) (string, []any) {
+func RoleClause(role string) (string, []any) {
 	return formsClause("title", role)
 }
 
-func termClause(term string) (string, []any) {
+func TermClause(term string) (string, []any) {
 	return formsClause("{title tags text}", term)
 }
 

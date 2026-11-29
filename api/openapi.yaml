@@ -1410,6 +1410,33 @@ components:
             required:
                 - id
             type: object
+        ReachResp:
+            properties:
+                allOf:
+                    items:
+                        $ref: '#/components/schemas/TermCount'
+                    type: array
+                keywords:
+                    items:
+                        $ref: '#/components/schemas/TermCount'
+                    type: array
+                roles:
+                    items:
+                        $ref: '#/components/schemas/TermCount'
+                    type: array
+                total:
+                    format: int64
+                    type: integer
+                unseen:
+                    format: int64
+                    type: integer
+            required:
+                - roles
+                - keywords
+                - allOf
+                - unseen
+                - total
+            type: object
         ReasonChoice:
             properties:
                 label:
@@ -1944,6 +1971,17 @@ components:
                 - attention
                 - recovered
                 - extension_id
+            type: object
+        TermCount:
+            properties:
+                count:
+                    format: int64
+                    type: integer
+                term:
+                    type: string
+            required:
+                - term
+                - count
             type: object
         Tile:
             properties:
@@ -3054,6 +3092,18 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/ProfileDetailResp'
+                    description: OK
+    /api/profiles/{id}/reach:
+        get:
+            operationId: getApiProfilesIdReach
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ReachResp'
                     description: OK
     /api/proposals:
         get:

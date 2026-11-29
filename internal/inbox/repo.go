@@ -266,6 +266,35 @@ func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 	return out, nil
 }
 
+type profileFilter struct {
+	id  int64
+	vis candidate.Filter
+}
+
+func reachCounts(ctx context.Context, database *db.DB, now time.Time, profileID int64, clauses []candidate.Filter, sums []string, profiles []profileFilter, dest []any) error {
+	args := []any{profileID}
+	cols := ""
+	for i, c := range clauses {
+		cols += fmt.Sprintf(", %s AS c%d", c.SQL, i)
+		args = append(args, c.Args...)
+	}
+	args = append(args, now.UTC().Format(time.RFC3339))
+	sees := make([]string, len(profiles))
+	for i, p := range profiles {
+		sees[i] = `((` + p.vis.SQL + `) AND ` + notExcludedFor + `)`
+		args = append(args, p.id)
+	}
+	query := `WITH t AS MATERIALIZED (SELECT v.id, v.title, v.company, v.identity, v.apply_url, ` + notExcludedFor + ` AS ok` + cols +
+		` FROM vacancy v WHERE ` + notExpiredSQL + `) SELECT COUNT(*), COALESCE(SUM(NOT (` + strings.Join(sees, ` OR `) + `)),0)`
+	for _, sum := range sums {
+		query += `, COALESCE(SUM(` + sum + ` AND v.ok),0)`
+	}
+	if err := database.QueryRowContext(ctx, query+` FROM t v`, args...).Scan(dest...); err != nil {
+		return fmt.Errorf("inbox: reach counts: %w", err)
+	}
+	return nil
+}
+
 func countRows(ctx context.Context, database *db.DB, now time.Time, profileID int64, stage, q string, vis candidate.Filter, f Filters) (int, error) {
 	join, where, args := scopeClause(now, profileID, stage, q, vis, f, false)
 	var n int
