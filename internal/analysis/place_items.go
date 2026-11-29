@@ -15,7 +15,7 @@ type placeItem struct {
 
 var (
 	itemSepRe       = regexp.MustCompile(`(?i)\s*(?:,|/|&|\bor\b|\band\b)\s*`)
-	officeRe        = regexp.MustCompile(`(?i)\b(?:at|in|from|attend) (?:our|the) ((?-i:\p{Lu})[\p{L}.' ,-]{1,40}?) (?:offices?|hq|headquarters|campus)\b`)
+	officeRe        = regexp.MustCompile(`(?i)\b(?:(?:at|in|from|attend|commute to) (?:our|the)|on-?site at) ((?-i:\p{Lu})[\p{L}.' ,-]{1,40}?) (?:offices?|hq|headquarters|campus)\b`)
 	modeWordRe      = regexp.MustCompile(`(?i)\b(?:hybrid|remote|on-?site|in-office)\b`)
 	parenRe         = regexp.MustCompile(`\(([^)]*)\)`)
 	preferredPartRe = regexp.MustCompile(`(?i)\bpreferred\b`)

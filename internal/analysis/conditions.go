@@ -15,6 +15,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/places"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 //go:embed conditions.yaml
@@ -42,6 +43,8 @@ var (
 	zoneOffsetRe                                                                                    = regexp.MustCompile(`(?i)\b(?:UTC|GMT)\s*[+\-]`)
 	placeCueRes, eligibilityRe, citizenRe, worldwideRe                                              = placePatterns()
 	basedOnlyRe                                                                                     = regexp.MustCompile(`\b(\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)?),? based(?: only)?\b`)
+	titleTailRe                                                                                     = regexp.MustCompile(`(?:\(([^()]{2,40})\)|(?:,| [-–|])\s*([^,()|–]{2,40}))\s*$`)
+	inlineLocationRe                                                                                = regexp.MustCompile(`\bLocation (\p{Lu}[^.;:|\n]{1,40}?) Workplace type\b`)
 	placeLeadRe                                                                                     = regexp.MustCompile(`(?i)^(?:(?:anywhere\s+)?(?:in|within)\s+)?(?:(?:the|our|an?|their|its)\s+)?(?:greater\s+)?`)
 	placeTailRe                                                                                     = regexp.MustCompile(`(?i)(?:,?\s*[^,]*\bpreferred\b.*|\s+(?:(?:metro(?:politan)?\s+)?area(?:\s+of\s+[\p{L} ]+)?|offices?|hub|hq|headquarters|only|based)|-(?:based|hq))$`)
 	zoneWordRe                                                                                      = regexp.MustCompile(`(?i)time ?zones?`)
@@ -232,6 +235,9 @@ func (conditions) Extract(_ context.Context, doc *Doc) ([]facts.Fact, error) {
 	if !slices.ContainsFunc(out, func(f facts.Fact) bool { return f.Kind == facts.Place }) {
 		out = append(out, fallback...)
 	}
+	if !slices.ContainsFunc(append(doc.Facts, out...), func(f facts.Fact) bool { return f.Kind == facts.Place && !places.Resolve(f.Value).Worldwide }) {
+		out = append(out, titlePlaces(doc.Title)...)
+	}
 	seenPlace := map[string]bool{}
 	unique := out[:0]
 	for _, f := range out {
@@ -281,10 +287,31 @@ func (conditions) Extract(_ context.Context, doc *Doc) ([]facts.Fact, error) {
 	return out, nil
 }
 
+func titlePlaces(title string) []facts.Fact {
+	seg := ""
+	if m := titleTailRe.FindStringSubmatch(title); m != nil {
+		seg = strings.Trim(modeWordRe.ReplaceAllString(m[1]+m[2], ""), " ,-")
+	}
+	if ws := strings.Fields(title); len(ws) > 2 && places.IsCity(ws[len(ws)-1]) {
+		seg = ws[len(ws)-1]
+	} else if len(ws) > 3 && places.IsCity(strings.Join(ws[len(ws)-2:], " ")) {
+		seg = strings.Join(ws[len(ws)-2:], " ")
+	}
+	var out []facts.Fact
+	if placeList(seg) {
+		for _, it := range segmentItems(seg) {
+			if keepPlace(it.label) {
+				out = append(out, vocabFact(facts.Place, it.label, "", 0, 0))
+			}
+		}
+	}
+	return out
+}
+
 func headerPlace(doc *Doc) []facts.Fact {
 	lines := textLines(doc.Original)
 	for i, l := range lines[:min(len(lines), 10)] {
-		if doc.Title != "" && strings.EqualFold(l.Text, strings.TrimSpace(doc.Title)) {
+		if doc.Title != "" && strings.ReplaceAll(text.Key(l.Text), " ", "") == strings.ReplaceAll(text.Key(doc.Title), " ", "") {
 			for _, n := range lines[i+1 : min(i+4, len(lines))] {
 				if len(n.Text) <= 60 && placeList(n.Text) {
 					return placeFacts(n, n.Text, 0)
@@ -583,7 +610,7 @@ func typeCells(text string, re *regexp.Regexp) bool {
 
 func placesIn(line Line) []facts.Fact {
 	out := cuePlaces(line, placeCueRes...)
-	out = append(out, cuePlaces(line, citizenRe, parenBasedRe)...)
+	out = append(out, cuePlaces(line, citizenRe, parenBasedRe, inlineLocationRe)...)
 	for _, m := range officeRe.FindAllStringSubmatchIndex(line.Text, -1) {
 		out = append(out, placeFacts(line, line.Text[m[2]:m[3]], m[2])...)
 	}

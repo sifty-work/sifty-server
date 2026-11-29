@@ -221,9 +221,9 @@ func Recognised(label string) bool {
 		return true
 	}
 	known := false
-	for _, part := range splitLabel(label) {
+	for i, part := range splitLabel(label) {
 		low := strings.ToLower(part)
-		if ignored[low] {
+		if ignored[low] || i > 0 && known && IsState(part) {
 			continue
 		}
 		if _, ok := lookup(part); !ok {

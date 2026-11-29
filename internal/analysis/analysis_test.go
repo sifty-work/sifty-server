@@ -308,6 +308,9 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a company name that holds a city word under the title is no place", "Operations Analyst", "", `<p>Operations Analyst</p><p>Berlin and Partners</p><p>Apply</p>`, ""},
 		{"a headquarters place gives way to a restriction elsewhere in the text", "", "", `<p>Headquarters: Remote, US</p><p>You must be based in Poland.</p>`, "Poland"},
 		{"developers served in another region are no restriction", "", "", `<p>Communicate with external developers based in Asia pacific.</p>`, ""},
+		{"a title place replaces an aggregator's worldwide label", "Account Executive (Chicago)", "Anywhere in the World", `<p>Hybrid, three days a week.</p>`, "Chicago"},
+		{"a title place does not replace a country the site states", "Engineer (Chicago)", "Germany", `<p>Join us.</p>`, "Germany"},
+		{"a two-letter word in the title is no place", "Sales Engineer, Data (AI)", "", `<p>Join us.</p>`, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

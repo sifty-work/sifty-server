@@ -200,6 +200,7 @@ countries:
   - {code: ZW, name: Zimbabwe, bands: [europe_africa]}
 
 territories:
+  - {code: XK, name: Kosovo, bands: [europe_africa]}
   - {code: AI, name: Anguilla, bands: [americas_east]}
   - {code: AQ, name: Antarctica, bands: [europe_africa]}
   - {code: AS, name: American Samoa, bands: [americas_west]}
@@ -293,6 +294,14 @@ regions:
     name: Central America
     aliases: []
     countries: [BZ, CR, SV, GT, HN, MX, NI, PA]
+  - code: east_asia
+    name: East Asia
+    aliases: [Eastern Asia]
+    countries: [CN, HK, JP, KP, KR, MN, MO, TW]
+  - code: south_asia
+    name: South Asia
+    aliases: [Southern Asia]
+    countries: [AF, BD, BT, IN, LK, MV, NP, PK]
   - code: southeast_asia
     name: Southeast Asia
     aliases: [South East Asia, South-East Asia]
