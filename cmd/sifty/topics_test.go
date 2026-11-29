@@ -104,11 +104,14 @@ func (f topicsFix) open(t *testing.T) map[string]any {
 
 func (f topicsFix) sorted(t *testing.T) {
 	t.Helper()
+	var state, failure string
 	waitFor(t, 5*time.Second, func() bool {
-		out, _ := apiGet(t, f.base, "/api/said?state=kept")
-		items, _ := out["items"].([]any)
-		return len(items) > 0 && items[0].(map[string]any)["topic"] != ""
+		f.d.QueryRow(`SELECT state, error FROM job WHERE kind='classify_facts' ORDER BY id DESC LIMIT 1`).Scan(&state, &failure)
+		return state == "done" || state == "failed" || state == "cancelled"
 	})
+	if state != "done" {
+		t.Fatalf("the sorting job ended %s: %s", state, failure)
+	}
 }
 
 func TestOpeningTheFactsTabSortsOnlyTheUnsortedFactsAndAnswers(t *testing.T) {
