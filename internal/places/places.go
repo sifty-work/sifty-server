@@ -113,7 +113,7 @@ func init() {
 	var seps, abbrevs []string
 	for _, s := range vocab.Separators {
 		if strings.ContainsAny(s, "abcdefghijklmnopqrstuvwxyz") {
-			s = `\b` + regexp.QuoteMeta(s) + `\b`
+			s = `\s` + regexp.QuoteMeta(s) + `\s`
 		} else {
 			s = regexp.QuoteMeta(s)
 		}
@@ -366,11 +366,36 @@ func splitLabel(label string) []string {
 	for _, g := range append(groups, outside.String()) {
 		for _, p := range splitRe.Split(g, -1) {
 			if p = strings.TrimSpace(p); p != "" {
-				parts = append(parts, p)
+				parts = append(parts, pieces(p)...)
 			}
 		}
 	}
 	return parts
+}
+
+func pieces(part string) []string {
+	if _, ok := lookup(part); ok || IsCity(part) {
+		return []string{part}
+	}
+	var out []string
+	if i := strings.LastIndexByte(part, ' '); i > 2 && len(part)-i == 3 && (IsState(part[i+1:]) || IsCity(part[:i])) && strings.ToUpper(part[i+1:]) == part[i+1:] {
+		out = []string{part[:i], part[i+1:]}
+	} else {
+		out = strings.Split(part, "-")
+	}
+	for i := range out {
+		out[i] = strings.TrimSpace(out[i])
+	}
+	if len(out) > 1 && slices.ContainsFunc(out, func(p string) bool {
+		_, ok := lookup(p)
+		return ok && (len(p) > 2 || strings.ToUpper(p) == p) || IsCity(p) || IsState(p)
+	}) {
+		if out[0] == "US" {
+			return append(out[:1], slices.DeleteFunc(out[1:], IsState)...)
+		}
+		return out
+	}
+	return []string{part}
 }
 
 const Separator = " · "

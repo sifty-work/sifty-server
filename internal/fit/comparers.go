@@ -57,7 +57,8 @@ type geo struct {
 }
 
 func geoOf(v Vacancy) geo {
-	g := geo{remote: has(v.WorkModes, "remote"), known: true}
+	g := geo{remote: has(v.WorkModes, "remote")}
+	unknown := false
 	g.open = g.remote
 	worldwide := false
 	for _, l := range v.Locations {
@@ -65,9 +66,10 @@ func geoOf(v Vacancy) geo {
 		g.places = append(g.places, pl)
 		g.open = g.open && pl.Worldwide
 		worldwide = worldwide || pl.Worldwide
-		g.known = g.known && pl.Known()
+		unknown = unknown || !pl.Known()
 		g.countries = append(g.countries, pl.Countries...)
 	}
+	g.known = !unknown || len(g.countries) > 0
 	g.anywhere = g.open && worldwide && v.TimeZone == ""
 	return g
 }

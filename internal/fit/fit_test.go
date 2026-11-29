@@ -187,6 +187,7 @@ func TestPresenceOutsideAuthorizationsAndRelocationPlacesCapsFit(t *testing.T) {
 		{"visa sponsorship", "Austin, United States · Onsite", "<p>We sponsor visas.</p>", "", nil, covered},
 		{"no work mode stated", "Austin, United States", "", "", nil, "Based in United States — not in your work authorizations or relocation places"},
 		{"moving anywhere", "Austin, United States · Onsite", "", "yes", nil, covered},
+		{"an unknown city beside a known country", "Fremont · United States · Onsite", "", "", nil, "Onsite in Fremont or United States — not in your work authorizations or relocation places"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -29,11 +29,11 @@ countries:
   - {code: BY, name: Belarus, bands: [europe_africa, mideast_south_asia]}
   - {code: BZ, name: Belize, bands: [americas_west]}
   - {code: CA, name: Canada, bands: [americas_west, americas_east]}
-  - {code: CD, name: DR Congo, bands: [europe_africa]}
+  - {code: CD, name: DR Congo, aliases: [Democratic Republic of the Congo], bands: [europe_africa]}
   - {code: CF, name: Central African Republic, bands: [europe_africa]}
   - {code: CG, name: Republic of the Congo, bands: [europe_africa]}
   - {code: CH, name: Switzerland, bands: [europe_africa]}
-  - {code: CI, name: Ivory Coast, bands: [europe_africa]}
+  - {code: CI, name: Ivory Coast, aliases: ["Côte d'Ivoire", "Côte d’Ivoire"], bands: [europe_africa]}
   - {code: CL, name: Chile, bands: [americas_east]}
   - {code: CM, name: Cameroon, bands: [europe_africa]}
   - {code: CN, name: China, bands: [east_se_asia]}
@@ -42,7 +42,7 @@ countries:
   - {code: CU, name: Cuba, bands: [americas_east]}
   - {code: CV, name: Cape Verde, bands: [europe_africa]}
   - {code: CY, name: Cyprus, bands: [europe_africa]}
-  - {code: CZ, name: Czech Republic, bands: [europe_africa]}
+  - {code: CZ, name: Czech Republic, aliases: [Czechia], bands: [europe_africa]}
   - {code: DE, name: Germany, aliases: [Deutschland], bands: [europe_africa]}
   - {code: DJ, name: Djibouti, bands: [europe_africa, mideast_south_asia]}
   - {code: DK, name: Denmark, bands: [europe_africa]}
@@ -65,7 +65,7 @@ countries:
   - {code: GE, name: Georgia, bands: [mideast_south_asia]}
   - {code: GF, name: French Guiana, bands: [americas_east]}
   - {code: GH, name: Ghana, bands: [europe_africa]}
-  - {code: GM, name: Gambia, bands: [europe_africa]}
+  - {code: GM, name: Gambia, aliases: [The Gambia], bands: [europe_africa]}
   - {code: GN, name: Guinea, bands: [europe_africa]}
   - {code: GQ, name: Equatorial Guinea, bands: [europe_africa]}
   - {code: GR, name: Greece, bands: [europe_africa]}
@@ -115,7 +115,7 @@ countries:
   - {code: ME, name: Montenegro, bands: [europe_africa]}
   - {code: MG, name: Madagascar, bands: [europe_africa, mideast_south_asia]}
   - {code: MH, name: Marshall Islands, bands: [oceania]}
-  - {code: MK, name: North Macedonia, bands: [europe_africa]}
+  - {code: MK, name: North Macedonia, aliases: [Macedonia], bands: [europe_africa]}
   - {code: ML, name: Mali, bands: [europe_africa]}
   - {code: MM, name: Myanmar, bands: [east_se_asia]}
   - {code: MN, name: Mongolia, bands: [east_se_asia]}
@@ -169,7 +169,7 @@ countries:
   - {code: ST, name: São Tomé and Príncipe, bands: [europe_africa]}
   - {code: SV, name: El Salvador, bands: [americas_west]}
   - {code: SY, name: Syria, bands: [europe_africa, mideast_south_asia]}
-  - {code: SZ, name: Eswatini, bands: [europe_africa]}
+  - {code: SZ, name: Eswatini, aliases: [Swaziland], bands: [europe_africa]}
   - {code: TD, name: Chad, bands: [europe_africa]}
   - {code: TG, name: Togo, bands: [europe_africa]}
   - {code: TH, name: Thailand, bands: [east_se_asia]}
@@ -178,7 +178,7 @@ countries:
   - {code: TM, name: Turkmenistan, bands: [mideast_south_asia]}
   - {code: TN, name: Tunisia, bands: [europe_africa]}
   - {code: TO, name: Tonga, bands: [oceania]}
-  - {code: TR, name: Turkey, bands: [europe_africa, mideast_south_asia]}
+  - {code: TR, name: Turkey, aliases: [Türkiye], bands: [europe_africa, mideast_south_asia]}
   - {code: TT, name: Trinidad and Tobago, bands: [americas_east]}
   - {code: TV, name: Tuvalu, bands: [oceania]}
   - {code: TW, name: Taiwan, bands: [east_se_asia]}
@@ -239,7 +239,7 @@ territories:
   - {code: PM, name: Saint Pierre and Miquelon, bands: [americas_east]}
   - {code: PN, name: Pitcairn Islands, bands: [americas_west]}
   - {code: PS, name: Palestine, bands: [europe_africa, mideast_south_asia]}
-  - {code: RE, name: Réunion, bands: [mideast_south_asia]}
+  - {code: RE, name: Réunion, aliases: [Reunion], bands: [mideast_south_asia]}
   - {code: SH, name: Saint Helena, bands: [europe_africa]}
   - {code: SJ, name: Svalbard and Jan Mayen, bands: [europe_africa]}
   - {code: SX, name: Sint Maarten, bands: [americas_east]}
@@ -311,7 +311,7 @@ worldwide: [worldwide, anywhere, anywhere in the world, earth, global, internati
 ignore: [hybrid, onsite, on-site, on site, office, in-office, in office, flexible, home, distributed, nationwide]
 
 prefixes: [remote within the, within the, remote]
-qualifiers: [" only", "-based", " based", " time zones", " time zone", " timezone"]
+qualifiers: [" only", " HQ", " remote", "-based", " based", " time zones", " time zone", " timezone"]
 
 separators: ["/", ",", "&", ";", " - ", "·", and, or]
 
@@ -462,7 +462,7 @@ cities:
   TR: [Istanbul, Ankara, Izmir]
   TW: [Taipei, Taichung]
   UA: [Kyiv, Kiev, Lviv, Kharkiv, Odesa, Dnipro]
-  US: [New York, New York City, NYC, San Francisco, SF, San Francisco Bay Area, Bay Area, Los Angeles, Seattle, Austin, Boston, Chicago, Denver, Atlanta, Miami, Washington DC, Washington D.C., Portland, San Diego, San Jose, Palo Alto, Mountain View, Menlo Park, Redwood City, Sunnyvale, Oakland, Brooklyn, Dallas, Houston, Philadelphia, Phoenix, Pittsburgh, Boulder, Raleigh, Nashville, Minneapolis, Salt Lake City, Detroit, Charlotte, Baltimore, Cambridge MA, Santa Monica, Irvine, Las Vegas, Columbus, Indianapolis, Kansas City, St. Louis, Tampa, Orlando, Cleveland, Madison, Ann Arbor, Durham, South San Francisco, San Carlos, San Mateo, Moses Lake, Cape Canaveral, SEA, CHI, Tacoma, Santa Clara, Cupertino, Berkeley]
+  US: [New York, New York City, NYC, San Francisco, SF, San Francisco Bay Area, SF Bay Area, Bay Area, Silicon Valley, Los Angeles, Seattle, Austin, Boston, Chicago, Denver, Atlanta, Miami, Washington DC, Washington D.C., Portland, San Diego, San Jose, Palo Alto, Mountain View, Menlo Park, Redwood City, Sunnyvale, Oakland, Brooklyn, Dallas, Houston, Philadelphia, Phoenix, Pittsburgh, Boulder, Raleigh, Nashville, Minneapolis, Salt Lake City, Detroit, Charlotte, Baltimore, Cambridge MA, Santa Monica, Irvine, Las Vegas, Columbus, Indianapolis, Kansas City, St. Louis, Tampa, Orlando, Cleveland, Madison, Ann Arbor, Durham, South San Francisco, San Carlos, San Mateo, Moses Lake, Cape Canaveral, SEA, CHI, Tacoma, Santa Clara, Cupertino, Berkeley]
   UY: [Montevideo]
   VN: [Ho Chi Minh City, Hanoi, Da Nang]
   ZA: [Cape Town, Johannesburg, Pretoria, Durban]

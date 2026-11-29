@@ -93,3 +93,15 @@ func TestResolveReadsCitiesAndUSStates(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveReadsCompactLabels(t *testing.T) {
+	for label, want := range map[string][]string{
+		"US-MD":          {"US"},
+		"Port-au-Prince": nil,
+		"PhD in AI":      nil,
+	} {
+		if got := places.Resolve(label).Countries; !slices.Equal(got, want) {
+			t.Errorf("Resolve(%q).Countries = %v, want %v", label, got, want)
+		}
+	}
+}
