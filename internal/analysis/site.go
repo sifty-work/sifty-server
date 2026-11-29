@@ -198,8 +198,13 @@ func (s *Site) addPlaceList(value string) []string {
 
 func (s *Site) AddPlaces(value string) []string {
 	var parts []string
-	for _, part := range strings.FieldsFunc(value, func(c rune) bool { return c == '·' || c == ';' || c == '|' }) {
+	fields := strings.FieldsFunc(value, func(c rune) bool { return c == '·' || c == ';' || c == '|' })
+	us := usOnly(fields)
+	for i, part := range fields {
 		part = s.takeModes(strings.TrimSpace(part))
+		if us && places.IsUSState(part) && (!places.IsState(part) || i > 0 && len(strings.TrimSpace(fields[i-1])) > 2) {
+			continue
+		}
 		if trimmed := strings.TrimRight(part, "."); !strings.Contains(trimmed, ".") {
 			part = trimmed
 		}
@@ -219,6 +224,14 @@ func (s *Site) AddPlaces(value string) []string {
 		}
 	}
 	return parts
+}
+
+func usOnly(fields []string) bool {
+	other := slices.ContainsFunc(fields, func(f string) bool {
+		cs := places.Resolve(f).Countries
+		return !places.IsUSState(strings.TrimSpace(f)) && (len(cs) > 1 || len(cs) == 1 && cs[0] != "US")
+	})
+	return !other && slices.ContainsFunc(fields, func(f string) bool { return places.HasCountries(f) && !places.IsUSState(strings.TrimSpace(f)) })
 }
 
 func (s *Site) takeModes(part string) string {

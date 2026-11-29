@@ -347,6 +347,11 @@ func TestPlaceFieldsOfASiteSayOnlyWhatTheSiteStates(t *testing.T) {
 		{"a city that is also a country does not join the next place", facts.Aggregator, "Singapore, United States of America", "", "Singapore; United States of America", ""},
 		{"a mode word in parentheses leaves just the place", facts.Aggregator, "Remote (US only)", "", "United States", "remote"},
 		{"an item about time zones is no place", facts.Aggregator, "PT to ET overlap preferred", "", "", ""},
+		{"a state code between a city and the United States is no country", facts.Aggregator, "Chicago · IL · United States", "", "Chicago; United States", ""},
+		{"the state Georgia beside the United States is no country", facts.Aggregator, "United States · Georgia", "", "United States", ""},
+		{"the state Georgia first in a US list is no country", facts.Aggregator, "Georgia · United States", "", "United States", ""},
+		{"a code after a Canadian city stays Canada", facts.Aggregator, "Toronto · CA · New York · US", "", "Toronto; Canada; New York; United States", ""},
+		{"a code after another code stays a country", facts.Aggregator, "Remote · US · CA", "", "United States; Canada", "remote"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

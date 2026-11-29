@@ -46,6 +46,7 @@ type vocabulary struct {
 	Worldwide, Ignore, Prefixes, Qualifiers, Separators []string
 	Cities                                              map[string][]string
 	States                                              []string
+	StateNames                                          []string `yaml:"state_names"`
 	Bands                                               []struct {
 		Code, Label string
 		Min, Max    float64
@@ -215,6 +216,8 @@ func IsCity(label string) bool {
 }
 
 func IsState(token string) bool { return slices.Contains(vocab.States, strings.TrimSpace(token)) }
+
+func IsUSState(token string) bool { return IsState(token) || slices.Contains(vocab.StateNames, token) }
 
 func Recognised(label string) bool {
 	if _, ok := lookup(label); ok {
