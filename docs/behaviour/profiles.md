@@ -21,14 +21,14 @@ What the user gets: one set of facts about themselves (My data), several profile
 
 ## Profile page header
 
-- **Photo.** Clicking the avatar uploads a png, jpg or webp image of at most 2 MiB; the server checks the real image type. "Remove photo" deletes it. Without a photo the avatar shows the two initials of the display name, or an icon. The caption reads "Offered when an application form asks for a photo" or "No photo · click the avatar to add one…".
+- **Photo.** Clicking the avatar uploads a png, jpg or webp image of at most 2 MiB; the server checks the real image type. "Remove photo" deletes it. Without a photo the avatar shows the two initials of the display name, or an icon. The avatar's tooltip reads "Offered when an application form asks for a photo" or "No photo · click the avatar to add one…".
 - **Name.** The title is the display name ("Your profile" when empty). Editing shows Display name and Legal name side by side with "Legal name is optional; used only where a form asks for it…"; the legal name is shown as "Legal name: X ·".
 - **Headline**, per profile, at most 160 characters on one line; Enter saves and Escape cancels. When empty, a line "role · company · city, country" is built from the current or first role of the experience, or "Candidate profile".
 - "Close" returns to the lists.
 
 ## Tabs
 
-Files (with a badge counting suggestions to review), Profile (opened by default), and Facts and answers.
+Files, Profile (opened by default), and Facts and answers.
 
 ## Profile tab: Search setup
 
@@ -70,7 +70,7 @@ Files (with a badge counting suggestions to review), Profile (opened by default)
 
 **Files** ("CVs and notes. Nothing is analyzed until you choose Analyze."):
 
-- "+ Add files" accepts several pdf, md or txt files of at most 2 MiB each, also by drag and drop. A file of another kind, a Word document among them, is refused with "The file must be a PDF, Markdown or plain text file." "Paste text instead" takes a file name and text.
+- "Add files" accepts several pdf, md or txt files of at most 2 MiB each, also by drag and drop. A file of another kind, a Word document among them, is refused with "The file must be a PDF, Markdown or plain text file." "Paste text instead" takes a file name and text.
 - A document card shows its name, its state, "kind · N characters" or a summary of its facts, an error with its cause and what to do ("Open Settings" when no provider is configured) with "Technical details", and the actions Analyze, Cancel analysis, Retry analysis, View or Hide text, and Original. The text of a PDF is read by the program `pdftotext` (poppler) when it is installed on this machine, and then the PDF is like any other file. When it is not installed, the card shows that the text is unavailable, with a reason that names the install command for this operating system (for example "brew install poppler"); Analyze and View text are not available until the PDF has been read, and Refresh reads the stored PDF again, so a PDF added before the program was installed needs no new upload. When the program fails, runs too long (more than 30 seconds), writes more than 4 MiB or finds no text (a scanned page), the card shows an error with its reason and no text.
 - "Cancel analysis" is offered while a document is analysing and stops it at once. A queued analysis never starts; a running one is stopped where it is. The document goes back to "ready" with the reason "Analysis cancelled.", and the suggestions already waiting for review stay. The chunks of text already read are kept, so Analyze afterwards continues from the chunk that was reached instead of reading the text again, and a restart does not start a cancelled analysis. Cancelling a document that is not analysing changes nothing and answers "This document is not being analysed."
 - A document that was being analysed when the server stopped is shown as "ready" with the reason "Analysis was interrupted. Press Analyze to continue." after the next start; the chunks already read are kept, so Analyze continues from the chunk that was reached, as after Cancel.
