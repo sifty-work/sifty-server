@@ -24,6 +24,8 @@ const (
 	maxLongParagraphWords = 25
 )
 
+const aPlus = `\ban? (?:big |huge |strong |great |major |definite )?plus\b`
+
 const preferredMarkers = `preferred|bonus|plus|ideally|nice to have|nice-to-have|desirable|advantage|beneficial|even better`
 
 var (
@@ -33,7 +35,10 @@ var (
 	markerNoteRe     = regexp.MustCompile(`(?i)\(\s*(?:an?\s+)?(?:` + preferredMarkers + `|would be nice)\s*\)\W*$`)
 	trailingNoteRe   = regexp.MustCompile(`\s*\([^()]*\)\W*$`)
 	requiredRe       = regexp.MustCompile(`(?i)\b(?:must|required|mandatory|essential|you(?:'ll| will) need)\b`)
-	notReqRe         = regexp.MustCompile(`(?i)\bnot (?:strictly )?(?:required|essential|necessary)\b`)
+	notReqRe         = regexp.MustCompile(`(?i)\bnot (?:a |strictly )?(?:required|essential|necessary|mandatory|must)\b`)
+	aPlusRe          = regexp.MustCompile(`(?i)` + aPlus)
+	plusNoteRe       = regexp.MustCompile(`(?i)\s*\(([^()]*` + aPlus + `[^()]*)\)`)
+	clauseEndRe      = regexp.MustCompile(`([.!?]\s+)\p{Lu}|(\s*;\s*)`)
 	bulletRe         = regexp.MustCompile(`^(?:[-*•·–—▪●◦]|\d{1,2}[.)])\s+`)
 	sentenceRe       = regexp.MustCompile(`[.!?]\s+`)
 	gluedSentenceRe  = regexp.MustCompile(`[a-z]{2}[.!?][A-Z]`)
@@ -53,7 +58,7 @@ type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(15) }
+func (requirements) Version() int { return derivedVersion(16) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 
@@ -124,13 +129,21 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 			lines = splitBullets(line)
 		}
 		for _, l := range lines {
-			for _, piece := range splitLong(l, fallback) {
-				reads := fallbackRe.MatchString(piece.Text) || later && len(skills.Groups(piece.Text)) > 0
-				if (fallback || later) && !reads {
-					continue
-				}
-				if !nonRequirementRe.MatchString(piece.Text) && !eeoRe.MatchString(piece.Text) && !hashtagRe.MatchString(piece.Text) && !aboutCompany(piece.Text, fallback, later || inSection && !inItem(items, line)) {
-					out = append(out, requirementFact(piece, base))
+			for _, whole := range splitLong(l, fallback) {
+				parts := plusParts(whole, base)
+				for _, piece := range parts {
+					plus := aPlusRe.MatchString(piece.Text)
+					reads := fallbackRe.MatchString(piece.Text) || later && len(skills.Groups(piece.Text)) > 0
+					if (fallback || later) && !reads || len(parts) > 1 && !plus && aboutCompanyRe.MatchString(piece.Text) {
+						continue
+					}
+					if !nonRequirementRe.MatchString(piece.Text) && !eeoRe.MatchString(piece.Text) && !hashtagRe.MatchString(piece.Text) && !aboutCompany(piece.Text, fallback, later || inSection && !inItem(items, line)) {
+						f := requirementFact(piece, base)
+						if plus && !requiredRe.MatchString(notReqRe.ReplaceAllString(piece.Text, " ")) {
+							f.Flag = facts.Preferred
+						}
+						out = append(out, f)
+					}
 				}
 			}
 		}
@@ -281,6 +294,28 @@ func keepLong(ls []Line) []Line {
 		}
 	}
 	return out
+}
+
+func plusParts(l Line, base facts.Flag) []Line {
+	if base != facts.Required || !aPlusRe.MatchString(l.Text) {
+		return []Line{l}
+	}
+	if m := plusNoteRe.FindStringSubmatchIndex(l.Text); m != nil {
+		return keepLong([]Line{{Text: strings.TrimSpace(l.Text[:m[0]] + l.Text[m[1]:]), Start: l.Start, End: l.End}, {Text: l.Text[m[2]:m[3]], Start: l.Start + m[2], End: l.Start + m[3]}})
+	}
+	var parts []Line
+	at := 0
+	for _, m := range append(clauseEndRe.FindAllStringSubmatchIndex(l.Text, -1), []int{0, 0, -1, -1, len(l.Text), len(l.Text)}) {
+		sep := m[2:4]
+		if sep[0] < 0 {
+			sep = m[4:6]
+		} else if l.Text[sep[0]] == '.' && abbreviationRe.MatchString(l.Text[:sep[0]]) {
+			continue
+		}
+		parts = append(parts, Line{Text: strings.TrimSpace(l.Text[at:sep[0]]), Start: l.Start + at, End: l.Start + sep[0]})
+		at = sep[1]
+	}
+	return keepLong(parts)
 }
 
 func marksWholeLine(text string) bool {

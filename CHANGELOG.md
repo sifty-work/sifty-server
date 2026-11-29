@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A required line that names an extra as "a plus" inside it is cut: "Strong Go; exposure to Rust a plus" is the required "Strong Go" and the nice-to-have "exposure to Rust a plus", "Bachelor's degree (MBA a plus)" keeps the degree required and makes the MBA nice to have, and "is a plus, not mandatory" is nice to have (any line saying "not mandatory" or "not a must" is now nice to have, like "not required"); such extras no longer count among the required requirements or toward the limit they set on Fit. Vacancies are read again by code once.
 - Pay just below your minimum reads as close: within 10% the Money fact shows ≈ and "close to your minimum (−6%)", further below it says by how much ("50% below your minimum of EUR 90,000 a year"); Fit itself is unchanged.
 - In Profile › Files one PDF can be marked as your CV.
 - The extension opens the form page of Ashby, Lever and Workable postings in the same window, waits for the form to appear, brings the vacancy's prepared answers to a form page, and picks the matching suggestion in search fields such as Ashby's location.
