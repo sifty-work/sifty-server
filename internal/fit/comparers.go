@@ -279,22 +279,28 @@ func compareRequirements(v Vacancy, p ProfileView, s Strictness) Verdict {
 
 var judgedUtility = map[string]float64{"✓": 1, "≈": 0.5, "✕": 0}
 
-func requiredCap(js []Judged) int {
+func requiredCap(js []Judged) (int, string) {
 	var met, decided float64
-	required := false
+	required, no, counted := false, 0, 0
 	for _, j := range js {
 		if u, ok := judgedUtility[j.Verdict]; ok && j.Required {
 			met, decided = met+u, decided+1
+		}
+		if j.Required && j.Familiar != "" {
+			counted++
+			no += strings.Count(j.Familiar, "✕")
 		}
 		required = required || j.Required
 	}
 	switch {
 	case decided > 0 && met < decided/2:
-		return CapWeak
+		return CapWeak, ""
+	case no >= 2 && 5*no >= 4*counted:
+		return CapWeak, fmt.Sprintf("%d required requirements are not met or not in My data", no)
 	case required && decided == 0:
-		return CapUnmarked
+		return CapUnmarked, ""
 	}
-	return 100
+	return 100, ""
 }
 
 func moneyValue(m *Money) string {

@@ -1,6 +1,7 @@
 package fit
 
 import (
+	_ "embed"
 	"fmt"
 	"regexp"
 	"slices"
@@ -10,9 +11,14 @@ import (
 	"github.com/sifty-works/sifty-server/internal/skills"
 )
 
+//go:embed common-words.txt
+var commonWordsBytes []byte
+
 var (
-	leadKeyRe = regexp.MustCompile(`(?i)\b(lead|leading|manage|managing|management|head|director|vp|cto|ceo|coo|president)\b`)
-	engKeyRe  = regexp.MustCompile(`(?i)\b(engineer|engineering|developer|architect|programmer|technical|backend|frontend|software)\b`)
+	commonWords = wordSet(strings.Fields(string(commonWordsBytes)))
+	wordRe      = regexp.MustCompile(`[a-z][a-z0-9+#.\-/]*[a-z0-9+#]|[a-z]`)
+	leadKeyRe   = regexp.MustCompile(`(?i)\b(lead|leading|manage|managing|management|head|director|vp|cto|ceo|coo|president)\b`)
+	engKeyRe    = regexp.MustCompile(`(?i)\b(engineer|engineering|developer|architect|programmer|technical|backend|frontend|software)\b`)
 )
 
 func names[T, R any](xs []T, name func(T) R) []R {
@@ -142,4 +148,67 @@ func SetLevel(skill, level string, me candidate.MeData) (candidate.MeData, bool)
 		changed = true
 	}
 	return me, changed
+}
+
+func wordSet(ws []string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range ws {
+		out[w] = true
+	}
+	return out
+}
+
+func stem(w string) string {
+	for _, suf := range []string{"ations", "ation", "ings", "ing", "ions", "ion", "ers", "er", "ies", "es", "ed", "s", "al", "ly"} {
+		if len(w) > len(suf)+3 && strings.HasSuffix(w, suf) {
+			return strings.TrimSuffix(w, suf)
+		}
+	}
+	return w
+}
+
+func wordParts(w string) []string {
+	return strings.FieldsFunc(w, func(r rune) bool { return r == '.' || r == '/' || r == '-' })
+}
+
+func allIn(set map[string]bool, w string, norm func(string) string) bool {
+	ps := wordParts(w)
+	return set[norm(w)] || len(ps) > 1 && !slices.ContainsFunc(ps, func(p string) bool { return !set[norm(p)] })
+}
+
+func Known(me candidate.MeData) map[string]bool {
+	texts := names(me.Skills, func(s candidate.Skill) string { return s.Name })
+	for _, e := range me.Experience {
+		texts = append(texts, e.Title, e.Summary, strings.Join(e.Skills, " "))
+	}
+	for _, c := range me.ConfirmedFacts {
+		if c.Have {
+			texts = append(texts, c.Text, c.Statement)
+		}
+	}
+	var ws []string
+	for _, w := range wordRe.FindAllString(strings.ToLower(strings.Join(texts, " ")), -1) {
+		ws = append(append(ws, stem(w)), names(wordParts(w), stem)...)
+	}
+	return wordSet(ws)
+}
+
+func familiar(text, verdict string, known map[string]bool) string {
+	if verdict != "?" {
+		return verdict
+	}
+	if _, years := skills.YearsIn(text); years {
+		return ""
+	}
+	out := ""
+	for _, w := range wordRe.FindAllString(strings.ToLower(text), -1) {
+		switch {
+		case len(w) < 2 || allIn(commonWords, w, strings.ToLower):
+		case allIn(known, w, stem):
+			return "✓"
+		default:
+			out = "✕"
+		}
+	}
+	return out
 }

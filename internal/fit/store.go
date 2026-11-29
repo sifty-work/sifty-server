@@ -2,6 +2,7 @@ package fit
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -18,7 +19,9 @@ import (
 	"github.com/sifty-works/sifty-server/internal/skills"
 )
 
-const ScoringVersion = 14
+const ScoringVersion = 15
+
+var commonWordsSum = sha256.Sum256(commonWordsBytes)
 
 const current = `(f.inputs IS ? AND f.version IS v.version)`
 
@@ -95,6 +98,7 @@ func Inputs(p ProfileView, r Rules) int64 {
 	h := fnv.New64a()
 	h.Write(b)
 	h.Write(skills.VocabBytes)
+	h.Write(commonWordsSum[:])
 	return int64(h.Sum64())
 }
 
@@ -116,6 +120,7 @@ func LoadProfile(ctx context.Context, database *db.DB, id int64, r Rules) (Profi
 		Confirmed:      me.ConfirmedFacts,
 		DerivedYears:   candidate.DeriveYears(me.Experience, time.Now()),
 		Assumed:        Assume(me.Experience, time.Now()),
+		Known:          Known(me),
 		Today:          time.Now(),
 	}
 	return Profile{id, v, Inputs(v, r)}, nil

@@ -721,3 +721,40 @@ func TestSkillMissingFromMyDataCountsAsNotHad(t *testing.T) {
 		})
 	}
 }
+
+func TestMostlyUnfamiliarRequiredLinesCapFit(t *testing.T) {
+	rare := []string{"Experience with Zephyrix pipelines", "Knowledge of Quorvane ledgers", "Background in Brakkit tooling"}
+	held := []candidate.Skill{{Name: "Kafka", Level: "Proficient"}, {Name: "Redis", Level: "Proficient"}, {Name: "PostgreSQL", Level: "Proficient"}}
+	cases := []struct {
+		name  string
+		lines []string
+		me    candidate.MeData
+		score int
+	}{
+		{"none of the rare words in My data", rare, candidate.MeData{}, fit.CapWeak},
+		{"an experience summary names two of them", rare, candidate.MeData{Experience: []candidate.Experience{{Company: "Acme", Title: "Engineer", Summary: "Built Zephyrix and Quorvane services"}}}, fit.CapUnmarked},
+		{"one rare line beside common ones", []string{rare[0], "Excellent written communication", "Attention to detail"}, candidate.MeData{}, fit.CapUnmarked},
+		{"two rare lines beside three held skills", []string{rare[0], rare[1], "Experience with Kafka", "Experience with Redis", "Experience with PostgreSQL"}, candidate.MeData{Skills: held}, 100},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, v := matchingConditions()
+			p.Skills, p.Known = c.me.Skills, fit.Known(c.me)
+			for _, l := range c.lines {
+				v.Requirements = append(v.Requirements, fit.Requirement{Text: l, Level: "required"})
+			}
+			f := fit.Score(p, v, rules())
+			if f.Score != c.score {
+				t.Errorf("score %d, want %d (reasons %q)", f.Score, c.score, f.Reasons)
+			}
+			if c.score == fit.CapWeak && !slices.Contains(f.Reasons, "3 required requirements are not met or not in My data") {
+				t.Errorf("reasons %q, want the unfamiliar lines named", f.Reasons)
+			}
+			for _, l := range f.Requirements {
+				if l.Verdict != "?" {
+					t.Errorf("line %q shows %q, want ?", l.Text, l.Verdict)
+				}
+			}
+		})
+	}
+}

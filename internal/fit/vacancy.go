@@ -31,6 +31,7 @@ type Requirement struct {
 type Judged struct {
 	Required bool
 	Verdict  string
+	Familiar string
 }
 
 type Vacancy struct {

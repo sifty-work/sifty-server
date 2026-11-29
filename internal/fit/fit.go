@@ -27,6 +27,7 @@ type ProfileView struct {
 	Confirmed      []candidate.ConfirmedFact
 	DerivedYears   candidate.DerivedYears
 	Assumed        map[string]skills.Assumption
+	Known          map[string]bool
 	Today          time.Time `json:"-"`
 }
 
@@ -232,18 +233,19 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		f.ReqRead = true
 		f.Skills, f.Requirements = readRequirements(p, v)
 		for _, e := range f.Skills {
-			v.Judged = append(v.Judged, Judged{e.Required, e.Counts})
+			v.Judged = append(v.Judged, Judged{e.Required, e.Counts, strings.ReplaceAll(e.Counts, "?", "✓")})
 		}
 		for _, l := range f.Requirements {
-			v.Judged = append(v.Judged, Judged{l.Level == "required", l.Verdict})
+			v.Judged = append(v.Judged, Judged{l.Level == "required", l.Verdict, familiar(l.Text, l.Verdict, p.Known)})
 		}
 	}
 	var num, den float64
 	var text, weak, other, unknown []string
-	reqCap := 100
+	reqCap, reqWhy := 100, ""
 	if r.Weights["requirements"] > 0 {
-		reqCap = requiredCap(v.Judged)
+		reqCap, reqWhy = requiredCap(v.Judged)
 	}
+	weak = append(weak, reqWhy)
 	capAt := reqCap
 	for _, c := range Comparers {
 		s := strictnessOf(c.Name())
@@ -260,7 +262,7 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 			} else {
 				capAt, f.Broken, text = min(capAt, CapBroken), true, append(text, cr.Reason)
 			}
-		case cr.Outcome == Mismatch && cr.Name == "requirements" && reqCap == CapWeak:
+		case cr.Outcome == Mismatch && cr.Name == "requirements" && reqCap == CapWeak && reqWhy == "":
 			weak = append(weak, cr.Reason)
 		case cr.Outcome == Mismatch:
 			other = append(other, cr.Reason)
