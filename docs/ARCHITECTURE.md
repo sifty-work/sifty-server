@@ -249,8 +249,8 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 23,700 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
-| Frontend code | at most 7,700 lines |
+| Backend code | at most 23,850 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
+| Frontend code | at most 7,850 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |
 | Model calls for a change of profile or My data | 0 for Fit; Shortlist checks become outdated and run again only when their vacancy is opened |
