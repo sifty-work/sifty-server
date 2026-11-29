@@ -86,9 +86,8 @@ The tab is a white page of sections, in this order: Goals, Search, Money and pla
 
 - A card shows the field, the proposed value, the quote and the document ("(file deleted)" when gone), with Accept and Reject.
 - A conflict shows Current against Proposed, with "Keep current" and "Use proposed".
-- An invalid compensation offers "Edit compensation".
 - Accepted and rejected cards fade out. A value the profile already has is not proposed.
-- Personal facts (skills, experience, languages) go to My data; target facts (roles, compensation) go to the active profile.
+- Personal facts (skills, experience, languages) go to My data; target facts (roles) go to the active profile; compensation is not proposed from documents, the user enters it.
 - Accept answers at once; the recomputation runs in the background.
 
 ## Facts and answers tab
