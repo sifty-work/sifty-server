@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A closed posting's Application page says it can't be applied to, offers Remove from Shortlist and Open employer site, and no longer offers Continue or Apply directly.
 - Failing required requirements no longer set Fit to exactly 40: like a place outside your work authorizations, Fit is 15 + 25 × how well everything matches, the requirements included, so hundreds of vacancies no longer share the number 40; and neither this rule nor the one for a place outside your work authorizations raises a vacancy any more: one whose other criteria average below 15 keeps that number instead of 15–19.
 - The Application page's first step applies in one press: its button fills the form with the extension, opens the employer's form or opens the mail (or copies the e-mail when it is too long for a mail link), then step 3 is current; step 2 shows only after a failed fill, with the reason.
 - A vacancy outside your work authorizations (remote only in other countries, or onsite where you may not work and would not move) no longer sits at 15 or at exactly 40: Fit is 15 + 25 × how well the rest matches, so 40 when everything else matches and lower as skills, pay or role fall short, whatever the source of the place; it is no longer placed last in Best fit, and it drops to 15 only when another must breaks too, such as a missing required language.
