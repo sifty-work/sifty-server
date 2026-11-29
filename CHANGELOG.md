@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- When the settings file on disk cannot be read, a change in a Settings form is refused with a sentence that points to Settings › Advanced instead of failing with an internal error.
 - Settings › Advanced shows the settings file in a text editor with Save and Revert; a text that is not valid is refused with the reason and not written, and a saved text is backed up and used at once without a restart.
 - The Ollama adapter no longer sends a context size with each request, which Ollama ignored in that place; the context size is the Ollama server's own setting, so set the provider's context in Settings no larger than it, and a longer prompt is still refused.
 - A call to an Ollama model now ends at the provider's timeout from Settings (10 minutes when not set) instead of up to 12 minutes later, and a reply longer than 16,384 tokens fails that piece of work instead of being used cut short.

@@ -44,8 +44,8 @@ func (s *Store) Update(fn func(c *Config) error) error {
 	fileData, readErr := os.ReadFile(s.path)
 	if readErr == nil {
 		var doc yaml.Node
-		if parseErr := yaml.Unmarshal(fileData, &doc); parseErr != nil {
-			return fmt.Errorf("current settings file cannot be parsed: %w", parseErr)
+		if _, _, err := parse(fileData); err != nil || yaml.Unmarshal(fileData, &doc) != nil {
+			return apperr.Invalid{Message: "Your settings file cannot be read, so this change was not saved. Correct it in Settings › Advanced."}
 		}
 		if doc.Kind == yaml.DocumentNode && len(doc.Content) > 0 {
 			rootNode = doc.Content[0]
