@@ -363,8 +363,10 @@ func Split(doc *Doc) ([]Section, []Span) {
 		start := lineAt
 		if h.line == "" || h.line != lastLine {
 			var ok bool
-			if start, ok = locateLine(text, cursor, needle, false); !ok {
-				continue
+			if start, ok = locateLine(text, cursor, needle, true); !ok {
+				if start, ok = locateLine(text, cursor, needle, false); !ok {
+					continue
+				}
 			}
 			lineAt, lastLine = start, h.line
 		}

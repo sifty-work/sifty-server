@@ -90,6 +90,9 @@ func TestTermsOutsideRequirementSectionsAreNotRequired(t *testing.T) {
 		name, body string
 		want       []string
 	}{
+		{"a line that holds the heading's word inside a sentence is not the heading",
+			`<p>Requirements gathering with partners, in Rust.</p><h2>Requirements</h2><ul><li>Go experience</li></ul>`,
+			[]string{"requirement required Go experience"}},
 		{"a term met only in the company section is not a requirement",
 			`<h2>Requirements</h2><ul><li>5 years of Go</li></ul><h2>About us</h2><p>We must grow and know Kubernetes.</p>`,
 			[]string{"requirement required 5 years of Go"}},

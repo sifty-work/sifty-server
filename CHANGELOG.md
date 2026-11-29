@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A heading is no longer placed at an earlier line that holds the same words, so text before a requirements heading, such as a sentence about requirements gathering, is not read as requirements.
 - When the settings file on disk cannot be read, a change in a Settings form is refused with a sentence that points to Settings › Advanced instead of failing with an internal error.
 - Settings › Advanced shows the settings file in a text editor with Save and Revert; a text that is not valid is refused with the reason and not written, and a saved text is backed up and used at once without a restart.
 - The Ollama adapter no longer sends a context size with each request, which Ollama ignored in that place; the context size is the Ollama server's own setting, so set the provider's context in Settings no larger than it, and a longer prompt is still refused.
