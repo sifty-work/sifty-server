@@ -92,6 +92,7 @@ type ProfilePatchReq struct {
 	Domain            *Buckets      `json:"domain,omitempty"`
 	Locations         *PlaceBuckets `json:"locations,omitempty"`
 	Relocation        *string       `json:"relocation,omitempty"`
+	RelocationPlaces  *[]string     `json:"relocationPlaces,omitempty"`
 	TimeZones         *[]string     `json:"timeZones,omitempty"`
 	OtherRequirements *string       `json:"otherRequirements,omitempty"`
 
@@ -382,6 +383,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if err != nil {
 			return ProfileDetailResp{}, err
 		}
+		NormalizeProfileData(&updated)
 		if errs := ValidateProfileData(updated); len(errs) > 0 {
 			return ProfileDetailResp{}, apperr.Invalid{Message: strings.Join(errs, "; ")}
 		}

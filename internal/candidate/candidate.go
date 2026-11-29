@@ -30,6 +30,7 @@ type ProfileData struct {
 	Domain            Buckets       `json:"domain"`
 	Locations         PlaceBuckets  `json:"locations"`
 	Relocation        string        `json:"relocation,omitempty"`
+	RelocationPlaces  []string      `json:"relocationPlaces,omitempty"`
 	TimeZones         []string      `json:"timeZones,omitempty"`
 	OtherRequirements string        `json:"otherRequirements,omitempty"`
 }
@@ -166,6 +167,9 @@ func Visibility(p Profile) Filter {
 func NormalizeProfileData(pd *ProfileData) {
 	pd.Compensation = normalizeCompensation(pd.Compensation)
 	pd.Hours = normalizeHours(pd.Hours)
+	if pd.Relocation != "places" {
+		pd.RelocationPlaces = nil
+	}
 }
 
 func NormalizeMeData(me *MeData) {

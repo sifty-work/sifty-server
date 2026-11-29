@@ -7,7 +7,26 @@ import (
 	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/places"
 )
+
+func relocationSentence(p ProfileData) string {
+	switch p.Relocation {
+	case "no":
+		return "not willing to relocate"
+	case "yes":
+		return "willing to relocate anywhere"
+	case "places":
+		var names []string
+		for _, c := range p.RelocationPlaces {
+			names = append(names, places.Names([]string{c}))
+		}
+		if len(names) > 0 {
+			return "willing to relocate to: " + strings.Join(names, ", ")
+		}
+	}
+	return ""
+}
 
 func EvidenceSignature(ctx context.Context, database *db.DB) (string, error) {
 	rows, err := selectEvidenceRows(ctx, database)
@@ -114,7 +133,7 @@ func EvidenceText(me MeData, p ProfileData, documents []string) string {
 		}
 	}
 	wants = append(wants, labelled("time zone", p.TimeZones...)...)
-	wants = append(wants, labelled("relocation", p.Relocation)...)
+	wants = append(wants, labelled("relocation", relocationSentence(p))...)
 	wants = append(wants, labelled("other requirements", p.OtherRequirements)...)
 	section("WHAT THE CANDIDATE LOOKS FOR", wants...)
 	for i, text := range documents {

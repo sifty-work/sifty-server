@@ -212,6 +212,8 @@ func TestShortlistCheckAnswerStandsBesideTheSkillItDecides(t *testing.T) {
 func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsLegalNameOrFormAnswers(t *testing.T) {
 	f := newCheckFix(t, checkOpts{})
 	f.fm.AddReply(germanReply())
+	f.fm.AddReply(germanReply())
+	f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"relocation": "places", "relocationPlaces": []string{"CA", "north_america"}})
 	f.send(t, http.MethodPost, "/api/qa", map[string]any{"question": "Why do you want this job?", "answer": "Because of the unique-form-answer-marker."})
 	doc := f.send(t, http.MethodPost, "/api/documents", map[string]any{"name": "cv.txt", "text": "Payment systems engineer with unique-evidence-marker."})
 	f.send(t, http.MethodPatch, fmt.Sprintf("/api/documents/%.0f", doc["id"]), map[string]any{"evidence": true})
@@ -224,7 +226,7 @@ func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsLegalNameOrFormA
 		t.Fatalf("model calls = %d, want 1", len(calls))
 	}
 	prompt := calls[0].Prompt
-	for _, want := range []string{"Go (Proficient)", "German (C1)", "unique-evidence-marker", "Fluent German"} {
+	for _, want := range []string{"Go (Proficient)", "German (C1)", "unique-evidence-marker", "Fluent German", "willing to relocate to: Canada, North America"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q", want)
 		}
@@ -232,11 +234,22 @@ func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsLegalNameOrFormA
 	for _, banned := range []string{
 		"someone@example.test", "Legal Q. Example", "unique-form-answer-marker", "Display Example",
 		"+000 000 0000", "linkedin.example.test", "github.example.test", "x.example.test",
-		"someone.example.test", "demographic-marker", "Profile Example",
+		"someone.example.test", "demographic-marker", "Profile Example", "relocation: places",
 	} {
 		if strings.Contains(prompt, banned) {
 			t.Errorf("prompt holds %q", banned)
 		}
+	}
+
+	f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"relocation": "no"})
+	f.check(t)
+	f.idle(t)
+	calls = f.fm.Calls()
+	if len(calls) != 2 {
+		t.Fatalf("model calls after the profile changed = %d, want 2", len(calls))
+	}
+	if !strings.Contains(calls[1].Prompt, "not willing to relocate") || strings.Contains(calls[1].Prompt, "willing to relocate to") || strings.Contains(calls[1].Prompt, "anywhere") {
+		t.Error("a profile that does not relocate is handed to the model as willing")
 	}
 }
 

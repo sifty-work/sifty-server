@@ -1136,6 +1136,10 @@ components:
                     type: string
                 relocation:
                     type: string
+                relocationPlaces:
+                    items:
+                        type: string
+                    type: array
                 targetRoles:
                     items:
                         type: string
@@ -1255,6 +1259,12 @@ components:
                 relocation:
                     oneOf:
                         - type: string
+                        - type: "null"
+                relocationPlaces:
+                    oneOf:
+                        - items:
+                            type: string
+                          type: array
                         - type: "null"
                 targetRoles:
                     oneOf:

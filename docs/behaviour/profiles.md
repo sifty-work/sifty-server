@@ -47,7 +47,7 @@ The tab is a white page of sections, in this order: Goals, Search, Money and pla
 - Current location (My data), the row Lives in: a country chosen from suggestions and a city typed as text.
 - Work locations (profile): the four lists above, with regions and countries chosen from suggestions and cities typed as text.
 - Work authorization (My data), the row Can work in: chips of countries or regions, offered with their size ("EU — European Union (27)"), each eligible or needing a visa, with the status chosen on the chip; a status other than eligible is added to the row's text.
-- Willing to relocate: not set, yes or no (clicking the chosen button again clears it); read by the Shortlist check, and Fit does not use it.
+- Relocation: not set, No, To these places or Anywhere (clicking the chosen button again clears it); read by the Shortlist check, and Fit does not use it. With To these places a chip field appears under it, the same chooser as Can work in (countries and regions, offered with their size) without a status; saving it with no place is refused ("Relocation: choose at least one place."), and a place that is not a country or region of the vocabulary is refused, as it is in Can work in. The places are kept only while To these places is chosen. The row Lives in reads "not open to relocation", "open to relocation to Canada, North America" or "open to relocation anywhere". Profiles saved with yes read as Anywhere.
 - Desired time zones: chips chosen from six fixed UTC bands, shown in the row Can work in.
 
 **Availability** (My data; its own section, rows Notice and Available from): notice as a number and a unit (day, week, month) and an available-from date.

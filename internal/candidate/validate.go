@@ -3,6 +3,8 @@ package candidate
 import (
 	"fmt"
 	"strings"
+
+	"github.com/sifty-works/sifty-server/internal/places"
 )
 
 func ValidateMeData(me MeData) []string {
@@ -29,6 +31,7 @@ func ValidateProfileData(p ProfileData) []string {
 	errs = append(errs, validateHours(p.Hours)...)
 	errs = append(errs, validateOptions("Work mode", "Remote, Hybrid or Onsite", p.WorkMode, "remote", "hybrid", "onsite")...)
 	errs = append(errs, validatePlaces(p.Locations)...)
+	errs = append(errs, validateRelocation(p)...)
 	errs = append(errs, validateOptions("Domain", "a listed domain", p.Domain, domainKeys()...)...)
 	return errs
 }
@@ -96,11 +99,32 @@ func validateCurrentLocation(loc *Location) []string {
 	return nil
 }
 
+func knownPlace(code string) bool {
+	return len(places.Codes(code)) > 0
+}
+
+func validateRelocation(p ProfileData) []string {
+	if p.Relocation != "places" {
+		return nil
+	}
+	if len(p.RelocationPlaces) == 0 {
+		return []string{"Relocation: choose at least one place."}
+	}
+	for _, c := range p.RelocationPlaces {
+		if !knownPlace(c) {
+			return []string{fmt.Sprintf("Relocation: %q is not a country or region.", c)}
+		}
+	}
+	return nil
+}
+
 func validateWorkAuthorizations(auths []WorkAuthorization) []string {
 	var errs []string
 	for i, a := range auths {
 		if strings.TrimSpace(a.Country) == "" {
 			errs = append(errs, fmt.Sprintf("Work authorization %d: choose a country.", i+1))
+		} else if !knownPlace(a.Country) {
+			errs = append(errs, fmt.Sprintf("Work authorization %d: choose a country or region from the list.", i+1))
 		}
 		if a.Status != "" && a.Status != "eligible" && a.Status != "need_visa" {
 			errs = append(errs, fmt.Sprintf("Work authorization %d: choose Eligible to work, Need visa sponsorship or Not set.", i+1))
