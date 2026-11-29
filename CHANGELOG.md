@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Fit counts a skill from the vocabulary that My data does not hold as not met; its chip stays unknown until you answer it.
 - Relocation in the profile is No, To these places (countries and regions chosen like Can work in) or Anywhere, and the Shortlist check is told it in words ("willing to relocate to: Canada, North America"); Can work in refuses a place that is not a country or region of the vocabulary.
 - The Paste the form panel has a link, "Open the employer’s page ↗", that opens the employer's page (else the listing's apply address or the original listing) in a new tab, and the daily limit of background calls in Settings is labelled as covering models and web searches.
 - A model run through opencode is told the shape of the answer a task needs; an answer of another shape is asked again once and then refused, so a wrong shape is never stored as a result.

@@ -574,7 +574,7 @@ func TestRequirementsCriterionAveragesSkillsAndOtherRequirements(t *testing.T) {
 		{Text: "Redis is a plus", Level: "preferred"},
 	}
 	f := fit.Score(p, fit.Vacancy{Title: "Engineer", Full: true, Analysed: true, Requirements: reqs}, rules())
-	if got, want := criterion(t, f, "requirements"), 3.0/7; math.Abs(got-want) > 1e-9 {
+	if got, want := criterion(t, f, "requirements"), 3.0/8; math.Abs(got-want) > 1e-9 {
 		t.Errorf("requirements utility = %v, want %v", got, want)
 	}
 }
@@ -678,6 +678,45 @@ func TestRequiredRequirementsWithoutVerdictKeepFitBelowStrong(t *testing.T) {
 			}
 			if said := slices.Contains(f.Reasons, "Required requirements are not checked yet"); said != (c.score == fit.CapUnmarked) {
 				t.Errorf("reasons %q: the unchecked required requirements said %v, want %v", f.Reasons, said, c.score == fit.CapUnmarked)
+			}
+		})
+	}
+}
+
+func TestSkillMissingFromMyDataCountsAsNotHad(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		skills  []candidate.Skill
+		exp     []candidate.Experience
+		score   int
+		verdict string
+		reason  string
+	}{
+		{"both skills missing from My data", nil, nil, fit.CapWeak, "?", "2 of the requirements are not met"},
+		{"both skills listed at Proficient", []candidate.Skill{{Name: "Kafka", Level: "Proficient"}, {Name: "Redis", Level: "Proficient"}}, nil, 100, "✓", ""},
+		{"both skills assumed from experience", nil, []candidate.Experience{{Company: "Acme", Title: "Engineer", Start: "2018-01", End: "2023-12", Skills: []string{"Kafka", "Redis"}}}, 100, "✓", ""},
+		{"both skills listed without a level", []candidate.Skill{{Name: "Kafka"}, {Name: "Redis"}}, nil, fit.CapUnmarked, "?", "Required requirements are not checked yet"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, v := matchingConditions()
+			p.Skills, p.Assumed = c.skills, fit.Assume(c.exp, now)
+			v.Requirements = []fit.Requirement{{Text: "3+ years of Kafka", Level: "required"}, {Text: "3+ years of Redis", Level: "required"}}
+			f := fit.Score(p, v, rules())
+			if f.Score != c.score {
+				t.Errorf("score %d, want %d (reasons %q)", f.Score, c.score, f.Reasons)
+			}
+			if len(f.Skills) != 2 {
+				t.Fatalf("skills = %+v, want two", f.Skills)
+			}
+			for _, e := range f.Skills {
+				if e.Verdict != c.verdict {
+					t.Errorf("skill %+v shows %q, want %q", e.Skills, e.Verdict, c.verdict)
+				}
+			}
+			if c.reason != "" && !slices.Contains(f.Reasons, c.reason) {
+				t.Errorf("reasons %q, want %q", f.Reasons, c.reason)
 			}
 		})
 	}

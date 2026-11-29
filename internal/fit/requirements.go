@@ -59,6 +59,10 @@ func readRequirements(p ProfileView, v Vacancy) ([]SkillEntry, []RequirementLine
 	var entriesOut []SkillEntry
 	for _, e := range entries {
 		out := SkillEntry{Demand: e.Demand, Lines: e.Lines, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index}
+		out.Counts = out.Verdict
+		if out.Verdict == "?" && !slices.ContainsFunc(e.Names, func(n string) bool { return idx.Have(n) != "" && idx.Have(n) != skills.No }) {
+			out.Counts = "✕"
+		}
 		for _, name := range e.Names {
 			have := idx.Have(name)
 			if have == skills.Listed {

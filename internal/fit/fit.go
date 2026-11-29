@@ -51,6 +51,7 @@ type SkillEntry struct {
 	Demand   string      `json:"demand"`
 	Lines    []string    `json:"lines"`
 	Verdict  string      `json:"verdict"`
+	Counts   string      `json:"-"`
 	Required bool        `json:"-"`
 	Index    int         `json:"-"`
 }
@@ -231,7 +232,7 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		f.ReqRead = true
 		f.Skills, f.Requirements = readRequirements(p, v)
 		for _, e := range f.Skills {
-			v.Judged = append(v.Judged, Judged{e.Required, e.Verdict})
+			v.Judged = append(v.Judged, Judged{e.Required, e.Counts})
 		}
 		for _, l := range f.Requirements {
 			v.Judged = append(v.Judged, Judged{l.Level == "required", l.Verdict})
