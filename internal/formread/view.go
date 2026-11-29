@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/sifty-works/sifty-server/internal/db"
-	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
@@ -19,7 +18,7 @@ type ApplicationView struct {
 	Fields []Field `json:"fields"`
 }
 
-func ViewOf(ctx context.Context, database *db.DB, vacancy int64) (ApplicationView, error) {
+func ViewOf(ctx context.Context, database *db.DB, vacancy int64, searching bool) (ApplicationView, error) {
 	stored, have, err := Load(ctx, database, vacancy)
 	if err != nil {
 		return ApplicationView{}, err
@@ -29,10 +28,8 @@ func ViewOf(ctx context.Context, database *db.DB, vacancy int64) (ApplicationVie
 	if err != nil {
 		return ApplicationView{}, err
 	}
-	if search, _, err := runner.Latest(ctx, database, locate.Kind, subject); job == "" && (search == "queued" || search == "running") {
-		job = search
-	} else if err != nil {
-		return ApplicationView{}, err
+	if job == "" && searching {
+		job = "running"
 	}
 	v := ApplicationView{System: stored.System, Fields: []Field{}}
 	if stored.State == StateRead {

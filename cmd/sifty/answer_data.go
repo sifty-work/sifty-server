@@ -6,15 +6,49 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/sifty-works/sifty-server/internal/answer"
+	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/candidate"
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/inbox"
+	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/places"
 )
 
 type answerData struct{ database *db.DB }
+
+func (d answerData) SaveQA(ctx context.Context, question, answer, company string, vacancy int64, at time.Time) error {
+	return candidate.SaveQA(ctx, d.database, question, answer, company, vacancy, at)
+}
+
+func (d answerData) SaveSaid(ctx context.Context, fact, company string, vacancy int64, question string, at time.Time) (application.SaidItem, error) {
+	item, err := candidate.SaveSaid(ctx, d.database, fact, company, vacancy, question, at)
+	return application.SaidItem(item), err
+}
+
+type vacancyCatalogue struct{ database *db.DB }
+
+func (c vacancyCatalogue) ResolveVacancy(ctx context.Context, id int64) (int64, error) {
+	return inbox.ResolveVacancy(ctx, c.database, id)
+}
+
+func (c vacancyCatalogue) VacancyText(ctx context.Context, id int64) (answer.Vacancy, error) {
+	t, err := catalog.New(c.database, nil).VacancyText(ctx, id)
+	if err != nil {
+		return answer.Vacancy{}, err
+	}
+	body, err := catalog.Body(t.Body)
+	if err != nil {
+		return answer.Vacancy{}, err
+	}
+	return answer.Vacancy{Title: t.Title, Company: t.Company, Text: listing.PlainText(body)}, nil
+}
+
+func (vacancyCatalogue) PlainText(html string) string { return listing.PlainText(html) }
 
 type knownValues map[string][]answer.Value
 

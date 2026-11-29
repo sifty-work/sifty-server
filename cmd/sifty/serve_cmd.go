@@ -19,6 +19,7 @@ import (
 	"github.com/sifty-works/sifty-server/extension"
 	"github.com/sifty-works/sifty-server/internal/analysis"
 	"github.com/sifty-works/sifty-server/internal/answer"
+	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/collect"
@@ -463,7 +464,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Resume: true,
 		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For}, now),
 		Follow: func(runCtx context.Context, j *runner.Job, enqueue func(runner.Spec) (int64, error)) error {
-			return queuePrepare(runCtx, database, enqueue, j.Subject)
+			return application.QueuePrepare(runCtx, database, enqueue, j.Subject)
 		},
 	})
 
@@ -490,13 +491,13 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name: formread.Kind,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runPrepare(runCtx, j, database, forms, answerer, now)
+			return application.Prepare(runCtx, j, database, vacancyCatalogue{database}, forms, answerer, now)
 		},
 	})
 	r.Register(runner.Kind{
 		Name: formread.AnswerKind,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runAnswerStored(runCtx, j, database, answerer)
+			return application.AnswerStored(runCtx, j, database, vacancyCatalogue{database}, answerer)
 		},
 	})
 

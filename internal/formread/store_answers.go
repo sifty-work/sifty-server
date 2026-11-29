@@ -16,16 +16,7 @@ const (
 	SystemEmail  = "email"
 	EmailSubject = "email_subject"
 	EmailLetter  = "email_letter"
-	subjectLabel = "E-mail subject"
-	letterLabel  = "E-mail cover letter"
 )
-
-func EmailForm() Form {
-	return Form{System: SystemEmail, Fields: []Field{
-		{ID: EmailSubject, Label: subjectLabel, Kind: KindShortText, Required: true},
-		{ID: EmailLetter, Label: letterLabel, Kind: KindLongText, Required: true},
-	}}
-}
 
 var ErrChangedElsewhere = apperr.Conflict{Message: "This answer was changed elsewhere"}
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/answer"
+	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -106,7 +107,7 @@ func registerAllRoutes(
 	server.Handle(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
 	server.Handle(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened)
-	registerApplicationRoutes(mux, logger, database, enqueueSpec, source, now)
+	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model { return source.For(kind, class, vacancy...) }, answerData{database}, vacancyCatalogue{database}, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database)

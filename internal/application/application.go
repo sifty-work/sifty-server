@@ -1,0 +1,214 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/sifty-works/sifty-server/internal/answer"
+	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fetch"
+	"github.com/sifty-works/sifty-server/internal/formread"
+	"github.com/sifty-works/sifty-server/internal/locate"
+	"github.com/sifty-works/sifty-server/internal/runner"
+)
+
+type SaidItem struct {
+	ID        int64  `json:"id"`
+	Text      string `json:"text"`
+	State     string `json:"state"`
+	Company   string `json:"company"`
+	Title     string `json:"title"`
+	Question  string `json:"question"`
+	CreatedAt string `json:"createdAt"`
+	Statement string `json:"statement"`
+	Topic     string `json:"topic"`
+}
+
+type Profiles interface {
+	answer.Data
+	SaveQA(ctx context.Context, question, answer, company string, vacancy int64, at time.Time) error
+	SaveSaid(ctx context.Context, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error)
+}
+
+type Catalogue interface {
+	ResolveVacancy(ctx context.Context, id int64) (int64, error)
+	VacancyText(ctx context.Context, id int64) (answer.Vacancy, error)
+	PlainText(html string) string
+}
+
+func EmailForm() formread.Form {
+	return formread.Form{System: formread.SystemEmail, Fields: []formread.Field{
+		{ID: formread.EmailSubject, Label: "E-mail subject", Kind: formread.KindShortText, Required: true},
+		{ID: formread.EmailLetter, Label: "E-mail cover letter", Kind: formread.KindLongText, Required: true},
+	}}
+}
+
+func vacancyForAnswers(ctx context.Context, database *db.DB, cat Catalogue, id int64) (answer.Vacancy, error) {
+	v, err := cat.VacancyText(ctx, id)
+	if err != nil {
+		return answer.Vacancy{}, err
+	}
+	stored, err := formread.EmployerText(ctx, database, id)
+	if err != nil {
+		return answer.Vacancy{}, err
+	}
+	if employer := cat.PlainText(html.UnescapeString(stored)); len(employer) > len(v.Text) {
+		v.Text = employer
+	}
+	return v, nil
+}
+
+type loaded struct {
+	view    formread.ApplicationView
+	form    []formread.Field
+	known   answer.Known
+	company string
+}
+
+func load(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64) (loaded, error) {
+	state, _, err := runner.Latest(ctx, database, locate.Kind, strconv.FormatInt(vacancy, 10))
+	if err != nil {
+		return loaded{}, err
+	}
+	v, err := formread.ViewOf(ctx, database, vacancy, state == "queued" || state == "running")
+	if err == nil {
+		v.Email, err = locate.Email(ctx, database, vacancy)
+	}
+	a := loaded{view: v, form: v.Fields}
+	if err != nil || len(v.Fields) == 0 {
+		return a, err
+	}
+	if a.known, err = profiles.Known(ctx); err != nil {
+		return loaded{}, err
+	}
+	subject, err := formread.SubjectOf(ctx, database, vacancy)
+	if err != nil {
+		return loaded{}, err
+	}
+	a.company = subject.Company
+	a.view.Fields = slices.DeleteFunc(slices.Clone(v.Fields), func(f formread.Field) bool { return !answer.Open(f, a.known, a.company) })
+	answer.Annotate(a.view.Fields)
+	return a, nil
+}
+
+func view(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64) (formread.ApplicationView, error) {
+	a, err := load(ctx, database, profiles, vacancy)
+	return a.view, err
+}
+
+func requirePrepared(fields []formread.Field) error {
+	if len(fields) == 0 {
+		return apperr.NotFound{Message: "This role has no application form yet."}
+	}
+	return nil
+}
+
+func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
+	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
+	if err != nil {
+		return runner.Permanent(err)
+	}
+	pages, err := formread.Addresses(ctx, database, vacancy)
+	if errors.As(err, new(apperr.NotFound)) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rel, err := j.Lane(ctx, "net")
+	if err != nil {
+		return err
+	}
+	defer rel()
+	draft := func(form formread.Form) error {
+		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
+			return err
+		}
+		return answerStored(ctx, j, database, cat, answerer, vacancy)
+	}
+	unread := func(form formread.Form, state, reason string) error {
+		email, err := locate.Email(ctx, database, vacancy)
+		if err != nil {
+			return err
+		}
+		stored, have, err := formread.Load(ctx, database, vacancy)
+		if err != nil {
+			return err
+		}
+		if email != "" && !(have && stored.System == formread.SystemPage) {
+			return draft(EmailForm())
+		}
+		return formread.Save(ctx, database, vacancy, form, state, reason, now())
+	}
+	for _, page := range pages {
+		form, err := reader.Read(ctx, page)
+		var unreadable formread.Unreadable
+		var closed formread.Closed
+		switch {
+		case errors.Is(err, formread.ErrNoTemplate):
+			continue
+		case errors.As(err, &closed):
+			return formread.Save(ctx, database, vacancy, formread.Form{URL: page, System: closed.System}, formread.StateClosed, "", now())
+		case errors.As(err, &unreadable):
+			return unread(formread.Form{URL: page, System: unreadable.System}, formread.StateUnreadable, unreadable.Reason)
+		case err != nil:
+			if errors.Is(err, fetch.ErrOffline) {
+				return runner.Permanent(err)
+			}
+			return err
+		}
+		return draft(form)
+	}
+	return unread(formread.Form{}, formread.StateUnsupported, "")
+}
+
+func AnswerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, answerer func(vacancy int64) answer.Answerer) error {
+	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
+	if err != nil {
+		return runner.Permanent(err)
+	}
+	rel, err := j.Lane(ctx, "net")
+	if err != nil {
+		return err
+	}
+	defer rel()
+	stored, have, err := formread.Load(ctx, database, vacancy)
+	if err != nil || !have || stored.System != formread.SystemPage || stored.State != formread.StateRead {
+		return err
+	}
+	return answerStored(ctx, j, database, cat, answerer, vacancy)
+}
+
+func answerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, answerer func(vacancy int64) answer.Answerer, vacancy int64) error {
+	stored, _, err := formread.Load(ctx, database, vacancy)
+	if err != nil {
+		return err
+	}
+	subject, err := vacancyForAnswers(ctx, database, cat, vacancy)
+	if err != nil {
+		return err
+	}
+	answered, _, err := answer.Apply(ctx, database, answerer(vacancy), subject, vacancy, stored.Form)
+	if err == nil {
+		j.Progress(answered, len(stored.Fields), fmt.Sprintf("Answered %d of %d field(s)", answered, len(stored.Fields)))
+	}
+	return err
+}
+
+func QueuePrepare(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), subject string) error {
+	vacancy, err := strconv.ParseInt(subject, 10, 64)
+	if err != nil {
+		return err
+	}
+	if stored, have, err := formread.Load(ctx, database, vacancy); err != nil || (have && stored.State != formread.StateUnsupported) {
+		return err
+	}
+	_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: subject})
+	return err
+}
