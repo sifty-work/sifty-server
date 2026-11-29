@@ -477,6 +477,13 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	r.Register(runner.Kind{
+		Name: "classify_facts",
+		Run: func(runCtx context.Context, j *runner.Job) error {
+			return candidate.ClassifyNew(runCtx, database, gate.For(models.NamedTask("classify_facts").Work, "background"), func(me candidate.MeData) func(string) string { return answer.Scrubber(privateTerms(me)) })
+		},
+	})
+
+	r.Register(runner.Kind{
 		Name: formread.Kind,
 		Run: func(runCtx context.Context, j *runner.Job) error {
 			return runPrepare(runCtx, j, database, forms, func(vacancy int64) answer.Answerer {

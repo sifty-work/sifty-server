@@ -31,9 +31,11 @@ type AbsentSkill struct {
 }
 
 type ConfirmedFact struct {
-	Text    string `json:"text"`
-	Have    bool   `json:"have"`
-	Wording string `json:"wording,omitempty"`
+	Text      string `json:"text"`
+	Have      bool   `json:"have"`
+	Wording   string `json:"wording,omitempty"`
+	Statement string `json:"statement,omitempty"`
+	Topic     string `json:"topic,omitempty"`
 }
 
 type Experience struct {

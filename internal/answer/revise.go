@@ -40,7 +40,7 @@ func (r Reviser) Revise(ctx context.Context, v Vacancy, k Known, field formread.
 		said = "You asked: " + asked + "\nThe candidate answers: " + message
 	}
 	section := "\nQUESTION OF THE FORM\n" + string(shown) + "\n\nON SCREEN\n" + string(screen) + "\n\nMESSAGE\n" + said + "\n"
-	clean := scrubber(k)
+	clean := Scrubber(k)
 	vacancy, candidate := contextParts(v, k)
 	var reply reviseReply
 	if _, err := task.Ask(ctx, r.Model, task.Prompt+"\n"+vacancy+candidate+clean(section), models.Asks, &reply); err != nil {

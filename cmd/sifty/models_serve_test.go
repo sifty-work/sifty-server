@@ -95,9 +95,9 @@ func TestModelsListsBothProvidersTheWorkKindsAndTheSwitches(t *testing.T) {
 			t.Errorf("choices of %s: %v", w.Kind, w.Choices)
 		}
 	}
-	if len(m.Work) != 4 || workProvider(m, "reading") != "localbox" ||
+	if len(m.Work) != 5 || workProvider(m, "reading") != "localbox" ||
 		workProvider(m, "shortlist_check") != "localbox" || workProvider(m, "preparation") != "cloudbox" ||
-		workProvider(m, "rewriting") != "cloudbox" {
+		workProvider(m, "rewriting") != "cloudbox" || workProvider(m, "facts") != "cloudbox" {
 		t.Errorf("kinds of work: %+v", m.Work)
 	}
 	if m.AllowPaidBulk || m.Paused || m.DailyLimit != 25 || m.TodayCalls != 0 {

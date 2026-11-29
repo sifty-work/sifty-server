@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n": {"type": "integer"},
+          "statement": {"type": "string"},
+          "topic": {"type": "string"}
+        },
+        "required": ["n","statement","topic"],
+        "additionalProperties": false
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n": {"type": "integer"},
+          "group": {"type": "string"}
+        },
+        "required": ["n","group"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["facts","questions"],
+  "additionalProperties": false
+}

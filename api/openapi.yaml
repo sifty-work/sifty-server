@@ -338,7 +338,11 @@ components:
             properties:
                 have:
                     type: boolean
+                statement:
+                    type: string
                 text:
+                    type: string
+                topic:
                     type: string
                 wording:
                     type: string
@@ -1349,6 +1353,8 @@ components:
                     type: string
                 group:
                     type: string
+                heading:
+                    type: string
                 id:
                     format: int64
                     type: integer
@@ -1367,6 +1373,7 @@ components:
                 - company
                 - title
                 - group
+                - heading
             type: object
         QAListResp:
             properties:
@@ -1670,9 +1677,13 @@ components:
                     type: string
                 state:
                     type: string
+                statement:
+                    type: string
                 text:
                     type: string
                 title:
+                    type: string
+                topic:
                     type: string
             required:
                 - id
@@ -1682,6 +1693,8 @@ components:
                 - title
                 - question
                 - createdAt
+                - statement
+                - topic
             type: object
         SaidListResp:
             properties:
@@ -2078,6 +2091,13 @@ components:
                     type: string
             required:
                 - state
+            type: object
+        classifyFactsResp:
+            properties:
+                pending:
+                    type: boolean
+            required:
+                - pending
             type: object
         collectReq:
             properties:
@@ -2807,6 +2827,18 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/FillResponse'
+                    description: OK
+    /api/facts/classify:
+        post:
+            operationId: postApiFactsClassify
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/classifyFactsResp'
                     description: OK
     /api/facts/sources:
         get:

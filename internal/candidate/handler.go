@@ -119,6 +119,7 @@ type QAItem struct {
 	Company   string `json:"company"`
 	Title     string `json:"title"`
 	Group     string `json:"group"`
+	Heading   string `json:"heading"`
 	Vacancy   int64  `json:"-"`
 }
 
@@ -130,6 +131,8 @@ type SaidItem struct {
 	Title     string `json:"title"`
 	Question  string `json:"question"`
 	CreatedAt string `json:"createdAt"`
+	Statement string `json:"statement"`
+	Topic     string `json:"topic"`
 }
 
 type SaidPatchReq struct {

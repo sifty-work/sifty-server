@@ -157,7 +157,7 @@ func Context(v Vacancy, k Known) string {
 }
 
 func contextParts(v Vacancy, k Known) (string, string) {
-	clean := scrubber(k)
+	clean := Scrubber(k)
 	var sb strings.Builder
 	sb.WriteString("\n\nCANDIDATE\n" + clean(k.Evidence) + "\n")
 	var own []string
@@ -190,7 +190,7 @@ func contextParts(v Vacancy, k Known) (string, string) {
 	return "\nVACANCY\nTitle: " + v.Title + "\nCompany: " + v.Company + "\n\n" + v.Text, sb.String()
 }
 
-func scrubber(k Known) func(string) string {
+func Scrubber(k Known) func(string) string {
 	terms := slices.Clone(k.Contacts)
 	for _, name := range k.Names {
 		terms = append(terms, name)

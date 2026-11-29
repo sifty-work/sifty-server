@@ -19,6 +19,10 @@ import (
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
+type classifyFactsResp struct {
+	Pending bool `json:"pending"`
+}
+
 func enqueueRecomputeFit(database *db.DB, r *runner.Runner, log *slog.Logger, rd *reading) func() {
 	return func() {
 		if err := queueAnalysis(context.Background(), database, r); err != nil {
@@ -108,6 +112,14 @@ func registerAllRoutes(
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database)
+	})
+	server.Handle(mux, "POST /api/facts/classify", logger, func(r *http.Request, _ struct{}) (classifyFactsResp, error) {
+		waiting, err := candidate.HasUnclassified(r.Context(), database)
+		if err != nil || !waiting || (modelReady != nil && modelReady(jobKinds["classify_facts"].work) != nil) {
+			return classifyFactsResp{}, err
+		}
+		id, err := enqueue("classify_facts", "")
+		return classifyFactsResp{Pending: id != 0}, err
 	})
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)

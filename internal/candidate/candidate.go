@@ -309,8 +309,8 @@ func hasAnySuffix(w string, suffixes ...string) bool {
 	return false
 }
 
-func LoadMe(ctx context.Context, database *db.DB) (MeData, error) {
-	dataJSON, found, err := selectMe(ctx, database)
+func LoadMe(ctx context.Context, q rower) (MeData, error) {
+	dataJSON, found, err := selectMe(ctx, q)
 	if err != nil {
 		return MeData{}, err
 	}
@@ -547,7 +547,9 @@ func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, erro
 		return QAItem{}, err
 	}
 	if req.Question != nil {
-		current.Question = strings.TrimSpace(*req.Question)
+		if q := strings.TrimSpace(*req.Question); q != current.Question {
+			current.Question, current.Heading = q, ""
+		}
 	}
 	if req.Answer != nil {
 		current.Answer = strings.TrimSpace(*req.Answer)

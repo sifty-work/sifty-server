@@ -88,9 +88,13 @@ func lookup(err error, what string, missing error) error {
 	return nil
 }
 
-func selectMe(ctx context.Context, database *db.DB) (string, bool, error) {
+type rower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func selectMe(ctx context.Context, q rower) (string, bool, error) {
 	var data string
-	err := database.QueryRowContext(ctx, `SELECT data FROM me WHERE id=1`).Scan(&data)
+	err := q.QueryRowContext(ctx, `SELECT data FROM me WHERE id=1`).Scan(&data)
 	if err == sql.ErrNoRows {
 		return "", false, nil
 	}
@@ -165,12 +169,12 @@ func deleteProfileCascade(ctx context.Context, tx *sql.Tx, id int64) error {
 	return nil
 }
 
-const qaColumns = `SELECT q.id, q.question, q.answer, q.created_at, q.updated_at, q.company, COALESCE(v.title, ''), COALESCE(q.vacancy, 0)
+const qaColumns = `SELECT q.id, q.question, q.answer, q.created_at, q.updated_at, q.company, COALESCE(v.title, ''), COALESCE(q.vacancy, 0), q.group_name
 	FROM qa q LEFT JOIN vacancy v ON v.id=q.vacancy`
 
 func scanQA(r rowScanner) (QAItem, error) {
 	var it QAItem
-	err := r.Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company, &it.Title, &it.Vacancy)
+	err := r.Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company, &it.Title, &it.Vacancy, &it.Heading)
 	it.Group = text.Key(it.Question)
 	return it, err
 }
@@ -196,7 +200,7 @@ func insertQA(ctx context.Context, database *db.DB, question, answer, company st
 
 func updateQA(ctx context.Context, database *db.DB, it QAItem) error {
 	_, err := run(ctx, database, "update qa",
-		`UPDATE qa SET question=?, answer=?, company=?, updated_at=? WHERE id=?`, it.Question, it.Answer, it.Company, it.UpdatedAt, it.ID)
+		`UPDATE qa SET question=?, answer=?, company=?, group_name=?, updated_at=? WHERE id=?`, it.Question, it.Answer, it.Company, it.Heading, it.UpdatedAt, it.ID)
 	return err
 }
 
@@ -210,21 +214,31 @@ func deleteQA(ctx context.Context, database *db.DB, id int64) error {
 
 func selectSaid(ctx context.Context, database *db.DB, vacancy int64, states []string) ([]SaidItem, error) {
 	return queryAll(ctx, database, "list said",
-		`SELECT s.id, s.text, s.state, s.company, COALESCE(v.title, ''), s.question, s.created_at FROM said s LEFT JOIN vacancy v ON v.id=s.vacancy
+		`SELECT s.id, s.text, s.state, s.company, COALESCE(v.title, ''), s.question, s.created_at, s.statement, s.topic FROM said s LEFT JOIN vacancy v ON v.id=s.vacancy
 		 WHERE (?=0 OR s.vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?))
 		   AND instr(','||?||',', ','||s.state||',')>0 ORDER BY s.id DESC`,
 		func(r rowScanner) (SaidItem, error) {
 			var it SaidItem
-			err := r.Scan(&it.ID, &it.Text, &it.State, &it.Company, &it.Title, &it.Question, &it.CreatedAt)
+			err := r.Scan(&it.ID, &it.Text, &it.State, &it.Company, &it.Title, &it.Question, &it.CreatedAt, &it.Statement, &it.Topic)
 			return it, err
 		}, vacancy, vacancy, vacancy, strings.Join(states, ","))
 }
 
 func updateSaid(ctx context.Context, database *db.DB, id int64, text any, state *string) error {
-	n, err := affected(run(ctx, database, "update said", `UPDATE said SET text=COALESCE(?, text), state=COALESCE(?, state) WHERE id=?`, text, state, id))
+	n, err := affected(run(ctx, database, "update said", `UPDATE said SET text=COALESCE(?, text), state=COALESCE(?, state), statement=CASE WHEN ? IS NULL THEN statement ELSE '' END WHERE id=?`, text, state, text, id))
 	if err == nil && n == 0 {
 		return apperr.NotFound{Message: "Entry not found."}
 	}
+	return err
+}
+
+func setSaidTopic(ctx context.Context, database *db.DB, id int64, statement, topic string) error {
+	_, err := run(ctx, database, "classify said", `UPDATE said SET statement=?, topic=? WHERE id=? AND topic=''`, statement, topic, id)
+	return err
+}
+
+func setQAHeading(ctx context.Context, database *db.DB, id int64, heading string) error {
+	_, err := run(ctx, database, "classify qa", `UPDATE qa SET group_name=? WHERE id=? AND group_name=''`, heading, id)
 	return err
 }
 

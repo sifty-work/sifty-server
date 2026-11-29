@@ -167,17 +167,19 @@ func defaultRates() map[string]float64 {
 	return rates
 }
 
-var WorkKinds = []string{"reading", "shortlist_check", "preparation", "rewriting"}
+var WorkKinds = []string{"reading", "shortlist_check", "preparation", "rewriting", "facts"}
 
-var WorkLabels = map[string]string{"reading": "Reading", "shortlist_check": "Shortlist check", "preparation": "Preparation", "rewriting": "Rewriting"}
+var WorkLabels = map[string]string{"reading": "Reading", "shortlist_check": "Shortlist check", "preparation": "Preparation", "rewriting": "Rewriting", "facts": "Facts"}
 
-var WorkNouns = map[string]string{"reading": "reading", "shortlist_check": "the Shortlist check", "preparation": "preparation", "rewriting": "rewriting"}
+var WorkNouns = map[string]string{"reading": "reading", "shortlist_check": "the Shortlist check", "preparation": "preparation", "rewriting": "rewriting", "facts": "sorting facts"}
+
+var workFallback = map[string]string{"rewriting": "preparation", "facts": "preparation"}
 
 func (c *Config) WorkProviderFor(kind string) string {
-	if p := c.Work[kind]; p != "" || kind != "rewriting" {
+	if p := c.Work[kind]; p != "" {
 		return p
 	}
-	return c.Work["preparation"]
+	return c.Work[workFallback[kind]]
 }
 
 func (c Config) PreciseReadingOn() bool {
