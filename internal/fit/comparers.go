@@ -160,7 +160,7 @@ func compareAuthorization(v Vacancy, p ProfileView, s Strictness) Verdict {
 		if u != 0 {
 			return Verdict{Outcome: Skipped, Reason: map[bool]string{true: "You can work there or move there"}[u == 1]}
 		}
-		return Verdict{Outcome: Mismatch, Source: v.Sources[facts.Place], Reason: mode + " in " + where + " — not in your work authorizations or relocation places", Weak: true}
+		return Verdict{Outcome: Mismatch, Source: v.Sources[facts.Place], Reason: mode + " in " + where + " — not in your work authorizations or relocation places"}
 	}
 	u, listed := restriction(p.Authorizations, g.places, g.anywhere, g.known)
 	mismatch, unknown := "Remote only in "+where+" — not in your work authorizations", "Work authorization not stated"

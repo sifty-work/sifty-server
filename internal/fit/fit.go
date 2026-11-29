@@ -245,7 +245,7 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		reqCap, reqWhy = requiredCap(v.Judged)
 	}
 	weak = append(weak, reqWhy)
-	capAt := reqCap
+	capAt, base, second := reqCap, -1.0, false
 	for _, c := range Comparers {
 		s := strictnessOf(c.Name())
 		cr := Criterion{Name: c.Name(), Weight: r.Weights[c.Name()], Strictness: s, Verdict: c.Compare(v, p, s)}
@@ -255,8 +255,11 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 			continue
 		case cr.Outcome == Unknown:
 			unknown = append(unknown, cr.Reason)
+		case cr.Outcome == Mismatch && cr.Name == "remote_restriction":
+			base, weak = cr.Weight, append(weak, cr.Reason)
 		case cr.Outcome == Mismatch && (s == Must || cr.Bucket == candidate.Never):
-			if weakSource(cr.Source) || cr.Weak {
+			second = true
+			if weakSource(cr.Source) {
 				capAt, weak = min(capAt, CapWeak), append(weak, cr.Reason)
 			} else {
 				capAt, f.Broken, text = min(capAt, CapBroken), true, append(text, cr.Reason)
@@ -308,7 +311,16 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		f.State, f.Text = NoFacts, Texts[NoFacts]
 	default:
 		f.State = Scored
-		if den > 0 {
+		if base >= 0 && second {
+			capAt = min(capAt, CapBroken)
+		}
+		share := 1.0
+		if den > base {
+			share = num / (den - base)
+		}
+		if base >= 0 {
+			f.Score = min(capAt, int(math.Round(CapBroken+(CapWeak-CapBroken)*share)))
+		} else if den > 0 {
 			f.Score = min(capAt, int(math.Round(num/den*100)))
 		}
 		f.Bucket = Bucket(f.Score)

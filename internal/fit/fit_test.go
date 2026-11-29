@@ -195,7 +195,7 @@ func TestPresenceOutsideAuthorizationsAndRelocationPlacesCapsFit(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			roles := candidate.GoalsView{TargetRoles: []string{"Backend Engineer"}}
-			g, v := roles, vacancy{Title: "Senior Backend Engineer", Location: c.location, Text: c.text}
+			g, v := roles, vacancy{Title: "Backend Engineer", Location: c.location, Text: c.text}
 			g.Relocation, g.RelocateTo = c.relocation, c.to
 			f := score(goals(g, france), v)
 			i := slices.IndexFunc(f.Criteria, func(c fit.Criterion) bool { return c.Name == "remote_restriction" })
@@ -323,6 +323,12 @@ func TestNumberIsWeightedMeanOfKnownCriteriaAndSaysHowManyWereScored(t *testing.
 			t.Errorf("only role weighted: got %d on %d of %d %s", f.Score, f.ScoredOn, f.Of, f.Bucket)
 		}
 	})
+	t.Run("a place outside the work authorizations with nothing else weighted is 40", func(t *testing.T) {
+		r.Weights = map[string]float64{"remote_restriction": 1}
+		if f := fit.Score(goals(candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}, candidate.WorkAuthorization{Country: "DE", Status: "eligible"}), fromCode(vacancy{Title: "Go Engineer", Location: "Remote (US only) · Remote"}), r); f.Score != 40 {
+			t.Errorf("got %d, want 40", f.Score)
+		}
+	})
 	t.Run("nothing known gives no number", func(t *testing.T) {
 		pw := goals(candidate.GoalsView{WorkMode: preferred("remote"), WorkingTime: preferred("part_time")})
 		f := fit.Score(pw, fit.Vacancy{Title: "Builder", Full: true, Analysed: true}, rules())
@@ -363,7 +369,7 @@ func TestBrokenMustCapsByItsSourceAndUnknownMustCostsHalfItsWeight(t *testing.T)
 		{"required language missing from My data", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}, Languages: []candidate.Language{{Name: "English"}}},
 			[]facts.Fact{fact(facts.Language, "Mandarin", inText)}, 15, true, "Requires Mandarin — not in your languages", 1},
 		{"work authorization broken by the text", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}, Authorizations: []candidate.WorkAuthorization{{Country: "US", Status: "need_visa"}}},
-			[]facts.Fact{fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 15, true, "Remote only in", 2},
+			[]facts.Fact{fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 40, false, "Remote only in", 2},
 		{"work mode broken only by an aggregator field", remote, []facts.Fact{money(120000, inText), fact(facts.WorkMode, "onsite", field)}, 40, false, "Onsite — in your Never list", 3},
 		{"unknown must counts half-way and says why", remote, []facts.Fact{money(120000, inText)}, 98, false, "Work mode not stated", 2},
 		{"required language and no language in My data", goals(candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}),
@@ -373,7 +379,11 @@ func TestBrokenMustCapsByItsSourceAndUnknownMustCostsHalfItsWeight(t *testing.T)
 		{"a domain list alone is a goal", goals(candidate.GoalsView{Domain: candidate.Buckets{Unwanted: []string{"exchange"}}}),
 			[]facts.Fact{{Kind: facts.Domain, Value: "exchange", Source: facts.Source{Way: facts.Model, Origin: facts.Employer}}}, 25, false, "Exchange — unwanted", 1},
 		{"remote only in a country the profile does not list", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}, Authorizations: []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}},
-			[]facts.Fact{fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 15, true, "Remote only in United States — not in your work authorizations", 2},
+			[]facts.Fact{fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 40, false, "Remote only in United States — not in your work authorizations", 2},
+		{"a remote restriction starts at 40 and the rest lowers it", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Go Engineer"}, Compensation: eur}, Authorizations: []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}},
+			[]facts.Fact{money(45000, inText), fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 34, false, "Remote only in United States", 3},
+		{"a remote restriction with a second broken must is 15", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}, Authorizations: []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}, Languages: []candidate.Language{{Name: "English"}}},
+			[]facts.Fact{fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText), fact(facts.Language, "Mandarin", field)}, 15, false, "Remote only in United States", 2},
 		{"mismatch on a preferred criterion caps nothing", goals(candidate.GoalsView{TargetRoles: []string{"Go Engineer"}, Compensation: eur}),
 			[]facts.Fact{money(45000, inText)}, 78, false, "Pays €45k a year — below your minimum of EUR 90,000 a year", 2},
 	}
