@@ -454,16 +454,13 @@ func loadProfileDetail(ctx context.Context, database *db.DB, id int64, own Profi
 	}, nil
 }
 
-func LatestAnswers(ctx context.Context, database *db.DB) ([]QAItem, error) {
+func SavedAnswers(ctx context.Context, database *db.DB) ([]QAItem, error) {
 	items, err := selectQAs(ctx, database)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
 	return slices.DeleteFunc(items, func(it QAItem) bool {
-		skip := strings.TrimSpace(it.Answer) == "" || it.Group == "" || seen[it.Group]
-		seen[it.Group] = true
-		return skip
+		return strings.TrimSpace(it.Answer) == "" || it.Group == ""
 	}), nil
 }
 
@@ -497,12 +494,12 @@ func SaveQA(ctx context.Context, database *db.DB, question, answer, company stri
 	if text.Key(question) == "" || answer == "" {
 		return nil
 	}
-	items, err := selectQAs(ctx, database)
+	items, err := selectVacancyQAs(ctx, database, vacancy)
 	if err != nil {
 		return err
 	}
 	now := at.UTC().Format(time.RFC3339)
-	if i := slices.IndexFunc(items, func(it QAItem) bool { return it.Vacancy == vacancy && it.Group == text.Key(question) }); i >= 0 {
+	if i := slices.IndexFunc(items, func(it QAItem) bool { return it.Group == text.Key(question) }); i >= 0 {
 		it := items[i]
 		it.Answer, it.Company, it.UpdatedAt = answer, company, now
 		return updateQA(ctx, database, it)

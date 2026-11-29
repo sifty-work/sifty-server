@@ -121,6 +121,21 @@ func TestAnAnswerNamingItsCompanyIsNotPastedIntoAnotherCompanysForm(t *testing.T
 	if story := f.storyOf(t, again); story == nil || story["source"] != "qa" || story["values"].([]any)[0] != "I admire Acme's work and rebuilt its ledger." {
 		t.Errorf("a second form at the same company = %v, want the saved answer from Q&A", story)
 	}
+
+	t.Run("an older answer that names no company is used when the newest names another", func(t *testing.T) {
+		f, _ := chatFix(t)
+		globex := f.another(t, "https://jobs.ashbyhq.com/globex/3e4f5061-7283-4c9d-8ebf-2a3b4c5d6e7f", "Globex LLC")
+		f.saveAnswer(t, globex, "story", []string{"I rebuilt a ledger and cut the monthly close from ten days to four."})
+		acme := f.another(t, "https://jobs.ashbyhq.com/acme/4f506172-8394-4dae-9fc0-3b4c5d6e7f80", "Acme Inc")
+		f.saveAnswer(t, acme, "story", []string{"I admire Acme's work and rebuilt its ledger."})
+
+		f.shortlist(t)
+		f.settled(t)
+
+		if story := f.storyOf(t, f.vacancy); story == nil || story["source"] != "qa" || story["values"].([]any)[0] != "I rebuilt a ledger and cut the monthly close from ten days to four." {
+			t.Errorf("a third company's form = %v, want the older answer that names no company", story)
+		}
+	})
 }
 
 func valuesOf(fl map[string]any) []string {

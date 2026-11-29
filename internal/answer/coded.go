@@ -75,7 +75,8 @@ func fromMyData(fl formread.Field, key string, vals []Value, note string) Answer
 func savedQA(known Known, company string) map[string]QA {
 	saved := map[string]QA{}
 	for _, q := range known.QA {
-		if n := text.Key(q.Question); n != "" && strings.TrimSpace(q.Answer) != "" && !aboutOtherCompany(q, company) {
+		n := text.Key(q.Question)
+		if _, have := saved[n]; n != "" && !have && strings.TrimSpace(q.Answer) != "" && !aboutOtherCompany(q, company) {
 			saved[n] = q
 		}
 	}

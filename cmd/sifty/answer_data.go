@@ -56,7 +56,7 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	if err != nil {
 		return answer.Known{}, err
 	}
-	items, err := candidate.LatestAnswers(ctx, d.database)
+	items, err := candidate.SavedAnswers(ctx, d.database)
 	if err != nil {
 		return answer.Known{}, err
 	}

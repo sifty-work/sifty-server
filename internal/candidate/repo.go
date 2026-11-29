@@ -179,6 +179,10 @@ func selectQAs(ctx context.Context, database *db.DB) ([]QAItem, error) {
 	return queryAll(ctx, database, "list qa", qaColumns+` ORDER BY q.updated_at DESC, q.id DESC`, scanQA)
 }
 
+func selectVacancyQAs(ctx context.Context, database *db.DB, vacancy int64) ([]QAItem, error) {
+	return queryAll(ctx, database, "list qa of vacancy", qaColumns+` WHERE COALESCE(q.vacancy, 0)=? ORDER BY q.updated_at DESC, q.id DESC`, scanQA, vacancy)
+}
+
 func selectQA(ctx context.Context, database *db.DB, id int64) (QAItem, error) {
 	it, err := scanQA(database.QueryRowContext(ctx, qaColumns+` WHERE q.id=?`, id))
 	return it, lookup(err, "load qa", apperr.NotFound{Message: "Q&A entry not found."})

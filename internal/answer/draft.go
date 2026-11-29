@@ -161,8 +161,11 @@ func contextParts(v Vacancy, k Known) (string, string) {
 	var sb strings.Builder
 	sb.WriteString("\n\nCANDIDATE\n" + clean(k.Evidence) + "\n")
 	var own []string
+	asked := map[string]bool{}
 	for _, q := range k.QA {
-		if key := keyOf(q.Question, "", nil); strings.TrimSpace(q.Answer) != "" && leftOpen(key) {
+		n := text.Key(q.Question)
+		if key := keyOf(q.Question, "", nil); strings.TrimSpace(q.Answer) != "" && leftOpen(key) && !asked[n] {
+			asked[n] = true
 			own = append(own, maskCompany("Q: "+q.Question+"\nA: "+q.Answer, q.Company, v.Company))
 		}
 	}
