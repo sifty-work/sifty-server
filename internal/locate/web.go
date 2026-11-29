@@ -97,7 +97,7 @@ func (f Finder) choose(ctx context.Context, v Vacancy, passed []websearch.Result
 }
 
 func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
-	results, err := f.Search.Search(ctx, v.Company+" careers jobs")
+	results, err := f.Search.Search(ctx, v.Company)
 	if err != nil {
 		return Link{}, err
 	}
@@ -105,10 +105,20 @@ func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
 		u, err := url.Parse(r.URL)
 		return err != nil || !f.own(u.Hostname(), v.Company)
 	})
+	if len(own) == 0 {
+		return Link{}, nil
+	}
+	home, _ := url.Parse(own[0].URL)
+	pages := []string{home.Scheme + "://" + home.Host + "/"}
+	for _, r := range own {
+		if len(pages) < 2 && !slices.Contains(pages, r.URL) {
+			pages = append(pages, r.URL)
+		}
+	}
 	var email string
-	for _, r := range own[:min(2, len(own))] {
-		if resp, err := f.Fetcher.Get(ctx, r.URL, fetch.Opt{}); err == nil {
-			base, _ := url.Parse(cmp.Or(resp.URL, r.URL))
+	for _, page := range pages {
+		if resp, err := f.Fetcher.Get(ctx, page, fetch.Opt{}); err == nil {
+			base, _ := url.Parse(cmp.Or(resp.URL, page))
 			found := f.scan(v, base, resp.Body)
 			if found.URL != "" {
 				return found, nil

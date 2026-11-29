@@ -92,7 +92,7 @@ func newWebFix(t *testing.T, provider string, answers map[string]searchAnswer) (
 const (
 	webListing = "https://jobs.aggregator.example.test/view/77"
 	webTitle   = `"Backend Engineer" Acme Robotics`
-	webCareers = "Acme Robotics careers jobs"
+	webCompany = "Acme Robotics"
 )
 
 func TestWebSearchAcceptsOnlyThePageOfThisJobAtThisCompany(t *testing.T) {
@@ -186,8 +186,8 @@ func TestCareersPageGivesApplyByEmailOnlyForTheCompanysOwnAddress(t *testing.T) 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, _ := newWebFix(t, "brave", map[string]searchAnswer{webCareers: {status: 200, results: [][2]string{{"Careers at Acme Robotics", "https://acme-robotics.test/careers"}}}})
-			f.web.Set("https://acme-robotics.test/careers", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte("<html><body>" + tc.page + "</body></html>")}})
+			f, _ := newWebFix(t, "brave", map[string]searchAnswer{webCompany: {status: 200, results: [][2]string{{"Acme Robotics jobs - JobBoard", "https://www.jobboard.example.test/companies/acme-robotics"}, {"Acme Robotics", "https://acme-robotics.test/company"}}}})
+			f.web.Set("https://acme-robotics.test/", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte("<html><body>" + tc.page + "</body></html>")}})
 			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
 			f.shortlist(t, id)

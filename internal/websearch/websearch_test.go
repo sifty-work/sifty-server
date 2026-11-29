@@ -58,3 +58,31 @@ func TestQuotaRefusalNamesProviderAndHidesKey(t *testing.T) {
 		})
 	}
 }
+
+func braveRefusing(t *testing.T, remaining string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", remaining)
+		w.WriteHeader(429)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestPerSecondRefusalWithMonthlyQueriesLeftIsNotAQuotaError(t *testing.T) {
+	_, err := clientFor(t, "brave", braveRefusing(t, "0, 1936")).Search(t.Context(), "invented role")
+
+	var quota QuotaError
+	if err == nil || errors.As(err, &quota) {
+		t.Fatalf("err = %v, want an error that is not a quota error", err)
+	}
+}
+
+func TestRefusalWithNoMonthlyQueriesLeftIsAQuotaError(t *testing.T) {
+	_, err := clientFor(t, "brave", braveRefusing(t, "0, 0")).Search(t.Context(), "invented role")
+
+	var quota QuotaError
+	if !errors.As(err, &quota) || quota.Provider != "Brave" {
+		t.Fatalf("err = %v, want a quota error naming Brave", err)
+	}
+}

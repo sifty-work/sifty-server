@@ -38,6 +38,7 @@ const (
 	maxResults  = 10
 	maxBody     = 4 << 20
 	callTimeout = 30 * time.Second
+	queryGap    = time.Second
 )
 
 var quotaStatuses = []int{402, 429, 432, 433}
@@ -51,6 +52,7 @@ type Client struct {
 
 	mu    sync.Mutex
 	quota map[string]int
+	next  time.Time
 }
 
 func New(store *config.Store, key func(env string) string, offline bool) *Client {
@@ -96,6 +98,9 @@ func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
 	if key == "" {
 		return nil, fmt.Errorf("The %s key is not set.", p.Label)
 	}
+	if err := c.waitSlot(ctx); err != nil {
+		return nil, err
+	}
 	req, err := c.request(ctx, p.Name, q, key)
 	if err != nil {
 		return nil, err
@@ -105,11 +110,17 @@ func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
 		return nil, fmt.Errorf("Web search with %s failed: %w", p.Label, err)
 	}
 	defer resp.Body.Close()
+	monthly := false
 	if p.Name == "brave" {
-		c.noteBraveQuota(resp.Header.Get("X-RateLimit-Remaining"))
+		remaining := resp.Header.Get("X-RateLimit-Remaining")
+		c.noteBraveQuota(remaining)
+		n, ok := lastInt(remaining)
+		monthly = ok && n > 0
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	switch {
+	case resp.StatusCode == http.StatusTooManyRequests && monthly:
+		return nil, fmt.Errorf("Web search with %s is rate limited; try again shortly.", p.Label)
 	case slices.Contains(quotaStatuses, resp.StatusCode):
 		return nil, QuotaError{Provider: p.Label}
 	case err != nil:
@@ -128,6 +139,37 @@ func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
 		}
 	}
 	return out, nil
+}
+
+func (c *Client) waitSlot(ctx context.Context) error {
+	c.mu.Lock()
+	now := time.Now()
+	at := c.next
+	if at.Before(now) {
+		at = now
+	}
+	c.next = at.Add(queryGap)
+	c.mu.Unlock()
+	if !at.After(now) {
+		return nil
+	}
+	t := time.NewTimer(at.Sub(now))
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func lastInt(header string) (int, bool) {
+	_, last, found := strings.Cut(header, ",")
+	if !found {
+		last = header
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(last))
+	return n, err == nil
 }
 
 func (c *Client) request(ctx context.Context, provider, q, key string) (*http.Request, error) {
@@ -151,11 +193,7 @@ func (c *Client) request(ctx context.Context, provider, q, key string) (*http.Re
 }
 
 func (c *Client) noteBraveQuota(header string) {
-	_, last, _ := strings.Cut(header, ",")
-	if last == "" {
-		last = header
-	}
-	if n, err := strconv.Atoi(strings.TrimSpace(last)); err == nil {
+	if n, ok := lastInt(header); ok {
 		c.mu.Lock()
 		c.quota["brave"] = n
 		c.mu.Unlock()
