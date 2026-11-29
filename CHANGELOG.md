@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The headings "Standout Qualities", "Soft skills and experience to screen for" and "What the role involves day to day" are recognised, so their items are listed as Nice to have, Required and role duties instead of under the wrong list.
 - A short sentence in bold, such as "Visa sponsorship is not available for this role.", is no longer taken for a heading, so its facts are read again (a visa refusal was lost, and "Benefits listed above are for full-time employees." wrongly turned the text after it into an offer).
 - On the Application page, an answer kept after its question left the employer's form is marked "removed"; the mark goes when the question comes back. Answers already left without their question get the mark at the next read of their form.
 - An onsite or hybrid vacancy, or one that states no work mode, in a country outside Can work in and outside your relocation places is at most 40 (Weak) unless it offers visa sponsorship; Relocation Anywhere covers every country. The Work authorization fact of such a vacancy shows its places (or your authorization that covers them) instead of "Not checked".

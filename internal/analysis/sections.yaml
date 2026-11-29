@@ -115,6 +115,7 @@ headings:
   - {text: "ideally", kind: nice_to_have}
   - {text: "even better if", kind: nice_to_have}
   - {text: "standout", kind: nice_to_have}
+  - {text: "standout qualities", kind: nice_to_have}
   - {text: "pluses", kind: nice_to_have}
   - {text: "benefits", kind: offer}
   - {text: "perks", kind: offer}
@@ -216,9 +217,11 @@ contains:
   - {text: "must have", kind: requirements}
   - {text: "must-have", kind: requirements}
   - {text: "who you are", kind: requirements}
+  - {text: "soft skills", kind: requirements}
   - {text: "responsibilities", kind: role}
   - {text: "what you'll do", kind: role}
   - {text: "what you will do", kind: role}
+  - {text: "role involves", kind: role}
   - {text: "first 30", kind: role}
   - {text: "first 60", kind: role}
   - {text: "first 90", kind: role}
