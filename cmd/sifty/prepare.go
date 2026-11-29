@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -26,6 +27,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
+var storedParams = json.RawMessage(`{"stored":true}`)
+
 func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
 	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
 	if err != nil {
@@ -43,6 +46,13 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 		return err
 	}
 	defer rel()
+	if string(j.Params) == string(storedParams) {
+		if stored, have, err := formread.Load(ctx, database, vacancy); err != nil {
+			return err
+		} else if have && stored.System == formread.SystemPage && stored.State == formread.StateRead {
+			return answerStored(ctx, j, database, answerer, vacancy)
+		}
+	}
 	for _, page := range pages {
 		form, err := reader.Read(ctx, page)
 		var unreadable formread.Unreadable
@@ -63,21 +73,25 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
 			return err
 		}
-		stored, _, err := formread.Load(ctx, database, vacancy)
-		if err != nil {
-			return err
-		}
-		subject, err := vacancyForAnswers(ctx, database, vacancy)
-		if err != nil {
-			return err
-		}
-		answered, _, err := answer.Apply(ctx, database, answerer(vacancy), subject, vacancy, stored.Form)
-		if err == nil {
-			j.Progress(answered, len(stored.Fields), fmt.Sprintf("Answered %d of %d field(s)", answered, len(stored.Fields)))
-		}
-		return err
+		return answerStored(ctx, j, database, answerer, vacancy)
 	}
 	return formread.Save(ctx, database, vacancy, formread.Form{}, formread.StateUnsupported, "", now())
+}
+
+func answerStored(ctx context.Context, j *runner.Job, database *db.DB, answerer func(vacancy int64) answer.Answerer, vacancy int64) error {
+	stored, _, err := formread.Load(ctx, database, vacancy)
+	if err != nil {
+		return err
+	}
+	subject, err := vacancyForAnswers(ctx, database, vacancy)
+	if err != nil {
+		return err
+	}
+	answered, _, err := answer.Apply(ctx, database, answerer(vacancy), subject, vacancy, stored.Form)
+	if err == nil {
+		j.Progress(answered, len(stored.Fields), fmt.Sprintf("Answered %d of %d field(s)", answered, len(stored.Fields)))
+	}
+	return err
 }
 
 func vacancyForAnswers(ctx context.Context, database *db.DB, id int64) (answer.Vacancy, error) {
@@ -183,6 +197,56 @@ const reviseFailure = "The model could not answer. Try again."
 
 const reviseNothing = "The model changed nothing. Try again."
 
+func refused(logger *slog.Logger, what string, vacancy int64, fallback string, err error) error {
+	var explained runner.Explained
+	if errors.As(err, &explained) {
+		return apperr.Invalid{Message: explained.Sentence()}
+	}
+	logger.Warn(what+" failed", "vacancy", vacancy, "err", err)
+	return apperr.Invalid{Message: fallback}
+}
+
+type pasteBody struct {
+	Text string `json:"text"`
+}
+
+const pasteFailure = "The model could not read the form. Try again."
+
+func findQuestions(ctx context.Context, logger *slog.Logger, source modelSource, vacancy int64, body pasteBody) ([]formread.Field, error) {
+	if strings.TrimSpace(body.Text) == "" {
+		return nil, apperr.Invalid{Message: "Paste the text of the form."}
+	}
+	model := func() models.Model { return source.For(models.NamedTask("extract_questions").Work, "user", vacancy) }
+	found, err := answer.Questioner{Model: model}.Find(ctx, body.Text)
+	if err != nil {
+		return nil, refused(logger, "pasted form", vacancy, pasteFailure, err)
+	}
+	return found, nil
+}
+
+func storeQuestions(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), now func() time.Time, vacancy int64, body []formread.Field) (formread.ApplicationView, error) {
+	fields, err := formread.Pasted(body)
+	if err != nil {
+		return formread.ApplicationView{}, err
+	}
+	pages, err := formread.Addresses(ctx, database, vacancy)
+	if err != nil {
+		return formread.ApplicationView{}, err
+	}
+	if _, err := formread.Merge(ctx, database, vacancy, append(pages, "")[0], fields, now()); err != nil {
+		return formread.ApplicationView{}, err
+	}
+	if err := queueStored(enqueue, vacancy); err != nil {
+		return formread.ApplicationView{}, err
+	}
+	return applicationView(ctx, database, vacancy)
+}
+
+func queueStored(enqueue func(runner.Spec) (int64, error), vacancy int64) error {
+	_, err := enqueue(runner.Spec{Kind: formread.Kind, Subject: strconv.FormatInt(vacancy, 10), Params: storedParams})
+	return err
+}
+
 func revise(ctx context.Context, database *db.DB, source modelSource, now func() time.Time, logger *slog.Logger, vacancy int64, key string, body reviseBody) (reviseView, error) {
 	a, err := loadApplication(ctx, database, vacancy)
 	if err == nil {
@@ -210,12 +274,7 @@ func revise(ctx context.Context, database *db.DB, source modelSource, now func()
 	reviser := answer.Reviser{Model: source.For(models.NamedTask("rewrite_answer").Work, "user", vacancy)}
 	revision, err := reviser.Revise(ctx, subject, a.known, field, body.Values, body.Asked, text)
 	if err != nil {
-		var explained runner.Explained
-		if errors.As(err, &explained) {
-			return reviseView{}, apperr.Invalid{Message: explained.Sentence()}
-		}
-		logger.Warn("answer revise failed", "vacancy", vacancy, "err", err)
-		return reviseView{}, apperr.Invalid{Message: reviseFailure}
+		return reviseView{}, refused(logger, "answer revise", vacancy, reviseFailure, err)
 	}
 	if len(revision.Values) == 0 && revision.Question == "" && len(revision.Facts) == 0 {
 		return reviseView{}, apperr.Invalid{Message: reviseNothing}
@@ -258,7 +317,7 @@ func keptApplication(ctx context.Context, database *db.DB, now func() time.Time,
 	return a.view, nil
 }
 
-func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(kind, subject string) (int64, error), source modelSource, now func() time.Time) {
+func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source modelSource, now func() time.Time) {
 	vacancyOf := func(r *http.Request) (int64, error) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
@@ -314,12 +373,26 @@ func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database
 		}
 		return revise(r.Context(), database, source, now, logger, vacancy, r.PathValue("field"), body)
 	})
+	server.Handle(mux, "POST /api/vacancies/{id}/application/paste", logger, func(r *http.Request, body pasteBody) ([]formread.Field, error) {
+		vacancy, err := vacancyOf(r)
+		if err != nil {
+			return nil, err
+		}
+		return findQuestions(r.Context(), logger, source, vacancy, body)
+	})
+	server.Handle(mux, "POST /api/vacancies/{id}/application/questions", logger, func(r *http.Request, body []formread.Field) (formread.ApplicationView, error) {
+		vacancy, err := vacancyOf(r)
+		if err != nil {
+			return formread.ApplicationView{}, err
+		}
+		return storeQuestions(r.Context(), database, enqueue, now, vacancy, body)
+	})
 	server.Handle(mux, "POST /api/vacancies/{id}/application/retry", logger, func(r *http.Request, _ struct{}) (formread.ApplicationView, error) {
 		vacancy, err := vacancyOf(r)
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}
-		if _, err := enqueue(formread.Kind, strconv.FormatInt(vacancy, 10)); err != nil {
+		if err := queueStored(enqueue, vacancy); err != nil {
 			return formread.ApplicationView{}, err
 		}
 		return applicationView(r.Context(), database, vacancy)

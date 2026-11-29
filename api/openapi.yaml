@@ -2203,6 +2203,13 @@ components:
                 - todayCalls
                 - preciseReading
             type: object
+        pasteBody:
+            properties:
+                text:
+                    type: string
+            required:
+                - text
+            type: object
         providerView:
             properties:
                 cost:
@@ -3446,6 +3453,46 @@ paths:
                     application/json:
                         schema:
                             $ref: '#/components/schemas/versionPick'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ApplicationView'
+                    description: OK
+    /api/vacancies/{id}/application/paste:
+        post:
+            operationId: postApiVacanciesIdApplicationPaste
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/pasteBody'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                items:
+                                    $ref: '#/components/schemas/Field'
+                                type: array
+                    description: OK
+    /api/vacancies/{id}/application/questions:
+        post:
+            operationId: postApiVacanciesIdApplicationQuestions
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            items:
+                                $ref: '#/components/schemas/Field'
+                            type: array
                 required: true
             responses:
                 4XX:

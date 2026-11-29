@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {"type": "string"},
+          "required": {"type": "boolean"},
+          "options": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["label", "required", "options"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["questions"],
+  "additionalProperties": false
+}

@@ -52,16 +52,21 @@ func registerAllRoutes(
 	source modelSource,
 	search *websearch.Client,
 ) {
-	enqueue := func(kind, subject string) (int64, error) {
+	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
 			return 0, nil
 		}
-		if id, ok, err := r.AdoptInterrupted(kind, subject); err != nil {
-			return 0, err
-		} else if ok {
-			return id, nil
+		if s.Params == nil {
+			if id, ok, err := r.AdoptInterrupted(s.Kind, s.Subject); err != nil {
+				return 0, err
+			} else if ok {
+				return id, nil
+			}
 		}
-		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
+		return r.Enqueue(s)
+	}
+	enqueue := func(kind, subject string) (int64, error) {
+		return enqueueSpec(runner.Spec{Kind: kind, Subject: subject})
 	}
 	cancel := func(kind, subject string) error {
 		if r == nil {
@@ -99,7 +104,7 @@ func registerAllRoutes(
 	server.Handle(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
 	server.Handle(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened)
-	registerApplicationRoutes(mux, logger, database, enqueue, source, now)
+	registerApplicationRoutes(mux, logger, database, enqueueSpec, source, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database)

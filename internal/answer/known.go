@@ -27,6 +27,7 @@ var vocab = func() (v struct {
 	legal       map[string]bool
 	raceOptions []string
 	generic     []string
+	controls    map[string]bool
 }) {
 	var raw struct {
 		Leads            []string
@@ -38,6 +39,7 @@ var vocab = func() (v struct {
 		RaceOptions      []string `yaml:"race_options"`
 		LegalSuffixes    []string `yaml:"legal_suffixes"`
 		Generic          []string
+		Controls         []string
 		Contains         map[string][]string
 		Keys             map[string][]string
 	}
@@ -74,6 +76,10 @@ var vocab = func() (v struct {
 		v.drafted[k] = true
 	}
 	v.generic = raw.Generic
+	v.controls = map[string]bool{}
+	for _, c := range raw.Controls {
+		v.controls[text.Key(c)] = true
+	}
 	v.legal = map[string]bool{}
 	for _, w := range raw.LegalSuffixes {
 		v.legal[w] = true
