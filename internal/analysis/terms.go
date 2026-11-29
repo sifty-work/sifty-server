@@ -31,8 +31,10 @@ var (
 	formRe            = regexp.MustCompile(`(?i)^\W*(?:` + alt(keyVocab.FormStarts) + `)\b|` + altRe(keyVocab.FormAsks))
 	lengthNoiseRe     = regexp.MustCompile(`(?i)\b(?:` + alt(keyVocab.LengthNoise) + `)\b`)
 	bareSponsorRe     = regexp.MustCompile(`(?i)^\s*(?:$|[.,;:!)(]|(?:` + alt(keyVocab.SponsorObjects) + `)\b)`)
-	denialRe          = regexp.MustCompile(`(?i)(?:\b(?:` + alt(keyVocab.DenialWords) + `)\b|n['’]t\b)[^.;!?]{0,60}$`)
-	denialAfterRe     = regexp.MustCompile(`(?i)^\s*(?:(?:is|are|will be)\s+)?[:–-]?\s*(?:` + alt(keyVocab.DenialWords) + `)\b`)
+	denialRe          = regexp.MustCompile(`(?i)(?:\b(?:` + alt(keyVocab.DenialWords) + `)\b|n['’]t\b)[^.;!?]{0,90}$`)
+	denialAfterRe     = regexp.MustCompile(`(?i)^(?:\s+(?:or|and)\s+\w+)?(?:\s*:[^.!?;]*?|\s*(?:(?:is|are|will|can)\s+(?:be\s+)?)?[–-]?\s*)\b(?:` + alt(keyVocab.DenialWords) + `)\b`)
+	cardRe            = regexp.MustCompile(`(?i)\bvisa\s*/?\s*(?:` + alt(keyVocab.VisaNoise) + `)\b`)
+	sentenceEndRe     = regexp.MustCompile(`[!?]|\.(?:\s|$)`)
 	contrastRe        = regexp.MustCompile(`(?i)\b(?:` + alt(keyVocab.ContrastWords) + `)\b`)
 )
 
@@ -112,16 +114,17 @@ func sentenceFact(kind facts.Kind, value string, line Line, at int) facts.Fact {
 }
 
 func asksApplicant(text string, loc []int) bool {
-	start, end := 0, len(text)
-	for _, b := range sentenceRe.FindAllStringIndex(text, -1) {
-		if b[1] <= loc[0] {
+	start := 0
+	for _, b := range sentenceEndRe.FindAllStringIndex(text, -1) {
+		switch {
+		case text[b[0]] == '.' && abbreviationRe.MatchString(text[:b[0]]):
+		case b[1] <= loc[0]:
 			start = b[1]
-		} else if b[0] >= loc[1] {
-			end = b[0] + 1
-			break
+		case b[0] >= loc[1]:
+			return text[b[0]] == '?' || formRe.MatchString(text[start:b[0]+1])
 		}
 	}
-	return strings.HasSuffix(text[start:end], "?") || formRe.MatchString(text[start:end])
+	return formRe.MatchString(text[start:])
 }
 
 func denied(text string, loc []int) bool {
@@ -264,14 +267,17 @@ func relocationOf(doc *Doc) (facts.Fact, bool) {
 
 func visaOf(doc *Doc) (facts.Fact, bool) {
 	for _, line := range doc.lines() {
+		line.Text = cardRe.ReplaceAllStringFunc(line.Text, func(s string) string { return strings.Repeat(" ", len(s)) })
+		asked := false
 		for _, re := range []*regexp.Regexp{sponsorRe, visaSupportRe} {
 			for _, m := range re.FindAllStringIndex(line.Text, -1) {
 				if asksApplicant(line.Text, m) {
+					asked = true
 					continue
 				}
 				no := denied(line.Text, m)
 				switch {
-				case re == visaSupportRe || visaWordsRe.MatchString(sentenceAround(line.Text, m[0])):
+				case (re == visaSupportRe || visaWordsRe.MatchString(sentenceAround(line.Text, m[0]))) && (no || !asked):
 					return sentenceFact(facts.Visa, map[bool]string{true: refused, false: offered}[no], line, m[0]), true
 				case no && bareSponsorRe.MatchString(line.Text[m[1]:]):
 					return sentenceFact(facts.Visa, refused, line, m[0]), true

@@ -132,7 +132,7 @@ type conditions struct{}
 
 func (conditions) Name() string { return "conditions" }
 
-func (conditions) Version() int { return derivedVersion(22) }
+func (conditions) Version() int { return derivedVersion(23) }
 
 func (conditions) Produces() []facts.Kind {
 	return []facts.Kind{facts.Money, facts.WorkMode, facts.Engagement, facts.Place, facts.TimeZone, facts.Hours, facts.Language}
@@ -336,7 +336,7 @@ func clauseAround(re *regexp.Regexp, text string, from, to int) string {
 	return text[start:end]
 }
 
-var abbreviationRe = regexp.MustCompile(`(?:^|[\s(])(?:\p{Lu}\.)*\p{Lu}$|\b(?:Inc|Ltd|Corp|Co|Mr|Mrs|Ms|Dr|St|vs|etc)$`)
+var abbreviationRe = regexp.MustCompile(`(?:^|[\s(])(?:\p{Lu}\.)*\p{Lu}$|\b(?:Inc|Ltd|Corp|Co|Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e)$`)
 
 func sentenceStart(text string, at int) int {
 	for i := strings.LastIndex(text[:at], ". "); i >= 0; i = strings.LastIndex(text[:i], ". ") {

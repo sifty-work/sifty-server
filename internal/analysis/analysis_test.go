@@ -482,6 +482,15 @@ func TestConditionFactsAreReadFromWhatTheVacancyStates(t *testing.T) {
 		{"unable to sponsor is visa refused", "<p>We are unable to sponsor.</p>", "visa refused"},
 		{"visa sponsorship that is not available is visa refused", "<p>Visa sponsorship is not available.</p>", "visa refused"},
 		{"sponsoring events is no visa", "<p>We sponsor open source projects and events.</p>", ""},
+		{"a form question with an example inside and the next field glued on is no visa", "<p>LinkedIn Profile*Will you now, or in the future, require sponsorship for employment visa status (e.g. H-1B visa status)?*Select...</p>", ""},
+		{"the explanation of a form question is no visa offer", "<p>Do you need sponsorship from Acme to work here? This includes visa sponsorship for employment (H-1B or TN).*Select...</p>", ""},
+		{"sponsorship or a transfer that is not available is visa refused", "<p>Visa sponsorship or transfer is not available for this role.</p>", "visa refused"},
+		{"a denial after a label's colon is visa refused", "<p>Visa sponsorship: at this time Acme is unable to provide it.</p>", "visa refused"},
+		{"sponsorship that will not be provided is visa refused", "<p>Work visa sponsorship will not be provided for this role.</p>", "visa refused"},
+		{"a position ineligible for sponsorship is visa refused", "<p>This position is ineligible for visa sponsorship.</p>", "visa refused"},
+		{"a denial far before the mention in its sentence is visa refused", "<p>Please note that we are not able to consider candidates who currently or in the future will require visa sponsorship.</p>", "visa refused"},
+		{"a Visa payment card is no visa", "<p>Perks: a company Visa card provided upon joining.</p><p>Work with BIN sponsors on Visa/Mastercard compliance.</p>", ""},
+		{"an offer after a label's colon is visa offered", "<p>Visa sponsorship: we sponsor visas for strong candidates.</p>", "visa offered"},
 	}
 	kinds := map[facts.Kind]bool{facts.Deadline: true, facts.ContractLen: true, facts.Clearance: true, facts.Relocation: true, facts.Visa: true, facts.Hours: true}
 	for _, tc := range cases {

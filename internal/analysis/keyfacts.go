@@ -52,6 +52,7 @@ var keyVocab = func() (v struct {
 	RelocationNoise     []string `yaml:"relocation_noise_after"`
 	VisaWords           []string `yaml:"visa_words"`
 	VisaSupport         []string `yaml:"visa_support"`
+	VisaNoise           []string `yaml:"visa_noise"`
 	SponsorObjects      []string `yaml:"sponsor_objects"`
 	DenialWords         []string `yaml:"denial_words"`
 	ContrastWords       []string `yaml:"contrast_words"`
@@ -96,7 +97,7 @@ type keyFacts struct{}
 
 func (keyFacts) Name() string { return "key_facts" }
 
-func (keyFacts) Version() int { return derivedVersion(7) }
+func (keyFacts) Version() int { return derivedVersion(8) }
 
 func (keyFacts) Produces() []facts.Kind {
 	return []facts.Kind{facts.Years, facts.Seniority, facts.CompanyStage, facts.Deadline, facts.ContractLen, facts.Clearance, facts.Relocation, facts.Visa}
