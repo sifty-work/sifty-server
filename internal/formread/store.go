@@ -143,7 +143,7 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 		delete(old, key)
 	}
 	for key := range old {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key=? AND source<>?`, vacancy, key, SourceUser); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key=? AND source<>? AND NOT ready`, vacancy, key, SourceUser); err != nil {
 			return err
 		}
 	}

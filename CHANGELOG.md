@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- An answer you marked ready is kept when its question disappears from the employer's form on a later read, like an answer you wrote yourself.
 - Paste is refused, before any model call, for a form already read from an applicant tracking system, whose pasted questions nothing would answer.
 - A vacancy in "San Francisco, CA" or "Boston, MA" is in the United States (it was read as Canada or Morocco), and a vacancy naming only a known city ("NYC", "Toronto", "Bengaluru") is in that city's country, so Location, Remote restriction and Time zone can compare it.
 - The API description now states what the document and photo routes answer (the new document as JSON, the text of a document as plain text, the original file and the photo as files), and the text of a document can be read in any state while it has text.
