@@ -66,7 +66,7 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 		return Stored{}, false, fmt.Errorf("formread: load: %w", err)
 	}
 	rows, err := database.QueryContext(ctx,
-		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision FROM application_field WHERE form=? ORDER BY position`, vacancy)
+		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision, removed FROM application_field WHERE form=? ORDER BY position`, vacancy)
 	if err != nil {
 		return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 	}
@@ -74,7 +74,7 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 	for rows.Next() {
 		var f Field
 		var options, values, asks, sources string
-		if err := rows.Scan(&f.ID, &f.Label, &f.Kind, &f.Required, &options, &values, &f.Source, &f.Note, &asks, &sources, &f.Ready, &f.Revision); err != nil {
+		if err := rows.Scan(&f.ID, &f.Label, &f.Kind, &f.Required, &options, &values, &f.Source, &f.Note, &asks, &sources, &f.Ready, &f.Revision, &f.Removed); err != nil {
 			return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 		}
 		if err := errors.Join(json.Unmarshal([]byte(options), &f.Options), json.Unmarshal([]byte(values), &f.Values), json.Unmarshal([]byte(asks), &f.Asks), json.Unmarshal([]byte(sources), &f.Sources)); err != nil {
@@ -146,6 +146,9 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key=? AND source<>? AND NOT ready`, vacancy, key, SourceUser); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE application_field SET removed=1 WHERE form=? AND key=?`, vacancy, key); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM answer_version WHERE form=? AND key NOT IN (SELECT key FROM application_field WHERE form=?)`, vacancy, vacancy); err != nil {
 		return err
@@ -154,7 +157,7 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 		options, _ := json.Marshal(append([]string{}, field.Options...))
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO application_field (form, key, position, label, kind, required, options) VALUES (?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT(form, key) DO UPDATE SET position=excluded.position, label=excluded.label, kind=excluded.kind, required=excluded.required, options=excluded.options`,
+			 ON CONFLICT(form, key) DO UPDATE SET position=excluded.position, label=excluded.label, kind=excluded.kind, required=excluded.required, options=excluded.options, removed=0`,
 			vacancy, keys[i], i, field.Label, field.Kind, field.Required, string(options)); err != nil {
 			return err
 		}
