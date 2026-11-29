@@ -60,8 +60,15 @@ func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
 	return Link{URL: r.URL, System: "site", Way: WayWeb}, err == nil && titled && f.own(u.Hostname(), v.Company)
 }
 
+func (f Finder) search(ctx context.Context, v Vacancy, q string) ([]websearch.Result, error) {
+	if err := f.Count(ctx, v.class(), v.ID); err != nil {
+		return nil, err
+	}
+	return f.Search.Search(ctx, q)
+}
+
 func (f Finder) byTitle(ctx context.Context, v Vacancy) (Link, error) {
-	results, err := f.Search.Search(ctx, `"`+v.Title+`" `+v.Company)
+	results, err := f.search(ctx, v, `"`+v.Title+`" `+v.Company)
 	if err != nil {
 		return Link{}, err
 	}
@@ -80,14 +87,10 @@ func (f Finder) byTitle(ctx context.Context, v Vacancy) (Link, error) {
 
 func (f Finder) choose(ctx context.Context, v Vacancy, passed []websearch.Result) ([]websearch.Result, error) {
 	task := models.NamedTask("choose_employer_page")
-	class := "background"
-	if v.Manual {
-		class = "user"
-	}
 	list, _ := json.Marshal(passed)
 	var reply struct{ Choice int }
 	prompt := task.Prompt + fmt.Sprintf("\nJOB\n%q at %q\n\nPAGES\n%s\n", v.Title, v.Company, list)
-	if _, err := task.Ask(ctx, f.Model(task.Work, class, v.ID), prompt, models.Asks, &reply); err != nil {
+	if _, err := task.Ask(ctx, f.Model(task.Work, v.class(), v.ID), prompt, models.Asks, &reply); err != nil {
 		return nil, err
 	}
 	if reply.Choice < 1 || reply.Choice > len(passed) {
@@ -97,7 +100,7 @@ func (f Finder) choose(ctx context.Context, v Vacancy, passed []websearch.Result
 }
 
 func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
-	results, err := f.Search.Search(ctx, v.Company)
+	results, err := f.search(ctx, v, v.Company)
 	if err != nil {
 		return Link{}, err
 	}

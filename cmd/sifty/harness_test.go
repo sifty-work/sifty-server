@@ -94,6 +94,8 @@ type fixedModel struct{ models.Model }
 
 func (f fixedModel) For(string, string, ...int64) models.Model { return f.Model }
 
+func (fixedModel) CountSearch(context.Context, string, int64) error { return nil }
+
 func registerKindsWith(t *testing.T, r *runner.Runner, d *db.DB, m models.Model) {
 	t.Helper()
 	registerKindsAt(t, r, d, m, catalog.New(d, time.Now), time.Now)

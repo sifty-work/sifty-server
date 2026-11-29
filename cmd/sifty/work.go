@@ -253,15 +253,18 @@ func waitReason(ctx context.Context, gate *models.Gate, held bool, work string, 
 	if held {
 		return &workReason{Code: "paused", Text: "Background work is paused."}, nil
 	}
-	if gate != nil && work != "" {
+	if gate == nil {
+		return retryReason(earliest, now), nil
+	}
+	until, reached, err := gate.DailyLimitUntil(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if reached && (work != "" || !earliest.Before(until)) {
+		return &workReason{Code: "daily_limit", Text: "The daily limit of background calls is reached; work resumes at " + waitText(until) + ".", Until: until.UTC().Format(time.RFC3339)}, nil
+	}
+	if work != "" {
 		cfg := gate.Store().Get()
-		until, reached, err := gate.DailyLimitUntil(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if reached {
-			return &workReason{Code: "daily_limit", Text: "The daily limit of model calls is reached; work resumes at " + waitText(until) + ".", Until: until.UTC().Format(time.RFC3339)}, nil
-		}
 		provider := cfg.WorkProviderFor(work)
 		if h, held := gate.Held(provider); held {
 			var why string
@@ -275,8 +278,12 @@ func waitReason(ctx context.Context, gate *models.Gate, held bool, work string, 
 			return &workReason{Code: "paid", Text: "Waiting for your permission to use a paid provider. Allow paid bulk work in Settings.", Provider: provider}, nil
 		}
 	}
+	return retryReason(earliest, now), nil
+}
+
+func retryReason(earliest, now time.Time) *workReason {
 	if earliest.After(now) {
-		return &workReason{Code: "retry", Text: "Waiting to try again at " + waitText(earliest) + ".", Until: earliest.UTC().Format(time.RFC3339)}, nil
+		return &workReason{Code: "retry", Text: "Waiting to try again at " + waitText(earliest) + ".", Until: earliest.UTC().Format(time.RFC3339)}
 	}
-	return nil, nil
+	return nil
 }

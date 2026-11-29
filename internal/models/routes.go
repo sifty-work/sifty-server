@@ -83,7 +83,7 @@ func patchModels(ctx context.Context, gate *Gate, req modelsPatch, changed func(
 		return getModels(ctx, gate), nil
 	}
 	if req.DailyLimit != nil && *req.DailyLimit < 0 {
-		return modelsResp{}, apperr.Invalid{Message: "The daily limit of background model calls is 0 or more; 0 means no limit."}
+		return modelsResp{}, apperr.Invalid{Message: "The daily limit of background calls (models and web searches) is 0 or more; 0 means no limit."}
 	}
 	if req.Work != nil || req.AllowPaidBulk != nil || req.DailyLimit != nil || req.PreciseReading != nil {
 		err := gate.Store().Update(func(c *config.Config) error {

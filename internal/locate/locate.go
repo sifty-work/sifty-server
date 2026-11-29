@@ -28,6 +28,13 @@ type Vacancy struct {
 	Searched, Manual bool
 }
 
+func (v Vacancy) class() string {
+	if v.Manual {
+		return "user"
+	}
+	return "background"
+}
+
 type Link struct {
 	URL          string
 	System       string
@@ -57,6 +64,7 @@ type Finder struct {
 	Boards  Boards
 	Search  websearch.WebSearch
 	Model   func(kind, class string, vacancy ...int64) models.Model
+	Count   func(ctx context.Context, class string, vacancy int64) error
 }
 
 var boardSystems = []string{"greenhouse", "lever", "ashby"}

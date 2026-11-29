@@ -14,6 +14,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
+	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/formread"
@@ -67,11 +68,16 @@ func (s *searchStub) asked() []string {
 
 func newWebFix(t *testing.T, provider string, answers map[string]searchAnswer) (locateFix, *searchStub) {
 	t.Helper()
+	return newWebFixOn(t, "web_search: "+provider+"\n", answers, func(*db.DB, *config.Store) modelSource { return fixedModel{&models.FakeModel{}} })
+}
+
+func newWebFixOn(t *testing.T, settingsYAML string, answers map[string]searchAnswer, source func(*db.DB, *config.Store) modelSource) (locateFix, *searchStub) {
+	t.Helper()
 	stub := &searchStub{next: http.DefaultTransport, answers: answers}
 	http.DefaultTransport = stub
 	t.Cleanup(func() { http.DefaultTransport = stub.next })
 	settings := filepath.Join(t.TempDir(), "sifty.yaml")
-	if err := os.WriteFile(settings, []byte("web_search: "+provider+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(settings, []byte(settingsYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	store, _, err := config.Open(settings)
@@ -82,7 +88,7 @@ func newWebFix(t *testing.T, provider string, answers map[string]searchAnswer) (
 	web := fetchtest.NewMap()
 	r := runner.New(d, nil, time.Now, slog.Default())
 	search := websearch.New(store, func(string) string { return "invented-search-key" }, false)
-	registerJobKinds(r, d, store, fixedModel{&models.FakeModel{}}, catalog.New(d, time.Now), web, slog.Default(), false, time.Now, formread.NewReader(web, formread.Embedded()), search)
+	registerJobKinds(r, d, store, source(d, store), catalog.New(d, time.Now), web, slog.Default(), false, time.Now, formread.NewReader(web, formread.Embedded()), search)
 	base := newRouteServer(t, d, r)
 	go r.Start(t.Context())
 	insertProfile(t, d, 1, "Backend Engineer")
@@ -229,6 +235,57 @@ func TestCareersPageLinkToAnyHostButAnAggregatorIsTheEmployerPage(t *testing.T) 
 			}
 			if a["via"] != "search for employer site" || a["url"] != webListing {
 				t.Fatalf("apply = %v, want the listing offered with a new search", a)
+			}
+		})
+	}
+}
+
+func TestAutomaticWebSearchWaitsAtDailyLimit(t *testing.T) {
+	posting := [2]string{"Backend Engineer at Acme Robotics", "https://boards.greenhouse.io/acme-robotics/jobs/4401"}
+	cases := []struct {
+		name     string
+		limit    int
+		paused   bool
+		searches int
+	}{
+		{"the day's background calls reached the limit", 2, false, 0},
+		{"the limit not reached", 5, false, 1},
+		{"background work paused below the limit", 5, true, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gate *models.Gate
+			f, stub := newWebFixOn(t, fmt.Sprintf("web_search: brave\ndaily_model_limit: %d\n", tc.limit), map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}},
+				func(d *db.DB, store *config.Store) modelSource {
+					gate = models.NewGate(d, store, false, nil, nil)
+					return gate
+				})
+			for i := 0; i < 2; i++ {
+				if _, err := f.d.Exec(`INSERT INTO model_call (created_at,kind,background,provider,model,chars_in,tokens_in,chars_out,tokens_out,duration_ms,outcome) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+					time.Now().UTC().Format(time.RFC3339), "reading", 1, "local", "tiny", 0, 0, 0, 0, 0, "ok"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := gate.SetPaused(t.Context(), tc.paused); err != nil {
+				t.Fatal(err)
+			}
+			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
+
+			f.shortlist(t, id)
+			if tc.searches > 0 {
+				f.searched(t, 1)
+			} else {
+				waitFor(t, 5*time.Second, func() bool {
+					var n int
+					f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate' AND state='queued' AND error='Waiting to try again'`).Scan(&n)
+					return n == 1
+				})
+			}
+
+			var rows int
+			f.d.QueryRow(`SELECT count(*) FROM model_call WHERE kind='web_search' AND background=1 AND provider='brave'`).Scan(&rows)
+			if asked := stub.asked(); len(asked) != tc.searches || rows != tc.searches {
+				t.Fatalf("searches asked %q and %d journal rows, want %d of each", asked, rows, tc.searches)
 			}
 		})
 	}

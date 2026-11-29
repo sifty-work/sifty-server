@@ -31,6 +31,8 @@ type routed struct {
 
 func (r routed) For(kind, _ string, _ ...int64) models.Model { return routedCall{r, kind} }
 
+func (routed) CountSearch(context.Context, string, int64) error { return nil }
+
 type routedCall struct {
 	routed
 	kind string

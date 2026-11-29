@@ -403,6 +403,7 @@ func retentionDue(now time.Time, r *runner.Runner) bool {
 
 type modelSource interface {
 	For(kind, class string, vacancy ...int64) models.Model
+	CountSearch(ctx context.Context, class string, vacancy int64) error
 }
 
 func fitRules(store *config.Store) func() fit.Rules {
@@ -462,7 +463,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name:   locate.Kind,
 		Resume: true,
-		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For}, now),
+		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Count: gate.CountSearch}, now),
 		Follow: func(runCtx context.Context, j *runner.Job, enqueue func(runner.Spec) (int64, error)) error {
 			return application.QueuePrepare(runCtx, database, enqueue, j.Subject)
 		},

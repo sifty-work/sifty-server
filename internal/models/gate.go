@@ -116,18 +116,11 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 		return Response{}, err
 	}
 
+	if err := c.gate.admit(ctx, c.background); err != nil {
+		return Response{}, err
+	}
+
 	if c.background {
-		paused, err := c.gate.IsPaused(ctx)
-		if err != nil || paused {
-			return Response{}, WaitError{RetryAfter: c.gate.now().Add(providerRetryDelay)}
-		}
-		until, reached, err := c.gate.dailyLimit(ctx, cfg.DailyModelLimit)
-		if err != nil {
-			return Response{}, WaitError{RetryAfter: c.gate.now().Add(providerRetryDelay)}
-		}
-		if reached {
-			return Response{}, WaitError{RetryAfter: until}
-		}
 		if c.idle {
 			if until := time.Unix(0, c.gate.lastUser.Load()).Add(userQuiet); c.gate.now().Before(until) {
 				return Response{}, WaitError{RetryAfter: until}
@@ -184,6 +177,37 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 		len(r.Prompt), resp.InTokens, len(resp.Text), resp.OutTokens,
 		int(dur.Milliseconds()), outcome, c.vacancyID)
 	return resp, failure
+}
+
+func (g *Gate) admit(ctx context.Context, background bool) error {
+	if !background {
+		return nil
+	}
+	paused, err := g.IsPaused(ctx)
+	if err != nil || paused {
+		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+	}
+	until, reached, err := g.dailyLimit(ctx, g.store.Get().DailyModelLimit)
+	if err != nil {
+		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+	}
+	if reached {
+		return WaitError{RetryAfter: until}
+	}
+	return nil
+}
+
+func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) error {
+	name := g.store.Get().WebSearch
+	if g.offline || name == config.NoSearch {
+		return nil
+	}
+	background := class == "background"
+	if err := g.admit(ctx, background); err != nil {
+		return err
+	}
+	g.journal(ctx, "web_search", name, "", background, 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0})
+	return nil
 }
 
 func (g *Gate) loadIfNeeded(ctx context.Context, e *providerEntry, pc config.ProviderConfig) (*providerEntry, error) {
