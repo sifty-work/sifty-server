@@ -384,6 +384,8 @@ func TestBrokenMustCapsByItsSourceAndUnknownMustCostsHalfItsWeight(t *testing.T)
 			[]facts.Fact{money(45000, inText), fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 34, false, "Remote only in United States", 3},
 		{"a remote restriction with a second broken must is 15", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Go Engineer"}}, Authorizations: []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}, Languages: []candidate.Language{{Name: "English"}}},
 			[]facts.Fact{fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText), fact(facts.Language, "Mandarin", field)}, 15, false, "Remote only in United States", 2},
+		{"a remote restriction does not raise a vacancy that already scores low", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Painter"}, Compensation: eur}, Authorizations: []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}},
+			[]facts.Fact{money(20000, inText), fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 10, false, "Remote only in United States", 3},
 		{"mismatch on a preferred criterion caps nothing", goals(candidate.GoalsView{TargetRoles: []string{"Go Engineer"}, Compensation: eur}),
 			[]facts.Fact{money(45000, inText)}, 78, false, "Pays €45k a year — below your minimum of EUR 90,000 a year", 2},
 	}
@@ -679,7 +681,7 @@ func TestUnmetRequiredRequirementsCapFitAtWeak(t *testing.T) {
 		score     int
 		bucket    string
 	}{
-		{"no required requirement met", []candidate.ConfirmedFact{{Text: "Licensed crane operator"}, {Text: "Underwater welding certificate"}}, 40, "Weak"},
+		{"no required requirement met", []candidate.ConfirmedFact{{Text: "Licensed crane operator"}, {Text: "Underwater welding certificate"}}, 34, "Weak"},
 		{"half of the required requirements met", []candidate.ConfirmedFact{{Text: "Licensed crane operator", Have: true}, {Text: "Underwater welding certificate"}}, 88, "Strong"},
 	}
 	for _, c := range cases {
@@ -690,11 +692,18 @@ func TestUnmetRequiredRequirementsCapFitAtWeak(t *testing.T) {
 			if f.Score != c.score || f.Bucket != c.bucket || f.Broken {
 				t.Errorf("got %d %s broken %v, want %d %s not broken", f.Score, f.Bucket, f.Broken, c.score, c.bucket)
 			}
-			if c.score == fit.CapWeak && (len(f.Reasons) == 0 || f.Reasons[0] != "2 of the requirements are not met") {
+			if c.score < fit.CapWeak && (len(f.Reasons) == 0 || f.Reasons[0] != "2 of the requirements are not met") {
 				t.Errorf("reasons %q, want the unmet requirements first", f.Reasons)
 			}
 		})
 	}
+	t.Run("with a place outside the work authorizations too, the place is left out of the mean", func(t *testing.T) {
+		p, v := matchingConditions()
+		p.Confirmed, v.Requirements, v.Locations, p.Authorizations = cases[0].confirmed, reqs, []string{"United States"}, []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}
+		if f := fit.Score(p, v, rules()); f.Score != 33 {
+			t.Errorf("got %d (reasons %q)", f.Score, f.Reasons)
+		}
+	})
 }
 
 func TestRequiredRequirementsWithoutVerdictKeepFitBelowStrong(t *testing.T) {
@@ -732,7 +741,7 @@ func TestSkillMissingFromMyDataCountsAsNotHad(t *testing.T) {
 		verdict string
 		reason  string
 	}{
-		{"both skills missing from My data", nil, nil, fit.CapWeak, "?", "2 of the requirements are not met"},
+		{"both skills missing from My data", nil, nil, 32, "?", "2 of the requirements are not met"},
 		{"both skills listed at Proficient", []candidate.Skill{{Name: "Kafka", Level: "Proficient"}, {Name: "Redis", Level: "Proficient"}}, nil, 100, "✓", ""},
 		{"both skills assumed from experience", nil, []candidate.Experience{{Company: "Acme", Title: "Engineer", Start: "2018-01", End: "2023-12", Skills: []string{"Kafka", "Redis"}}}, 100, "✓", ""},
 		{"both skills listed without a level", []candidate.Skill{{Name: "Kafka"}, {Name: "Redis"}}, nil, fit.CapUnmarked, "?", "Required requirements are not checked yet"},
@@ -770,7 +779,7 @@ func TestMostlyUnfamiliarRequiredLinesCapFit(t *testing.T) {
 		me    candidate.MeData
 		score int
 	}{
-		{"none of the rare words in My data", rare, candidate.MeData{}, fit.CapWeak},
+		{"none of the rare words in My data", rare, candidate.MeData{}, 38},
 		{"an experience summary names two of them", rare, candidate.MeData{Experience: []candidate.Experience{{Company: "Acme", Title: "Engineer", Summary: "Built Zephyrix and Quorvane services"}}}, fit.CapUnmarked},
 		{"one rare line beside common ones", []string{rare[0], "Excellent written communication", "Attention to detail"}, candidate.MeData{}, fit.CapUnmarked},
 		{"two rare lines beside three held skills", []string{rare[0], rare[1], "Experience with Kafka", "Experience with Redis", "Experience with PostgreSQL"}, candidate.MeData{Skills: held}, 100},
@@ -786,7 +795,7 @@ func TestMostlyUnfamiliarRequiredLinesCapFit(t *testing.T) {
 			if f.Score != c.score {
 				t.Errorf("score %d, want %d (reasons %q)", f.Score, c.score, f.Reasons)
 			}
-			if c.score == fit.CapWeak && !slices.Contains(f.Reasons, "3 required requirements are not met or not in My data") {
+			if c.score < fit.CapWeak && !slices.Contains(f.Reasons, "3 required requirements are not met or not in My data") {
 				t.Errorf("reasons %q, want the unfamiliar lines named", f.Reasons)
 			}
 			for _, l := range f.Requirements {

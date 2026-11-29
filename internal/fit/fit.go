@@ -246,6 +246,9 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 	}
 	weak = append(weak, reqWhy)
 	capAt, base, second := reqCap, -1.0, false
+	if reqCap == CapWeak {
+		capAt, base = 100, 0
+	}
 	for _, c := range Comparers {
 		s := strictnessOf(c.Name())
 		cr := Criterion{Name: c.Name(), Weight: r.Weights[c.Name()], Strictness: s, Verdict: c.Compare(v, p, s)}
@@ -318,8 +321,8 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 		if den > base {
 			share = num / (den - base)
 		}
-		if base >= 0 {
-			f.Score = min(capAt, int(math.Round(CapBroken+(CapWeak-CapBroken)*share)))
+		if base >= 0 && !second {
+			f.Score = min(capAt, int(math.Round(min(100*share, CapBroken+(CapWeak-CapBroken)*share))))
 		} else if den > 0 {
 			f.Score = min(capAt, int(math.Round(num/den*100)))
 		}
