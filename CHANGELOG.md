@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- A question about a place (location, city, country) is answered from My data only with your location, city or country, so a model slip no longer puts your current employer into it; without them it says "Not in My data".
 - A tool you lack counts as close when you hold another of its kind: a vacancy asking for MySQL is ≈ (half met) for a user with PostgreSQL, GCP for a user with AWS, also when you marked the asked one as not had; 17 families of tools (clouds, databases, warehouses, frameworks, message brokers, infrastructure as code, CI/CD, observability, AI coding tools, LLM APIs, vector stores, BI, test frameworks, orchestrators, CRM, blockchains), and none of programming languages.
 - A closed posting's Application page says it can't be applied to, offers Remove from Shortlist and Open employer site, and no longer offers Continue or Apply directly.
 - The Shortlist checks of vacancies in Shortlist that are missing or out of date now run in the background after Fit is recomputed (after an analysis, a change of goals, My data or evidence documents, and at start), once Fit has been quiet for at least two minutes (checked every five minutes) so a run of edits costs one round of checks, so they are ready when a vacancy is opened; this costs the model calls at once instead of at the next opening, within the daily limit, and a failed check still waits for Retry.

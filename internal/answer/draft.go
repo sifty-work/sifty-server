@@ -101,6 +101,9 @@ func settle(reply draftReply, fields []formread.Field, k Known, given haystack, 
 }
 
 func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answer, bool) {
+	if r.Use != "" && !slices.Contains(vocab.place, " "+r.Use+" ") && (fl.Kind == "location" || containsAny(" "+text.Key(fl.Label)+" ", vocab.place)) {
+		return Answer{Note: noteNotInMyData}, true
+	}
 	if vals := k.Values[r.Use]; r.Use != "" && len(vals) > 0 && !vocab.sensitive[r.Use] && !isChoice(fl.Kind, fl.Options) && fl.Kind != formread.KindYesNo {
 		return fromMyData(fl, r.Use, vals, ""), true
 	}

@@ -21,6 +21,7 @@ var vocab = func() (v struct {
 	leads       []string
 	consent     []string
 	residence   []string
+	place       []string
 	sensitive   map[string]bool
 	drafted     map[string]bool
 	ethnicity   []string
@@ -32,6 +33,7 @@ var vocab = func() (v struct {
 		Leads            []string
 		Consent          []string
 		Residence        []string
+		Place            []string
 		Sensitive        []string
 		Drafted          []string
 		EthnicityOptions []string `yaml:"ethnicity_options"`
@@ -64,7 +66,7 @@ var vocab = func() (v struct {
 	for key, list := range raw.Contains {
 		v.contains[key] = norms(list)
 	}
-	v.leads, v.consent, v.residence = norms(raw.Leads), norms(raw.Consent), norms(raw.Residence)
+	v.leads, v.consent, v.residence, v.place = norms(raw.Leads), norms(raw.Consent), norms(raw.Residence), norms(raw.Place)
 	v.ethnicity, v.raceOptions = norms(raw.EthnicityOptions), norms(raw.RaceOptions)
 	v.sensitive, v.drafted = map[string]bool{}, map[string]bool{}
 	for _, k := range raw.Sensitive {

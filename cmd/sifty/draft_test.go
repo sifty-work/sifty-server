@@ -299,3 +299,42 @@ func TestDraftingUsesTheEmployersLongerVacancyTextAsPlainText(t *testing.T) {
 		}
 	}
 }
+
+type namesFields struct{}
+
+func (namesFields) Complete(_ context.Context, r models.Request) (models.Response, error) {
+	if !strings.Contains(r.Prompt, "\nQUESTIONS\n") {
+		return models.Response{Text: `{"answers":[]}`}, nil
+	}
+	return models.Response{Text: `{"answers":[
+{"key":"workplace","values":[],"asks":[],"sources":[],"note":"","use":"current_company"},
+{"key":"workcity","values":[],"asks":[],"sources":[],"note":"","use":"current_company"},
+{"key":"relocate","values":[],"asks":[],"sources":[],"note":"","use":"city"}]}`}, nil
+}
+
+const placeForm = `{"data":{"jobPosting":{"applicationForm":{"sections":[{"fieldEntries":[
+{"id":"e1","field":{"path":"workplace","title":"Anticipated Work Location (City, Country)","type":"Location"},"isRequired":true,"isHidden":null},
+{"id":"e2","field":{"path":"workcity","title":"Preferred city of work","type":"String"},"isRequired":false,"isHidden":null},
+{"id":"e3","field":{"path":"relocate","title":"Which city would you relocate to?","type":"String"},"isRequired":false,"isHidden":null}
+]}]}}}}`
+
+func TestPlaceQuestionTakesOnlyAPlaceFieldOfMyData(t *testing.T) {
+	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", namesFields{})
+	f.site.answer(200, placeForm)
+	f.send(t, http.MethodPatch, "/api/me", map[string]any{
+		"experience":      []map[string]any{{"company": "Quillworks", "title": "Engineer", "start": "2020-01", "current": true}},
+		"currentLocation": map[string]any{"city": "Lisbon", "country": "Portugal"},
+	})
+	f.shortlist(t)
+	f.settled(t)
+
+	for _, key := range []string{"workplace", "workcity"} {
+		fl := f.field(t, key)
+		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "Not in My data" {
+			t.Errorf("%s = %v, want no answer and the note Not in My data", key, fl)
+		}
+	}
+	if fl := f.field(t, "relocate"); fl == nil || fmt.Sprint(fl["values"]) != "[Lisbon]" || fl["source"] != "my_data" {
+		t.Errorf("relocate = %v, want the city from My data", fl)
+	}
+}
