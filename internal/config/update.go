@@ -84,6 +84,28 @@ func (s *Store) Update(fn func(c *Config) error) error {
 	return nil
 }
 
+func (s *Store) Replace(text string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if strings.TrimSpace(text) == "" {
+		return nil, apperr.Invalid{Message: "The settings file is empty."}
+	}
+	cfg, unknown, err := parse([]byte(text))
+	if err != nil {
+		return nil, apperr.Invalid{Message: RefusalSentence(err)}
+	}
+	if _, statErr := os.Stat(s.path); statErr == nil {
+		if err := writeBackup(s.path, []byte(text)); err != nil {
+			return nil, fmt.Errorf("writing backup: %w", err)
+		}
+	}
+	if err := AtomicWrite(s.path, []byte(text)); err != nil {
+		return nil, fmt.Errorf("writing settings: %w", err)
+	}
+	s.cfg = cfg
+	return unknown, nil
+}
+
 func applyDiff(root *yaml.Node, old, new Config) {
 	if old.Port != new.Port {
 		setScalar(root, "port", fmt.Sprintf("%d", new.Port), "!!int")
@@ -318,8 +340,7 @@ func makeSourceNode(s SourceConfig) *yaml.Node {
 }
 
 func writeBackup(settingsPath string, data []byte) error {
-	dir := filepath.Dir(settingsPath)
-	backupDir := filepath.Join(dir, "backups")
+	backupDir := backupsDir(settingsPath)
 	if err := os.MkdirAll(backupDir, 0700); err != nil {
 		return err
 	}

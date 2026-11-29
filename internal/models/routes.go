@@ -147,6 +147,39 @@ func PatchModelsHandler(gate *Gate, changed func()) func(*http.Request, modelsPa
 	}
 }
 
+type settingsFile struct {
+	Text    string `json:"text"`
+	Backups string `json:"backups"`
+	Ignored string `json:"ignored,omitempty"`
+}
+
+type settingsFilePut struct {
+	Text string `json:"text"`
+}
+
+func SettingsFileHandler(gate *Gate) func(*http.Request, struct{}) (settingsFile, error) {
+	return func(*http.Request, struct{}) (settingsFile, error) {
+		text, err := gate.Store().Text()
+		return settingsFile{Text: text, Backups: gate.Store().BackupsDir()}, err
+	}
+}
+
+func PutSettingsFileHandler(gate *Gate, changed func()) func(*http.Request, settingsFilePut) (settingsFile, error) {
+	return func(_ *http.Request, req settingsFilePut) (settingsFile, error) {
+		store := gate.Store()
+		before := store.Get().Providers
+		unknown, err := store.Replace(req.Text)
+		if err != nil {
+			return settingsFile{}, err
+		}
+		gate.forgetChanged(before, store.Get().Providers)
+		if changed != nil {
+			changed()
+		}
+		return settingsFile{Text: req.Text, Backups: store.BackupsDir(), Ignored: config.IgnoredSentence(unknown)}, nil
+	}
+}
+
 type secretView struct {
 	Name      string   `json:"name"`
 	Providers []string `json:"providers"`

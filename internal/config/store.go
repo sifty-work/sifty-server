@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,11 +36,7 @@ func Open(path string) (*Store, OpenResult, error) {
 	if err == nil {
 		return &Store{path: path, cfg: cfg}, OpenResult{Unknown: unknown}, nil
 	}
-	result := OpenResult{Err: err.Error()}
-	var invalid notSettingsFile
-	if errors.As(err, &invalid) {
-		result.Err = NotSettingsFileSentence
-	}
+	result := OpenResult{Err: RefusalSentence(err)}
 	moved := false
 	if b := path + ".broken-" + time.Now().UTC().Format("20060102T150405"); os.Rename(path, b) == nil {
 		result.Broken = filepath.Base(b)
@@ -56,12 +51,12 @@ func Open(path string) (*Store, OpenResult, error) {
 }
 
 func restoreSettings(settingsPath string) (Config, []byte, string) {
-	dataDir := filepath.Dir(settingsPath)
-	entries, _ := os.ReadDir(filepath.Join(dataDir, "backups"))
+	dir := backupsDir(settingsPath)
+	entries, _ := os.ReadDir(dir)
 	var paths []string
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasPrefix(e.Name(), "sifty-") && strings.HasSuffix(e.Name(), ".yaml") {
-			paths = append(paths, filepath.Join(dataDir, "backups", e.Name()))
+			paths = append(paths, filepath.Join(dir, e.Name()))
 		}
 	}
 	sort.Strings(paths)
@@ -79,4 +74,18 @@ func (s *Store) Get() Config {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.cfg
+}
+
+func (s *Store) Text() (string, error) {
+	data, err := os.ReadFile(s.path)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return string(data), err
+}
+
+func (s *Store) BackupsDir() string { return backupsDir(s.path) }
+
+func backupsDir(settingsPath string) string {
+	return filepath.Join(filepath.Dir(settingsPath), "backups")
 }

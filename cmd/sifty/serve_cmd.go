@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -106,7 +105,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		recovered = append(recovered, server.RecoveredFile{File: "sifty.yaml", Text: settingsRecoveryText(cfgResult)})
 	}
 	if len(cfgResult.Unknown) > 0 {
-		recovered = append(recovered, server.RecoveredFile{File: "sifty.yaml", Text: "Your settings file has settings this version does not use; they were ignored: " + strings.Join(cfgResult.Unknown, ", ") + "."})
+		recovered = append(recovered, server.RecoveredFile{File: "sifty.yaml", Text: config.IgnoredSentence(cfgResult.Unknown)})
 	}
 
 	if brokenSite, siteErr := source.LoadSites(filepath.Join(dataDir, "vocab", "sites.yaml")); siteErr != nil {

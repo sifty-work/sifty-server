@@ -375,6 +375,16 @@ func (g *Gate) forgetKey(name string) {
 	}
 }
 
+func (g *Gate) forgetChanged(old, cur map[string]config.ProviderConfig) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for name, pc := range old {
+		if cur[name] != pc {
+			delete(g.entries, name)
+		}
+	}
+}
+
 func (g *Gate) Status() *ModelsStatus {
 	cfg := g.store.Get()
 	providers := make(map[string]ProviderState, len(cfg.Providers))

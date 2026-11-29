@@ -2442,6 +2442,25 @@ components:
             required:
                 - keys
             type: object
+        settingsFile:
+            properties:
+                backups:
+                    type: string
+                ignored:
+                    type: string
+                text:
+                    type: string
+            required:
+                - text
+                - backups
+            type: object
+        settingsFilePut:
+            properties:
+                text:
+                    type: string
+            required:
+                - text
+            type: object
         toggleSourceReq:
             properties:
                 enabled:
@@ -3297,6 +3316,35 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/secretsResp'
+                    description: OK
+    /api/settings/file:
+        get:
+            operationId: getApiSettingsFile
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/settingsFile'
+                    description: OK
+        put:
+            operationId: putApiSettingsFile
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/settingsFilePut'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/settingsFile'
                     description: OK
     /api/sources:
         delete:

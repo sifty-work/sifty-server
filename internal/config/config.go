@@ -230,6 +230,21 @@ func (e notSettingsFile) Error() string { return "settings file is not valid: " 
 
 func (e notSettingsFile) Unwrap() error { return e.cause }
 
+func RefusalSentence(err error) string {
+	var invalid notSettingsFile
+	if errors.As(err, &invalid) {
+		return NotSettingsFileSentence
+	}
+	return err.Error()
+}
+
+func IgnoredSentence(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	return "Your settings file has settings this version does not use; they were ignored: " + strings.Join(keys, ", ") + "."
+}
+
 func parse(data []byte) (Config, []string, error) {
 	c := Defaults()
 
