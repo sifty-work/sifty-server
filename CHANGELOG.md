@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Settings: the Sources and Vacancy page sections are laid out in titled bands, the sites are a list with a switch and a remove icon, a switched-off site shows "Paused", the vacancy page facts use a two-way choice, and the "Facts" item is named "Vacancy page".
 - Shortlist checks run one at a time and the check of the vacancy you opened last goes first, so paging through Shortlist no longer leaves the vacancy in front of you waiting behind earlier ones.
 - On the Application page, when the extension can fill the form, step 1's button is "Continue & fill form": it fills the form at once, without a second press on the Fill the form step; a fill that fails shows its reason on that step.
 - The Application page lists the answers filled from My data beside the open questions, so they are shown as rows of "Sifty's assumptions" and counted with the rest.
