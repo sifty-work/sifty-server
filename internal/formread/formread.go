@@ -29,6 +29,7 @@ type Field struct {
 	Ready    bool      `json:"ready"`
 	Revision int64     `json:"revision"`
 	Removed  bool      `json:"removed,omitempty"`
+	Changed  bool      `json:"changed,omitempty"`
 	Versions []Version `json:"versions"`
 	Version  int       `json:"version"`
 	Limit    int       `json:"limit,omitempty"`

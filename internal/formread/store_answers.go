@@ -97,7 +97,7 @@ func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Fiel
 	for _, f := range fields {
 		values, asks, sources := encode(f.Values), encode(f.Asks), encode(f.Sources)
 		res, err := tx.ExecContext(ctx,
-			`UPDATE application_field SET answer=?, source=?, note=?, asks=?, sources=?, ready=0, revision=revision+1
+			`UPDATE application_field SET answer=?, source=?, note=?, asks=?, sources=?, ready=0, changed=0, revision=revision+1
 			 WHERE form=? AND key=? AND source<>? AND (answer<>? OR source<>? OR note<>? OR asks<>? OR sources<>?)`,
 			values, f.Source, f.Note, asks, sources, form, f.ID, SourceUser, values, f.Source, f.Note, asks, sources)
 		if err != nil {
@@ -133,7 +133,7 @@ func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, value
 
 func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source, asks, sources string, revision int64) error {
 	res, err := tx.ExecContext(ctx,
-		`UPDATE application_field SET answer=?, source=?, note='', asks=?, sources=?, ready=0, revision=revision+1
+		`UPDATE application_field SET answer=?, source=?, note='', asks=?, sources=?, ready=0, changed=0, revision=revision+1
 		 WHERE form=? AND key=? AND revision=?`,
 		encoded, source, asks, sources, vacancy, key, revision)
 	if err != nil {
@@ -147,8 +147,8 @@ func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source, 
 
 func SetReady(ctx context.Context, database *db.DB, vacancy int64, key string, ready bool, revision int64) error {
 	res, err := database.ExecContext(ctx,
-		`UPDATE application_field SET ready=(? AND answer<>'[]') WHERE form=? AND key=? AND revision=?`,
-		ready, vacancy, key, revision)
+		`UPDATE application_field SET ready=(? AND answer<>'[]'), changed=changed AND NOT ? WHERE form=? AND key=? AND revision=?`,
+		ready, ready, vacancy, key, revision)
 	if err != nil {
 		return err
 	}

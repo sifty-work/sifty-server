@@ -66,7 +66,7 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 		return Stored{}, false, fmt.Errorf("formread: load: %w", err)
 	}
 	rows, err := database.QueryContext(ctx,
-		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision, removed FROM application_field WHERE form=? ORDER BY position`, vacancy)
+		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision, removed, changed FROM application_field WHERE form=? ORDER BY position`, vacancy)
 	if err != nil {
 		return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 	}
@@ -74,7 +74,7 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 	for rows.Next() {
 		var f Field
 		var options, values, asks, sources string
-		if err := rows.Scan(&f.ID, &f.Label, &f.Kind, &f.Required, &options, &values, &f.Source, &f.Note, &asks, &sources, &f.Ready, &f.Revision, &f.Removed); err != nil {
+		if err := rows.Scan(&f.ID, &f.Label, &f.Kind, &f.Required, &options, &values, &f.Source, &f.Note, &asks, &sources, &f.Ready, &f.Revision, &f.Removed, &f.Changed); err != nil {
 			return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 		}
 		if err := errors.Join(json.Unmarshal([]byte(options), &f.Options), json.Unmarshal([]byte(values), &f.Values), json.Unmarshal([]byte(asks), &f.Asks), json.Unmarshal([]byte(sources), &f.Sources)); err != nil {
@@ -123,6 +123,8 @@ func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, re
 	return tx.Commit()
 }
 
+const requirementsChanged = "answer<>'[]' AND (kind<>excluded.kind OR required<>excluded.required OR options<>excluded.options)"
+
 func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) error {
 	old := map[string]string{}
 	rows, err := tx.QueryContext(ctx, `SELECT key, label FROM application_field WHERE form=?`, vacancy)
@@ -157,7 +159,8 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 		options, _ := json.Marshal(append([]string{}, field.Options...))
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO application_field (form, key, position, label, kind, required, options) VALUES (?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT(form, key) DO UPDATE SET position=excluded.position, label=excluded.label, kind=excluded.kind, required=excluded.required, options=excluded.options, removed=0`,
+			 ON CONFLICT(form, key) DO UPDATE SET position=excluded.position, label=excluded.label, kind=excluded.kind, required=excluded.required, options=excluded.options, removed=0,
+			 changed=changed OR (`+requirementsChanged+`), ready=ready AND NOT (`+requirementsChanged+`)`,
 			vacancy, keys[i], i, field.Label, field.Kind, field.Required, string(options)); err != nil {
 			return err
 		}

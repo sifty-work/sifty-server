@@ -1,0 +1,1 @@
+ALTER TABLE application_field ADD COLUMN changed INTEGER NOT NULL DEFAULT 0;
