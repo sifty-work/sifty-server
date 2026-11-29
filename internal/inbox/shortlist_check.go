@@ -75,17 +75,19 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	failed := cs.jobState == "failed" || cs.jobState == "interrupted"
 	owed := stage == string(StageShortlist) || cs.have
 	cs.shown = cs.have || (owed && !cs.current)
-	if cs.current || !owed || enqueue == nil || active || (failed && !force) {
+	if cs.current || !owed || enqueue == nil || cs.jobState == "running" || (failed && !force) {
 		return cs, nil
 	}
 	id, err := enqueue(shortlistcheck.Kind, subject)
 	var explained runner.Explained
 	switch {
 	case errors.As(err, &explained):
-		cs.refused = explained.Sentence()
+		if !active {
+			cs.refused = explained.Sentence()
+		}
 	case err != nil:
 		return cs, err
-	default:
+	case !active:
 		cs.jobID, cs.jobState, cs.jobError = id, "queued", ""
 	}
 	return cs, nil

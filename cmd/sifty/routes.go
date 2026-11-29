@@ -18,6 +18,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
+	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
@@ -62,9 +63,13 @@ func registerAllRoutes(
 		if r == nil {
 			return 0, nil
 		}
-		if id, ok, err := r.AdoptInterrupted(s.Kind, s.Subject); err != nil {
+		id, adopted, err := r.AdoptInterrupted(s.Kind, s.Subject)
+		switch {
+		case err != nil:
 			return 0, err
-		} else if ok {
+		case s.Kind == shortlistcheck.Kind:
+			return r.PlaceFirst(s)
+		case adopted:
 			return id, nil
 		}
 		return r.Enqueue(s)

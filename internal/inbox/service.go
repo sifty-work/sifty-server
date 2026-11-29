@@ -101,7 +101,7 @@ func reqText(state string, analysed, inAnalysisSet bool) string {
 func queryAnalysisSet(ctx context.Context, database *db.DB) (map[int64]bool, []int64, error) {
 	rows, err := database.QueryContext(ctx,
 		`SELECT id, kind, subject FROM job WHERE kind IN ('analyze_vacancy','shortlist_check') AND state IN ('queued','running')
-		 ORDER BY priority DESC, created ASC, id ASC`)
+		 ORDER BY (state='running') DESC, priority DESC, created ASC, id ASC`)
 	if err != nil {
 		return nil, nil, fmt.Errorf("inbox: analysis set: %w", err)
 	}

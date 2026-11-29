@@ -475,3 +475,71 @@ work: {reading: paidbox, shortlist_check: paidbox, preparation: paidbox}
 		t.Errorf("paid provider received %d requests, want 0", n)
 	}
 }
+
+func TestCheckOfTheVacancyOpenedLastRunsNext(t *testing.T) {
+	f := newCheckFix(t, checkOpts{idle: true})
+	ids := map[string]int64{"alpha": f.vacancy}
+	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Requirement of alpha")
+	for _, name := range []string{"beta", "gamma"} {
+		ids[name] = insertFullVacancy(t, f.d, "https://jobs.example.com/"+name, "Role "+name, "Company "+name)
+		seedFacts(t, f.d, ids[name], "2026-01-01T00:00:00Z", "Requirement of "+name)
+	}
+	for _, name := range []string{"alpha", "beta", "gamma"} {
+		f.send(t, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", ids[name]), map[string]any{"profile": 1, "from": "inbox", "to": "shortlist"})
+	}
+	ts := f.clock.Now().UTC().Format(time.RFC3339)
+	if _, err := f.d.Exec(`UPDATE job SET not_before=? WHERE kind='shortlist_check'`, f.clock.Now().Add(time.Hour).UTC().Format(time.RFC3339)); err != nil {
+		t.Fatalf("delay checks: %v", err)
+	}
+	if _, err := f.d.Exec(`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, created, updated)
+		VALUES ('shortlist_check', '1/999', 0, 'running', 1, ?, '{}', '', ?, ?)`, ts, ts, ts); err != nil {
+		t.Fatalf("insert running check: %v", err)
+	}
+	var state string
+	for _, name := range []string{"gamma", "beta"} {
+		out, status := apiGet(t, f.base, fmt.Sprintf("/api/vacancies/%d?profile=1", ids[name]))
+		if status != http.StatusOK {
+			t.Fatalf("GET vacancy %s: status %d", name, status)
+		}
+		c, _ := out["check"].(map[string]any)
+		state, _ = c["state"].(string)
+	}
+	if state != "Waiting for the model: 1 ahead" {
+		t.Errorf("state of the check opened last = %q, want one ahead", state)
+	}
+
+	f.d.Exec(`UPDATE job SET state='done' WHERE subject='1/999'`)
+	for _, name := range []string{"beta", "gamma", "alpha"} {
+		f.fm.AddReply(checkReply(map[string]string{"requirement": "Requirement of " + name, "verdict": "met", "reason": "The candidate lists German at C1.", "excerpt": "German (C1)"}))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go f.r.Start(ctx)
+	waitFor(t, 5*time.Second, func() bool {
+		var n int
+		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='shortlist_check' AND state='done' AND subject=?`, fmt.Sprintf("1/%d", ids["beta"])).Scan(&n)
+		return n == 1
+	})
+	if n := len(f.fm.Calls()); n != 1 {
+		t.Fatalf("model calls before the delay passed = %d, want 1", n)
+	}
+	f.clock.Advance(2 * time.Hour)
+	f.r.Wake()
+	waitFor(t, 5*time.Second, func() bool { return len(f.fm.Calls()) >= 3 })
+	f.idle(t)
+
+	var order []string
+	for _, c := range f.fm.Calls() {
+		for _, name := range []string{"alpha", "beta", "gamma"} {
+			if strings.Contains(c.Prompt, "Requirement of "+name) {
+				order = append(order, name)
+			}
+		}
+	}
+	if want := []string{"beta", "gamma", "alpha"}; !reflect.DeepEqual(order, want) {
+		t.Errorf("the model was asked about %v, want %v", order, want)
+	}
+	if n := len(f.fm.Calls()); n != 3 {
+		t.Errorf("model calls = %d, want 3", n)
+	}
+}

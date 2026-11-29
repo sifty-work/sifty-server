@@ -58,17 +58,6 @@ func (rd *reading) opened(ctx context.Context, vacancy int64) error {
 	if err != nil || !needed {
 		return err
 	}
-	for _, j := range rd.runner.Active(analysis.ReadKind) {
-		if j.Subject != subject {
-			continue
-		}
-		if j.State != "queued" || j.Priority >= analysis.OpenedPriority {
-			return nil
-		}
-		if err := rd.runner.Cancel(j.ID); err != nil {
-			return err
-		}
-	}
-	_, err = rd.runner.Enqueue(runner.Spec{Kind: analysis.ReadKind, Subject: subject, Priority: analysis.OpenedPriority})
+	_, err = rd.runner.PlaceFirst(runner.Spec{Kind: analysis.ReadKind, Subject: subject, Priority: analysis.OpenedPriority})
 	return err
 }

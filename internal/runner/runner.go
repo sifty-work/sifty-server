@@ -89,8 +89,9 @@ func (j *Job) SaveParams(ctx context.Context, params json.RawMessage) error {
 func (r *Runner) AdoptInterrupted(kind, subject string) (int64, bool, error) {
 	var id int64
 	err := r.db.QueryRow(
-		`SELECT id FROM job WHERE kind=? AND subject=? AND (state IN ('interrupted','cancelled') OR (state='failed' AND params IS NOT NULL)) ORDER BY id DESC LIMIT 1`,
-		kind, subject,
+		`SELECT id FROM job WHERE kind=? AND subject=? AND (state IN ('interrupted','cancelled') OR (state='failed' AND params IS NOT NULL))
+		 AND NOT EXISTS (SELECT 1 FROM job WHERE kind=? AND subject=? AND state IN ('queued','running')) ORDER BY id DESC LIMIT 1`,
+		kind, subject, kind, subject,
 	).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
@@ -276,6 +277,30 @@ func (r *Runner) Start(ctx context.Context) error {
 
 func (r *Runner) Enqueue(s Spec) (int64, error) {
 	return r.enqueue(s, `'queued','running'`)
+}
+
+func (r *Runner) PlaceFirst(s Spec) (int64, error) {
+	var top int
+	err := r.db.QueryRow(
+		`SELECT COALESCE(MAX(priority), -1) + 1 FROM job WHERE kind=? AND subject!=? AND state IN ('queued','running')`, s.Kind, s.Subject,
+	).Scan(&top)
+	if err != nil {
+		return 0, fmt.Errorf("runner: place first: %w", err)
+	}
+	s.Priority = max(s.Priority, top)
+	now := r.now().UTC().Format(time.RFC3339)
+	id, err := r.Enqueue(s)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.db.Exec(
+		`UPDATE job SET priority=?, not_before=MIN(not_before, ?), updated=? WHERE id=? AND state='queued' AND priority<?`,
+		s.Priority, now, now, id, s.Priority,
+	); err != nil {
+		return 0, fmt.Errorf("runner: place first: %w", err)
+	}
+	r.signal()
+	return id, nil
 }
 
 func (r *Runner) enqueue(s Spec, states string) (int64, error) {

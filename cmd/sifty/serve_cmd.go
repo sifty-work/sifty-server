@@ -472,6 +472,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name:   shortlistcheck.Kind,
 		Resume: true,
+		Serial: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
 			return runShortlistCheck(runCtx, j, database,
 				func(vid int64) models.Model {
