@@ -51,6 +51,11 @@ func derivedVersion(hand int) int {
 	for _, data := range [][]byte{conditionsYAML, keyFactsYAML, sectionsYAML, wordsYAML, places.VocabBytes, skills.VocabBytes} {
 		sum = crc32.Update(sum, crc32.IEEETable, data)
 	}
+	if HostRoles.Pairs != nil {
+		for _, p := range HostRoles.Pairs() {
+			sum = crc32.Update(sum, crc32.IEEETable, []byte(p+"\n"))
+		}
+	}
 	return hand<<32 | int(sum)
 }
 

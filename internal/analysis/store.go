@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -76,15 +74,12 @@ func enqueueNew(r *runner.Runner, kind string, subjects []string) error {
 	return nil
 }
 
-var employerHosts = func() []string {
-	var v struct {
-		EmployerHosts []string `yaml:"employer_hosts"`
-	}
-	if err := yaml.Unmarshal(conditionsYAML, &v); err != nil {
-		panic("analysis: load conditions.yaml: " + err.Error())
-	}
-	return v.EmployerHosts
-}()
+type Roles struct {
+	Of    func(host string) string
+	Pairs func() []string
+}
+
+var HostRoles Roles
 
 func hostOf(raw string) string {
 	u, err := url.Parse(raw)
@@ -96,13 +91,12 @@ func hostOf(raw string) string {
 
 func originOf(address, apply string) facts.Origin {
 	host := hostOf(address)
-	if host != "" && host == hostOf(apply) {
-		return facts.Employer
+	role := ""
+	if HostRoles.Of != nil {
+		role = HostRoles.Of(host)
 	}
-	for _, h := range employerHosts {
-		if host == h || strings.HasSuffix(host, "."+h) {
-			return facts.Employer
-		}
+	if role == "ats" || role == "" && host != "" && host == hostOf(apply) {
+		return facts.Employer
 	}
 	return facts.Aggregator
 }

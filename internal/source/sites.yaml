@@ -42,3 +42,19 @@ sites:
   - host: app.usebraintrust.com
     module: braintrust
     list_address: https://app.usebraintrust.com/api/jobs/
+  - {host: greenhouse.io, role: ats}
+  - {host: lever.co, role: ats}
+  - {host: ashbyhq.com, role: ats}
+  - {host: workable.com, role: ats}
+  - {host: gem.com, role: ats}
+  - {host: linkedin.com, role: aggregator}
+  - {host: indeed.com, role: aggregator}
+  - {host: glassdoor.com, role: aggregator}
+  - {host: wellfound.com, role: aggregator}
+  - {host: otta.com, role: aggregator}
+  - {host: builtin.com, role: aggregator}
+  - {host: ziprecruiter.com, role: aggregator}
+  - {host: angel.co, role: aggregator}
+  - {host: remoteok.com, role: aggregator}
+  - {host: remotive.com, role: aggregator}
+  - {host: cryptojobslist.com, role: aggregator}

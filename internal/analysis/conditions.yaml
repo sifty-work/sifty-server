@@ -32,7 +32,6 @@ languages:
   Thai: []
   Indonesian: []
 proficiency: [fließend, fließende, fliessend, fliessende, verhandlungssicher, verhandlungssichere, verhandlungssicheres, stilsicher, stilsichere, sprachkenntnisse, muttersprache, muttersprachlich, muttersprachliche, fundierte, sehr gute, in wort und schrift, fluido, fluida, nativo, nativa, avanzado, avanzada, competenze linguistiche, conoscenza, madrelingua, fluente, ottima, ottimo, buona, lingua, lingue, gute, gutes, sehr gutes, required, necessary, mandatory, hablado, escrito, nivel alto, dominio, near native, language skills, speak, speaking, spoken, written, working language, communication, fluent, fluency, proficient, proficiency, native, bilingual, written and spoken, spoken and written, verbal, command of, business level, business-level, working knowledge, excellent, strong, good, advanced, C1, C2, B2]
-employer_hosts: [greenhouse.io, lever.co, ashbyhq.com, workable.com]
 engagement:
   contract_heads: [contract, contractor, temporary, interim, fractional, freelancer]
   contract_nouns: [contract, position, role, basis, opportunity, job, engagement, assignment, work, arrangement, to hire, to-hire]

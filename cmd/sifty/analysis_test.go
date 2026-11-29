@@ -19,10 +19,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/skills"
+	"github.com/sifty-works/sifty-server/internal/source"
 )
 
 func TestAnalysisSavesFactsWithoutModelCall(t *testing.T) {
@@ -223,5 +225,51 @@ func TestVacancyIsAnalysedAgainWhenTheDataTheWorkersReadChanges(t *testing.T) {
 	skills.VocabBytes = original
 	if n := pending(); n != 0 {
 		t.Errorf("pending after the vocabulary was restored = %d, want 0", n)
+	}
+}
+
+func TestOriginFollowsTheRoleOfTheHost(t *testing.T) {
+	d := openTestDB(t)
+	cat := catalog.New(d, time.Now)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, url, apply string
+		want             facts.Origin
+	}{
+		{"hiring system host", "https://jobs.gem.com/acme-labs/abc123", "", facts.Employer},
+		{"collected aggregator", "https://weworkremotely.com/remote-jobs/acme-engineer", "https://careers.acme-labs.example/jobs/1", facts.Aggregator},
+		{"collected aggregator with its own apply address", "https://weworkremotely.com/remote-jobs/acme-designer", "https://weworkremotely.com/remote-jobs/acme-designer/apply", facts.Aggregator},
+		{"host in no list with its own apply address", "https://jobs.acme-labs.example/1", "https://jobs.acme-labs.example/1/apply", facts.Employer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, _, err := cat.Upsert(ctx, listing.Posting{
+				URL: tc.url, Title: "Platform Engineer " + tc.name, Company: "Acme Labs " + tc.name, TextState: listing.TextFull,
+				Text: "<p>Fully remote. Salary: $100k - $120k per year.</p>",
+			}, "src")
+			if err != nil {
+				t.Fatalf("upsert: %v", err)
+			}
+			if _, err := d.Exec(`UPDATE vacancy SET apply_url=? WHERE id=?`, tc.apply, id); err != nil {
+				t.Fatalf("set apply address: %v", err)
+			}
+			if err := analysis.Analyse(ctx, d, loadForAnalysis(d), id, 1); err != nil {
+				t.Fatalf("analyse: %v", err)
+			}
+			var got string
+			if err := d.QueryRow(`SELECT origin FROM fact WHERE vacancy=? AND kind=? LIMIT 1`, id, facts.Analysed).Scan(&got); err != nil {
+				t.Fatalf("read origin: %v", err)
+			}
+			if got != string(tc.want) {
+				t.Errorf("origin = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEveryFormHostIsAnApplicantTrackingSystem(t *testing.T) {
+	for host := range formread.Embedded() {
+		if role := source.Role(host); role != "ats" {
+			t.Errorf("role of %s = %q, want ats", host, role)
+		}
 	}
 }

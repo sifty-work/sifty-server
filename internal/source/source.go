@@ -99,7 +99,7 @@ func For(u *url.URL) (Module, Site) {
 			return m, s
 		}
 	}
-	if entry, ok := sitesByHost[canonHost(u)]; ok {
+	if entry, ok := sitesByHost[canonHost(u)]; ok && entry.mod != nil {
 		site := entry.site
 		site.Address = s.Address
 		return entry.mod, site

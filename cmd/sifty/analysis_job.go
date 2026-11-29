@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/runner"
+	"github.com/sifty-works/sifty-server/internal/source"
 )
 
 func loadForAnalysis(database *db.DB) analysis.Loader {
@@ -79,4 +80,8 @@ func analysisSubject(ctx context.Context, database *db.DB, subject string) (stri
 		return "", nil
 	}
 	return vacancyName(ctx, database, id)
+}
+
+func init() {
+	analysis.HostRoles = analysis.Roles{Of: source.Role, Pairs: source.Roles}
 }

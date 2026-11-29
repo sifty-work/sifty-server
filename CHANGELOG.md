@@ -4,6 +4,8 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Vacancies on Gem and every other hiring system are read as the employer's own, and an aggregator's posting stays the aggregator's even when it takes applications on its own site: one list of host roles in the site descriptions decides.
+
 ## 0.23.0
 
 - Browser extension: Auto-fill in Sifty opens the employer's page of the Application tab's step 2 in a new tab and fills the form there, as the extension's button does, for Greenhouse, Ashby, Gem, Workable and Lever pages; other pages keep the button. The extension takes requests only from the Sifty address set in its options, and `GET /api/status` gives its id (`extension_id`). After updating, reload the unpacked extension in chrome://extensions.

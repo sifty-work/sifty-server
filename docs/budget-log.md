@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for one list of host roles
+
+The backend code budget goes from 24,180 lines to 24,200. The lines go to one list of host roles: `sites.yaml` now says which hosts are applicant tracking systems and which are aggregators, `source.Role` answers by domain suffix, and analysis reads the origin of an address from it instead of its own list of employer hosts, which is removed. The lines are spent on the role field and its validation, `source.Role` and the fingerprint of the roles that moves the worker versions.
+
 ## 2026-11-29 — room for caps from required requirements
 
 The backend code budget goes from 24,150 lines to 24,180. A vacancy whose required requirements are mostly unmet, or of which none is checked, scored as a strong fit because the other criteria carried it; two caps now hold the score down and say why. The lines are spent on the caps, their reasons, and one table of verdict values shared with the requirements criterion.
