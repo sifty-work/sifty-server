@@ -3,6 +3,7 @@ package fit_test
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -612,6 +613,71 @@ func TestAssumedSkillLevelComesFromExperienceUnlessMyDataListsOrExcludesTheSkill
 			e, s := f.Skills[0], f.Skills[0].Skills[0]
 			if e.Verdict != c.verdict || s.Assumed != c.assumed || s.Have != c.have || s.From != c.fromText && c.fromText != "" {
 				t.Errorf("verdict %q assumed %v have %q from %q, want %q %v %q %q", e.Verdict, s.Assumed, s.Have, s.From, c.verdict, c.assumed, c.have, c.fromText)
+			}
+		})
+	}
+}
+
+func matchingConditions() (fit.ProfileView, fit.Vacancy) {
+	p := fit.ProfileView{
+		Goals:  candidate.GoalsView{Compensation: eur, WorkMode: preferred("remote"), EngagementType: preferred("contract")},
+		Skills: []candidate.Skill{{Name: "Redis", Level: "Proficient"}},
+	}
+	v := fit.Vacancy{Title: "Simulation Analyst", Full: true, Analysed: true, WorkModes: []string{"remote"}, Locations: []string{"Worldwide"}, Engagement: "contract",
+		Money: &fit.Money{Max: 120000, Currency: "EUR", Period: "year"}}
+	return p, v
+}
+
+func TestUnmetRequiredRequirementsCapFitAtWeak(t *testing.T) {
+	reqs := []fit.Requirement{
+		{Text: "Licensed crane operator", Level: "required"},
+		{Text: "Underwater welding certificate", Level: "required"},
+		{Text: "Redis is a plus", Level: "preferred"},
+	}
+	cases := []struct {
+		name      string
+		confirmed []candidate.ConfirmedFact
+		score     int
+		bucket    string
+	}{
+		{"no required requirement met", []candidate.ConfirmedFact{{Text: "Licensed crane operator"}, {Text: "Underwater welding certificate"}}, 40, "Weak"},
+		{"half of the required requirements met", []candidate.ConfirmedFact{{Text: "Licensed crane operator", Have: true}, {Text: "Underwater welding certificate"}}, 88, "Strong"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, v := matchingConditions()
+			p.Confirmed, v.Requirements = c.confirmed, reqs
+			f := fit.Score(p, v, rules())
+			if f.Score != c.score || f.Bucket != c.bucket || f.Broken {
+				t.Errorf("got %d %s broken %v, want %d %s not broken", f.Score, f.Bucket, f.Broken, c.score, c.bucket)
+			}
+			if c.score == fit.CapWeak && (len(f.Reasons) == 0 || f.Reasons[0] != "2 of the requirements are not met") {
+				t.Errorf("reasons %q, want the unmet requirements first", f.Reasons)
+			}
+		})
+	}
+}
+
+func TestRequiredRequirementsWithoutVerdictKeepFitBelowStrong(t *testing.T) {
+	cases := []struct {
+		name   string
+		reqs   []fit.Requirement
+		score  int
+		bucket string
+	}{
+		{"required lines nobody decided", []fit.Requirement{{Text: "Licensed crane operator", Level: "required"}, {Text: "Underwater welding certificate", Level: "required"}, {Text: "Redis is a plus", Level: "preferred"}}, 74, "Partial"},
+		{"no required line", []fit.Requirement{{Text: "Redis is a plus", Level: "preferred"}}, 100, "Strong"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, v := matchingConditions()
+			v.Requirements = c.reqs
+			f := fit.Score(p, v, rules())
+			if f.Score != c.score || f.Bucket != c.bucket {
+				t.Errorf("got %d %s, want %d %s", f.Score, f.Bucket, c.score, c.bucket)
+			}
+			if said := slices.Contains(f.Reasons, "Required requirements are not checked yet"); said != (c.score == fit.CapUnmarked) {
+				t.Errorf("reasons %q: the unchecked required requirements said %v, want %v", f.Reasons, said, c.score == fit.CapUnmarked)
 			}
 		})
 	}

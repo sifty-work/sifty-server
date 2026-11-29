@@ -18,7 +18,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/skills"
 )
 
-const ScoringVersion = 11
+const ScoringVersion = 12
 
 const current = `(f.inputs IS ? AND f.version IS v.version)`
 

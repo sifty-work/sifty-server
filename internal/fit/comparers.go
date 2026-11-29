@@ -254,13 +254,14 @@ func compareRequirements(v Vacancy, p ProfileView, s Strictness) Verdict {
 		if j.Required {
 			w = 2.0
 		}
+		if u, ok := judgedUtility[j.Verdict]; ok {
+			num, den = num+w*u, den+w
+		}
 		switch j.Verdict {
-		case "✓":
-			num, den = num+w, den+w
-		case "≈":
-			num, den, near = num+w/2, den+w, near+1
 		case "✕":
-			den, no = den+w, no+1
+			no++
+		case "≈":
+			near++
 		}
 	}
 	if den == 0 {
@@ -274,6 +275,26 @@ func compareRequirements(v Vacancy, p ProfileView, s Strictness) Verdict {
 		return Verdict{Outcome: Match, Utility: u, Reason: fmt.Sprintf("%d of the requirements are close", near)}
 	}
 	return Verdict{Outcome: Match, Utility: u, Reason: "Requirements met"}
+}
+
+var judgedUtility = map[string]float64{"✓": 1, "≈": 0.5, "✕": 0}
+
+func requiredCap(js []Judged) int {
+	var met, decided float64
+	required := false
+	for _, j := range js {
+		if u, ok := judgedUtility[j.Verdict]; ok && j.Required {
+			met, decided = met+u, decided+1
+		}
+		required = required || j.Required
+	}
+	switch {
+	case decided > 0 && met < decided/2:
+		return CapWeak
+	case required && decided == 0:
+		return CapUnmarked
+	}
+	return 100
 }
 
 func moneyValue(m *Money) string {

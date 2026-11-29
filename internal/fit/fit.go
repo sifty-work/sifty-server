@@ -87,8 +87,9 @@ const (
 	StrongFrom  = 75
 	PartialFrom = 55
 
-	CapBroken = 15
-	CapWeak   = 40
+	CapBroken   = 15
+	CapWeak     = 40
+	CapUnmarked = StrongFrom - 1
 
 	UnknownUtility = 0.5
 	UnknownShare   = 0.5
@@ -238,7 +239,11 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 	}
 	var num, den float64
 	var text, weak, other, unknown []string
-	capAt := 100
+	reqCap := 100
+	if r.Weights["requirements"] > 0 {
+		reqCap = requiredCap(v.Judged)
+	}
+	capAt := reqCap
 	for _, c := range Comparers {
 		s := strictnessOf(c.Name())
 		cr := Criterion{Name: c.Name(), Weight: r.Weights[c.Name()], Strictness: s, Verdict: c.Compare(v, p, s)}
@@ -254,6 +259,8 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 			} else {
 				capAt, f.Broken, text = min(capAt, CapBroken), true, append(text, cr.Reason)
 			}
+		case cr.Outcome == Mismatch && cr.Name == "requirements" && reqCap == CapWeak:
+			weak = append(weak, cr.Reason)
 		case cr.Outcome == Mismatch:
 			other = append(other, cr.Reason)
 		}
@@ -266,6 +273,9 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 				num, den = num+cr.Weight*cr.Utility, den+cr.Weight
 			}
 		}
+	}
+	if reqCap == CapUnmarked {
+		unknown = append(unknown, "Required requirements are not checked yet")
 	}
 	for _, rs := range [][]string{text, weak, other, unknown} {
 		for _, reason := range rs {
