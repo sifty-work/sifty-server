@@ -43,6 +43,7 @@ var jobKinds = map[string]jobKind{
 	"read_model":       {label: "Reading companies", work: "reading", subject: readSubject},
 	"prepare":          {label: "Reading the application form", subject: vacancySubject},
 	"classify_facts":   {label: "Sorting facts", work: "facts"},
+	"answer_stored":    {label: "Drafting answers", subject: vacancySubject},
 }
 
 func documentSubject(ctx context.Context, database *db.DB, subject string) (string, error) {

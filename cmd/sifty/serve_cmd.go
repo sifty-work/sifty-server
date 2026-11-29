@@ -476,6 +476,10 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		},
 	})
 
+	answerer := func(vacancy int64) answer.Answerer {
+		model := gate.For(models.NamedTask("draft_answers").Work, "background", vacancy)
+		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
+	}
 	r.Register(runner.Kind{
 		Name: "classify_facts",
 		Run: func(runCtx context.Context, j *runner.Job) error {
@@ -486,10 +490,13 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name: formread.Kind,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runPrepare(runCtx, j, database, forms, func(vacancy int64) answer.Answerer {
-				model := gate.For(models.NamedTask("draft_answers").Work, "background", vacancy)
-				return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
-			}, now)
+			return runPrepare(runCtx, j, database, forms, answerer, now)
+		},
+	})
+	r.Register(runner.Kind{
+		Name: formread.AnswerKind,
+		Run: func(runCtx context.Context, j *runner.Job) error {
+			return runAnswerStored(runCtx, j, database, answerer)
 		},
 	})
 

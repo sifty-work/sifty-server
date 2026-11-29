@@ -60,12 +60,10 @@ func registerAllRoutes(
 		if r == nil {
 			return 0, nil
 		}
-		if s.Params == nil {
-			if id, ok, err := r.AdoptInterrupted(s.Kind, s.Subject); err != nil {
-				return 0, err
-			} else if ok {
-				return id, nil
-			}
+		if id, ok, err := r.AdoptInterrupted(s.Kind, s.Subject); err != nil {
+			return 0, err
+		} else if ok {
+			return id, nil
 		}
 		return r.Enqueue(s)
 	}

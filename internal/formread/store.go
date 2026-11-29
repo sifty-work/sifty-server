@@ -23,6 +23,7 @@ const (
 
 const (
 	Kind          = "prepare"
+	AnswerKind    = "answer_stored"
 	SourceUser    = "user"
 	SourceDrafted = "drafted"
 )

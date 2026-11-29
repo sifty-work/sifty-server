@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-29 — room for answering a pasted form in a job of its own
+
+The backend code budget goes from 24,120 lines to 24,150. Answering a pasted form was queued as the same job as reading the employer's form, so whichever came first swallowed the other; it is now a kind of work of its own. The lines are spent on its registration, its run (answer the stored form only when it is the pasted one) and the retry that picks the right kind for the stored form.
+
 ## 2026-11-29 — room for topics of facts
 
 The backend code budget goes from 23,950 lines to 24,120, and the frontend code budget from 7,850 to 7,880. The profile's Facts and answers tab groups facts by topic with a short statement each, and saved answers by what their question asks, as its design shows; a model writes those in the background, as a kind of work the user can give a stronger model. The lines are spent on that kind of work, its task and reply, the columns that keep topics and statements, and the job that classifies what is new when the tab is opened.

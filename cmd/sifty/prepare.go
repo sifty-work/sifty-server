@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -28,8 +27,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
-var storedParams = json.RawMessage(`{"stored":true}`)
-
 func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
 	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
 	if err != nil {
@@ -47,13 +44,6 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 		return err
 	}
 	defer rel()
-	if string(j.Params) == string(storedParams) {
-		if stored, have, err := formread.Load(ctx, database, vacancy); err != nil {
-			return err
-		} else if have && stored.System == formread.SystemPage && stored.State == formread.StateRead {
-			return answerStored(ctx, j, database, answerer, vacancy)
-		}
-	}
 	draft := func(form formread.Form) error {
 		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
 			return err
@@ -94,6 +84,23 @@ func runPrepare(ctx context.Context, j *runner.Job, database *db.DB, reader form
 		return draft(form)
 	}
 	return unread(formread.Form{}, formread.StateUnsupported, "")
+}
+
+func runAnswerStored(ctx context.Context, j *runner.Job, database *db.DB, answerer func(vacancy int64) answer.Answerer) error {
+	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
+	if err != nil {
+		return runner.Permanent(err)
+	}
+	rel, err := j.Lane(ctx, "net")
+	if err != nil {
+		return err
+	}
+	defer rel()
+	stored, have, err := formread.Load(ctx, database, vacancy)
+	if err != nil || !have || stored.System != formread.SystemPage || stored.State != formread.StateRead {
+		return err
+	}
+	return answerStored(ctx, j, database, answerer, vacancy)
 }
 
 func answerStored(ctx context.Context, j *runner.Job, database *db.DB, answerer func(vacancy int64) answer.Answerer, vacancy int64) error {
@@ -272,14 +279,22 @@ func storeQuestions(ctx context.Context, database *db.DB, enqueue func(runner.Sp
 	if _, err := formread.Merge(ctx, database, vacancy, append(pages, "")[0], fields, now()); err != nil {
 		return formread.ApplicationView{}, err
 	}
-	if err := queueStored(enqueue, vacancy); err != nil {
+	if _, err := enqueue(runner.Spec{Kind: formread.AnswerKind, Subject: strconv.FormatInt(vacancy, 10)}); err != nil {
 		return formread.ApplicationView{}, err
 	}
 	return applicationView(ctx, database, vacancy)
 }
 
-func queueStored(enqueue func(runner.Spec) (int64, error), vacancy int64) error {
-	_, err := enqueue(runner.Spec{Kind: formread.Kind, Subject: strconv.FormatInt(vacancy, 10), Params: storedParams})
+func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), vacancy int64) error {
+	kind := formread.Kind
+	stored, have, err := formread.Load(ctx, database, vacancy)
+	if err != nil {
+		return err
+	}
+	if have && stored.System == formread.SystemPage && stored.State == formread.StateRead {
+		kind = formread.AnswerKind
+	}
+	_, err = enqueue(runner.Spec{Kind: kind, Subject: strconv.FormatInt(vacancy, 10)})
 	return err
 }
 
@@ -441,7 +456,7 @@ func registerApplicationRoutes(mux *http.ServeMux, logger *slog.Logger, database
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}
-		if err := queueStored(enqueue, vacancy); err != nil {
+		if err := queueRetry(r.Context(), database, enqueue, vacancy); err != nil {
 			return formread.ApplicationView{}, err
 		}
 		return applicationView(r.Context(), database, vacancy)

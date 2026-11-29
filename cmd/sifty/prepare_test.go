@@ -31,6 +31,15 @@ type formSite struct {
 	status int
 	page   string
 	paged  int
+	hold   chan struct{}
+	asked  chan struct{}
+}
+
+func (s *formSite) holdData() (release func(), asked <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hold, s.asked = make(chan struct{}), make(chan struct{}, 1)
+	return func() { close(s.hold) }, s.asked
 }
 
 func (s *formSite) answer(status int, body string) {
@@ -39,7 +48,21 @@ func (s *formSite) answer(status int, body string) {
 	s.status, s.body = status, body
 }
 
-func (s *formSite) Get(_ context.Context, url string, _ fetch.Opt) (fetch.Response, error) {
+func (s *formSite) Get(ctx context.Context, url string, _ fetch.Opt) (fetch.Response, error) {
+	s.mu.Lock()
+	hold, asked := s.hold, s.asked
+	s.mu.Unlock()
+	if hold != nil && strings.HasPrefix(url, s.prefix) {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return fetch.Response{}, ctx.Err()
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if url == s.page && s.paged == 403 {
