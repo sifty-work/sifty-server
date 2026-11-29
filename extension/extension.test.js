@@ -1,4 +1,4 @@
-const test = require('node:test');
+const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { plan } = require('./plan.js');
 const { collect } = require('./collect.js');
@@ -153,7 +153,7 @@ const startWorker = (address = 'http://localhost:5173') => {
       onUpdated: { addListener: (f) => updated.push(f), removeListener: (f) => { calls.removed++; updated.splice(updated.indexOf(f), 1); } },
     },
   };
-  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, importScripts: (f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx) });
+  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
   const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const settle = () => new Promise((r) => setImmediate(r));
@@ -212,4 +212,103 @@ test('an opened tab gets the same scripts as the button, only on the page it was
   assert.deepEqual(await redirected, { error: 'moved' });
   assert.equal(w.calls.injected.length, 0);
   assert.equal(w.calls.removed, 2);
+});
+
+test('the form page is reported to Sifty as its posting', () => {
+  const { postingAddress, formAddress } = require('./pages.js');
+  const ashby = 'https://jobs.ashbyhq.com/acme/5d0b8f2e-0000-4000-8000-000000000001';
+  const lever = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
+  const workable = 'https://apply.workable.com/acme/j/ABC123DEF4';
+  const greenhouse = 'https://job-boards.greenhouse.io/acme/jobs/4001';
+  const unknown = 'https://careers.example.com/jobs/4001/apply';
+
+  assert.equal(postingAddress(ashby + '/application'), ashby);
+  assert.equal(postingAddress(lever + '/apply'), lever);
+  assert.equal(postingAddress(workable + '/apply/'), workable);
+  for (const unchanged of [ashby, lever, workable, greenhouse, unknown]) assert.equal(postingAddress(unchanged), unchanged);
+
+  assert.equal(formAddress(ashby), ashby + '/application');
+  assert.equal(formAddress(lever), lever + '/apply');
+  assert.equal(formAddress(workable), workable + '/apply/');
+  assert.equal(formAddress(ashby + '/application'), ashby + '/application');
+  assert.equal(formAddress(greenhouse), greenhouse);
+  assert.equal(formAddress(unknown), unknown);
+});
+
+const startSearchField = (optionTexts) => {
+  const clock = { elapsed: 0, typedAt: null };
+  const clicked = [];
+
+  class FakeInput {
+    constructor() {
+      this.tagName = 'INPUT';
+      this.parentElement = null;
+      this.text = '';
+    }
+    get ownerDocument() { return doc; }
+    get value() { return this.text; }
+    set value(v) { this.text = v; }
+    getAttribute(name) { return name === 'role' ? 'combobox' : null; }
+    focus() {}
+    dispatchEvent(ev) {
+      if (ev.type === 'input') clock.typedAt = this.text ? clock.elapsed : null;
+      return true;
+    }
+    click() {}
+  }
+
+  const makeOption = (text) => ({
+    tagName: 'DIV',
+    textContent: text,
+    parentElement: null,
+    get ownerDocument() { return doc; },
+    getAttribute: () => null,
+    getClientRects: () => [{}],
+    dispatchEvent: () => true,
+    click: () => { clicked.push(text); },
+  });
+
+  const options = optionTexts.map(makeOption);
+  const input = new FakeInput();
+  const doc = {
+    defaultView: { HTMLInputElement: FakeInput, Event: class { constructor(type) { this.type = type; } }, MouseEvent: class { constructor(type) { this.type = type; } } },
+    querySelectorAll: (sel) => (sel === '[role="option"]' && clock.typedAt !== null && clock.elapsed - clock.typedAt >= 600 ? options : []),
+  };
+
+  const ctx = vm.createContext({ setTimeout: (...a) => setTimeout(...a), console });
+  for (const f of ['plan.js', 'dom.js', 'fill.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
+
+  const run = async (value) => {
+    const entry = { key: 'location', label: 'Location', action: 'combo', value };
+    const pending = vm.runInContext('SiftyFill', ctx).apply(entry, { node: { raw: input } });
+    let done = null;
+    pending.then((r) => { done = r; });
+    for (let i = 0; i < 100 && !done; i++) {
+      await new Promise((r) => setImmediate(r));
+      clock.elapsed += 50;
+      mock.timers.tick(50);
+    }
+    await new Promise((r) => setImmediate(r));
+    return JSON.parse(JSON.stringify(done));
+  };
+
+  return { input, clicked, run };
+};
+
+test('a search field gets the suggestion that appears after typing, never one that lacks a word of the answer', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const found = startSearchField(['Paris, Texas, United States', 'Paris, \u00cele-de-France, France']);
+    const filled = await found.run('Paris, France');
+    assert.equal(filled.action, 'combo');
+    assert.deepEqual(found.clicked, ['Paris, \u00cele-de-France, France']);
+
+    const missing = startSearchField(['Paris, Texas, United States', 'Lyon, France']);
+    const left = await missing.run('Paris, France');
+    assert.deepEqual([left.action, left.reason], ['choose', 'Choose: Paris, France']);
+    assert.deepEqual(missing.clicked, []);
+    assert.equal(missing.input.value, '');
+  } finally {
+    mock.timers.reset();
+  }
 });

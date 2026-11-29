@@ -10,7 +10,9 @@
 
   const read = () => SiftyCollect.collect(SiftyDom.page(document));
   let found = read();
-  for (let i = 0; window.siftyWait && i < 20 && !found.fields.length; i++) {
+  let before = -1;
+  for (let i = 0; i < 20 && (!found.fields.length || found.fields.length !== before); i++) {
+    before = found.fields.length;
     await sleep(500);
     found = read();
   }
@@ -63,7 +65,7 @@
 
   const ask = async (msg) => (await chrome.runtime.sendMessage(msg).catch(() => null)) || { error: 'unreachable' };
   const started = Date.now();
-  let res = await ask({ kind: 'ask', body: { url: location.href, title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, ...f }) => f) } });
+  let res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, ...f }) => f) } });
 
   while (!closed) {
     if (res.error) {

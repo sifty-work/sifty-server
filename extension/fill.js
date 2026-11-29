@@ -24,20 +24,39 @@ var SiftyFill = (() => {
 
   const visibleOption = (o) => o.getClientRects().length > 0;
 
+  const words = (s) => String(s == null ? '' : s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+  const choose = (options, value) => {
+    const want = norm(value);
+    if (!want) return null;
+    const partial = options.filter((o) => norm(o.textContent).includes(want));
+    const exact = options.find((o) => norm(o.textContent) === want);
+    if (exact) return exact;
+    if (partial.length === 1) return partial[0];
+    const need = words(value);
+    return options.find((o) => {
+      const have = new Set(words(o.textContent));
+      return need.every((w) => have.has(w));
+    }) || null;
+  };
+
+  const SUGGESTION_WAIT_MS = 200;
+  const SUGGESTION_TRIES = 15;
+
   const combo = async (e, h) => {
     const el = h.node.raw;
-    const want = norm(e.value);
     if (el.tagName === 'INPUT') {
       el.focus();
       setValue(el, e.value);
     } else if (!click(el)) return false;
-    await sleep(300);
-    const options = [...el.ownerDocument.querySelectorAll('[role="option"]')].filter(visibleOption);
-    const partial = options.filter((o) => want && norm(o.textContent).includes(want));
-    const pick = options.find((o) => norm(o.textContent) === want) || (partial.length === 1 ? partial[0] : null);
-    if (pick && click(pick)) {
-      await sleep(100);
-      return true;
+    for (let i = 0; i < SUGGESTION_TRIES; i++) {
+      await sleep(SUGGESTION_WAIT_MS);
+      const options = [...el.ownerDocument.querySelectorAll('[role="option"]')].filter(visibleOption);
+      const pick = choose(options, e.value);
+      if (pick && click(pick)) {
+        await sleep(100);
+        return true;
+      }
     }
     if (el.tagName === 'INPUT') setValue(el, '');
     return false;

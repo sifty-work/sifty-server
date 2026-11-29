@@ -1,16 +1,13 @@
-importScripts('address.js');
+importScripts('address.js', 'pages.js');
 
-const PAGE_SCRIPTS = ['plan.js', 'collect.js', 'dom.js', 'fill.js', 'panel.js', 'content.js'];
+const PAGE_SCRIPTS = ['plan.js', 'pages.js', 'collect.js', 'dom.js', 'fill.js', 'panel.js', 'content.js'];
 
 const OPEN_TIMEOUT_MS = 30000;
 
-const inject = async (tabId, opened) => {
-  await chrome.scripting.executeScript({ target: { tabId }, func: (v) => { window.siftyWait = v; }, args: [opened] });
-  await chrome.scripting.executeScript({ target: { tabId }, files: PAGE_SCRIPTS });
-};
+const inject = (tabId) => chrome.scripting.executeScript({ target: { tabId }, files: PAGE_SCRIPTS });
 
 chrome.action.onClicked.addListener((tab) => {
-  inject(tab.id, false);
+  inject(tab.id);
 });
 
 const formHosts = () => chrome.runtime.getManifest().host_permissions
@@ -24,7 +21,7 @@ const formPage = (raw) => {
   return u;
 };
 
-const openAndInject = (u) => new Promise((resolve) => {
+const openAndInject = (u, from) => new Promise((resolve) => {
   let tabId = null;
   let handled = false;
   const early = [];
@@ -37,12 +34,13 @@ const openAndInject = (u) => new Promise((resolve) => {
     if (handled || id !== tabId || change.status !== 'complete') return;
     handled = true;
     if (!formPage(now && now.url)) return finish({ error: 'moved' });
-    inject(id, true).then(() => finish({ opened: true }), () => finish({ error: 'inject' }));
+    inject(id).then(() => finish({ opened: true }), () => finish({ error: 'inject' }));
   };
   const onUpdated = (...event) => (tabId === null ? early.push(event) : settle(...event));
   const timer = setTimeout(() => finish({ error: 'timeout' }), OPEN_TIMEOUT_MS);
   chrome.tabs.onUpdated.addListener(onUpdated);
-  chrome.tabs.create({ url: u.href, active: true }).then((tab) => {
+  const where = from ? { windowId: from.windowId, openerTabId: from.id, index: from.index + 1 } : {};
+  chrome.tabs.create({ url: SiftyPages.formAddress(u.href), active: true, ...where }).then((tab) => {
     tabId = tab.id;
     early.forEach((event) => settle(...event));
   }, () => finish({ error: 'open' }));
@@ -57,7 +55,7 @@ const external = async (msg, sender) => {
   }
   if (msg.kind === 'fill' && typeof msg.url === 'string') {
     const u = formPage(msg.url);
-    return u ? openAndInject(u) : { error: 'host' };
+    return u ? openAndInject(u, sender.tab) : { error: 'host' };
   }
   return { error: 'refused' };
 };
