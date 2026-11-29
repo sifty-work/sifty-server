@@ -788,3 +788,22 @@ groups:
   - name: Airbyte
   - name: Marketo
   - name: DATEV
+
+families:
+  Clouds: [AWS, GCP, Azure]
+  Relational databases: [PostgreSQL, MySQL, SQL Server, Oracle, SQLite]
+  Data warehouses: [Snowflake, BigQuery, Amazon Redshift, Databricks, ClickHouse, Trino]
+  Front-end frameworks: [React, Vue, Angular, Next.js]
+  Backend frameworks: [Django, Flask, FastAPI, Spring, Rails, NestJS, Express.js, Laravel, .NET]
+  Message brokers: [Kafka, RabbitMQ, Redpanda]
+  Infrastructure as code: [Terraform, Pulumi, AWS CDK, AWS CloudFormation, Ansible]
+  CI/CD tools: [GitHub Actions, GitLab CI, Jenkins, Argo CD]
+  Observability tools: [Prometheus, Grafana, Datadog, Splunk, OpenTelemetry, Sentry]
+  AI coding tools: [Cursor, GitHub Copilot, Claude Code, Codex]
+  LLM APIs: [OpenAI API, Claude, Gemini, Amazon Bedrock, ChatGPT]
+  Vector stores: [Vector databases, pgvector, Qdrant, ChromaDB]
+  BI tools: [Tableau, Power BI, Looker, Qlik, Sigma Computing]
+  Test frameworks: [pytest, JUnit, Jest, Cypress, Playwright]
+  Workflow orchestrators: [Airflow, Dagster, Prefect, Temporal]
+  CRM tools: [Salesforce, HubSpot, Microsoft Dynamics]
+  Blockchains: [Ethereum, Solana, Aptos]

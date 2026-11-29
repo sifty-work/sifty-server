@@ -21,8 +21,9 @@ type vocabData struct {
 	OtherNames        []string `yaml:"other_names"`
 	CompanyWords      []string `yaml:"company_words"`
 	Numbers           map[string]int
-	Levels            levelsData  `yaml:"levels"`
-	Groups            []groupData `yaml:"groups"`
+	Levels            levelsData          `yaml:"levels"`
+	Groups            []groupData         `yaml:"groups"`
+	Families          map[string][]string `yaml:"families"`
 }
 
 type levelsData struct {
@@ -57,6 +58,7 @@ type vocab struct {
 	numbers  map[string]int
 	years    []yearRule
 	words    []wordRule
+	families map[string][]string
 }
 
 type yearRule struct {
@@ -75,7 +77,7 @@ var defaultVocab = func() *vocab {
 	if err := yaml.Unmarshal(VocabBytes, &d); err != nil {
 		panic("skills: load vocab.yaml: " + err.Error())
 	}
-	v := &vocab{terms: map[string]termInfo{}, context: map[string]bool{}, company: map[string]bool{}, order: d.Levels.Order, numbers: d.Numbers, maxWords: 1}
+	v := &vocab{terms: map[string]termInfo{}, context: map[string]bool{}, company: map[string]bool{}, order: d.Levels.Order, numbers: d.Numbers, maxWords: 1, families: d.Families}
 	for _, w := range d.TechnologyContext {
 		v.context[strings.ToLower(strings.TrimSpace(w))] = true
 	}
@@ -333,8 +335,11 @@ func (idx *Index) Assumed(group string) (Assumption, bool) {
 }
 
 func (idx *Index) Verdict(e Entry) string {
-	best, bestRank, unknown, allNo := "", 0, false, true
+	best, bestRank, unknown, allNo, near := "", 0, false, true, false
 	for _, name := range e.Names {
+		for _, family := range defaultVocab.families {
+			near = near || slices.Contains(family, name) && slices.ContainsFunc(family, func(m string) bool { return idx.level[m] != "" })
+		}
 		switch h := idx.Have(name); h {
 		case "":
 			unknown, allNo = true, false
@@ -348,6 +353,8 @@ func (idx *Index) Verdict(e Entry) string {
 	}
 	need, diff := defaultVocab.rank(e.Demand), 0
 	switch {
+	case best == "" && near:
+		return "≈"
 	case best == "" && allNo:
 		return "✕"
 	case best == "":

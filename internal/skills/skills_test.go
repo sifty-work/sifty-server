@@ -222,6 +222,9 @@ func TestVerdictCompareDemandedAndOwnLevel(t *testing.T) {
 		{"alternatives are met by the best", Entry{Names: []string{"Go", "Rust"}, Demand: "Expert"}, []Held{level("Go", "Beginner"), level("Rust", "Expert")}, nil, "✓"},
 		{"alternatives with one not in My data", Entry{Names: []string{"Go", "Rust"}, Demand: "Expert"}, []Held{level("Go", "Beginner")}, nil, "?"},
 		{"alternatives all not had", Entry{Names: []string{"Go", "Rust"}, Demand: "Any"}, nil, []string{"Go", "Rust"}, "✕"},
+		{"a skill you lack is close when you hold another of its family", Entry{Names: []string{"MySQL"}, Demand: "Any"}, []Held{level("PostgreSQL", "Proficient")}, nil, "≈"},
+		{"a family member marked as not had is still close", Entry{Names: []string{"MySQL"}, Demand: "Any"}, []Held{level("PostgreSQL", "Proficient")}, []string{"MySQL"}, "≈"},
+		{"a skill of another family is not close", Entry{Names: []string{"Kafka"}, Demand: "Any"}, []Held{level("PostgreSQL", "Proficient")}, nil, "?"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := NewIndex(c.held, c.absent).Verdict(c.entry); got != c.want {
@@ -263,5 +266,15 @@ func TestDottedNamesInCapitalsStayOneSkillEach(t *testing.T) {
 	}
 	if want := [][]string{{"Node.js"}, {"Vue"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("entries = %v, want %v", got, want)
+	}
+}
+
+func TestEveryFamilyMemberIsASkillOfTheVocabulary(t *testing.T) {
+	for family, members := range defaultVocab.families {
+		for _, m := range members {
+			if got := Groups(m); !reflect.DeepEqual(got, []string{m}) {
+				t.Errorf("family %s: %q reads as %v, want the skill %q", family, m, got, m)
+			}
+		}
 	}
 }
