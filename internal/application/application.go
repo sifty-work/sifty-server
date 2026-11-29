@@ -130,7 +130,11 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
 			return err
 		}
-		return answerStored(ctx, j, database, cat, answerer, vacancy)
+		stored, _, err := formread.Load(ctx, database, vacancy)
+		if err != nil {
+			return err
+		}
+		return answerStored(ctx, j, database, cat, answerer, vacancy, stored)
 	}
 	unread := func(form formread.Form, state, reason string) error {
 		email, err := locate.Email(ctx, database, vacancy)
@@ -182,14 +186,10 @@ func AnswerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catal
 	if err != nil || !have || stored.System != formread.SystemPage || stored.State != formread.StateRead {
 		return err
 	}
-	return answerStored(ctx, j, database, cat, answerer, vacancy)
+	return answerStored(ctx, j, database, cat, answerer, vacancy, stored)
 }
 
-func answerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, answerer func(vacancy int64) answer.Answerer, vacancy int64) error {
-	stored, _, err := formread.Load(ctx, database, vacancy)
-	if err != nil {
-		return err
-	}
+func answerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, answerer func(vacancy int64) answer.Answerer, vacancy int64, stored formread.Stored) error {
 	subject, err := vacancyForAnswers(ctx, database, cat, vacancy)
 	if err != nil {
 		return err
