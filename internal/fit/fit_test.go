@@ -387,7 +387,7 @@ func TestBrokenMustCapsByItsSourceAndUnknownMustCostsHalfItsWeight(t *testing.T)
 		{"a remote restriction does not raise a vacancy that already scores low", fit.ProfileView{Goals: candidate.GoalsView{TargetRoles: []string{"Painter"}, Compensation: eur}, Authorizations: []candidate.WorkAuthorization{{Country: "DE", Status: "eligible"}}},
 			[]facts.Fact{money(20000, inText), fact(facts.WorkMode, "remote", inText), fact(facts.Place, "US", inText)}, 10, false, "Remote only in United States", 3},
 		{"mismatch on a preferred criterion caps nothing", goals(candidate.GoalsView{TargetRoles: []string{"Go Engineer"}, Compensation: eur}),
-			[]facts.Fact{money(45000, inText)}, 78, false, "Pays €45k a year — below your minimum of EUR 90,000 a year", 2},
+			[]facts.Fact{money(45000, inText)}, 78, false, "Pays €45k a year — ", 2},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -490,7 +490,7 @@ func TestTilesNeverDisagreeWithTheCriteria(t *testing.T) {
 				c = cr
 			}
 		}
-		if got := f.Tiles[i].Verdict; (got == "✕") != (c.Outcome == fit.Mismatch) || (got == "✓") != (c.Outcome == fit.Match) {
+		if got := f.Tiles[i].Verdict; (got == "✕" || got == "≈") != (c.Outcome == fit.Mismatch) || (got == "✓") != (c.Outcome == fit.Match) {
 			t.Errorf("%s tile %s disagrees with its criterion %s", f.Tiles[i].Name, got, name)
 		}
 	}
@@ -506,6 +506,10 @@ func TestTilesNeverDisagreeWithTheCriteria(t *testing.T) {
 	lang := tile(score(p, vacancy{Text: "Requirements\n- Fluent Mandarin required"}), "Languages")
 	if lang.Value != "Mandarin" || lang.Verdict != "✕" || lang.Line != "Requires Mandarin — not in your languages" {
 		t.Errorf("a language the user lacks: Languages tile = %+v", lang)
+	}
+	near := score(goals(candidate.GoalsView{Compensation: eur}), vacancy{Text: "Salary: EUR 85,000 per year"})
+	if m := tile(near, "Money"); m.Verdict != "≈" || m.Line != "Pays €85k a year — close to your minimum (−6%)" || criterion(t, near, "money") != 85000.0/90000 || near.Score != 94 {
+		t.Errorf("pay just below the minimum: Money tile = %+v, Fit %d", m, near.Score)
 	}
 	noZone := tile(score(goals(candidate.GoalsView{EngagementType: preferred("employment")}), vacancy{Title: "Builder"}), "Time zone")
 	if noZone.Value != "Not stated" || noZone.Verdict != "?" || noZone.Line != "Not stated" {

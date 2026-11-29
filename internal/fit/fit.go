@@ -95,6 +95,7 @@ const (
 
 	UnknownUtility = 0.5
 	UnknownShare   = 0.5
+	nearMinimum    = 0.9
 )
 
 type Criterion struct {
@@ -350,6 +351,8 @@ func tileLine(cs []Criterion, name string, stated bool) (string, string, string)
 		switch {
 		case c.Outcome == Match:
 			return c.Reason, "✓", c.Bucket
+		case c.Outcome == Mismatch && c.Name == "money" && c.Utility >= nearMinimum:
+			return c.Reason, "≈", ""
 		case c.Outcome == Mismatch:
 			return c.Reason, "✕", c.Bucket
 		case c.Outcome == Skipped && c.Reason != "":

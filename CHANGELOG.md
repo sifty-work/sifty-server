@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Pay just below your minimum reads as close: within 10% the Money fact shows ≈ and "close to your minimum (−6%)", further below it says by how much ("50% below your minimum of EUR 90,000 a year"); Fit itself is unchanged.
 - In Profile › Files one PDF can be marked as your CV.
 - The extension opens the form page of Ashby, Lever and Workable postings in the same window, waits for the form to appear, brings the vacancy's prepared answers to a form page, and picks the matching suggestion in search fields such as Ashby's location.
 - An employer search now stops after 30 seconds, or 120 seconds when you asked for it, and then offers "search for employer site" instead of staying "searching…".

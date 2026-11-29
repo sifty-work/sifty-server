@@ -125,7 +125,9 @@ func compareMoney(v Vacancy, p ProfileView, s Strictness) Verdict {
 	}
 	pays := "Pays " + moneyValue(v.Money)
 	goal := strings.TrimSpace(c.Currency + " " + amount(*c.CashMin) + per(c.Period) + " " + c.GrossNet)
-	return result(u, v.Sources[facts.Money], s, pays+" — meets your minimum", pays+" — below your minimum of "+goal, "")
+	gap := int(100*(1-u) + 0.999)
+	below := map[bool]string{true: fmt.Sprintf(" — close to your minimum (−%d%%)", gap), false: fmt.Sprintf(" — %d%% below your minimum of %s", gap, goal)}[u >= nearMinimum]
+	return result(u, v.Sources[facts.Money], s, pays+" — meets your minimum", pays+below, "")
 }
 
 func compareLocation(v Vacancy, p ProfileView, s Strictness) Verdict {
