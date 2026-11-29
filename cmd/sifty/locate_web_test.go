@@ -200,3 +200,36 @@ func TestCareersPageGivesApplyByEmailOnlyForTheCompanysOwnAddress(t *testing.T) 
 		})
 	}
 }
+
+func TestCareersPageLinkToAnyHostButAnAggregatorIsTheEmployerPage(t *testing.T) {
+	const own = "https://jobs.unknown-ats.test/acme/backend-1"
+	cases := []struct {
+		name, page, found string
+	}{
+		{"a link with the job's title to a host of no known system", `<a href="` + own + `">Backend Engineer</a>`, own},
+		{"a link with another title to a host of no known system", `<a href="` + own + `">Frontend Engineer</a>`, ""},
+		{"a link with the job's title back to the listing's own host", `<a href="https://jobs.aggregator.example.test/view/78">Backend Engineer</a>`, ""},
+		{"a link with the job's title to an aggregator", `<a href="https://www.linkedin.com/jobs/view/4242">Backend Engineer</a>`, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := newWebFix(t, "brave", map[string]searchAnswer{webCompany: {status: 200, results: [][2]string{{"Acme Robotics", "https://acme-robotics.test/careers"}}}})
+			f.web.Set("https://acme-robotics.test/", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte("<html><body>" + tc.page + "</body></html>")}})
+			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
+
+			f.shortlist(t, id)
+			f.searched(t, 1)
+
+			a := f.apply(t, id)
+			if tc.found != "" {
+				if a["via"] != "via employer site" || a["url"] != tc.found {
+					t.Fatalf("apply = %v, want via employer site at %s", a, tc.found)
+				}
+				return
+			}
+			if a["via"] != "search for employer site" || a["url"] != webListing {
+				t.Fatalf("apply = %v, want the listing offered with a new search", a)
+			}
+		})
+	}
+}

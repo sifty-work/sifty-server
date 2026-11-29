@@ -110,34 +110,68 @@ func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
 	}
 	home, _ := url.Parse(own[0].URL)
 	pages := []string{home.Scheme + "://" + home.Host + "/"}
-	for _, r := range own {
-		if len(pages) < 2 && !slices.Contains(pages, r.URL) {
-			pages = append(pages, r.URL)
-		}
-	}
 	var email string
-	for _, page := range pages {
-		if resp, err := f.Fetcher.Get(ctx, page, fetch.Opt{}); err == nil {
-			base, _ := url.Parse(cmp.Or(resp.URL, page))
-			found := f.scan(v, base, resp.Body)
+	for i := 0; i < len(pages); i++ {
+		var body []byte
+		var base *url.URL
+		if resp, err := f.Fetcher.Get(ctx, pages[i], fetch.Opt{}); err == nil {
+			base, _ = url.Parse(cmp.Or(resp.URL, pages[i]))
+			body = resp.Body
+			found := f.scan(v, base, body)
 			if found.URL != "" {
 				return found, nil
 			}
 			email = cmp.Or(email, found.Email)
 		}
+		if next := careersPage(own, pages[0], base, body); i == 0 && next != "" {
+			pages = append(pages, next)
+		}
 	}
 	return Link{Email: email}, nil
 }
 
-func (f Finder) scan(v Vacancy, base *url.URL, body []byte) Link {
-	title := f.Boards.Norm(v.Title)
-	for _, m := range anchor.FindAllSubmatch(body, -1) {
-		ref, err := base.Parse(html.UnescapeString(string(m[1])))
-		if system, canon, ok := f.Boards.Posting(ref.String()); err == nil && ok && f.head(html.UnescapeString(tag.ReplaceAllString(string(m[2]), " "))) == title {
-			return Link{URL: canon, System: system, Way: WayWeb}
+func careersPath(p string) bool { return strings.Contains(p, "career") || strings.Contains(p, "job") }
+
+func careersPage(own []websearch.Result, home string, base *url.URL, body []byte) string {
+	var next string
+	for _, r := range own {
+		if u, err := url.Parse(r.URL); err == nil && r.URL != home {
+			if careersPath(u.Path) {
+				return r.URL
+			}
+			next = cmp.Or(next, r.URL)
 		}
 	}
-	careers := strings.Contains(base.Path, "career") || strings.Contains(base.Path, "job")
+	if base != nil {
+		for _, m := range anchor.FindAllSubmatch(body, -1) {
+			if ref, err := base.Parse(html.UnescapeString(string(m[1]))); err == nil && ref.Host == base.Host && careersPath(ref.Path) {
+				return ref.String()
+			}
+		}
+	}
+	return next
+}
+
+func (f Finder) scan(v Vacancy, base *url.URL, body []byte) Link {
+	title := f.Boards.Norm(v.Title)
+	listing, _ := url.Parse(v.URL)
+	var other Link
+	for _, m := range anchor.FindAllSubmatch(body, -1) {
+		ref, err := base.Parse(html.UnescapeString(string(m[1])))
+		if err != nil || f.head(html.UnescapeString(tag.ReplaceAllString(string(m[2]), " "))) != title {
+			continue
+		}
+		if system, canon, ok := f.Boards.Posting(ref.String()); ok {
+			return Link{URL: canon, System: system, Way: WayWeb}
+		}
+		if other.URL == "" && (ref.Scheme == "http" || ref.Scheme == "https") && (listing == nil || !strings.EqualFold(ref.Hostname(), listing.Hostname())) && f.Boards.Role(ref.Hostname()) != "aggregator" {
+			other = Link{URL: ref.String(), System: "site", Way: WayWeb}
+		}
+	}
+	if other.URL != "" {
+		return other
+	}
+	careers := careersPath(base.Path)
 	for _, m := range address.FindAllSubmatch(body, -1) {
 		local, domain := strings.ToLower(string(m[2])), strings.ToLower(string(m[3]))
 		if f.own(domain, v.Company) && (slices.Contains([]string{"careers", "jobs", "hiring", "talent"}, local) || len(m[1]) > 0 && careers) {

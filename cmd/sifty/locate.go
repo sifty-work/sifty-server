@@ -59,6 +59,8 @@ func (boardLists) Posting(raw string) (string, string, bool) { return source.Pos
 
 func (boardLists) Norm(s string) string { return strings.TrimSpace(listing.FTSNorm(s)) }
 
+func (boardLists) Role(host string) string { return source.Role(host) }
+
 func queueUnsearched(ctx context.Context, database *db.DB, r *runner.Runner, log *slog.Logger) {
 	ids, err := locate.Unsearched(ctx, database)
 	if err != nil {

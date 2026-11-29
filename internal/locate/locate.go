@@ -45,6 +45,7 @@ type Boards interface {
 	Jobs(ctx context.Context, system, board string) ([]Job, error)
 	Posting(raw string) (system, address string, ok bool)
 	Norm(s string) string
+	Role(host string) string
 }
 
 type Locator interface {
