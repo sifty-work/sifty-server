@@ -163,10 +163,11 @@ func TestSkillNamedInSeveralLinesIsOneEntryWithTheHighestDemand(t *testing.T) {
 		{Text: "Go", Required: false},
 		{Text: "Docker", Required: false},
 		{Text: "5+ years of Go", Required: true},
+		{Text: "Docker", Required: false},
 	})
 	want := []Entry{
-		{Names: []string{"Go"}, Demand: "Expert", Required: true, Line: "5+ years of Go", Index: 2},
-		{Names: []string{"Docker"}, Demand: "Any", Required: false, Line: "Docker", Index: 1},
+		{Names: []string{"Go"}, Demand: "Expert", Required: true, Lines: []string{"5+ years of Go", "Go"}, Index: 2},
+		{Names: []string{"Docker"}, Demand: "Any", Required: false, Lines: []string{"Docker"}, Index: 1},
 	}
 	if !reflect.DeepEqual(entries, want) || len(rest) != 0 {
 		t.Fatalf("entries = %+v rest %v, want %+v", entries, rest, want)

@@ -49,7 +49,7 @@ type SkillHave struct {
 type SkillEntry struct {
 	Skills   []SkillHave `json:"skills"`
 	Demand   string      `json:"demand"`
-	Line     string      `json:"line"`
+	Lines    []string    `json:"lines"`
 	Verdict  string      `json:"verdict"`
 	Required bool        `json:"-"`
 	Index    int         `json:"-"`
@@ -185,13 +185,13 @@ func (f Fit) Open() []Open {
 		if e.Verdict != "?" {
 			continue
 		}
-		at := slices.IndexFunc(out, func(o Open) bool { return o.Text == e.Line })
+		at := slices.IndexFunc(out, func(o Open) bool { return o.Text == e.Lines[0] })
 		if at < 0 {
 			level := "preferred"
 			if e.Required {
 				level = "required"
 			}
-			out = append(out, Open{Index: e.Index, Text: e.Line, Level: level})
+			out = append(out, Open{Index: e.Index, Text: e.Lines[0], Level: level})
 			at = len(out) - 1
 		}
 		for _, s := range e.Skills {

@@ -58,7 +58,7 @@ func readRequirements(p ProfileView, v Vacancy) ([]SkillEntry, []RequirementLine
 		names(p.AbsentSkills, func(s candidate.AbsentSkill) string { return s.Name })).WithAssumed(p.Assumed)
 	var entriesOut []SkillEntry
 	for _, e := range entries {
-		out := SkillEntry{Demand: e.Demand, Line: e.Line, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index}
+		out := SkillEntry{Demand: e.Demand, Lines: e.Lines, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index}
 		for _, name := range e.Names {
 			have := idx.Have(name)
 			if have == skills.Listed {

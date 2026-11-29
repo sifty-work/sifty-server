@@ -378,7 +378,7 @@ type Entry struct {
 	Names    []string
 	Demand   string
 	Required bool
-	Line     string
+	Lines    []string
 	Index    int
 }
 
@@ -505,13 +505,16 @@ func Entries(lines []Line) (entries []Entry, rest []int) {
 			at, ok := byKey[key]
 			if !ok {
 				byKey[key] = len(entries)
-				entries = append(entries, Entry{Names: names, Demand: demand, Required: line.Required, Line: line.Text, Index: i})
+				entries = append(entries, Entry{Names: names, Demand: demand, Required: line.Required, Lines: []string{line.Text}, Index: i})
 				continue
 			}
 			e := &entries[at]
 			e.Required = e.Required || line.Required
 			if defaultVocab.rank(demand) > defaultVocab.rank(e.Demand) {
-				e.Demand, e.Line, e.Index = demand, line.Text, i
+				e.Demand, e.Index = demand, i
+				e.Lines = slices.Insert(slices.DeleteFunc(e.Lines, func(l string) bool { return l == line.Text }), 0, line.Text)
+			} else if !slices.Contains(e.Lines, line.Text) {
+				e.Lines = append(e.Lines, line.Text)
 			}
 		}
 	}

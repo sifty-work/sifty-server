@@ -1739,8 +1739,10 @@ components:
             properties:
                 demand:
                     type: string
-                line:
-                    type: string
+                lines:
+                    items:
+                        type: string
+                    type: array
                 skills:
                     items:
                         $ref: '#/components/schemas/SkillHave'
@@ -1750,7 +1752,7 @@ components:
             required:
                 - skills
                 - demand
-                - line
+                - lines
                 - verdict
             type: object
         SkillHave:
