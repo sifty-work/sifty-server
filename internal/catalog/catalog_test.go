@@ -760,3 +760,28 @@ func TestUpsert_FTSPreservedOnUnchangedUpsert(t *testing.T) {
 		t.Errorf("FTS row count after unchanged upsert: got %d, want 1", n)
 	}
 }
+
+func TestUpsert_AWorkModeTailInTheTitleIsTheSameVacancy(t *testing.T) {
+	cases := []struct {
+		name, first, second string
+		same                bool
+	}{
+		{"remote and worldwide tail", "Platform Lead - Remote, Worldwide", "Platform Lead", true},
+		{"remote in parentheses", "Platform Lead", "Platform Lead (Remote)", true},
+		{"remote word at the start", "Remote Sensing Engineer", "Sensing Engineer", false},
+		{"hybrid tail is kept", "Platform Lead - Remote", "Platform Lead - Hybrid", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cat := catalog.New(openTestDB(t), fixedNow())
+			id1, _, _ := cat.Upsert(context.Background(), posting("https://acme.example/jobs/1", tc.first, "Acme Corp"), "src1")
+			id2, _, err := cat.Upsert(context.Background(), posting("https://board.example/acme/2", tc.second, "Acme Corp"), "src2")
+			if err != nil {
+				t.Fatalf("upsert: %v", err)
+			}
+			if (id1 == id2) != tc.same {
+				t.Errorf("ids %d and %d: same vacancy is %v, want %v", id1, id2, id1 == id2, tc.same)
+			}
+		})
+	}
+}

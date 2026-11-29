@@ -1,10 +1,21 @@
 package listing
 
 import (
+	"regexp"
 	"strings"
 )
 
+const modeWords = `(?:remote|worldwide|anywhere|global|fully|first|only|100%)(?:[\s,/]+(?:remote|worldwide|anywhere|global|fully|first|only|100%))*`
+
+var (
+	modeTail = regexp.MustCompile(`(?i)(?:\s[-–|]\s+` + modeWords + `|\s*\(\s*` + modeWords + `\s*\))\s*$`)
+	modeOnly = regexp.MustCompile(`(?i)^\s*(?:` + modeWords + `)?\s*$`)
+)
+
 func Identity(company, title string) string {
+	if loc := modeTail.FindStringIndex(title); loc != nil && !modeOnly.MatchString(title[:loc[0]]) {
+		title = title[:loc[0]]
+	}
 	return normaliseIdPart(company) + "|" + normaliseIdPart(title)
 }
 

@@ -54,7 +54,7 @@ func TestIdentity(t *testing.T) {
 		{"Widgets", "Chief Technology Officer", "widgets|cto"},
 		{"Widgets", "Technical Lead", "widgets|tech lead"},
 		{"Widgets", "Artificial Intelligence Researcher", "widgets|ai researcher"},
-		{"Acme, Inc.", "Sr. Engineer (Remote)", "acme inc|sr engineer remote"},
+		{"Acme, Inc.", "Sr. Engineer (Remote)", "acme inc|sr engineer"},
 		{"  Acme  ", "  Engineer  ", "acme|engineer"},
 	} {
 		got := listing.Identity(tc.company, tc.title)
