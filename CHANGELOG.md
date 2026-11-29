@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- The status line's next collection time comes from the server and is absent while collection is paused, automatic collection is off, or Sifty is offline.
 - Vacancies on Gem and every other hiring system are read as the employer's own, and an aggregator's posting stays the aggregator's even when it takes applications on its own site: one list of host roles in the site descriptions decides.
 
 ## 0.23.0

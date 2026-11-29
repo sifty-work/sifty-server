@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -114,9 +115,16 @@ func (c *Collector) buildStatusExtra() server.StatusExtra {
 		}
 	}
 
+	var nextRun *string
+	if at, ok := c.nextRun(context.Background(), c.now()); ok {
+		s := at.UTC().Format(time.RFC3339)
+		nextRun = &s
+	}
+
 	return server.StatusExtra{
 		Collecting: collecting,
 		LastRun:    lastRun,
+		NextRun:    nextRun,
 		Catalogue:  written,
 		Attention:  attention,
 	}

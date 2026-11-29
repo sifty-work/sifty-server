@@ -15,21 +15,20 @@ import (
 	"github.com/sifty-works/sifty-server/internal/source"
 )
 
-func (c *Collector) Due(now time.Time) bool {
+func (c *Collector) nextRun(ctx context.Context, now time.Time) (time.Time, bool) {
 	cfg := c.store.Get()
-	if !cfg.Collection.Auto {
-		return false
+	if c.blocked || !cfg.Collection.Auto || c.runner.Paused(ctx) {
+		return time.Time{}, false
 	}
 	if last, ok := c.runner.Last("collect"); ok {
-		if now.Before(last.Created.Add(time.Duration(cfg.Collection.Interval))) {
-			return false
-		}
+		return last.Created.Add(time.Duration(cfg.Collection.Interval)), true
 	}
-	return true
+	return now, true
 }
 
 func (c *Collector) scheduled(ctx context.Context, now time.Time) bool {
-	return !c.blocked && !c.runner.Paused(ctx) && c.Due(now)
+	at, ok := c.nextRun(ctx, now)
+	return ok && !now.Before(at)
 }
 
 func (c *Collector) Ticker(ctx context.Context) {

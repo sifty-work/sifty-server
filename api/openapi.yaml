@@ -1873,9 +1873,14 @@ components:
                     oneOf:
                         - $ref: '#/components/schemas/LastRun'
                         - type: "null"
+                nextRun:
+                    oneOf:
+                        - type: string
+                        - type: "null"
             required:
                 - collecting
                 - lastRun
+                - nextRun
                 - catalogue
                 - attention
             type: object
@@ -1904,6 +1909,10 @@ components:
                     oneOf:
                         - $ref: '#/components/schemas/ModelsStatus'
                         - type: "null"
+                nextRun:
+                    oneOf:
+                        - type: string
+                        - type: "null"
                 offline:
                     type: boolean
                 recovered:
@@ -1918,6 +1927,7 @@ components:
                 - debug
                 - collecting
                 - lastRun
+                - nextRun
                 - catalogue
                 - attention
                 - recovered

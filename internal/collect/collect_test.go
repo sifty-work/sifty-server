@@ -255,18 +255,21 @@ func TestRunTwoBoardsOnSameAPIHostReadSequentially(t *testing.T) {
 	}
 }
 
-func TestDueAndCollectDeduplication(t *testing.T) {
+func TestCollectDeduplication(t *testing.T) {
 	e := newEnv(t)
 	e.fm.Set("https://feeds.example.com/jobs.xml", fetchtest.MapEntry{Err: fetch.ErrNotFound})
 	addSource(t, e, "https://feeds.example.com/jobs.xml")
 
-	if !e.col.Due(base) {
-		t.Error("Due: want true when no prior run and auto is on")
+	e.store.Update(func(c *config.Config) error { c.Collection.Auto = false; return nil })
+	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	if _, ok := e.r.Last("collect"); ok {
+		t.Fatal("a scheduled collection was queued with automatic collection off")
 	}
+	e.store.Update(func(c *config.Config) error { c.Collection.Auto = true; return nil })
 
 	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
-	if e.col.Due(base) {
-		t.Error("Due: want false after collect is enqueued (interval not yet elapsed)")
+	if _, ok := e.r.Last("collect"); !ok {
+		t.Fatal("no scheduled collection was queued with no prior run and auto on")
 	}
 	waitJob(t, e.r)
 
@@ -277,15 +280,11 @@ func TestDueAndCollectDeduplication(t *testing.T) {
 	}
 
 	waitJob(t, e.r)
-
-	e.store.Update(func(c *config.Config) error { c.Collection.Auto = false; return nil })
-	if e.col.Due(base) {
-		t.Error("Due: want false when auto is off")
-	}
 }
 
-func TestDueIntervalMeasuredFromLastRunCreated(t *testing.T) {
-	e := newEnv(t)
+func TestScheduledCollectionWaitsForTheIntervalSinceTheLastRunWasQueued(t *testing.T) {
+	now := base
+	e := newEnvClock(t, func() time.Time { return now }, false)
 	e.fm.Set("https://feeds.example.com/jobs.xml", fetchtest.MapEntry{Err: fetch.ErrNotFound})
 	addSource(t, e, "https://feeds.example.com/jobs.xml")
 	e.store.Update(func(c *config.Config) error {
@@ -294,12 +293,18 @@ func TestDueIntervalMeasuredFromLastRunCreated(t *testing.T) {
 	})
 	runCollect(t, e)
 
-	if e.col.Due(base.Add(1 * time.Hour)) {
-		t.Error("Due: want false when interval has not elapsed")
+	now = base.Add(2*time.Hour - time.Minute)
+	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	if j, _ := e.r.Last("collect"); !j.Created.Equal(base) {
+		t.Fatalf("a scheduled collection was queued before the interval had passed, at %v", j.Created)
 	}
-	if !e.col.Due(base.Add(2 * time.Hour)) {
-		t.Error("Due: want true once interval elapsed")
+
+	now = base.Add(2 * time.Hour)
+	e.mutate(t, "POST", "/api/collect", map[string]any{"force": false})
+	if j, _ := e.r.Last("collect"); !j.Created.Equal(now) {
+		t.Errorf("no collection was queued once the interval passed; last queued at %v", j.Created)
 	}
+	waitJob(t, e.r)
 }
 
 func TestPostCollectForceTrueIgnoresAutoSetting(t *testing.T) {

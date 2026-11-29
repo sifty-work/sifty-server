@@ -36,6 +36,7 @@ type Attention struct {
 type StatusExtra struct {
 	Collecting *CollectProgress `json:"collecting"`
 	LastRun    *LastRun         `json:"lastRun"`
+	NextRun    *string          `json:"nextRun"`
 	Catalogue  int64            `json:"catalogue"`
 	Attention  *Attention       `json:"attention"`
 }
@@ -51,6 +52,7 @@ type StatusResp struct {
 	Debug      bool                 `json:"debug"`
 	Collecting *CollectProgress     `json:"collecting"`
 	LastRun    *LastRun             `json:"lastRun"`
+	NextRun    *string              `json:"nextRun"`
 	Catalogue  int64                `json:"catalogue"`
 	Attention  *Attention           `json:"attention"`
 	Models     *models.ModelsStatus `json:"models,omitempty"`
@@ -100,6 +102,7 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 			extra := opts.Status()
 			resp.Collecting = extra.Collecting
 			resp.LastRun = extra.LastRun
+			resp.NextRun = extra.NextRun
 			resp.Catalogue = extra.Catalogue
 			resp.Attention = extra.Attention
 		}
