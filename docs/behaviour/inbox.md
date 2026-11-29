@@ -28,7 +28,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 
 ## Exclusions
 
-There is one list of exclusions, managed in Settings.
+There is one list of exclusions, managed in Settings › Exclusions: one row for each exclusion, with its value and under it its kind and scope ("company · All profiles"), and a remove icon; under the rows, a two-way choice "Word" or "Company", the value field and "Add".
 
 - An exclusion is a **word** or a **company**, and it applies to **all profiles** or to **one profile**.
 - A word matches as a case-insensitive substring of the title or the company. A company matches the exact company name after normalisation. A company exclusion also matches a vacancy whose apply address points to that company's Greenhouse board.
