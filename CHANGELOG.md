@@ -4,6 +4,7 @@ Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+- Settings › Monitor › Background work shows the last collection as its time, the postings seen and the vacancies stored as new ("28 Nov 06:24 · 3,512 seen · 41 new").
 - The status of the last collection run also gives how many postings its sources listed (`seen`) and how many vacancies it stored as new (`newCount`).
 - A vacancy whose own page cannot be read (for example a Cloudflare challenge) but whose address carries a Greenhouse `gh_jid` takes its description and place from that job on the Greenhouse board named by the host, and its employer page is found there too.
 - Collection takes a Getro vacancy page's own description, places and work mode instead of the board's shell, matches a vacancy page's JSON-LD item by its title ignoring punctuation and entities ("Designer, Growth" is "Designer Growth"), and treats "N/A", "LOCATION" or "TBD" as no place so the vacancy page's place fills it.
