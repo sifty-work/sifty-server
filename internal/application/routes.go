@@ -97,6 +97,9 @@ func findQuestions(ctx context.Context, logger *slog.Logger, source func(kind, c
 
 func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, enqueue func(runner.Spec) (int64, error), now func() time.Time, vacancy int64, body []formread.Field) (formread.ApplicationView, error) {
 	fields, err := formread.Pasted(body)
+	if err == nil {
+		err = formread.Pasteable(ctx, database, vacancy)
+	}
 	if err != nil {
 		return formread.ApplicationView{}, err
 	}
@@ -268,6 +271,9 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 	server.Handle(mux, "POST /api/vacancies/{id}/application/paste", logger, func(r *http.Request, body pasteBody) ([]formread.Field, error) {
 		vacancy, err := vacancyOf(r)
 		if err != nil {
+			return nil, err
+		}
+		if err := formread.Pasteable(r.Context(), database, vacancy); err != nil {
 			return nil, err
 		}
 		return findQuestions(r.Context(), logger, source, vacancy, body)

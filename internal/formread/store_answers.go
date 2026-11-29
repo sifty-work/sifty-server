@@ -53,6 +53,14 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 	return Subject{}, rows.Err()
 }
 
+func Pasteable(ctx context.Context, database *db.DB, vacancy int64) error {
+	stored, have, err := Load(ctx, database, vacancy)
+	if err != nil || !have || stored.State != StateRead || stored.System == SystemPage || stored.System == SystemEmail {
+		return err
+	}
+	return apperr.Invalid{Message: "This form was read from " + stored.System + "; Paste is only for a form that could not be read."}
+}
+
 func Merge(ctx context.Context, database *db.DB, vacancy int64, page string, fields []Field, at time.Time) ([]Field, error) {
 	stored, _, err := Load(ctx, database, vacancy)
 	if err != nil {
