@@ -21,7 +21,18 @@ const session = {
 
 const outcomes = async () => (await chrome.storage.local.get({ outcomes: {} })).outcomes;
 
-const rememberTab = async (address, id) => session.set('tabs', { ...(await session.get('tabs', {})), [address]: id });
+const rememberOrigin = async (id, origin) => session.set('origins', { ...(await session.get('origins', {})), [id]: origin });
+
+const rememberTab = async (address, id, origin) => {
+  await session.set('tabs', { ...(await session.get('tabs', {})), [address]: id });
+  await rememberOrigin(id, origin);
+};
+
+const originOfTab = async (tab) => {
+  const list = await siftyAddresses();
+  const origin = tab && (await session.get('origins', {}))[tab.id];
+  return list.includes(origin) ? origin : list[0];
+};
 
 const running = async () => {
   const run = await session.get('running', null);
@@ -79,7 +90,7 @@ const openAndInject = (u, from, mode, remember) => new Promise((resolve) => {
 
 let starting = false;
 
-const submit = async (u, repeat, from) => {
+const submit = async (u, repeat, from, origin) => {
   if (starting) return { error: 'busy' };
   starting = true;
   try {
@@ -94,10 +105,11 @@ const submit = async (u, repeat, from) => {
     let answer;
     if (tab && SiftyPages.postingAddress(tab.url || '') === SiftyPages.postingAddress(u.href)) {
       await claim(known);
+      await rememberOrigin(known, origin);
       await chrome.tabs.update(known, { active: true });
       answer = await inject(known, 'submit').then(() => ({ opened: true }), () => ({ error: 'inject' }));
     } else {
-      answer = await openAndInject(u, from, 'submit', (id) => Promise.all([claim(id), rememberTab(address, id)]));
+      answer = await openAndInject(u, from, 'submit', (id) => Promise.all([claim(id), rememberTab(address, id, origin)]));
     }
     if (answer.error) await session.set('running', null);
     return answer.error ? answer : { started: true };
@@ -107,19 +119,21 @@ const submit = async (u, repeat, from) => {
 };
 
 const external = async (msg, sender) => {
-  let origin;
-  try { origin = new URL(await siftyAddress()).origin; } catch { return { error: 'refused' }; }
-  if (!sender || sender.origin !== origin || !msg) return { error: 'refused' };
+  const origin = sender && sender.origin;
+  if (!msg || typeof origin !== 'string') return { error: 'refused' };
+  if (!(await siftyAddresses()).includes(origin)) {
+    return msg.kind === 'ping' && siftyLocalOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
+  }
   if (msg.kind === 'ping') {
     return { version: chrome.runtime.getManifest().version, hosts: formHosts() };
   }
   if (msg.kind === 'fill' && typeof msg.url === 'string') {
     const u = formPage(msg.url);
-    return u ? openAndInject(u, sender.tab, 'fill', (id) => rememberTab(SiftyPages.formAddress(u.href), id)) : { error: 'host' };
+    return u ? openAndInject(u, sender.tab, 'fill', (id) => rememberTab(SiftyPages.formAddress(u.href), id, origin)) : { error: 'host' };
   }
   if (msg.kind === 'submit' && typeof msg.url === 'string') {
     const u = formPage(msg.url);
-    return u ? submit(u, msg.repeat === true, sender.tab) : { error: 'host' };
+    return u ? submit(u, msg.repeat === true, sender.tab, origin) : { error: 'host' };
   }
   if (msg.kind === 'status' && typeof msg.url === 'string') {
     const address = SiftyPages.formAddress(msg.url);
@@ -140,10 +154,10 @@ const route = (msg) => {
   return null;
 };
 
-const call = async (msg) => {
+const call = async (msg, sender) => {
   const r = route(msg);
   if (!r) return { error: 'refused' };
-  const address = await siftyAddress();
+  const address = await originOfTab(sender.tab);
   try {
     const res = await fetch(address + r[1], { method: r[0], headers: r[2] ? { 'Content-Type': 'application/json' } : {}, body: r[2] });
     const data = await res.json().catch(() => ({}));
@@ -158,7 +172,7 @@ const ofRun = (run, sender) => run && sender.tab && sender.tab.id === run.tab;
 
 const cv = async (sender) => {
   if (!ofRun(await running(), sender)) return { error: 'refused' };
-  const address = await siftyAddress();
+  const address = await originOfTab(sender.tab);
   try {
     const res = await fetch(address + '/api/extension/cv');
     if (res.status === 404) return { error: 'nocv' };
@@ -181,6 +195,6 @@ const outcome = async (msg, sender) => {
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const kind = msg && msg.kind;
-  (kind === 'cv' ? cv(sender) : kind === 'outcome' ? outcome(msg, sender) : call(msg)).then(respond);
+  (kind === 'cv' ? cv(sender) : kind === 'outcome' ? outcome(msg, sender) : call(msg, sender)).then(respond);
   return true;
 });

@@ -1,24 +1,18 @@
-const input = document.getElementById('address');
+const input = document.getElementById('addresses');
 const status = document.getElementById('status');
 
-siftyAddress().then((a) => { input.value = a; });
-
-const valid = (text) => {
-  try {
-    const u = new URL(text);
-    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') ? u.origin : null;
-  } catch {
-    return null;
-  }
-};
+const show = async () => { input.value = (await siftyAddresses()).join('\n'); };
+show();
 
 document.getElementById('save').addEventListener('click', async () => {
-  const address = valid(input.value.trim());
-  if (!address) {
-    status.textContent = 'Use an address on this computer, such as ' + SIFTY_DEFAULT_ADDRESS;
+  const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);
+  const bad = lines.find((l) => !siftyLocalOrigin(l));
+  if (bad !== undefined) {
+    status.textContent = 'Not an address on this computer: ' + bad;
     return;
   }
-  await chrome.storage.local.set({ address });
-  input.value = address;
+  await chrome.storage.local.set({ addresses: lines.map(siftyLocalOrigin) });
+  await chrome.storage.local.remove('address');
+  await show();
   status.textContent = 'Saved';
 });

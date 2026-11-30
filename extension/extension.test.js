@@ -158,7 +158,7 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const chrome = {
     runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
-    storage: { local: storageArea({ address }), session: storageArea({}) },
+    storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}) },
     scripting: {
       executeScript: async (o) => {
         calls.injected.push(o);
@@ -190,7 +190,7 @@ test('a message from any page other than the configured Sifty address opens noth
   const fill = { kind: 'fill', url: 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001' };
   for (const origin of ['https://evil.example', 'http://localhost:5174', 'http://localhost', 'http://127.0.0.1:5173', undefined]) {
     assert.deepEqual(await w.send(fill, origin), { error: 'refused' }, String(origin));
-    assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: 'refused' }, String(origin));
+    assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: origin && origin.startsWith('http://') ? 'address' : 'refused' }, String(origin));
   }
   assert.equal(w.calls.created.length, 0);
 });
@@ -543,4 +543,63 @@ test('a submit request presses nothing while a required field is empty, and only
   assert.deepEqual(await b.w.send({ kind: 'submit', url: posting, repeat: true }, sifty), { started: true });
   await Promise.all(b.pages);
   assert.deepEqual(b.forms[7].log.presses, ['Submit application', 'Submit application']);
+});
+
+test('a Sifty page on any listed address is answered from that address, an unlisted one is told so and opens nothing', async () => {
+  const first = 'http://127.0.0.1:5101';
+  const second = 'http://localhost:5102';
+  const fetched = [];
+  const w = startWorker([first, second, 'http://example.com', 'https://127.0.0.1.example.com'], {
+    fetch: async (url) => {
+      fetched.push(url);
+      return { status: 200, ok: true, json: async () => ({}), headers: { get: () => null }, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.4 invented bytes').buffer };
+    },
+  });
+  const board = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
+  const other = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000002';
+  const third = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000003';
+
+  assert.equal((await w.send({ kind: 'ping' }, first)).version, manifest.version);
+  assert.equal((await w.send({ kind: 'ping' }, second)).version, manifest.version);
+
+  const filled = w.send({ kind: 'fill', url: board }, second);
+  await w.settle();
+  await w.loaded(board + '/apply', 7);
+  assert.deepEqual(await filled, { opened: true });
+  await w.fromPage({ kind: 'ask', body: {} }, 7);
+  await w.fromPage({ kind: 'poll', form: 4 }, 7);
+  assert.deepEqual(fetched, [second + '/api/extension/fill', second + '/api/extension/fill/4']);
+
+  fetched.length = 0;
+  w.calls.click({ id: 3 });
+  await w.settle();
+  await w.fromPage({ kind: 'ask', body: {} }, 3);
+  assert.deepEqual(fetched, [first + '/api/extension/fill']);
+
+  const created = w.calls.created.length;
+  const injected = w.calls.injected.length;
+  const tried = async (kind, url, origin) => {
+    const answer = w.send({ kind, url }, origin);
+    await w.settle();
+    await w.loaded(url + '/apply', 8);
+    return answer;
+  };
+  assert.deepEqual(await w.send({ kind: 'ping' }, 'http://localhost:5103'), { error: 'address' });
+  assert.deepEqual(await tried('fill', board, 'http://localhost:5103'), { error: 'refused' });
+  assert.deepEqual(await tried('submit', third, 'http://localhost:5103'), { error: 'refused' });
+  for (const origin of ['http://example.com', 'https://127.0.0.1.example.com']) {
+    assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: 'refused' }, origin);
+    assert.deepEqual(await tried('fill', board, origin), { error: 'refused' }, origin);
+    assert.deepEqual(await tried('submit', third, origin), { error: 'refused' }, origin);
+  }
+  assert.deepEqual([w.calls.created.length, w.calls.injected.length], [created, injected]);
+  assert.deepEqual(await w.send({ kind: 'status', url: third }, second), {});
+
+  fetched.length = 0;
+  const submitted = w.send({ kind: 'submit', url: other }, second);
+  await w.settle();
+  await w.loaded(other + '/apply', 8);
+  assert.deepEqual(await submitted, { started: true });
+  await w.fromPage({ kind: 'cv' }, 8);
+  assert.deepEqual(fetched, [second + '/api/extension/cv']);
 });
