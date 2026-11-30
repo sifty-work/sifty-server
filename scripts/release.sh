@@ -70,6 +70,49 @@ restore() {
   echo "Restored the database copy $1, made at $(made_at "$1")."
 }
 
+check_package() {
+  local zip=$1 ver=$2 names
+  names=$(unzip -Z1 "$zip") || { echo "Release refused: $zip cannot be read." >&2; return 1; }
+  grep -qx 'manifest.json' <<<"$names" || { echo "Release refused: $zip holds no manifest.json at its root." >&2; return 1; }
+  if grep -Eq '\.(test\.js|go)$' <<<"$names"; then
+    echo "Release refused: $zip holds a test or Go file." >&2
+    return 1
+  fi
+  unzip -p "$zip" manifest.json | python3 -I -c '
+import json, sys
+m = json.load(sys.stdin)
+if "key" in m:
+    sys.exit("the manifest holds a key")
+if m.get("version") != sys.argv[1]:
+    sys.exit("the manifest version is " + str(m.get("version")))
+' "$ver" || { echo "Release refused: the manifest in $zip is wrong." >&2; return 1; }
+}
+
+package_store() {
+  local ver=$1 out=$2 stage zip
+  zip="$out/sifty-extension-$ver.zip"
+  stage=$(mktemp -d) || return 1
+  cp -R "$out/extension" "$stage/extension" || { rm -rf "$stage"; return 1; }
+  python3 -I - "$stage/extension/manifest.json" "$ver" <<'PY' || { rm -rf "$stage"; return 1; }
+import json, sys
+path, version = sys.argv[1:]
+with open(path) as f:
+    m = json.load(f)
+m.pop("key", None)
+m["version"] = version
+with open(path, "w") as f:
+    json.dump(m, f, indent=2)
+    f.write("\n")
+PY
+  rm -f "$zip"
+  (cd "$stage/extension" && zip -qrXD "$zip" .) || { rm -rf "$stage"; return 1; }
+  rm -rf "$stage"
+  rm -rf "$out/store"
+  cp -R scripts/store "$out/store" || return 1
+  cp extension/icons/icon-128.png "$out/store/icon-128.png" || return 1
+  check_package "$zip" "$ver"
+}
+
 entries() { awk '/^## /{u=/Unreleased/;next} u&&/^- /{n++} END{print n+0}' CHANGELOG.md; }
 
 next_version() {
@@ -105,7 +148,8 @@ release() {
   mkdir -p "$rel/$ver"
   make build VERSION="$ver" BINARY="$rel/$ver/sifty" || { rm -rf "$rel/$ver"; die "Release refused: the build failed."; }
   cp -R extension "$rel/$ver/extension"
-  find "$rel/$ver/extension" \( -name '*.test.js' -o -name '*.go' \) -delete
+  find "$rel/$ver/extension" \( -name '*.test.js' -o -name '*.go' -o -name '.DS_Store' \) -delete
+  package_store "$ver" "$rel/$ver" || { rm -rf "$rel/$ver"; die "Release refused: the extension package for the store failed."; }
   sha=$(shasum -a 256 api/openapi.yaml | awk '{print $1}')
   prev=$(readlink "$rel/current" 2>/dev/null || true)
   prev=${prev##*/}
