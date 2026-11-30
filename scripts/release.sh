@@ -113,7 +113,8 @@ PY
   check_package "$zip" "$ver"
 }
 
-entries() { awk '/^## /{u=/Unreleased/;next} u&&/^- /{n++} END{print n+0}' CHANGELOG.md; }
+news() { git log --diff-filter=A --format= --name-only HEAD -- changes | awk 'NF && !s[$0]++' | while read -r f; do git show "HEAD:$f" 2>/dev/null && echo || true; done; }
+entries() { news | grep -c '^- ' || true; }
 
 next_version() {
   local last a b c
@@ -143,6 +144,7 @@ release() {
   cd "$repo"
   [ -z "$(git status --porcelain)" ] || die "Release refused: the checkout has changes that are not committed."
   [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "Release refused: the checkout is not on the main branch."
+  ! grep -q '^## Unreleased' CHANGELOG.md || die "Release refused: CHANGELOG.md has an Unreleased section; move its lines into files in changes/."
   ver=$(next_version)
   [ ! -e "$rel/$ver" ] || die "Release refused: $rel/$ver exists; to finish that release run: bash scripts/release.sh publish $ver"
   mkdir -p "$rel/$ver"
@@ -170,14 +172,12 @@ release() {
 }
 
 publish() {
-  local tmp
-  if ! grep -q "^## $1\$" CHANGELOG.md; then
-    tmp=$(mktemp)
-    awk -v v="$1" -v n="$(entries)" '/^## Unreleased/{print; print ""; print "## " v; if (n == 0) {print ""; print "No notable changes"}; next} {print}' CHANGELOG.md > "$tmp"
-    cat "$tmp" > CHANGELOG.md
-    rm -f "$tmp"
+  if ! git grep -q -e "^## $1\$" HEAD -- CHANGELOG.md; then
+    B="## $1"$'\n\n'"$(news | grep . || echo 'No notable changes')"$'\n' && export B
+    git show HEAD:CHANGELOG.md | awk '!d && /^## /{print ENVIRON["B"]; d=1} {print}' > CHANGELOG.md
+    git rm -rq --ignore-unmatch changes
+    git add CHANGELOG.md && git commit -qm "chore(release): $1"
   fi
-  git diff --quiet -- CHANGELOG.md || git commit -qm "chore(release): $1" CHANGELOG.md
   git rev-parse -q --verify "refs/tags/v$1" >/dev/null || git tag "v$1"
   git push -q origin main "v$1"
 }

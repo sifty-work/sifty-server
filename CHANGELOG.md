@@ -2,10 +2,6 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
-## Unreleased
-
-- The extension has an icon, in the toolbar and on its card, and a shorter description; each release also writes `sifty-extension-<version>.zip` for the Chrome Web Store, and a `store` folder with its listing texts, the publishing steps, the icon, the screenshots and the promo tile, and the extension's privacy page is in `docs/extension-privacy.md`.
-
 ## 0.25.0
 
 - The extension's options hold a list of Sifty addresses on this computer, one per line: a Sifty page on any listed address can fill and submit through the extension and gets its answers, the CV and the outcome from that address, and a page on an unlisted local address says the extension is set to another address and what to add.
