@@ -34,6 +34,7 @@ The values below come from `deploy.local` (copy `deploy.local.example`; git igno
    After the coordinator has run the first backup on the VPS, pull once and check that an archive lists the database:
    `launchctl kickstart gui/$(id -u)/local.sifty.backup`
    `tar -tzf "$(ls -1 <pull_dir>/sifty-*.tar.gz | sort | tail -n 1)" | grep -x sifty.db`
+7. Sign-in with Google and GitHub (after the release that has it). Google: in Google Cloud Console make a project, configure the OAuth consent screen (external, the scopes `openid` and `email` only, the app's name Sifty), then Publish app so it is In production (a new app starts in Testing, where only listed test users can sign in; with only these two scopes no Google verification is needed), and create an OAuth client of type Web application with the authorised redirect URI `https://<site>/api/oauth/google/callback`. GitHub: Settings › Developer settings › OAuth Apps › New OAuth App, homepage `https://<site>`, callback `https://<site>/api/oauth/github/callback`, then generate a client secret. Put the four values into `<dir>/data/secrets.env` on the VPS, one per line, without showing them to anyone (`GOOGLE_CLIENT_ID=…`, `GOOGLE_CLIENT_SECRET=…`, `GITHUB_CLIENT_ID=…`, `GITHUB_CLIENT_SECRET=…`; the file stays readable only by its owner), and restart: `ssh <host> 'sudo systemctl restart sifty'`. The sign-in page then shows the two buttons; to link your own account, sign in with your password and use Connect in the menu under your login.
 
 ## The coordinator's first install on the VPS
 
