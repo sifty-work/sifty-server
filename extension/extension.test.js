@@ -273,7 +273,7 @@ test('the form page is reported to Sifty as its posting', () => {
   assert.equal(formAddress(unknown), unknown);
 });
 
-const startSearchField = (optionTexts) => {
+const startSearchField = (optionTexts, many = false) => {
   const clock = { elapsed: 0, typedAt: null };
   const clicked = [];
 
@@ -316,9 +316,9 @@ const startSearchField = (optionTexts) => {
   const ctx = vm.createContext({ setTimeout: (...a) => setTimeout(...a), console });
   for (const f of ['plan.js', 'dom.js', 'fill.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
 
-  const run = async (value) => {
-    const entry = { key: 'location', label: 'Location', action: 'combo', value };
-    const pending = vm.runInContext('SiftyFill', ctx).apply(entry, { node: { raw: input } });
+  const run = async (value, ...more) => {
+    const entry = { key: 'location', label: 'Location', action: 'combo', value, values: [value, ...more] };
+    const pending = vm.runInContext('SiftyFill', ctx).apply(entry, { node: { raw: input }, many });
     let done = null;
     pending.then((r) => { done = r; });
     for (let i = 0; i < 100 && !done; i++) {
@@ -346,14 +346,30 @@ test('a search field gets the suggestion that appears after typing, never one th
     assert.deepEqual([left.action, left.reason], ['choose', 'Choose: Paris, France']);
     assert.deepEqual(missing.clicked, []);
     assert.equal(missing.input.value, '');
+
+    const several = startSearchField(['Spanish', 'English', 'French (Canada)', 'French'], true);
+    const spoken = await several.run('English', 'French');
+    assert.equal(spoken.action, 'combo');
+    assert.deepEqual(several.clicked, ['English', 'French']);
+
+    const partial = startSearchField(['Spanish', 'English'], true);
+    const some = await partial.run('English', 'Klingon');
+    assert.deepEqual([some.action, some.reason], ['choose', 'Choose: Klingon']);
+    assert.deepEqual(partial.clicked, ['English']);
+
+    const single = startSearchField(['Spanish', 'English', 'French']);
+    const first = await single.run('English', 'French');
+    assert.equal(first.action, 'combo');
+    assert.deepEqual(single.clicked, ['English']);
   } finally {
     mock.timers.reset();
   }
 });
 
 const pageContext = vm.createContext({ URL });
-for (const f of ['plan.js', 'pages.js', 'submit.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), pageContext);
+for (const f of ['plan.js', 'pages.js', 'submit.js', 'dom.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), pageContext);
 const SiftySubmit = vm.runInContext('SiftySubmit', pageContext);
+const SiftyDom = vm.runInContext('SiftyDom', pageContext);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 const pageView = {
@@ -363,13 +379,45 @@ const pageView = {
   DataTransfer: class { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
 };
 
-const applyForm = ({ name = 'Ada Example', statement = false } = {}) => {
+class Piece {
+  constructor(cls, own = {}, kids = []) {
+    Object.assign(this, { cls, own, kids, parentElement: null, tagName: own.tag || 'DIV' });
+    kids.forEach((k) => { k.parentElement = this; });
+  }
+  get textContent() { return this.own.text || ''; }
+  get value() { return this.own.typed || ''; }
+  getAttribute(n) { return this.own.attrs && n in this.own.attrs ? this.own.attrs[n] : null; }
+  is(sel) {
+    const classes = [...sel.matchAll(/\[class\*="([^"]+)"\]/g)].map((m) => m[1]);
+    return classes.length ? classes.some((c) => this.cls.includes(c)) : ['INPUT', 'SELECT', 'TEXTAREA'].includes(this.tagName) || this.getAttribute('role') === 'combobox';
+  }
+  querySelectorAll(sel) { return this.kids.flatMap((k) => (k.is(sel) ? [k] : []).concat(k.querySelectorAll(sel))); }
+  closest(sel) { return this.is(sel) ? this : this.parentElement && this.parentElement.closest(sel); }
+}
+
+const searchField = ({ chips = [], typed = '', open = false, neighbour = false }) => {
+  const input = new Piece('select__input', { tag: 'INPUT', typed, attrs: { role: 'combobox', 'aria-expanded': String(open) } });
+  const list = open ? [new Piece('select__option', { text: 'English' }), new Piece('select__option', { text: 'French' })] : [];
+  const own = new Piece('select__value-container--is-multi', {}, [...chips.map((c) => new Piece('select__multi-value__label', { text: c })), new Piece('select__input-container', {}, [input]), ...list]);
+  if (neighbour) {
+    const other = new Piece('select__input', { tag: 'INPUT', attrs: { role: 'combobox' } });
+    new Piece('select', {}, [own, new Piece('select__value-container', {}, [new Piece('select__single-value', { text: 'No' }), other])]);
+  }
+  const wrapped = SiftyDom.wrap(input);
+  const el = h('input', { role: 'combobox', name: 'languages', required: true });
+  el.value = () => wrapped.value();
+  el.many = () => wrapped.many();
+  return h('label', {}, 'Languages', el);
+};
+
+const applyForm = ({ name = 'Ada Example', statement = false, languages = null } = {}) => {
   const log = { presses: [], clicked: [], files: [], events: [] };
   const box = (key, text, extra) => h('label', {}, h('input', { type: 'checkbox', name: key, ...extra }), h('span', {}, text));
   const root = h('div', {},
     h('form', {},
       h('label', {}, 'Full name', h('input', { type: 'text', name: 'name', required: true, value: name })),
       h('label', {}, 'City', h('input', { type: 'text', name: 'city' })),
+      ...(languages ? [searchField(languages)] : []),
       h('label', {}, 'Resume', h('input', { type: 'file', name: 'resume', required: true })),
       h('label', {}, 'Cover letter', h('input', { type: 'file', name: 'cover' })),
       box('privacy', 'I agree to the privacy policy', { required: true }),
@@ -533,6 +581,14 @@ test('a submit request presses nothing while a required field is empty, and only
   assert.deepEqual([clean.ticked('privacy'), clean.ticked('news'), clean.log.presses], [true, false, ['Submit application']]);
   assert.deepEqual(clean.log.files, [{ field: 'resume', name: 'cv.pdf', bytes: 23 }]);
   assert.deepEqual([clean.fileValue('cover'), clean.log.events], ['', ['resume:input', 'resume:change']]);
+
+  const chosen = applyForm({ languages: { chips: ['English', 'French'] } });
+  const withChips = await runPage(chosen);
+  assert.deepEqual([withChips.result, chosen.log.presses], [{ pressed: true }, ['Submit application']]);
+
+  const unchosen = applyForm({ languages: { typed: 'Eng', open: true, neighbour: true } });
+  const withoutChips = await runPage(unchosen);
+  assert.deepEqual([withoutChips.result, unchosen.log.presses], [{ pressed: false, reason: 'Languages need you' }, []]);
 
   const noCv = applyForm();
   const refused = await runPage(noCv, { cv: async () => ({ error: 'nocv' }) });

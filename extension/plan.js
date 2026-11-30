@@ -45,7 +45,7 @@ var SiftyPlan = (() => {
     const choose = () => ({ ...got, action: 'choose', reason: 'Choose: ' + wanted.join(', ') });
     if (wanted.every((w) => norm(w) === '')) return { ...base, action: 'left', reason: a.note || 'No answer' };
     if (TEXT.has(f.control)) return { ...got, action: 'fill', value: formatDate(a.value, f.format) };
-    if (f.control === 'combobox') return { ...got, action: 'combo', value: a.value };
+    if (f.control === 'combobox') return { ...got, action: 'combo', value: a.value, values: wanted };
     if (f.control === 'yesno') {
       const v = norm(a.value);
       return YES.test(v) || NO.test(v) ? { ...got, action: 'press', option: YES.test(v) ? 'yes' : 'no', value: a.value } : choose();

@@ -16,13 +16,17 @@ var SiftyDom = (() => {
 
   const boxVisible = (x) => x.getClientRects().length > 0 && x.ownerDocument.defaultView.getComputedStyle(x).visibility !== 'hidden';
 
+  const CHOSEN = '[class*="multi-value__label"], [class*="single-value"], [class*="singleValue"]';
+
+  const OTHER_CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="combobox"]';
+
   const comboValue = (el) => {
     let p = el.parentElement;
-    for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
-      const v = p.querySelector('[class*="single-value"], [class*="singleValue"]');
-      if (v) return v.textContent;
+    for (let i = 0; i < 4 && p && ![...p.querySelectorAll(OTHER_CONTROLS)].some((c) => c !== el); i++, p = p.parentElement) {
+      const chosen = [...p.querySelectorAll(CHOSEN)];
+      if (chosen.length) return chosen.map((c) => c.textContent).join(', ');
     }
-    return '';
+    return el.getAttribute('aria-expanded') === 'true' || el.closest('[class*="value-container"], [class*="ValueContainer"]') ? '' : el.value;
   };
 
   const wrap = (el) => {
@@ -39,7 +43,8 @@ var SiftyDom = (() => {
         byId: (id) => wrap(el.ownerDocument.getElementById(id)),
         labelsFor: (id) => [...el.ownerDocument.querySelectorAll('label[for]')].filter((l) => l.htmlFor === id).map(wrap),
         visible: () => boxVisible(el) || (!!el.labels && [...el.labels].some(boxVisible)),
-        value: () => el.value || (el.getAttribute('role') === 'combobox' ? comboValue(el) : ''),
+        value: () => (el.getAttribute('role') === 'combobox' ? comboValue(el) : el.value),
+        many: () => !!el.closest('[class*="is-multi"]'),
         checked: () => !!el.checked,
         options: () => [...(el.options || [])].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected })),
         hasForm: () => !!el.form,

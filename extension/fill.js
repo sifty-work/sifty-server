@@ -43,23 +43,28 @@ var SiftyFill = (() => {
   const SUGGESTION_WAIT_MS = 200;
   const SUGGESTION_TRIES = 15;
 
-  const combo = async (e, h) => {
-    const el = h.node.raw;
+  const pick = async (el, value) => {
     if (el.tagName === 'INPUT') {
       el.focus();
-      setValue(el, e.value);
+      setValue(el, value);
     } else if (!click(el)) return false;
     for (let i = 0; i < SUGGESTION_TRIES; i++) {
       await sleep(SUGGESTION_WAIT_MS);
       const options = [...el.ownerDocument.querySelectorAll('[role="option"]')].filter(visibleOption);
-      const pick = choose(options, e.value);
-      if (pick && click(pick)) {
+      const found = choose(options, value);
+      if (found && click(found)) {
         await sleep(100);
         return true;
       }
     }
     if (el.tagName === 'INPUT') setValue(el, '');
     return false;
+  };
+
+  const combo = async (e, h) => {
+    const missing = [];
+    for (const v of h.many ? e.values : [e.value]) if (!(await pick(h.node.raw, v))) missing.push(v);
+    return missing.length ? { missing } : true;
   };
 
   const doers = {
@@ -77,13 +82,14 @@ var SiftyFill = (() => {
   };
 
   const apply = async (e, h) => {
-    let ok = false;
+    let done = false;
+    let missing = e.value;
     try {
-      ok = await doers[e.action](e, h);
-    } catch {
-      ok = false;
-    }
-    return ok ? e : { ...e, action: 'choose', reason: 'Choose: ' + e.value };
+      const r = await doers[e.action](e, h);
+      done = r === true;
+      if (r && r.missing) missing = r.missing.join(', ');
+    } catch {}
+    return done ? e : { ...e, action: 'choose', reason: 'Choose: ' + missing };
   };
 
   return { apply, DOING };

@@ -165,7 +165,7 @@ var SiftyCollect = (() => {
       if (kind === 'text' && DATE_FORMAT.test(placeholder)) format = placeholder;
       const field = { label: text.label, kind, required: isRequired(n, text.required), options, value };
       if (format) field.format = format;
-      add(n, field, { kind, node: n });
+      add(n, field, { kind, node: n, many: kind === 'combobox' && n.many() });
     }
 
     fields.sort((a, b) => at.get(a.key) - at.get(b.key));
