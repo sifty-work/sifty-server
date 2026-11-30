@@ -19,6 +19,9 @@ What the user gets: the application is one program that starts on an empty data 
 - Every page of the application first shows a sign-in form, login and password, until the browser holds a session; this holds on this machine as well as on a site. "Sign out" ends the session; a session not used for 30 days ends by itself.
 - There is no registration, no account page and no password reset by mail. An account is made, and its password changed, by a command on the machine that holds the data folder: `sifty account add <login>` and `sifty account password <login>`, each asking for the password twice; a password has at least 12 characters. While no account exists, the sign-in form says so and names the command.
 - A wrong login or password is answered "Wrong login or password", without saying which. After five failures in a row for one login or from one address, each further try from it waits, from one second doubling up to five minutes, and the form says how long; the count starts afresh when the application restarts.
+- The form is centred on the page under the Sifty mark, with "Login", "Password" and "Sign in"; Enter sends it, and the button reads "Signing in…" while it waits. The server's answers show under the form as it says them. After a failure the password field is emptied and the login stays. After signing in the page loads afresh, so every part of the application starts with the session.
+- A session that ends while the page is open (it expired, or was ended elsewhere) shows when any request is answered "Sign in to Sifty.": the page is replaced at once by the same form and nothing more is requested until the user signs in again.
+- The header shows the login beside Settings, and "Sign out" next to it. "Sign out" ends the session and leaves by a navigation that replaces the page in history, so the browser's Back does not bring back the previous page with its data; a page the browser restores from its back-forward cache loads afresh and asks for the session again.
 - Without a session the application answers nothing but the sign-in itself and its version. Until the extension signs in too, its own requests from this machine are answered as before; the extension does not reach a site.
 
 ## First start
@@ -98,7 +101,7 @@ A change applies at once without a restart, except a change of the port. A chang
 
 - An error is shown to the user in words, with what to do when there is something to do. An internal failure shows a short message with a reference to the log and is written to the log with its details; it never shows a stack or an internal value.
 - An unknown address of the server's interface answers "Refresh the page. Sifty was updated and this address is no longer used."
-- When the server cannot be reached, the frontend shows "Sifty is not running. Start it and refresh the page."
+- When the server cannot be reached, the frontend shows "Sifty is not reachable right now. Try again in a minute."; the same sentence stands on the page when the check of the session did not reach the server, and the check repeats by itself every 5 seconds. While the session is being checked the page is empty.
 - A request that takes 500 ms or more, other than a model call, is written to the log.
 
 ## Not carried over
