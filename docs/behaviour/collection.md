@@ -6,12 +6,13 @@ What the user gets from collection: vacancies from the sites they chose appear i
 
 A source is a name, a public http(s) address and an enabled switch, on by default. The user manages sources on the Sources page: a list with one row for each source, showing its name, under it the address without the scheme and "www." ("—" when the source has none), its status, the enabled switch and a remove icon that appears when the row is hovered or focused, and is always shown on a touch screen, and under the list a form to add a source. Removing a source has no confirmation; the source can be added again. The address is required; the form shows the server's error text when the address is not accepted. The form clears on success. The address of an existing source cannot be edited; the user removes the source and adds it again.
 
-Collection visits the enabled sources. Each source is recognised by its address. The description of known sites — which module reads each, its list address, content selector, link pattern and whether it lists only remote jobs — is embedded in the application; the user may override or extend it by placing a `sites.yaml` in `<data>/vocab/`. An entry in the override file replaces the embedded entry of the same host or adds a new host; the other embedded entries stay. See `settings-and-data.md` for what happens when the file fails to load.
+Collection visits the enabled sources. Each source is recognised by its address. The description of known sites — which module reads each, its list address or several list addresses, content selector, link pattern and whether it lists only remote jobs — is embedded in the application; the user may override or extend it by placing a `sites.yaml` in `<data>/vocab/`. An entry in the override file replaces the embedded entry of the same host or adds a new host; the other embedded entries stay. See `settings-and-data.md` for what happens when the file fails to load. A site with several list addresses is read at each of them on every run, in turn, and the postings of all its pages are the source's listing; when one of the pages does not answer, the source's run fails with that page's error, as a one-page source does.
 
 | Kind of source | How it is read | Requests per run |
 |---|---|---|
 | Greenhouse, Lever, Ashby boards | the board's public JSON API, which includes descriptions | 1 |
-| RSS or Atom feeds that carry descriptions (We Work Remotely, Remotive, Cryptocurrency Jobs); We Work Remotely and Remotive also carry employment type, location, and expiry date in named feed fields | the feed | 1 |
+| RSS or Atom feeds that carry descriptions (We Work Remotely, Cryptocurrency Jobs); We Work Remotely also carries employment type, location, and expiry date in named feed fields | the feed | 1 |
+| Remotive, whose front page lists only its newest jobs | links on its 30 category pages, each listing the newest jobs of one category, then the page of each new vacancy | 30 + new vacancies |
 | Remote3 | its feed for the list, then the page of each new vacancy | 1 + new vacancies |
 | web3.career, whose own structured data is broken | links on the listing page, then the page of each new vacancy | 1 + new vacancies |
 | Framework Ventures (a Getro board) | the jobs page at its list address | 1 + new vacancies without a description |
@@ -21,7 +22,7 @@ Collection visits the enabled sources. Each source is recognised by its address.
 | Hacker News "Who is hiring?" | three Algolia API requests: one search, then the top-level comments of the two newest "Who is hiring?" stories as postings, so the previous month is read again; each pipe-separated first-line part after the company (the first part) is read as an address (skipped), salary, work mode and employment type (a part made only of such words; a parenthetical is the location), the role (the first part that names a role, even with a work mode in it), a work mode with its place (a part that starts with a work mode, names one in a parenthetical or gives a schedule in days), or the location; a header that names no role gets the title "Open roles"; the newest thread must be read, and a failure to read the older one is skipped | 3 |
 | Any other site | JSON-LD `JobPosting` on the listing page; if the answer is XML, RSS or Atom; otherwise links that look like vacancies and Getro `__NEXT_DATA__` | 1 + new vacancies without a description |
 
-Only the first listing page is read; there is no pagination. Sites behind a login are not collected.
+Only the first page of each list address is read; there is no pagination. Sites behind a login are not collected.
 
 The company of a Greenhouse vacancy is the company name the API gives, not the board's name in the address. When a stored Greenhouse vacancy's company changes this way, a company exclusion that named the board also covers the new name.
 
