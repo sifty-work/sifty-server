@@ -12,6 +12,10 @@
     <string>ServerAliveInterval=30</string>
     <string>-o</string>
     <string>ExitOnForwardFailure=yes</string>
+    <string>-o</string>
+    <string>IdentitiesOnly=yes</string>
+    <string>-o</string>
+    <string>BatchMode=yes</string>
     <string>-i</string>
     <string>{{key}}</string>
     <string>-R</string>
