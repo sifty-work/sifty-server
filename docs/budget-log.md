@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-30 — room for reading requirement lists more closely
+
+The backend code budget goes from 25,371 lines to 25,396. Measured on this day: 25,371, with no line left. The new lines go to one approved stage of changes to how requirement lines are read, about 25 lines: a list item such as "Bonus:" opens nice-to-have items, skills whose names are ambiguous count when they stand together in one list, and the requirements section closes at a closing paragraph after its lines. The rise was accepted instead of making other code smaller because the stage was measured on a copy of the data before it was approved, and no room was left under the previous figure.
+
 ## 2026-11-30 — room for one confirm rule and the Chrome Web Store extension
 
 The backend code budget goes from 25,370 lines to 25,371. Measured on this day: 25,365. The new lines go to two approved changes not yet merged. About 6 lines decide in the server alone, by the current answer, whether a field is long and whether it waits for Confirm, so the page, the disabled "Submit application" and the extension's stop always agree. Moving the extension to its Chrome Web Store item changes only its key and adds no Go lines. The rise was accepted instead of making other code smaller because both are approved changes the owner asked for, and 5 lines were left.
