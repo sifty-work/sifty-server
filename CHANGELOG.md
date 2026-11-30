@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.30.1
+
+No notable changes
+
 ## 0.30.0
 
 - Auto-fill and Submit application now choose every answer in a search field that allows several values, such as a list of spoken languages, and read such a field as filled once its values are shown.
