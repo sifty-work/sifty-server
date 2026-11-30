@@ -91,7 +91,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 | Stage | Actions |
 |---|---|
 | Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"). "Open employer site ↗" and "I've applied" are on the Application page (see `application.md`). |
+| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"). "Open employer site ↗" is on the Application page, where "I applied outside Sifty" in step 3's "Not yet ▾" menu moves the vacancy to Applied, as does a Submit the extension reports pressed (see `application.md`). |
 | Applied | "Applied <date>", Undo (back to Shortlist) |
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
 
@@ -102,7 +102,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - no address: "No valid employer or original listing URL is available. The role stays in Shortlist.";
 - window blocked: "The application page was blocked. Allow popups and try Open employer site again. The role stays in Shortlist."
 
-**The application is a separate fact.** "I've applied" records that the user applied, on which date and from which profile. Undo in Applied moves the vacancy back to Shortlist and keeps this fact. Every profile shows "Applied <date> from <profile>" on the row and on the vacancy page.
+**The application is a separate fact.** Moving a vacancy to Applied records that the user applied, on which date and from which profile. Undo in Applied moves the vacancy back to Shortlist and keeps this fact. Every profile shows "Applied <date> from <profile>" on the row and on the vacancy page.
 
 **Rules the server keeps:**
 
