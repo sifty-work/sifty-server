@@ -12,7 +12,7 @@ Collection visits the enabled sources. Each source is recognised by its address.
 |---|---|---|
 | Greenhouse, Lever, Ashby boards | the board's public JSON API, which includes descriptions | 1 |
 | RSS or Atom feeds that carry descriptions (We Work Remotely, Cryptocurrency Jobs); We Work Remotely also carries employment type, location, and expiry date in named feed fields | the feed | 1 |
-| Remotive, whose front page lists only its newest jobs | links on its 30 category pages, each listing the newest jobs of one category, then the page of each new vacancy | 30 + new vacancies |
+| Remotive, whose front page lists only its newest jobs and which lists only remote jobs | links on its 30 category pages, each listing the newest jobs of one category, then the page of each new vacancy | 30 + new vacancies |
 | Remote3 | its feed for the list, then the page of each new vacancy | 1 + new vacancies |
 | web3.career, whose own structured data is broken | links on the listing page, then the page of each new vacancy | 1 + new vacancies |
 | Framework Ventures (a Getro board) | the jobs page at its list address | 1 + new vacancies without a description |

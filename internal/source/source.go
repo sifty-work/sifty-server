@@ -20,15 +20,16 @@ var ErrNothingRecognised = errors.New("nothing recognised on the page")
 type Attr struct{ Attr, Substr string }
 
 type Site struct {
-	Name        string `yaml:"-"`
-	Address     string `yaml:"-"`
-	ListAddress string `yaml:"list_address"`
-	Content     []Attr `yaml:"content"`
-	LinkPattern string `yaml:"link_pattern"`
-	ScriptVar   string `yaml:"script_var"`
-	SkipJSONLD  bool   `yaml:"skip_json_ld"`
-	Remote      bool   `yaml:"remote"`
-	TitlesOnly  bool   `yaml:"-"`
+	Name          string   `yaml:"-"`
+	Address       string   `yaml:"-"`
+	ListAddress   string   `yaml:"list_address"`
+	ListAddresses []string `yaml:"list_addresses"`
+	Content       []Attr   `yaml:"content"`
+	LinkPattern   string   `yaml:"link_pattern"`
+	ScriptVar     string   `yaml:"script_var"`
+	SkipJSONLD    bool     `yaml:"skip_json_ld"`
+	Remote        bool     `yaml:"remote"`
+	TitlesOnly    bool     `yaml:"-"`
 }
 
 type Module interface {

@@ -57,5 +57,39 @@ sites:
   - {host: ziprecruiter.com, role: aggregator}
   - {host: angel.co, role: aggregator}
   - {host: remoteok.com, role: aggregator}
-  - {host: remotive.com, role: aggregator}
+  - host: remotive.com
+    module: links
+    role: aggregator
+    remote: true
+    list_addresses:
+      - https://remotive.com/remote-jobs/software-development
+      - https://remotive.com/remote-jobs/artificial-intelligence
+      - https://remotive.com/remote-jobs/information-technology
+      - https://remotive.com/remote-jobs/project-management
+      - https://remotive.com/remote-jobs/customer-service
+      - https://remotive.com/remote-jobs/data
+      - https://remotive.com/remote-jobs/operations
+      - https://remotive.com/remote-jobs/marketing
+      - https://remotive.com/remote-jobs/product
+      - https://remotive.com/remote-jobs/engineering
+      - https://remotive.com/remote-jobs/sales
+      - https://remotive.com/remote-jobs/finance
+      - https://remotive.com/remote-jobs/design
+      - https://remotive.com/remote-jobs/human-resources
+      - https://remotive.com/remote-jobs/strategy
+      - https://remotive.com/remote-jobs/business-development
+      - https://remotive.com/remote-jobs/qa
+      - https://remotive.com/remote-jobs/medical
+      - https://remotive.com/remote-jobs/account-management
+      - https://remotive.com/remote-jobs/travel-and-hospitality
+      - https://remotive.com/remote-jobs/communications
+      - https://remotive.com/remote-jobs/writing
+      - https://remotive.com/remote-jobs/devops
+      - https://remotive.com/remote-jobs/research
+      - https://remotive.com/remote-jobs/compliance
+      - https://remotive.com/remote-jobs/education
+      - https://remotive.com/remote-jobs/supply-chain
+      - https://remotive.com/remote-jobs/knowledge-management
+      - https://remotive.com/remote-jobs/legal
+      - https://remotive.com/remote-jobs/all-others
   - {host: cryptojobslist.com, role: aggregator}

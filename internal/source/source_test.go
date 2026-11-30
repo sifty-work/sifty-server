@@ -808,9 +808,29 @@ func TestFeed_WWR_structured_fields(t *testing.T) {
 	}
 }
 
+func TestSiteWithSeveralListAddressesListsEveryPageAndFailsWithAPageThatFails(t *testing.T) {
+	t.Cleanup(func() { resetSites(t) })
+	if _, err := source.LoadSites(writeSitesYAML(t, "sites:\n  - host: multi.example.com\n    module: links\n    list_addresses:\n      - https://multi.example.com/jobs-a\n      - https://multi.example.com/jobs-b\n")); err != nil {
+		t.Fatal(err)
+	}
+	m := fetchtest.NewMap()
+	for _, p := range []string{"a", "b"} {
+		m.Set("https://multi.example.com/jobs-"+p, fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte(`<html><body><a href="/job/` + p + `">Engineer</a></body></html>`)}})
+	}
+	mod, site := source.For(mustParseURL(t, "https://multi.example.com/"))
+	ps, err := mod.List(context.Background(), m, site)
+	if err != nil || len(ps) != 2 {
+		t.Fatalf("List err=%v postings=%d, want 2 and no error", err, len(ps))
+	}
+	m.Set("https://multi.example.com/jobs-b", fetchtest.MapEntry{Err: fetch.ErrBlocked})
+	if _, err := mod.List(context.Background(), m, site); err != fetch.ErrBlocked {
+		t.Errorf("error = %v, want ErrBlocked from the second page", err)
+	}
+}
+
 func TestFeed_Remotive_structured_fields(t *testing.T) {
 	body := mustReadFile(t, "testdata/remotive.xml")
-	feedURL := "https://remotive.com/api/remote-jobs"
+	feedURL := "https://feeds.example.com/api/remote-jobs"
 	m := fetchtest.NewMap()
 	m.Set(feedURL, fetchtest.MapEntry{Response: fetch.Response{URL: feedURL, Status: 200, ContentType: "application/rss+xml", Body: body}})
 	mod, site := source.For(mustParseURL(t, feedURL))

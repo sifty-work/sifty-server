@@ -34,12 +34,22 @@ type pageModule struct{ pageParser }
 
 func (m *pageModule) Name() string { return m.name }
 func (m *pageModule) List(ctx context.Context, f fetch.Fetcher, s Site) ([]listing.Posting, error) {
-	body, _, base, err := fetchPage(ctx, f, s)
-	if err != nil {
-		return nil, err
+	addrs := s.ListAddresses
+	if len(addrs) == 0 {
+		addrs = []string{s.ListAddress}
 	}
-	if ps, _ := m.parse(body, base, s); len(ps) > 0 {
-		return ps, nil
+	var all []listing.Posting
+	for _, a := range addrs {
+		s.ListAddress = a
+		body, _, base, err := fetchPage(ctx, f, s)
+		if err != nil {
+			return nil, err
+		}
+		ps, _ := m.parse(body, base, s)
+		all = append(all, ps...)
+	}
+	if len(all) > 0 {
+		return all, nil
 	}
 	return nil, ErrNothingRecognised
 }
