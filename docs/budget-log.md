@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-11-30 — room for one confirm rule and the Chrome Web Store extension
+
+The backend code budget goes from 25,370 lines to 25,371. Measured on this day: 25,365. The new lines go to two approved changes not yet merged. About 6 lines decide in the server alone, by the current answer, whether a field is long and whether it waits for Confirm, so the page, the disabled "Submit application" and the extension's stop always agree. Moving the extension to its Chrome Web Store item changes only its key and adds no Go lines. The rise was accepted instead of making other code smaller because both are approved changes the owner asked for, and 5 lines were left.
+
 ## 2026-11-30 — sizes by module measured and printed, speed measures enforced
 
 No budget figure changes. The sizes by capability in `docs/ARCHITECTURE.md` were estimates that added up to 18,350 lines against a backend of 25,335; they are replaced by today's measure per line of `layers.txt` (collection 4,035, analysis 4,004, fit 1,832, lists 1,907, profiles 3,259, application 3,358, upkeep 79, mechanisms 4,511, wiring 2,293, outside 57), which `scripts/budget.sh` now prints on every run, reading the packages from `layers.txt`, without failing on them. The p95 of the list and of the vacancy view now fail the run when over 50 ms and 30 ms twice in a row (one more measure of a slow one, with the machine's load printed). Printing instead of enforcing per module was decided because a limit per module would need a raise for almost every change, while the total already holds the backend.
