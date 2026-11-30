@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.27.0
+
+- Sifty now opens with a sign-in form (login and password) until the browser holds a session; before the first sign-in make an account with `sifty account add <login>` on the machine that holds the data (the password twice, at least 12 characters; the form names the command while no account exists). The header shows your login beside Settings with a "Sign out" button, and when the server cannot be reached every place now says "Sifty is not reachable right now. Try again in a minute."
+
 ## 0.26.0
 
 - A list of skills whose names are also ordinary words, such as "Spark or Flink" or "Excel, SAS", is now read as skills, while two-letter names like "TS" in "Active TS/SAP clearance" are still not.
