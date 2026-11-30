@@ -1,0 +1,1 @@
+- The browser extension's panel, field marks and options page take the Sifty look.

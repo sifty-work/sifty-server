@@ -1,3 +1,4 @@
+document.querySelector('header').prepend(SiftyPanel.logo());
 const input = document.getElementById('addresses');
 const status = document.getElementById('status');
 

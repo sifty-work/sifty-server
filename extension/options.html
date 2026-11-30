@@ -1,10 +1,27 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Sifty</title>
-<style>body{font:14px system-ui;margin:2em;max-width:32em}textarea{width:100%;height:8em;padding:.4em;margin:.4em 0;box-sizing:border-box}#status{margin-left:.6em}</style>
-<h1>Sifty</h1>
+<style>
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;display:flex;justify-content:center;padding:48px 16px;box-sizing:border-box;background:#0e0e10;color:#ececee;font:14px/1.5 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:520px;width:100%;height:max-content;box-sizing:border-box;background:#17171a;border-radius:14px;padding:24px}
+header{display:flex;align-items:center;gap:10px}
+header svg{height:18px;width:auto;display:block}
+h1{margin:0;font-size:18px;font-weight:600}
+label{display:block;margin:20px 0 8px;font-size:12px;font-weight:600;color:#a3a3aa}
+textarea{width:100%;height:8em;box-sizing:border-box;background:#222225;color:#ececee;border:0;border-radius:8px;padding:10px;font:13px 'IBM Plex Mono',ui-monospace,monospace}
+textarea:focus{outline:2px solid #3db328}
+.row{margin-top:12px;display:flex;align-items:center}
+button{background:#ececee;color:#0e0e10;font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}
+button:hover{background:#fff}
+#status{margin-left:10px;color:#a3a3aa}
+</style>
+<main>
+<header><h1>Sifty</h1></header>
 <label for="addresses">Addresses of Sifty on this computer, one per line</label>
 <textarea id="addresses" spellcheck="false"></textarea>
-<button id="save">Save</button><span id="status"></span>
+<div class="row"><button id="save">Save</button><span id="status"></span></div>
+</main>
+<script src="panel.js"></script>
 <script src="address.js"></script>
 <script src="options.js"></script>

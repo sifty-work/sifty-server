@@ -7,15 +7,16 @@
   window.siftyRun = me;
   const submitting = window.siftyMode === 'submit';
   const posting = SiftyPages.postingAddress(location.href);
-  const model = { status: 'Reading the form…', entries: [], vacancy: null, open: '' };
+  const model = { status: 'Reading the form…', tone: 'busy', entries: [], vacancy: null, open: '' };
   const show = () => panel.render(model);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ask = async (msg) => (await chrome.runtime.sendMessage(msg).catch(() => null)) || { error: 'unreachable' };
   const report = async (outcome) => {
     if (window.siftyRun === me) await ask({ kind: 'outcome', url: SiftyPages.formAddress(posting), ...outcome });
   };
-  const halt = async (status, reason) => {
+  const halt = async (status, reason, tone = 'error') => {
     model.status = status;
+    model.tone = tone;
     show();
     if (submitting) await report({ pressed: false, reason });
   };
@@ -31,7 +32,7 @@
   }
   const { fields, handles } = found;
   if (!fields.length) {
-    await halt('No form found on this page', 'no form found on this page');
+    await halt('No form found on this page', 'no form found on this page', 'warn');
     return;
   }
 
@@ -77,6 +78,7 @@
 
   const submit = async (data) => {
     model.status = 'Submitting…';
+    model.tone = 'busy';
     show();
     const result = await SiftySubmit.run({
       mode: window.siftyMode,
@@ -92,6 +94,7 @@
       report,
     });
     model.status = result.pressed ? 'Submitted: check the page for the confirmation.' : 'Not submitted: ' + result.reason;
+    model.tone = result.pressed ? 'done' : 'warn';
     show();
   };
 
@@ -116,10 +119,11 @@
       return;
     }
     if (Date.now() - started > 300000) {
-      await halt('Sifty did not finish the answers', 'Sifty could not be reached');
+      await halt('Sifty did not finish the answers', 'Sifty could not be reached', 'warn');
       return;
     }
-    model.status = pending ? 'Drafting ' + pending + ' answers…' : 'Drafting answers…';
+    model.tone = 'busy';
+    model.status = pending ? 'Drafting ' + pending + (pending === 1 ? ' answer…' : ' answers…') : 'Drafting answers…';
     show();
     await sleep(2000);
     if (closed) break;
