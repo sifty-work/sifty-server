@@ -70,8 +70,10 @@
     model.entries = entries;
   };
 
+  const signedOut = (res) => res.error === 'http' && res.status === 401;
   const failure = (res) => {
-    if (res.error === 'offline') return 'Sifty is not running on this computer';
+    if (signedOut(res)) return 'Sign in to Sifty at ' + new URL(res.address).host;
+    if (res.error === 'offline') return 'Sifty is not reachable right now. Try again in a minute.';
     if (res.error === 'http') return res.message || 'Sifty answered with an error (' + res.status + ')';
     return 'Sifty could not be reached';
   };
@@ -103,7 +105,8 @@
 
   while (!closed) {
     if (res.error) {
-      await halt(failure(res), 'Sifty could not be reached');
+      if (signedOut(res)) model.open = new URL('/', res.address).href;
+      await halt(failure(res), signedOut(res) ? 'sign in to Sifty' : 'Sifty could not be reached');
       return;
     }
     const data = res.data;

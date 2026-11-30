@@ -49,6 +49,7 @@ var SiftySubmit = (() => {
       if (cvFields.length) {
         const file = await env.cv();
         if (file.error === 'nocv') return await stop('mark your CV in Profile › Files');
+        if (file.error === 'http' && file.status === 401) return await stop('sign in to Sifty');
         if (file.error) return await stop('Sifty could not be reached');
         for (const f of cvFields) {
           try { attach(handles[f.key].node.raw, file); } catch {}

@@ -195,6 +195,22 @@ test('a message from any page other than the configured Sifty address opens noth
   assert.equal(w.calls.created.length, 0);
 });
 
+const loadAddresses = (stored) => {
+  const ctx = vm.createContext({ URL, chrome: { storage: { local: storageArea(stored) } } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'address.js'), 'utf8'), ctx);
+  return { addresses: async () => JSON.parse(JSON.stringify(await vm.runInContext('siftyAddresses()', ctx))), origin: (text) => vm.runInContext('siftyOrigin', ctx)(text) };
+};
+
+test('the Sifty site is the default address and the only https address the options accept', async () => {
+  assert.deepEqual(await loadAddresses({}).addresses(), ['https://www.sifty.work']);
+  const { origin } = loadAddresses({});
+  for (const refused of ['https://example.org', 'http://www.sifty.work', 'https://www.sifty.work.example.org', 'https://evil-sifty.work']) {
+    assert.equal(origin(refused), null, refused);
+  }
+  assert.equal(origin('https://www.sifty.work/inbox'), 'https://www.sifty.work');
+  assert.equal(origin('http://localhost:5173/x'), 'http://localhost:5173');
+});
+
 test('a fill request for a host outside the job boards opens nothing, and ping lists only the job boards', async () => {
   const w = startWorker();
   const origin = 'http://localhost:5173';
@@ -205,7 +221,7 @@ test('a fill request for a host outside the job boards opens nothing, and ping l
   const ping = await w.send({ kind: 'ping' }, origin);
   assert.equal(ping.version, manifest.version);
   assert.ok(ping.hosts.includes('jobs.lever.co'));
-  assert.ok(!ping.hosts.some((h) => h === 'localhost' || h === '127.0.0.1'));
+  assert.ok(!ping.hosts.some((h) => h === 'localhost' || h === '127.0.0.1' || h === 'www.sifty.work'));
 });
 
 test('an opened tab gets the same scripts as the button, only on the page it was opened for', async () => {
@@ -521,6 +537,10 @@ test('a submit request presses nothing while a required field is empty, and only
   const noCv = applyForm();
   const refused = await runPage(noCv, { cv: async () => ({ error: 'nocv' }) });
   assert.deepEqual([refused.result, noCv.log.presses, noCv.log.files], [{ pressed: false, reason: 'mark your CV in Profile › Files' }, [], []]);
+
+  const signedOut = applyForm();
+  const unsigned = await runPage(signedOut, { cv: async () => ({ error: 'http', status: 401 }) });
+  assert.deepEqual([unsigned.result, signedOut.log.presses, signedOut.log.files], [{ pressed: false, reason: 'sign in to Sifty' }, [], []]);
 
   const b = startBrowser();
   for (const origin of ['https://evil.example', 'http://localhost:5174']) {

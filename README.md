@@ -38,10 +38,10 @@ Each release carries the Chrome extension in `extension/` beside the binary (in 
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Choose Load unpacked and select the `extension` folder.
-3. Open the extension's options and set the address of Sifty if it is not `http://127.0.0.1:8080`.
+3. Sign in to Sifty on https://www.sifty.work in the same browser; the extension uses that session. Its default address is https://www.sifty.work; to use a local server, add `http://127.0.0.1:<port>` or `http://localhost:<port>` in its options.
 4. Open an application page and press the Sifty button in the toolbar.
 
-The extension's id is fixed by the key in its manifest, so Sifty accepts it without any setting.
+Once it is published, install the extension from the Chrome Web Store instead of steps 1 and 2. Until then, and for development, load the folder unpacked: it carries the store's key, so it has the store's id, and Sifty accepts it without any setting.
 
 ## Developing the web client against a local server
 

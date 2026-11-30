@@ -7,13 +7,12 @@ show();
 
 document.getElementById('save').addEventListener('click', async () => {
   const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);
-  const bad = lines.find((l) => !siftyLocalOrigin(l));
+  const bad = lines.find((l) => !siftyOrigin(l));
   if (bad !== undefined) {
-    status.textContent = 'Not an address on this computer: ' + bad;
+    status.textContent = 'Not a Sifty address: ' + bad;
     return;
   }
-  await chrome.storage.local.set({ addresses: lines.map(siftyLocalOrigin) });
-  await chrome.storage.local.remove('address');
+  await chrome.storage.local.set({ addresses: lines.map(siftyOrigin) });
   await show();
   status.textContent = 'Saved';
 });

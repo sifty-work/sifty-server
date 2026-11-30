@@ -52,7 +52,7 @@ chrome.tabs.onRemoved.addListener(async (id) => {
 });
 
 const formHosts = () => chrome.runtime.getManifest().host_permissions
-  .filter((p) => p.startsWith('https://'))
+  .filter((p) => p.startsWith('https://') && p !== SIFTY_DEFAULT_ADDRESS + '/*')
   .map((p) => new URL(p.replace(/\*$/, '')).hostname);
 
 const formPage = (raw) => {
@@ -122,7 +122,7 @@ const external = async (msg, sender) => {
   const origin = sender && sender.origin;
   if (!msg || typeof origin !== 'string') return { error: 'refused' };
   if (!(await siftyAddresses()).includes(origin)) {
-    return msg.kind === 'ping' && siftyLocalOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
+    return msg.kind === 'ping' && siftyOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
   }
   if (msg.kind === 'ping') {
     return { version: chrome.runtime.getManifest().version, hosts: formHosts() };
@@ -159,9 +159,9 @@ const call = async (msg, sender) => {
   if (!r) return { error: 'refused' };
   const address = await originOfTab(sender.tab);
   try {
-    const res = await fetch(address + r[1], { method: r[0], headers: r[2] ? { 'Content-Type': 'application/json' } : {}, body: r[2] });
+    const res = await fetch(address + r[1], { method: r[0], headers: r[2] ? { 'Content-Type': 'application/json' } : {}, body: r[2], credentials: 'include' });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { error: 'http', status: res.status, message: data.error || '' };
+    if (!res.ok) return { error: 'http', status: res.status, message: data.error || '', address };
     return { data, address };
   } catch {
     return { error: 'offline' };
@@ -174,7 +174,7 @@ const cv = async (sender) => {
   if (!ofRun(await running(), sender)) return { error: 'refused' };
   const address = await originOfTab(sender.tab);
   try {
-    const res = await fetch(address + '/api/extension/cv');
+    const res = await fetch(address + '/api/extension/cv', { credentials: 'include' });
     if (res.status === 404) return { error: 'nocv' };
     if (!res.ok) return { error: 'http', status: res.status };
     const named = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') || '');
