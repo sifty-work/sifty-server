@@ -410,7 +410,7 @@ const searchField = ({ chips = [], typed = '', open = false, neighbour = false }
   return h('label', {}, 'Languages', el);
 };
 
-const applyForm = ({ name = 'Ada Example', statement = false, languages = null, refuseFiles = false } = {}) => {
+const applyForm = ({ name = 'Ada Example', statement = false, languages = null, refuseFiles = false, extra = [] } = {}) => {
   const log = { presses: [], clicked: [], files: [], events: [] };
   const box = (key, text, extra) => h('label', {}, h('input', { type: 'checkbox', name: key, ...extra }), h('span', {}, text));
   const root = h('div', {},
@@ -423,6 +423,7 @@ const applyForm = ({ name = 'Ada Example', statement = false, languages = null, 
       box('privacy', 'I agree to the privacy policy', { required: true }),
       box('news', 'Send me job news', {}),
       ...(statement ? [box('truth', 'I confirm the information is true', { required: true })] : []),
+      ...extra,
       h('button', { type: 'button' }, 'Cancel'),
       h('button', { type: 'submit' }, 'Submit application')));
   for (const el of root.all().filter((n) => n.tag === 'input' || n.tag === 'button')) {
@@ -586,6 +587,22 @@ test('a submit request presses nothing while a required field is empty, and only
   assert.deepEqual([clean.ticked('privacy'), clean.ticked('news'), clean.log.presses], [true, false, ['Submit application']]);
   assert.deepEqual(clean.log.files, [{ field: 'resume', name: 'cv.pdf', bytes: 23 }]);
   assert.deepEqual([clean.fileValue('cover'), clean.log.events], ['', ['resume:input', 'resume:change']]);
+
+  const consentAlso = (...keys) => serverAnswer({ left: serverAnswer().left.concat(keys.map((key) => ({ key, reason: 'Your consent', role: 'consent' }))) });
+  const markedOnItsOwn = applyForm({ extra: [
+    h('label', { for: 'why' }, 'Why do you want to work here? *'),
+    h('textarea', { id: 'why', name: 'why', value: 'The team and the product' }),
+    h('label', {}, h('input', { type: 'checkbox', name: 'policy' }), h('span', {}, 'I agree to the processing of my personal data *')),
+    h('label', {}, h('input', { type: 'checkbox', name: 'jobs' }), h('span', {}, 'I agree to receive job news by e-mail')),
+  ] });
+  const own = await runPage(markedOnItsOwn, { data: consentAlso('policy', 'jobs') });
+  assert.deepEqual([own.result, markedOnItsOwn.ticked('policy'), markedOnItsOwn.ticked('jobs'), markedOnItsOwn.log.presses], [{ pressed: true }, true, false, ['Submit application']]);
+
+  const askedAbove = applyForm({ extra: [
+    h('fieldset', {}, h('legend', {}, 'Do you agree to the privacy policy? *'), h('label', {}, h('input', { type: 'checkbox', name: 'policy' }), h('span', {}, 'I agree'))),
+  ] });
+  const heading = await runPage(askedAbove, { data: consentAlso('policy') });
+  assert.deepEqual([heading.result, askedAbove.ticked('policy'), askedAbove.log.presses], [{ pressed: true }, true, ['Submit application']]);
 
   const chosen = applyForm({ languages: { chips: ['English', 'French'] } });
   const withChips = await runPage(chosen);

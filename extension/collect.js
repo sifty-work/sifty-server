@@ -43,7 +43,7 @@ var SiftyCollect = (() => {
     return '';
   };
 
-  const groupLabel = (start) => {
+  const groupName = (start) => {
     let p = start;
     for (let i = 0; i < 6 && p; i++, p = p.parent()) {
       const role = norm(p.attr('role'));
@@ -52,7 +52,14 @@ var SiftyCollect = (() => {
       const t = labelledBy(p) || squash(p.attr('aria-label')) || (legend ? squash(legend.text()) : '');
       if (t) return t;
     }
-    return preceding(start);
+    return '';
+  };
+
+  const groupLabel = (start) => groupName(start) || preceding(start);
+
+  const questionOf = (n, controls) => {
+    const before = preceding(n);
+    return groupName(n) || (controls.some((c) => c !== n && ownLabel(c) === before) ? '' : before);
   };
 
   const controlLabel = (n) => {
@@ -142,7 +149,7 @@ var SiftyCollect = (() => {
       const type = norm(n.attr('type')) || 'text';
       if (radioOrCheckbox(n, type)) {
         const gk = groupKey(n, type);
-        if (members.has(gk) && members.get(gk)[0] === n) addGroup(add, type === 'radio', members.get(gk));
+        if (members.has(gk) && members.get(gk)[0] === n) addGroup(add, type === 'radio', members.get(gk), controls);
         continue;
       }
       let kind = 'text';
@@ -172,17 +179,20 @@ var SiftyCollect = (() => {
     return { fields, handles };
   };
 
-  const addGroup = (add, radio, nodes) => {
+  const addGroup = (add, radio, nodes, controls) => {
     const options = nodes.map(optionOf);
     const single = !radio && nodes.length === 1;
     const text = cleaned(groupLabel(nodes[0]));
     const own = options[0].label;
+    const mine = single ? cleaned(ownLabel(nodes[0])) : null;
+    const labelled = !!mine && !!mine.label && !/^(yes|no)$/i.test(mine.label);
+    const marked = labelled ? mine.required || cleaned(questionOf(nodes[0], controls)).required : text.required;
     const kind = radio ? 'radio' : single ? 'checkbox' : 'checkboxes';
     const labels = nodes.filter((m) => m.checked()).map((m) => options[nodes.indexOf(m)].label);
     const field = {
-      label: single && own && !/^(yes|no)$/i.test(own) ? own : text.label || own,
+      label: labelled ? mine.label : text.label || own,
       kind,
-      required: isRequired(nodes[0], text.required),
+      required: isRequired(nodes[0], marked),
       options,
       value: kind === 'checkboxes' ? '' : labels[0] || '',
     };

@@ -1,0 +1,1 @@
+- Submit application no longer ticks an optional consent box that comes right after a required field: a single checkbox is required only when its own text, its question heading or its own attribute says so.
