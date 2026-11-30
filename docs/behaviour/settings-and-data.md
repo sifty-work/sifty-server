@@ -22,7 +22,7 @@ What the user gets: the application is one program that starts on an empty data 
 - The form is centred on the page under the Sifty mark, with "Login", "Password" and "Sign in"; Enter sends it, and the button reads "Signing in…" while it waits. The server's answers show under the form as it says them. After a failure the password field is emptied and the login stays. After signing in the page loads afresh, so every part of the application starts with the session.
 - A session that ends while the page is open (it expired, or was ended elsewhere) shows when any request is answered "Sign in to Sifty.": the page is replaced at once by the same form and nothing more is requested until the user signs in again.
 - The header shows the login beside Settings, and "Sign out" next to it. "Sign out" ends the session and leaves by a navigation that replaces the page in history, so the browser's Back does not bring back the previous page with its data; a page the browser restores from its back-forward cache loads afresh and asks for the session again.
-- Without a session the application answers nothing but the sign-in itself and its version. Until the extension signs in too, its own requests from this machine are answered as before; the extension does not reach a site.
+- Without a session the application answers nothing but the sign-in itself and its version. Until the extension signs in too, its own requests from this machine are answered as before; the extension does not reach a site. Behind the site, the address a failed sign-in is counted by is the one the proxy on the same machine forwards, and no other source of that address is trusted.
 
 ## First start
 

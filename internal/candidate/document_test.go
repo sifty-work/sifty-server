@@ -41,6 +41,7 @@ func newDocServerWithReaders(t *testing.T, d *db.DB, filesDir string, readers ca
 		Port:              9999,
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/me/photo", "/api/documents"},
+		Session:           func(*http.Request) (bool, error) { return true, nil },
 	}, func(mux *http.ServeMux) {
 		candidate.RegisterRoutes(mux, d, filesDir, readers, logger, nil, nil)
 	})

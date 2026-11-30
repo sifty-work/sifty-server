@@ -56,7 +56,7 @@ type serverOpts struct {
 func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger},
+	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (bool, error) { return true, nil }},
 		func(mux *http.ServeMux) {
 			inbox.RegisterRoutes(mux, d, testNowFn, logger,
 				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil)

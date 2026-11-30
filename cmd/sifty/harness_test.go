@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -43,20 +44,65 @@ func openTestDB(t *testing.T) *db.DB {
 	return d
 }
 
-func startServer(t *testing.T, dir string, offline bool) (port int, cancel func()) {
-	t.Helper()
-	return startServerWithStderr(t, dir, offline, io.Discard)
+const harnessPassword = "harness password"
+
+var (
+	rawTransport = http.DefaultTransport
+	bare         = &http.Client{Transport: rawTransport}
+	harnessKeys  sync.Map
+)
+
+type cookieTransport struct{}
+
+func (cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if c, ok := harnessKeys.Load(r.URL.Host); ok && r.Header.Get("Cookie") == "" {
+		r = r.Clone(r.Context())
+		r.AddCookie(c.(*http.Cookie))
+	}
+	return rawTransport.RoundTrip(r)
 }
 
-func startServerWithStderr(t *testing.T, dir string, offline bool, stderr io.Writer) (port int, cancel func()) {
+func init() { http.DefaultTransport = cookieTransport{} }
+
+func signInHarness(t *testing.T, host string, accounts *auth.Store) {
+	t.Helper()
+	token, err := accounts.SignIn(context.Background(), "harness", harnessPassword, "127.0.0.1")
+	if err != nil {
+		t.Fatalf("sign the harness in: %v", err)
+	}
+	harnessKeys.Store(host, &http.Cookie{Name: sessionCookie, Value: token})
+}
+
+func startServer(t *testing.T, dir string, offline bool, extra ...string) (port int, cancel func()) {
+	t.Helper()
+	return startServerWithStderr(t, dir, offline, io.Discard, extra...)
+}
+
+func startServerWithStderr(t *testing.T, dir string, offline bool, stderr io.Writer, extra ...string) (port int, cancel func()) {
+	t.Helper()
+	port, cancel = startServerBare(t, dir, offline, stderr, extra...)
+	database, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	if err != nil {
+		cancel()
+		t.Fatalf("open the data folder: %v", err)
+	}
+	defer database.Close()
+	accounts := auth.New(database, time.Now)
+	accounts.Add(context.Background(), "harness", harnessPassword)
+	signInHarness(t, fmt.Sprintf("127.0.0.1:%d", port), accounts)
+	return port, cancel
+}
+
+func startServerBare(t *testing.T, dir string, offline bool, stderr io.Writer, extra ...string) (port int, cancel func()) {
 	t.Helper()
 	ctx, cancelCtx := context.WithCancel(context.Background())
 	pr, pw := io.Pipe()
 	done := make(chan struct{})
 	args := []string{"serve", "--data-dir", dir, "--port", "0"}
 	if offline {
-		args = []string{"serve", "--offline", "--data-dir", dir, "--port", "0"}
+		args = append(args, "--offline")
 	}
+	args = append(args, extra...)
 	go func() {
 		defer close(done)
 		run(ctx, args, pw, stderr)
@@ -143,7 +189,12 @@ func newRouteServerWithReading(t *testing.T, d *db.DB, r *runner.Runner, readers
 
 func newRouteServerOn(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource) string {
 	t.Helper()
-	return newRouteServerWithAccounts(t, d, r, readers, rd, source, auth.New(d, time.Now))
+	accounts := auth.New(d, time.Now)
+	accounts.Add(context.Background(), "harness", harnessPassword)
+	base := newRouteServerWithAccounts(t, d, r, readers, rd, source, accounts)
+	u, _ := url.Parse(base)
+	signInHarness(t, u.Host, accounts)
+	return base
 }
 
 func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store) string {
@@ -159,8 +210,9 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		Port:              port,
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/documents"},
+		Session:           hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, filepath.Join(t.TempDir(), logFileName), nil, rd, source, nil, accounts)
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, filepath.Join(t.TempDir(), logFileName), nil, rd, source, nil, accounts, "")
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

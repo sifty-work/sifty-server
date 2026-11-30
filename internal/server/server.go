@@ -87,6 +87,8 @@ type Options struct {
 	BinaryUploadPaths []string
 	Recovered         []RecoveredFile
 	ExtensionOrigin   string
+	Site              string
+	Session           func(*http.Request) (bool, error)
 }
 
 func New(opts Options, routes func(*http.ServeMux)) http.Handler {
@@ -131,16 +133,33 @@ func chain(h http.Handler, opts Options) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
-		if !allowedHost(r.Host, opts.Port) {
+		local := allowedHost(r.Host, opts.Port)
+		site := opts.Site != "" && strings.EqualFold(r.Host, opts.Site)
+		origin := r.Header.Get("Origin")
+		if !local && !site {
 			writeError(w, http.StatusForbidden,
 				"This address may only be opened from this computer.")
 			return
 		}
 
-		if origin := r.Header.Get("Origin"); origin != "" {
-			if !allowedOrigin(origin, opts.Port) && !extensionRequest(origin, r.URL.Path, opts.ExtensionOrigin) {
-				writeError(w, http.StatusForbidden,
-					"This address may only be opened from this computer.")
+		extension := local && extensionRequest(origin, r.URL.Path, opts.ExtensionOrigin)
+		if origin != "" && !extension && !(local && allowedOrigin(origin, opts.Port)) && !(site && origin == "https://"+opts.Site) {
+			writeError(w, http.StatusForbidden,
+				"This address may only be opened from this computer.")
+			return
+		}
+
+		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && !extension && p != "/api/session" && !(p == "/api/version" && r.Method == http.MethodGet) {
+			signedIn := false
+			var err error
+			if opts.Session != nil {
+				signedIn, err = opts.Session(r)
+			}
+			if MapError(w, err, opts.Logger) {
+				return
+			}
+			if !signedIn {
+				writeError(w, http.StatusUnauthorized, "Sign in to Sifty.")
 				return
 			}
 		}

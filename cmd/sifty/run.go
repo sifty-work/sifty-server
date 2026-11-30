@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 var version = "dev"
@@ -65,6 +66,7 @@ type serveFlags struct {
 	offline   bool
 	debug     bool
 	replayDir string
+	site      string
 	rest      []string
 }
 
@@ -80,11 +82,13 @@ func parseServeFlags(args []string) (serveFlags, error) {
 	fs.BoolVar(&f.debug, "debug", false, "enable debug mode")
 	fs.StringVar(&f.replayDir, "replay", "", "answer requests from recorded responses in this folder")
 
+	fs.StringVar(&f.site, "site", "", "also answer this host name (for example www.example.com) over HTTPS, only with a session")
+
 	if err := fs.Parse(args); err != nil {
 		return f, err
 	}
 
-	f.rest = fs.Args()
+	f.rest, f.site = fs.Args(), strings.ToLower(f.site)
 	fs.Visit(func(flag *flag.Flag) {
 		if flag.Name == "port" {
 			f.port = portVal

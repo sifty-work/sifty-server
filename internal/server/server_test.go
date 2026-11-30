@@ -24,6 +24,7 @@ func newTestServer(t *testing.T, routes func(*http.ServeMux)) *httptest.Server {
 		Debug:   false,
 		Logger:  logger,
 		Static:  nil,
+		Session: func(*http.Request) (bool, error) { return true, nil },
 	}, routes)
 	ts := httptest.NewServer(h)
 	ts.Client().Transport = &portRewriteTransport{base: ts.Client().Transport, host: "127.0.0.1:9999"}
@@ -76,7 +77,7 @@ func TestStatusEndpoint(t *testing.T) {
 
 func TestCredentialRefusedWithJSON(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger}, nil)
+	h := server.New(server.Options{Port: 9999, Logger: logger, Site: "www.example.com"}, nil)
 	ts := httptest.NewServer(h)
 	defer ts.Close()
 	for _, tc := range []struct {
@@ -84,6 +85,7 @@ func TestCredentialRefusedWithJSON(t *testing.T) {
 	}{
 		{"wrong host", "evil.example.com", ""},
 		{"foreign origin", "127.0.0.1:9999", "http://evil.example.com"},
+		{"foreign origin on the site", "www.example.com", "https://other.example"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/status", nil)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -180,44 +179,8 @@ func TestReplayFetchesFromFixtureAndLogsUnrecordedAddress(t *testing.T) {
 	}
 
 	dataDir := t.TempDir()
-	ctx, cancelCtx := context.WithCancel(context.Background())
-	pr, pw := io.Pipe()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		run(ctx, []string{"serve", "--offline", "--replay", replayDir, "--data-dir", dataDir, "--port", "0"},
-			pw, io.Discard)
-		pw.Close()
-	}()
-
-	sc := bufio.NewScanner(pr)
-	portCh := make(chan int, 1)
-	go func() {
-		for sc.Scan() {
-			line := sc.Text()
-			if strings.HasPrefix(line, "Listening on http://127.0.0.1:") {
-				var p int
-				if _, err := fmt.Sscanf(line, "Listening on http://127.0.0.1:%d", &p); err == nil {
-					portCh <- p
-					return
-				}
-			}
-		}
-		portCh <- 0
-	}()
-	var port int
-	select {
-	case p := <-portCh:
-		if p == 0 {
-			cancelCtx()
-			t.Fatal("did not receive 'Listening on' line")
-		}
-		port = p
-	case <-time.After(10 * time.Second):
-		cancelCtx()
-		t.Fatal("timeout waiting for server to start")
-	}
-	defer func() { cancelCtx(); <-done; pr.Close() }()
+	port, cancel := startServer(t, dataDir, true, "--replay", replayDir)
+	defer cancel()
 
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	postJSON := func(path, body string) {

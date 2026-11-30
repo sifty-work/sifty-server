@@ -111,7 +111,7 @@ func signedInServer(t *testing.T) (base, dir string, cookie *http.Cookie) {
 	if err := runAccount(t, dir, testPassword+"\n"+testPassword+"\n", "add", "ada"); err != nil {
 		t.Fatalf("account add: %v", err)
 	}
-	port, cancel := startServer(t, dir, true)
+	port, cancel := startServerBare(t, dir, true, io.Discard)
 	t.Cleanup(cancel)
 	base = fmt.Sprintf("http://127.0.0.1:%d", port)
 	body, resp := sessionCall(t, "POST", base, signInReq{Login: "ada", Password: testPassword}, nil)

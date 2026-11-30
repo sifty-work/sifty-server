@@ -67,6 +67,7 @@ func registerAllRoutes(
 	source modelSource,
 	search *websearch.Client,
 	accounts *auth.Store,
+	site string,
 ) {
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
@@ -142,6 +143,6 @@ func registerAllRoutes(
 	})
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
-	registerSession(mux, logger, accounts)
+	registerSession(mux, logger, accounts, site)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
 }

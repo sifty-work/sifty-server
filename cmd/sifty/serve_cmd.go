@@ -208,6 +208,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 
+	accounts := auth.New(database, time.Now)
 	handler := server.New(server.Options{
 		Version:           version,
 		Port:              port,
@@ -220,6 +221,8 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		BinaryUploadPaths: []string{"/api/me/photo", "/api/documents"},
 		Recovered:         recovered,
 		ExtensionOrigin:   extensionOrigin,
+		Site:              flags.site,
+		Session:           hasSession(accounts),
 	}, func(mux *http.ServeMux) {
 		sourceNames := func() map[string]string {
 			cfg := store.Get()
@@ -231,7 +234,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search, auth.New(database, time.Now))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search, accounts, flags.site)
 	})
 
 	srv := &http.Server{
