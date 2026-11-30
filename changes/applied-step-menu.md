@@ -1,1 +1,0 @@
-- On the Application page, step 3 shows "Not yet ▾" with a menu ("The posting is closed", "I changed my mind", "I applied outside Sifty") instead of an "Applied" button, and a vacancy moves to Applied by itself when the extension reports your Submit pressed.

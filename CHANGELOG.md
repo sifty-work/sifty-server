@@ -2,6 +2,11 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.30.0
+
+- Auto-fill and Submit application now choose every answer in a search field that allows several values, such as a list of spoken languages, and read such a field as filled once its values are shown.
+- On the Application page, step 3 shows "Not yet ▾" with a menu ("The posting is closed", "I changed my mind", "I applied outside Sifty") instead of an "Applied" button, and a vacancy moves to Applied by itself when the extension reports your Submit pressed.
+
 ## 0.29.0
 
 - The browser extension works with https://www.sifty.work through the browser's own sign-in, and carries the Chrome Web Store id.
