@@ -4,7 +4,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 
 ## Layout
 
-- The header carries the stage tabs "Inbox N", "Shortlist N" and "Archive N", the profile switcher, the Settings button. Archive counts Applied and Dismissed together. The counts also carry how many Inbox roles were first collected since local midnight of the server's clock.
+- The header carries the stage tabs "Inbox N", "Shortlist N" and "Archive N", the profile switcher (a target icon in the profile's colour, the profile's name and ▾), the user's menu (a person icon, the login and ▾) and the Settings button. Archive counts Applied and Dismissed together. The counts also carry how many Inbox roles were first collected since local midnight of the server's clock.
 - The Sifty logo in the header animates while jobs are collected or a model works; hovering it names what runs, and a click plays one sweep.
 - A status bar along the bottom of every page shows collection, messages, analysis and model work (see `application.md`).
 - Archive has two tabs, Applied and Dismissed.

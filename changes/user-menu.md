@@ -1,0 +1,1 @@
+- The login in the header is now a menu with "Sign out", and the profile switcher shows a target icon, so a search profile and the account no longer look alike.
