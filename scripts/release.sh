@@ -30,22 +30,27 @@ if m.get("version") != sys.argv[1]:
 ' "$ver" || { echo "Release refused: the manifest in $zip is wrong." >&2; return 1; }
 }
 
-package_store() {
-  local ver=$1 out=$2 stage zip
-  zip="$out/sifty-extension-$ver.zip"
-  stage=$(mktemp -d) || return 1
-  cp -R "$out/extension" "$stage/extension" || { rm -rf "$stage"; return 1; }
-  python3 -I - "$stage/extension/manifest.json" "$ver" <<'PY' || { rm -rf "$stage"; return 1; }
+manifest() {
+  python3 -I - "$@" <<'PY'
 import json, sys
-path, version = sys.argv[1:]
+path, version = sys.argv[1:3]
 with open(path) as f:
     m = json.load(f)
-m.pop("key", None)
+if sys.argv[3:]:
+    m.pop("key", None)
 m["version"] = version
 with open(path, "w") as f:
     json.dump(m, f, indent=2)
     f.write("\n")
 PY
+}
+
+package_store() {
+  local ver=$1 out=$2 stage zip
+  zip="$out/sifty-extension-$ver.zip"
+  stage=$(mktemp -d) || return 1
+  cp -R "$out/extension" "$stage/extension" || { rm -rf "$stage"; return 1; }
+  manifest "$stage/extension/manifest.json" "$ver" nokey || { rm -rf "$stage"; return 1; }
   rm -f "$zip"
   (cd "$stage/extension" && zip -qrXD "$zip" .) || { rm -rf "$stage"; return 1; }
   rm -rf "$stage"
@@ -78,14 +83,15 @@ release() {
   mkdir -p "$rel/$ver"
   cp -R extension "$rel/$ver/extension"
   find "$rel/$ver/extension" \( -name '*.test.js' -o -name '*.go' -o -name '.DS_Store' \) -delete
-  package_store "$ver" "$rel/$ver" || { rm -rf "$rel/$ver"; die "Release refused: the extension package for the store failed."; }
+  manifest "$rel/$ver/extension/manifest.json" "$ver" && package_store "$ver" "$rel/$ver" || { rm -rf "$rel/$ver"; die "Release refused: the extension package for the store failed."; }
   ls -d "$rel"/[0-9]* | sort -rV | tail -n +6 | while read -r d; do [ "$d" -ef "$rel/current" ] || rm -rf "$d"; done
   finish "$ver"
 }
 
 finish() {
   publish "$1" || die "Release $1 is built, but publishing it failed; repeat with: bash scripts/release.sh publish $1"
-  bash scripts/deploy.sh || die "Release $1 is published, but the deploy failed; repeat with: make deploy"
+  bash scripts/deploy.sh || die "Release $1 is published, but the deploy failed; repeat with: bash scripts/release.sh publish $1"
+  mkdir -p "$rel/extension" && rsync -a --delete "$rel/$1/extension/" "$rel/extension/" || die "Release $1 is deployed, but $rel/extension was not refreshed; copy $rel/$1/extension into it."
 }
 
 publish() {

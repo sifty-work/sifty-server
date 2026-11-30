@@ -34,10 +34,10 @@ make dev            # server on port 7300 (offline, with a fixture data folder)
 
 ## Browser extension
 
-Each release carries the Chrome extension in `extension/` beside the binary (in a checkout, the `extension/` folder of this repository). It fills the application form on the employer's page with the answers Sifty prepared; you attach files, give consent and submit.
+Each release carries the Chrome extension in `extension/` of its release folder, and `make release` also refreshes the one fixed folder `extension/` of the releases folder with it (in a checkout, the `extension/` folder of this repository). It fills the application form on the employer's page with the answers Sifty prepared; you attach files, give consent and submit.
 
 1. Open `chrome://extensions` and turn on Developer mode.
-2. Choose Load unpacked and select the `extension` folder.
+2. Choose Load unpacked and select the fixed `extension` folder of the releases folder. After each release press ⟳ on its card: removing the extension instead would erase its record of the forms it submitted.
 3. Sign in to Sifty on https://www.sifty.work in the same browser; the extension uses that session. Its default address is https://www.sifty.work; to use a local server, add `http://127.0.0.1:<port>` or `http://localhost:<port>` in its options.
 4. Open an application page and press the Sifty button in the toolbar.
 
