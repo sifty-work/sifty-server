@@ -92,9 +92,9 @@ type rower interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func selectMe(ctx context.Context, q rower) (string, bool, error) {
+func selectMe(ctx context.Context, q rower, account int64) (string, bool, error) {
 	var data string
-	err := q.QueryRowContext(ctx, `SELECT data FROM me WHERE id=1`).Scan(&data)
+	err := q.QueryRowContext(ctx, `SELECT data FROM me WHERE account=?`, account).Scan(&data)
 	if err == sql.ErrNoRows {
 		return "", false, nil
 	}
@@ -104,65 +104,91 @@ func selectMe(ctx context.Context, q rower) (string, bool, error) {
 	return data, true, nil
 }
 
-func upsertMe(ctx context.Context, x execer, data string) error {
-	_, err := run(ctx, x, "save me", `INSERT OR REPLACE INTO me (id, data) VALUES (1, ?)`, data)
+func upsertMe(ctx context.Context, x execer, account int64, data string) error {
+	_, err := run(ctx, x, "save me", `INSERT INTO me (account, data) VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET data=excluded.data`, account, data)
 	return err
 }
 
-func selectActiveProfileSetting(ctx context.Context, database *db.DB) (int64, bool) {
+func selectActiveProfileSetting(ctx context.Context, database *db.DB, account int64) (int64, bool) {
 	var v string
-	if database.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='active_profile'`).Scan(&v) != nil {
+	if database.QueryRowContext(ctx, `SELECT value FROM account_setting WHERE account=? AND key='active_profile'`, account).Scan(&v) != nil {
 		return 0, false
 	}
 	id, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || id <= 0 {
 		return 0, false
 	}
-	return id, database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=?`, id).Scan(&id) == nil
+	return id, database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=? AND account=?`, id, account).Scan(&id) == nil
 }
 
-func setActiveProfile(ctx context.Context, database *db.DB, id int64) error {
+func setActiveProfile(ctx context.Context, database *db.DB, account, id int64) error {
 	_, err := run(ctx, database, "set active profile",
-		`INSERT OR REPLACE INTO settings (key, value) VALUES ('active_profile', ?)`, strconv.FormatInt(id, 10))
+		`INSERT OR REPLACE INTO account_setting (account, key, value) VALUES (?, 'active_profile', ?)`, account, strconv.FormatInt(id, 10))
 	return err
 }
 
-func firstProfileID(ctx context.Context, database *db.DB) (int64, error) {
+func firstProfileID(ctx context.Context, database *db.DB, account int64) (int64, error) {
+	const first = `SELECT id FROM profile WHERE account=? ORDER BY id LIMIT 1`
 	var id int64
-	err := lookup(database.QueryRowContext(ctx, `SELECT id FROM profile ORDER BY id LIMIT 1`).Scan(&id), "first profile", apperr.NotFound{Message: "Profile not found."})
-	return id, err
+	err := database.QueryRowContext(ctx, first, account).Scan(&id)
+	if err != sql.ErrNoRows {
+		return id, lookup(err, "first profile", apperr.NotFound{Message: "Profile not found."})
+	}
+	tx, err := beginTx(ctx, database)
+	if err != nil {
+		return 0, fmt.Errorf("candidate: default profile tx: %w", err)
+	}
+	defer tx.Rollback()
+	res, err := run(ctx, tx, "create default profile", `INSERT INTO profile (account, data) SELECT ?, '{"name":"Default"}' WHERE NOT EXISTS (SELECT 1 FROM profile WHERE account=?)`, account, account)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if _, err := run(ctx, tx, "set active profile", `INSERT OR REPLACE INTO account_setting (account, key, value) SELECT ?, 'active_profile', id FROM profile WHERE account=?`, account, account); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.QueryRowContext(ctx, first, account).Scan(&id); err != nil {
+		return 0, fmt.Errorf("candidate: default profile: %w", err)
+	}
+	return id, tx.Commit()
 }
 
-func selectProfileData(ctx context.Context, database *db.DB, id int64) (string, error) {
+func ProfileAccount(ctx context.Context, q rower, id int64) (int64, error) {
+	var account int64
+	err := lookup(q.QueryRowContext(ctx, `SELECT account FROM profile WHERE id=? AND account IS NOT NULL`, id).Scan(&account), "profile account", apperr.NotFound{Message: "Profile not found."})
+	return account, err
+}
+
+func selectProfileData(ctx context.Context, database *db.DB, account, id int64) (string, error) {
 	var data string
-	err := lookup(database.QueryRowContext(ctx, `SELECT data FROM profile WHERE id=?`, id).Scan(&data), "load profile", apperr.NotFound{Message: "Profile not found."})
+	err := lookup(database.QueryRowContext(ctx, `SELECT data FROM profile WHERE id=? AND account=?`, id, account).Scan(&data), "load profile", apperr.NotFound{Message: "Profile not found."})
 	return data, err
 }
 
-func selectProfiles(ctx context.Context, database *db.DB) ([]profileRow, error) {
-	return queryAll(ctx, database, "list profiles", `SELECT id, data FROM profile ORDER BY id`, func(r rowScanner) (profileRow, error) {
+func selectProfiles(ctx context.Context, database *db.DB, account int64) ([]profileRow, error) {
+	return queryAll(ctx, database, "list profiles", `SELECT id, data FROM profile WHERE account=? ORDER BY id`, func(r rowScanner) (profileRow, error) {
 		var p profileRow
 		err := r.Scan(&p.id, &p.data)
 		return p, err
-	})
+	}, account)
 }
 
-func insertProfile(ctx context.Context, database *db.DB, data string) (int64, error) {
-	return insertRow(ctx, database, "create profile", `INSERT INTO profile (data) VALUES (?)`, data)
+func insertProfile(ctx context.Context, database *db.DB, account int64, data string) (int64, error) {
+	return insertRow(ctx, database, "create profile", `INSERT INTO profile (account, data) VALUES (?, ?)`, account, data)
 }
 
-func updateProfileData(ctx context.Context, x execer, id int64, data string) error {
-	_, err := run(ctx, x, "save profile", `UPDATE profile SET data=? WHERE id=?`, data, id)
+func updateProfileData(ctx context.Context, x execer, account, id int64, data string) error {
+	_, err := run(ctx, x, "save profile", `UPDATE profile SET data=? WHERE id=? AND account=?`, data, id, account)
 	return err
 }
 
-func deleteProfileCascade(ctx context.Context, tx *sql.Tx, id int64) error {
+func deleteProfileCascade(ctx context.Context, tx *sql.Tx, account, id int64) error {
 	for _, q := range []string{
-		`DELETE FROM exclusion WHERE profile_id=?`,
-		`DELETE FROM decision WHERE profile=?`,
-		`DELETE FROM profile WHERE id=?`,
+		`DELETE FROM exclusion WHERE profile_id=? AND account=?`,
+		`DELETE FROM profile WHERE id=? AND account=?`,
 	} {
-		if _, err := run(ctx, tx, "delete profile", q, id); err != nil {
+		if _, err := run(ctx, tx, "delete profile", q, id, account); err != nil {
 			return err
 		}
 	}
@@ -179,75 +205,75 @@ func scanQA(r rowScanner) (QAItem, error) {
 	return it, err
 }
 
-func selectQAs(ctx context.Context, database *db.DB) ([]QAItem, error) {
-	return queryAll(ctx, database, "list qa", qaColumns+` ORDER BY q.updated_at DESC, q.id DESC`, scanQA)
+func selectQAs(ctx context.Context, database *db.DB, account int64) ([]QAItem, error) {
+	return queryAll(ctx, database, "list qa", qaColumns+` WHERE q.account=? ORDER BY q.updated_at DESC, q.id DESC`, scanQA, account)
 }
 
-func selectVacancyQAs(ctx context.Context, database *db.DB, vacancy int64) ([]QAItem, error) {
-	return queryAll(ctx, database, "list qa of vacancy", qaColumns+` WHERE COALESCE(q.vacancy, 0)=? ORDER BY q.updated_at DESC, q.id DESC`, scanQA, vacancy)
+func selectVacancyQAs(ctx context.Context, database *db.DB, account, vacancy int64) ([]QAItem, error) {
+	return queryAll(ctx, database, "list qa of vacancy", qaColumns+` WHERE q.account=? AND COALESCE(q.vacancy, 0)=? ORDER BY q.updated_at DESC, q.id DESC`, scanQA, account, vacancy)
 }
 
-func selectQA(ctx context.Context, database *db.DB, id int64) (QAItem, error) {
-	it, err := scanQA(database.QueryRowContext(ctx, qaColumns+` WHERE q.id=?`, id))
+func selectQA(ctx context.Context, database *db.DB, account, id int64) (QAItem, error) {
+	it, err := scanQA(database.QueryRowContext(ctx, qaColumns+` WHERE q.id=? AND q.account=?`, id, account))
 	return it, lookup(err, "load qa", apperr.NotFound{Message: "Q&A entry not found."})
 }
 
-func insertQA(ctx context.Context, database *db.DB, question, answer, company string, vacancy int64, now string) (int64, error) {
+func insertQA(ctx context.Context, database *db.DB, account int64, question, answer, company string, vacancy int64, now string) (int64, error) {
 	return insertRow(ctx, database, "create qa",
-		`INSERT INTO qa (question, answer, company, vacancy, created_at, updated_at) VALUES (?, ?, ?, NULLIF(?, 0), ?, ?)`,
-		question, answer, company, vacancy, now, now)
+		`INSERT INTO qa (account, question, answer, company, vacancy, created_at, updated_at) VALUES (?, ?, ?, ?, NULLIF(?, 0), ?, ?)`,
+		account, question, answer, company, vacancy, now, now)
 }
 
-func updateQA(ctx context.Context, database *db.DB, it QAItem) error {
+func updateQA(ctx context.Context, database *db.DB, account int64, it QAItem) error {
 	_, err := run(ctx, database, "update qa",
-		`UPDATE qa SET question=?, answer=?, company=?, group_name=?, updated_at=? WHERE id=?`, it.Question, it.Answer, it.Company, it.Heading, it.UpdatedAt, it.ID)
+		`UPDATE qa SET question=?, answer=?, company=?, group_name=?, updated_at=? WHERE id=? AND account=?`, it.Question, it.Answer, it.Company, it.Heading, it.UpdatedAt, it.ID, account)
 	return err
 }
 
-func deleteQA(ctx context.Context, database *db.DB, id int64) error {
-	n, err := affected(run(ctx, database, "delete qa", `DELETE FROM qa WHERE id=?`, id))
+func deleteQA(ctx context.Context, database *db.DB, account, id int64) error {
+	n, err := affected(run(ctx, database, "delete qa", `DELETE FROM qa WHERE id=? AND account=?`, id, account))
 	if err == nil && n == 0 {
 		return apperr.NotFound{Message: "Q&A entry not found."}
 	}
 	return err
 }
 
-func selectSaid(ctx context.Context, database *db.DB, vacancy int64, states []string) ([]SaidItem, error) {
+func selectSaid(ctx context.Context, database *db.DB, account, vacancy int64, states []string) ([]SaidItem, error) {
 	return queryAll(ctx, database, "list said",
 		`SELECT s.id, s.text, s.state, s.company, COALESCE(v.title, ''), s.question, s.created_at, s.statement, s.topic FROM said s LEFT JOIN vacancy v ON v.id=s.vacancy
-		 WHERE (?=0 OR s.vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?))
+		 WHERE s.account=? AND (?=0 OR s.vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?))
 		   AND instr(','||?||',', ','||s.state||',')>0 ORDER BY s.id DESC`,
 		func(r rowScanner) (SaidItem, error) {
 			var it SaidItem
 			err := r.Scan(&it.ID, &it.Text, &it.State, &it.Company, &it.Title, &it.Question, &it.CreatedAt, &it.Statement, &it.Topic)
 			return it, err
-		}, vacancy, vacancy, vacancy, strings.Join(states, ","))
+		}, account, vacancy, vacancy, vacancy, strings.Join(states, ","))
 }
 
-func updateSaid(ctx context.Context, database *db.DB, id int64, text any, state *string) error {
-	n, err := affected(run(ctx, database, "update said", `UPDATE said SET text=COALESCE(?, text), state=COALESCE(?, state), statement=CASE WHEN ? IS NULL THEN statement ELSE '' END WHERE id=?`, text, state, text, id))
+func updateSaid(ctx context.Context, database *db.DB, account, id int64, text any, state *string) error {
+	n, err := affected(run(ctx, database, "update said", `UPDATE said SET text=COALESCE(?, text), state=COALESCE(?, state), statement=CASE WHEN ? IS NULL THEN statement ELSE '' END WHERE id=? AND account=?`, text, state, text, id, account))
 	if err == nil && n == 0 {
 		return apperr.NotFound{Message: "Entry not found."}
 	}
 	return err
 }
 
-func setSaidTopic(ctx context.Context, database *db.DB, id int64, statement, topic string) error {
-	_, err := run(ctx, database, "classify said", `UPDATE said SET statement=?, topic=? WHERE id=? AND topic=''`, statement, topic, id)
+func setSaidTopic(ctx context.Context, database *db.DB, account, id int64, statement, topic string) error {
+	_, err := run(ctx, database, "classify said", `UPDATE said SET statement=?, topic=? WHERE id=? AND account=? AND topic=''`, statement, topic, id, account)
 	return err
 }
 
-func setQAHeading(ctx context.Context, database *db.DB, id int64, heading string) error {
-	_, err := run(ctx, database, "classify qa", `UPDATE qa SET group_name=? WHERE id=? AND group_name=''`, heading, id)
+func setQAHeading(ctx context.Context, database *db.DB, account, id int64, heading string) error {
+	_, err := run(ctx, database, "classify qa", `UPDATE qa SET group_name=? WHERE id=? AND account=? AND group_name=''`, heading, id, account)
 	return err
 }
 
-func insertSaid(ctx context.Context, database *db.DB, text, company string, vacancy int64, question, now string) (int64, error) {
-	return insertRow(ctx, database, "save said", `INSERT INTO said (text, original, state, company, vacancy, question, created_at) VALUES (?, ?, 'proposed', ?, NULLIF(?, 0), ?, ?)`, text, text, company, vacancy, question, now)
+func insertSaid(ctx context.Context, database *db.DB, account int64, text, company string, vacancy int64, question, now string) (int64, error) {
+	return insertRow(ctx, database, "save said", `INSERT INTO said (account, text, original, state, company, vacancy, question, created_at) VALUES (?, ?, ?, 'proposed', ?, NULLIF(?, 0), ?, ?)`, account, text, text, company, vacancy, question, now)
 }
 
-func deleteSaid(ctx context.Context, database *db.DB, id int64) error {
-	n, err := affected(run(ctx, database, "delete said", `DELETE FROM said WHERE id=?`, id))
+func deleteSaid(ctx context.Context, database *db.DB, account, id int64) error {
+	n, err := affected(run(ctx, database, "delete said", `DELETE FROM said WHERE id=? AND account=?`, id, account))
 	if err == nil && n == 0 {
 		return apperr.NotFound{Message: "Entry not found."}
 	}
@@ -266,20 +292,37 @@ func scanDocument(s rowScanner) (documentRow, error) {
 	return row, err
 }
 
-func loadDocumentRow(ctx context.Context, database *db.DB, id int64) (documentRow, error) {
-	row, err := scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE id=?`, id))
+func loadDocumentRow(ctx context.Context, database *db.DB, account, id int64) (documentRow, error) {
+	row, err := scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE id=? AND account=?`, id, account))
 	if err = lookup(err, "load document", apperr.NotFound{Message: "Document not found."}); err != nil {
 		return documentRow{}, err
 	}
 	return row, nil
 }
 
-func selectCVDocument(ctx context.Context, database *db.DB) (documentRow, error) {
-	return scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE cv=1`))
+func selectCVDocument(ctx context.Context, database *db.DB, account int64) (documentRow, error) {
+	return scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE cv=1 AND account=?`, account))
 }
 
-func selectDocumentByKey(ctx context.Context, database *db.DB, key string) (documentRow, bool, error) {
-	row, err := scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE address_key=?`, key))
+func DocumentText(ctx context.Context, database *db.DB, id int64) (text string, account int64, exists bool, err error) {
+	err = database.QueryRowContext(ctx, `SELECT text, COALESCE(account, 0) FROM document WHERE id=?`, id).Scan(&text, &account)
+	if err == sql.ErrNoRows {
+		return "", 0, false, nil
+	}
+	return text, account, err == nil, err
+}
+
+func DocumentName(ctx context.Context, database *db.DB, id int64) (string, error) {
+	var name string
+	err := database.QueryRowContext(ctx, `SELECT name FROM document WHERE id=?`, id).Scan(&name)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return name, err
+}
+
+func selectDocumentByKey(ctx context.Context, database *db.DB, account int64, key string) (documentRow, bool, error) {
+	row, err := scanDocument(database.QueryRowContext(ctx, `SELECT `+documentCols+` FROM document WHERE address_key=? AND account=?`, key, account))
 	if err == sql.ErrNoRows {
 		return documentRow{}, false, nil
 	}
@@ -289,14 +332,14 @@ func selectDocumentByKey(ctx context.Context, database *db.DB, key string) (docu
 	return row, true, nil
 }
 
-func selectDocuments(ctx context.Context, database *db.DB) ([]documentRow, error) {
-	return queryAll(ctx, database, "list documents", `SELECT `+documentCols+` FROM document ORDER BY id DESC`, scanDocument)
+func selectDocuments(ctx context.Context, database *db.DB, account int64) ([]documentRow, error) {
+	return queryAll(ctx, database, "list documents", `SELECT `+documentCols+` FROM document WHERE account=? ORDER BY id DESC`, scanDocument, account)
 }
 
-func insertDocument(ctx context.Context, database *db.DB, d documentRow, key string) (int64, error) {
+func insertDocument(ctx context.Context, database *db.DB, account int64, d documentRow, key string) (int64, error) {
 	return insertRow(ctx, database, "save document",
-		`INSERT INTO document (name, kind, state, state_reason, char_count, evidence, text, file_name, address, address_key, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, '', ?, ?, ?)`,
-		d.Name, d.Kind, d.State, d.StateReason, d.CharCount, d.Text, d.Address, key, d.CreatedAt)
+		`INSERT INTO document (account, name, kind, state, state_reason, char_count, evidence, text, file_name, address, address_key, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?, ?)`,
+		account, d.Name, d.Kind, d.State, d.StateReason, d.CharCount, d.Text, d.Address, key, d.CreatedAt)
 }
 
 func updateDocumentFileName(ctx context.Context, database *db.DB, id int64, fileName string) error {
@@ -316,16 +359,16 @@ func updateDocumentText(ctx context.Context, database *db.DB, id int64, text, st
 	return err
 }
 
-func updateDocumentEvidence(ctx context.Context, database *db.DB, id int64, evidence bool) error {
-	n, err := affected(run(ctx, database, "set evidence", `UPDATE document SET evidence=? WHERE id=?`, evidence, id))
+func updateDocumentEvidence(ctx context.Context, database *db.DB, account, id int64, evidence bool) error {
+	n, err := affected(run(ctx, database, "set evidence", `UPDATE document SET evidence=? WHERE id=? AND account=?`, evidence, id, account))
 	if err == nil && n == 0 {
 		return apperr.NotFound{Message: "Document not found."}
 	}
 	return err
 }
 
-func updateDocumentCV(ctx context.Context, database *db.DB, id int64, cv bool) error {
-	row, err := loadDocumentRow(ctx, database, id)
+func updateDocumentCV(ctx context.Context, database *db.DB, account, id int64, cv bool) error {
+	row, err := loadDocumentRow(ctx, database, account, id)
 	if err != nil {
 		return err
 	}
@@ -333,7 +376,7 @@ func updateDocumentCV(ctx context.Context, database *db.DB, id int64, cv bool) e
 		return apperr.Invalid{Message: "Only a PDF can be the CV."}
 	}
 	if cv {
-		if _, err := run(ctx, database, "clear cv", `UPDATE document SET cv=0 WHERE cv=1`); err != nil {
+		if _, err := run(ctx, database, "clear cv", `UPDATE document SET cv=0 WHERE cv=1 AND account=?`, account); err != nil {
 			return err
 		}
 	}
@@ -366,20 +409,20 @@ func clearAnalysisParams(ctx context.Context, database *db.DB, subject string) e
 	return err
 }
 
-func EvidenceDocuments(ctx context.Context, database *db.DB) ([]string, error) {
-	return queryAll(ctx, database, "evidence documents", `SELECT text FROM document WHERE evidence=1 AND state='ready' ORDER BY id`, func(r rowScanner) (string, error) {
+func EvidenceDocuments(ctx context.Context, database *db.DB, account int64) ([]string, error) {
+	return queryAll(ctx, database, "evidence documents", `SELECT text FROM document WHERE evidence=1 AND state='ready' AND account=? ORDER BY id`, func(r rowScanner) (string, error) {
 		var text string
 		err := r.Scan(&text)
 		return text, err
-	})
+	}, account)
 }
 
-func selectEvidenceRows(ctx context.Context, database *db.DB) ([]evidenceRow, error) {
-	return queryAll(ctx, database, "evidence signature", `SELECT id, state, char_count FROM document WHERE evidence=1 ORDER BY id`, func(r rowScanner) (evidenceRow, error) {
+func selectEvidenceRows(ctx context.Context, database *db.DB, account int64) ([]evidenceRow, error) {
+	return queryAll(ctx, database, "evidence signature", `SELECT id, state, char_count FROM document WHERE evidence=1 AND account=? ORDER BY id`, func(r rowScanner) (evidenceRow, error) {
 		var e evidenceRow
 		err := r.Scan(&e.id, &e.state, &e.chars)
 		return e, err
-	})
+	}, account)
 }
 
 func selectAnsweredProposalKeys(ctx context.Context, tx *sql.Tx, docID int64) ([]RawFact, error) {
@@ -402,23 +445,23 @@ func insertProposal(ctx context.Context, tx *sql.Tx, docID int64, f RawFact, now
 	return err
 }
 
-func selectProposalsToReview(ctx context.Context, database *db.DB) ([]ProposalItem, error) {
+func selectProposalsToReview(ctx context.Context, database *db.DB, account int64) ([]ProposalItem, error) {
 	return queryAll(ctx, database, "list proposals", `
-		SELECT p.id, p.document_id, COALESCE(d.name,'(file deleted)'), p.field, p.value, p.quote, p.created_at
+		SELECT p.id, p.document_id, d.name, p.field, p.value, p.quote, p.created_at
 		FROM proposal p
-		LEFT JOIN document d ON d.id = p.document_id
-		WHERE p.to_review = 1
+		JOIN document d ON d.id = p.document_id
+		WHERE p.to_review = 1 AND d.account = ?
 		ORDER BY p.id DESC`, func(r rowScanner) (ProposalItem, error) {
 		var it ProposalItem
 		err := r.Scan(&it.ID, &it.DocumentID, &it.DocumentName, &it.Field, &it.Value, &it.Quote, &it.CreatedAt)
 		return it, err
-	})
+	}, account)
 }
 
-func loadWaitingProposal(ctx context.Context, database *db.DB, id int64) (waitingProposal, error) {
+func loadWaitingProposal(ctx context.Context, database *db.DB, account, id int64) (waitingProposal, error) {
 	p := waitingProposal{id: id}
 	var toReview int
-	err := lookup(database.QueryRowContext(ctx, `SELECT field, value, to_review FROM proposal WHERE id=?`, id).Scan(&p.field, &p.value, &toReview), "load proposal", apperr.NotFound{Message: "Suggestion not found."})
+	err := lookup(database.QueryRowContext(ctx, `SELECT p.field, p.value, p.to_review FROM proposal p JOIN document d ON d.id=p.document_id WHERE p.id=? AND d.account=?`, id, account).Scan(&p.field, &p.value, &toReview), "load proposal", apperr.NotFound{Message: "Suggestion not found."})
 	if err == nil && toReview == 0 {
 		err = apperr.Conflict{Message: "This suggestion was already answered."}
 	}

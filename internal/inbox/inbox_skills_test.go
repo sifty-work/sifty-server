@@ -69,7 +69,7 @@ func TestSkillsDecision_unknownRequirementConfirmationIsSaved(t *testing.T) {
 
 	postSkills(t, ts, id, row(0, true))
 
-	me, err := candidate.LoadMe(context.Background(), d)
+	me, err := candidate.LoadMe(context.Background(), d, 1)
 	if err != nil {
 		t.Fatalf("LoadMe: %v", err)
 	}
@@ -138,13 +138,13 @@ func TestSkillsDecision_requirementGroupsInBand(t *testing.T) {
 
 func seedMe(t *testing.T, d *db.DB, skills []candidate.Skill, absent []candidate.AbsentSkill) {
 	t.Helper()
-	me, err := candidate.LoadMe(context.Background(), d)
+	me, err := candidate.LoadMe(context.Background(), d, 1)
 	if err != nil {
 		t.Fatalf("LoadMe: %v", err)
 	}
 	me.Skills = skills
 	me.AbsentSkills = absent
-	if err := candidate.SaveMe(context.Background(), d, me); err != nil {
+	if err := candidate.SaveMe(context.Background(), d, 1, me); err != nil {
 		t.Fatalf("SaveMe: %v", err)
 	}
 }
@@ -196,7 +196,7 @@ func TestSkillsDecision_levelWritesMyData(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("status %d: %v", status, resp)
 			}
-			me, _ := candidate.LoadMe(context.Background(), d)
+			me, _ := candidate.LoadMe(context.Background(), d, 1)
 			have, absent := skillNames(me)
 			if fmt.Sprint(have) != fmt.Sprint(tc.wantHave) || fmt.Sprint(absent) != fmt.Sprint(tc.wantAbsent) {
 				t.Errorf("skills %v, absent %v; want %v, %v", have, absent, tc.wantHave, tc.wantAbsent)

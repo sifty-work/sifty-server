@@ -45,15 +45,19 @@ func runShortlistCheck(
 	if err != nil {
 		return err
 	}
-	me, err := candidate.LoadMe(ctx, database)
+	account, err := candidate.ProfileAccount(ctx, database, profileID)
 	if err != nil {
 		return err
 	}
-	pd, err := candidate.EffectiveProfile(ctx, database, profileID)
+	me, err := candidate.LoadMe(ctx, database, account)
 	if err != nil {
 		return err
 	}
-	docs, err := candidate.EvidenceDocuments(ctx, database)
+	pd, err := candidate.EffectiveProfile(ctx, database, account, profileID)
+	if err != nil {
+		return err
+	}
+	docs, err := candidate.EvidenceDocuments(ctx, database, account)
 	if err != nil {
 		return err
 	}

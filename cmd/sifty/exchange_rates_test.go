@@ -31,6 +31,7 @@ func fitAfterRatesJob(t *testing.T, status int, usd, settings string) (score int
 	if err != nil {
 		t.Fatal(err)
 	}
+	addHarnessAccount(t, probe)
 	defer probe.Close()
 	vacancy, _, err := catalog.New(probe, time.Now).Upsert(context.Background(), listing.Posting{
 		URL: "https://jobs.example.com/xr1", Title: "Platform Engineer", Company: "Stackworks", TextState: listing.TextFull,

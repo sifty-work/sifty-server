@@ -33,6 +33,8 @@ func TestMigrationConvertsStoredGoalsIntoBuckets(t *testing.T) {
 		t.Fatalf("open after: %v", err)
 	}
 	defer d.Close()
+	d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z')`)
+	d.Exec(`UPDATE profile SET account=1`)
 
 	weekly := 20.0
 	want := []candidate.ProfileData{
@@ -49,7 +51,7 @@ func TestMigrationConvertsStoredGoalsIntoBuckets(t *testing.T) {
 		{Name: "Fourth", Relocation: "yes", WorkMode: candidate.Buckets{Preferred: []string{"remote"}, Unwanted: []string{"hybrid", "onsite"}}},
 	}
 	for i, w := range want {
-		got, err := candidate.LoadProfileData(context.Background(), d, int64(i+1))
+		got, err := candidate.LoadProfileData(context.Background(), d, 1, int64(i+1))
 		if err != nil {
 			t.Fatalf("profile %d: %v", i+1, err)
 		}

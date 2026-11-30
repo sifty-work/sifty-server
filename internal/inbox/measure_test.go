@@ -77,6 +77,7 @@ func buildFixtureDB(t *testing.T) *db.DB {
 		t.Fatalf("open fixture db: %v", err)
 	}
 	t.Cleanup(func() { database.Close() })
+	seedAccount(t, database)
 
 	nowFn := func() time.Time { return time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC) }
 	cat := catalog.New(database, nowFn)

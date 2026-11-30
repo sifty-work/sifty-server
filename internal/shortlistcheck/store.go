@@ -29,16 +29,20 @@ func Digest(ctx context.Context, database *db.DB, profileID, vacancyID int64) (s
 	if err != nil {
 		return "", fmt.Errorf("shortlistcheck: digest: vacancy: %w", err)
 	}
+	account, err := candidate.ProfileAccount(ctx, database, profileID)
+	if err != nil {
+		return "", err
+	}
 	var me string
-	if err := database.QueryRowContext(ctx, `SELECT data FROM me WHERE id=1`).Scan(&me); err != nil && err != sql.ErrNoRows {
+	if err := database.QueryRowContext(ctx, `SELECT data FROM me WHERE account=?`, account).Scan(&me); err != nil && err != sql.ErrNoRows {
 		return "", fmt.Errorf("shortlistcheck: digest: me: %w", err)
 	}
-	pd, err := candidate.EffectiveProfile(ctx, database, profileID)
+	pd, err := candidate.EffectiveProfile(ctx, database, account, profileID)
 	if err != nil {
 		return "", err
 	}
 	profile, _ := json.Marshal(pd)
-	signature, err := candidate.EvidenceSignature(ctx, database)
+	signature, err := candidate.EvidenceSignature(ctx, database, account)
 	if err != nil {
 		return "", err
 	}

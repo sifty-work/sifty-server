@@ -13,8 +13,8 @@ const interruptedReason = "Analysis was interrupted. Press Analyze to continue."
 
 func seedDocument(t *testing.T, d *db.DB, name, state, reason string) int64 {
 	t.Helper()
-	res, err := d.Exec(`INSERT INTO document (name, kind, state, state_reason, char_count, text, created_at)
-		VALUES (?, 'text', ?, ?, 20, 'Go developer, five years.', ?)`,
+	res, err := d.Exec(`INSERT INTO document (account, name, kind, state, state_reason, char_count, text, created_at)
+		VALUES (1, ?, 'text', ?, ?, 20, 'Go developer, five years.', ?)`,
 		name, state, reason, time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		t.Fatalf("seed document: %v", err)
@@ -53,6 +53,7 @@ func TestStartSetsDocumentsWithoutLiveAnalysisBackToReady(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open seed db: %v", err)
 	}
+	addHarnessAccount(t, seed)
 	checkpoint := `{"nextChunk":3,"facts":[]}`
 	stale := seedDocument(t, seed, "stale.txt", "analysing", "")
 	seedAnalyzeJob(t, seed, stale, "running", time.Now().UTC().Format(time.RFC3339), checkpoint)

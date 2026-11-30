@@ -41,7 +41,7 @@ func newDocServerWithReaders(t *testing.T, d *db.DB, filesDir string, readers ca
 		Port:              9999,
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/me/photo", "/api/documents"},
-		Session:           func(*http.Request) (bool, error) { return true, nil },
+		Session:           func(*http.Request) (int64, error) { return 1, nil },
 	}, func(mux *http.ServeMux) {
 		candidate.RegisterRoutes(mux, d, filesDir, readers, logger, nil, nil)
 	})
@@ -357,7 +357,7 @@ func TestDeleteRemovesDocumentAndFile(t *testing.T) {
 	id := out["id"]
 	idStr := fmt.Sprintf("%.0f", id)
 
-	before, err := os.ReadDir(filesDir)
+	before, err := os.ReadDir(filesDir + "/1")
 	if err != nil {
 		t.Fatalf("ReadDir before delete: %v", err)
 	}
@@ -370,7 +370,7 @@ func TestDeleteRemovesDocumentAndFile(t *testing.T) {
 		t.Fatalf("DELETE /api/documents/%s: status %d, want 204", idStr, status)
 	}
 
-	after, err := os.ReadDir(filesDir)
+	after, err := os.ReadDir(filesDir + "/1")
 	if err != nil {
 		t.Fatalf("ReadDir after delete: %v", err)
 	}
@@ -416,7 +416,7 @@ func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
 		t.Errorf("baseDir contains %v, want only [files] (path traversal may have written outside)", names)
 	}
 
-	fileEntries, err := os.ReadDir(filesDir)
+	fileEntries, err := os.ReadDir(filesDir + "/1")
 	if err != nil {
 		t.Fatalf("ReadDir filesDir: %v", err)
 	}

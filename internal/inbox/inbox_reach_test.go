@@ -23,7 +23,7 @@ func TestProfileReachCountEqualsWhatTheInboxShowsForTheTermAlone(t *testing.T) {
 		word    string
 		profile int
 	}{{"restricted", 1}, {"banned", 0}} {
-		d.Exec(`INSERT INTO exclusion (kind,value,norm,profile_id,created) VALUES ('word',?,?,?,'2026-01-01T00:00:00Z')`,
+		d.Exec(`INSERT INTO exclusion (account,kind,value,norm,profile_id,created) VALUES (1,'word',?,?,?,'2026-01-01T00:00:00Z')`,
 			e.word, e.word, e.profile)
 	}
 	ts := newTestServer(t, d)

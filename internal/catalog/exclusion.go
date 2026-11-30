@@ -14,7 +14,9 @@ const exclInner = `(e.kind='word' AND (instr(lower(title),e.norm)>0 OR (company!
 			OR (apply_url!='' AND instr(apply_url,'.greenhouse.io/'||lower(e.value)||'/jobs/')>0)
 		))`
 
-const NotExcluded = `NOT EXISTS (SELECT 1 FROM exclusion e WHERE e.profile_id=0 AND (` + exclInner + `))`
+const NotExcluded = `((SELECT count(DISTINCT e.account) FROM exclusion e WHERE e.profile_id=0 AND (` + exclInner + `)) < max(1, (SELECT count(*) FROM account)))`
+
+const NotExcludedBy = `NOT EXISTS (SELECT 1 FROM exclusion e WHERE e.account=? AND e.profile_id=0 AND (` + exclInner + `))`
 
 const NotExcludedFor = `NOT EXISTS (SELECT 1 FROM exclusion e WHERE (e.profile_id=0 OR e.profile_id=?) AND (` + exclInner + `))`
 

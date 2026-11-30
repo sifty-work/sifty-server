@@ -113,6 +113,7 @@ func TestAnalysisRunsBeforeFitsYouAndFitsYouReadsTheFacts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open seed db: %v", err)
 	}
+	addHarnessAccount(t, seed)
 	if _, err := seed.Exec(`UPDATE profile SET data=? WHERE id=1`,
 		`{"name":"Tester","targetRoles":["Platform Engineer"],"compensation":{"cashMin":50000,"currency":"EUR","period":"year"}}`); err != nil {
 		t.Fatal(err)

@@ -27,6 +27,12 @@ func openTestDB(t *testing.T) *db.DB {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { d.Close() })
+	if _, err := d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("add account: %v", err)
+	}
+	if _, err := d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"Default"}')`); err != nil {
+		t.Fatalf("add a profile: %v", err)
+	}
 	return d
 }
 
@@ -42,7 +48,7 @@ func newServerWithFiles(t *testing.T, d *db.DB, filesDir string, changed ...func
 		Port:              9999,
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/me/photo"},
-		Session:           func(*http.Request) (bool, error) { return true, nil },
+		Session:           func(*http.Request) (int64, error) { return 1, nil },
 	}, func(mux *http.ServeMux) {
 		var notify func()
 		if len(changed) > 0 {
@@ -364,8 +370,8 @@ func TestProfileListHasOneDefaultProfile(t *testing.T) {
 		t.Fatalf("expected 1 profile, got %d", len(profiles))
 	}
 	p := profiles[0].(map[string]any)
-	if p["name"] != "Profile 1" {
-		t.Errorf("default profile name = %q, want %q", p["name"], "Profile 1")
+	if p["name"] != "Default" {
+		t.Errorf("default profile name = %q, want %q", p["name"], "Default")
 	}
 	if p["active"] != true {
 		t.Error("default profile should be active")

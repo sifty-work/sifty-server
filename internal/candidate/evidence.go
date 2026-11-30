@@ -28,8 +28,8 @@ func relocationSentence(p ProfileData) string {
 	return ""
 }
 
-func EvidenceSignature(ctx context.Context, database *db.DB) (string, error) {
-	rows, err := selectEvidenceRows(ctx, database)
+func EvidenceSignature(ctx context.Context, database *db.DB, account int64) (string, error) {
+	rows, err := selectEvidenceRows(ctx, database, account)
 	if err != nil {
 		return "", err
 	}

@@ -319,8 +319,8 @@ func hasAnySuffix(w string, suffixes ...string) bool {
 	return false
 }
 
-func LoadMe(ctx context.Context, q rower) (MeData, error) {
-	dataJSON, found, err := selectMe(ctx, q)
+func LoadMe(ctx context.Context, q rower, account int64) (MeData, error) {
+	dataJSON, found, err := selectMe(ctx, q, account)
 	if err != nil {
 		return MeData{}, err
 	}
@@ -334,24 +334,24 @@ func LoadMe(ctx context.Context, q rower) (MeData, error) {
 	return me, nil
 }
 
-func SaveMe(ctx context.Context, x execer, me MeData) error {
+func SaveMe(ctx context.Context, x execer, account int64, me MeData) error {
 	NormalizeMeData(&me)
 	data, err := json.Marshal(me)
 	if err != nil {
 		return fmt.Errorf("candidate: encode me: %w", err)
 	}
-	return upsertMe(ctx, x, string(data))
+	return upsertMe(ctx, x, account, string(data))
 }
 
-func ActiveProfileID(ctx context.Context, database *db.DB) (int64, error) {
-	if id, ok := selectActiveProfileSetting(ctx, database); ok {
+func ActiveProfileID(ctx context.Context, database *db.DB, account int64) (int64, error) {
+	if id, ok := selectActiveProfileSetting(ctx, database, account); ok {
 		return id, nil
 	}
-	return firstProfileID(ctx, database)
+	return firstProfileID(ctx, database, account)
 }
 
-func LoadProfileData(ctx context.Context, database *db.DB, id int64) (ProfileData, error) {
-	dataJSON, err := selectProfileData(ctx, database, id)
+func LoadProfileData(ctx context.Context, database *db.DB, account, id int64) (ProfileData, error) {
+	dataJSON, err := selectProfileData(ctx, database, account, id)
 	if err != nil {
 		return ProfileData{}, err
 	}
@@ -362,40 +362,40 @@ func LoadProfileData(ctx context.Context, database *db.DB, id int64) (ProfileDat
 	return pd, nil
 }
 
-func saveProfileRow(ctx context.Context, x execer, id int64, pd ProfileData) error {
+func saveProfileRow(ctx context.Context, x execer, account, id int64, pd ProfileData) error {
 	NormalizeProfileData(&pd)
 	data, err := json.Marshal(pd)
 	if err != nil {
 		return fmt.Errorf("candidate: encode profile %d: %w", id, err)
 	}
-	return updateProfileData(ctx, x, id, string(data))
+	return updateProfileData(ctx, x, account, id, string(data))
 }
 
-func createProfile(ctx context.Context, database *db.DB, name string) (int64, ProfileData, error) {
+func createProfile(ctx context.Context, database *db.DB, account int64, name string) (int64, ProfileData, error) {
 	pd := ProfileData{Name: name}
 	data, err := json.Marshal(pd)
 	if err != nil {
 		return 0, ProfileData{}, fmt.Errorf("candidate: encode new profile: %w", err)
 	}
-	id, err := insertProfile(ctx, database, string(data))
+	id, err := insertProfile(ctx, database, account, string(data))
 	if err != nil {
 		return 0, ProfileData{}, err
 	}
-	if err := setActiveProfile(ctx, database, id); err != nil {
+	if err := setActiveProfile(ctx, database, account, id); err != nil {
 		return 0, ProfileData{}, err
 	}
 	return id, pd, nil
 }
 
-func deleteProfile(ctx context.Context, database *db.DB, id int64) error {
-	firstID, err := firstProfileID(ctx, database)
+func deleteProfile(ctx context.Context, database *db.DB, account, id int64) error {
+	firstID, err := firstProfileID(ctx, database, account)
 	if err != nil {
 		return err
 	}
 	if id == firstID {
 		return apperr.Invalid{Message: "The first profile cannot be deleted."}
 	}
-	if _, err := LoadProfileData(ctx, database, id); err != nil {
+	if _, err := LoadProfileData(ctx, database, account, id); err != nil {
 		return err
 	}
 	tx, err := beginTx(ctx, database)
@@ -403,22 +403,22 @@ func deleteProfile(ctx context.Context, database *db.DB, id int64) error {
 		return fmt.Errorf("candidate: delete profile tx: %w", err)
 	}
 	defer tx.Rollback()
-	if err := deleteProfileCascade(ctx, tx, id); err != nil {
+	if err := deleteProfileCascade(ctx, tx, account, id); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("candidate: delete profile commit: %w", err)
 	}
-	activeID, _ := ActiveProfileID(ctx, database)
+	activeID, _ := ActiveProfileID(ctx, database, account)
 	if activeID == 0 || activeID == id {
-		setActiveProfile(ctx, database, firstID)
+		setActiveProfile(ctx, database, account, firstID)
 	}
 	return nil
 }
 
-func listProfiles(ctx context.Context, database *db.DB) (ProfileListResp, error) {
-	activeID, _ := ActiveProfileID(ctx, database)
-	rows, err := selectProfiles(ctx, database)
+func listProfiles(ctx context.Context, database *db.DB, account int64) (ProfileListResp, error) {
+	activeID, _ := ActiveProfileID(ctx, database, account)
+	rows, err := selectProfiles(ctx, database, account)
 	if err != nil {
 		return ProfileListResp{}, err
 	}
@@ -431,17 +431,17 @@ func listProfiles(ctx context.Context, database *db.DB) (ProfileListResp, error)
 	return ProfileListResp{Profiles: items}, nil
 }
 
-func loadProfileDetail(ctx context.Context, database *db.DB, id int64, own ProfileData) (ProfileDetailResp, error) {
-	firstID, err := firstProfileID(ctx, database)
+func loadProfileDetail(ctx context.Context, database *db.DB, account, id int64, own ProfileData) (ProfileDetailResp, error) {
+	firstID, err := firstProfileID(ctx, database, account)
 	if err != nil {
 		return ProfileDetailResp{}, err
 	}
-	firstPD, err := LoadProfileData(ctx, database, firstID)
+	firstPD, err := LoadProfileData(ctx, database, account, firstID)
 	if err != nil {
 		return ProfileDetailResp{}, err
 	}
-	activeID, _ := ActiveProfileID(ctx, database)
-	me, _ := LoadMe(ctx, database)
+	activeID, _ := ActiveProfileID(ctx, database, account)
+	me, _ := LoadMe(ctx, database, account)
 	effective := own
 	var inherited map[string]InheritedSource
 	if id != firstID {
@@ -464,8 +464,8 @@ func loadProfileDetail(ctx context.Context, database *db.DB, id int64, own Profi
 	}, nil
 }
 
-func SavedAnswers(ctx context.Context, database *db.DB) ([]QAItem, error) {
-	items, err := selectQAs(ctx, database)
+func SavedAnswers(ctx context.Context, database *db.DB, account int64) ([]QAItem, error) {
+	items, err := selectQAs(ctx, database, account)
 	if err != nil {
 		return nil, err
 	}
@@ -474,8 +474,8 @@ func SavedAnswers(ctx context.Context, database *db.DB) ([]QAItem, error) {
 	}), nil
 }
 
-func listQA(ctx context.Context, database *db.DB) (QAListResp, error) {
-	items, err := selectQAs(ctx, database)
+func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, error) {
+	items, err := selectQAs(ctx, database, account)
 	if err != nil {
 		return QAListResp{}, err
 	}
@@ -485,26 +485,26 @@ func listQA(ctx context.Context, database *db.DB) (QAListResp, error) {
 	return QAListResp{Items: items}, nil
 }
 
-func createQA(ctx context.Context, database *db.DB, req QACreateReq) (QAItem, error) {
+func createQA(ctx context.Context, database *db.DB, account int64, req QACreateReq) (QAItem, error) {
 	q := strings.TrimSpace(req.Question)
 	if q == "" {
 		return QAItem{}, apperr.Invalid{Message: "Question must not be empty."}
 	}
 	a := strings.TrimSpace(req.Answer)
 	now := time.Now().UTC().Format(time.RFC3339)
-	id, err := insertQA(ctx, database, q, a, "", 0, now)
+	id, err := insertQA(ctx, database, account, q, a, "", 0, now)
 	if err != nil {
 		return QAItem{}, err
 	}
 	return QAItem{ID: id, Question: q, Answer: a, CreatedAt: now, UpdatedAt: now, Group: text.Key(q)}, nil
 }
 
-func SaveQA(ctx context.Context, database *db.DB, question, answer, company string, vacancy int64, at time.Time) error {
+func SaveQA(ctx context.Context, database *db.DB, account int64, question, answer, company string, vacancy int64, at time.Time) error {
 	question, answer = strings.TrimSpace(question), strings.TrimSpace(answer)
 	if text.Key(question) == "" || answer == "" {
 		return nil
 	}
-	items, err := selectVacancyQAs(ctx, database, vacancy)
+	items, err := selectVacancyQAs(ctx, database, account, vacancy)
 	if err != nil {
 		return err
 	}
@@ -512,20 +512,20 @@ func SaveQA(ctx context.Context, database *db.DB, question, answer, company stri
 	if i := slices.IndexFunc(items, func(it QAItem) bool { return it.Group == text.Key(question) }); i >= 0 {
 		it := items[i]
 		it.Answer, it.Company, it.UpdatedAt = answer, company, now
-		return updateQA(ctx, database, it)
+		return updateQA(ctx, database, account, it)
 	}
-	_, err = insertQA(ctx, database, question, answer, company, vacancy, now)
+	_, err = insertQA(ctx, database, account, question, answer, company, vacancy, now)
 	return err
 }
 
-func SaidItems(ctx context.Context, database *db.DB, vacancy int64, states ...string) ([]SaidItem, error) {
+func SaidItems(ctx context.Context, database *db.DB, account, vacancy int64, states ...string) ([]SaidItem, error) {
 	if slices.IndexFunc(states, func(s string) bool { return !slices.Contains([]string{"proposed", "kept", "dismissed"}, s) }) >= 0 {
 		return nil, apperr.Invalid{Message: "The state is not known."}
 	}
-	return selectSaid(ctx, database, vacancy, states)
+	return selectSaid(ctx, database, account, vacancy, states)
 }
 
-func PatchSaid(ctx context.Context, database *db.DB, id int64, req SaidPatchReq) error {
+func PatchSaid(ctx context.Context, database *db.DB, account, id int64, req SaidPatchReq) error {
 	var words any
 	if req.Text != nil {
 		if words = strings.TrimSpace(*req.Text); words == "" {
@@ -535,24 +535,24 @@ func PatchSaid(ctx context.Context, database *db.DB, id int64, req SaidPatchReq)
 	if req.State != nil && !slices.Contains([]string{"kept", "dismissed"}, *req.State) {
 		return apperr.Invalid{Message: "The state must be kept or dismissed."}
 	}
-	return updateSaid(ctx, database, id, words, req.State)
+	return updateSaid(ctx, database, account, id, words, req.State)
 }
 
-func SaveSaid(ctx context.Context, database *db.DB, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error) {
+func SaveSaid(ctx context.Context, database *db.DB, account int64, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error) {
 	words := strings.TrimSpace(fact)
 	if words == "" {
 		return SaidItem{}, apperr.Invalid{Message: "The fact is empty."}
 	}
 	now := at.UTC().Format(time.RFC3339)
-	id, err := insertSaid(ctx, database, words, company, vacancy, question, now)
+	id, err := insertSaid(ctx, database, account, words, company, vacancy, question, now)
 	return SaidItem{ID: id, Text: words, State: "proposed", Company: company, Question: question, CreatedAt: now}, err
 }
 
-func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, error) {
+func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq) (QAItem, error) {
 	if req.ID == 0 {
 		return QAItem{}, apperr.Invalid{Message: "ID is required."}
 	}
-	current, err := selectQA(ctx, database, req.ID)
+	current, err := selectQA(ctx, database, account, req.ID)
 	if err != nil {
 		return QAItem{}, err
 	}
@@ -568,15 +568,15 @@ func patchQA(ctx context.Context, database *db.DB, req QAPatchReq) (QAItem, erro
 		return QAItem{}, apperr.Invalid{Message: "Question must not be empty."}
 	}
 	current.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	if err := updateQA(ctx, database, current); err != nil {
+	if err := updateQA(ctx, database, account, current); err != nil {
 		return QAItem{}, err
 	}
 	return current, nil
 }
 
-func removeQA(ctx context.Context, database *db.DB, id int64) error {
+func removeQA(ctx context.Context, database *db.DB, account, id int64) error {
 	if id == 0 {
 		return apperr.Invalid{Message: "ID is required."}
 	}
-	return deleteQA(ctx, database, id)
+	return deleteQA(ctx, database, account, id)
 }

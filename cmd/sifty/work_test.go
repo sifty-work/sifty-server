@@ -69,6 +69,7 @@ func startWorkServe(t *testing.T, cost, extraYAML string, handler http.HandlerFu
 	if err != nil {
 		t.Fatalf("open seed db: %v", err)
 	}
+	addHarnessAccount(t, d)
 	a := insertFullVacancy(t, d, "https://jobs.example.com/work-a", "Backend Engineer", "Stackworks")
 	b := insertFullVacancy(t, d, "https://jobs.example.com/work-b", "Data Engineer", "Northwind")
 	ts := time.Now().UTC().Format(time.RFC3339)

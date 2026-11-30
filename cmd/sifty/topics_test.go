@@ -79,7 +79,7 @@ func (f topicsFix) seed(t *testing.T, email string, said ...string) {
 		t.Fatalf("PATCH me: status %d", status)
 	}
 	for i, s := range said {
-		if _, err := f.d.Exec(`INSERT INTO said (text, original, state, company, question, created_at) VALUES (?, ?, 'kept', '', '', ?)`, s, s, fmt.Sprintf("2026-01-0%dT00:00:00Z", i+1)); err != nil {
+		if _, err := f.d.Exec(`INSERT INTO said (account, text, original, state, company, question, created_at) VALUES (1, ?, ?, 'kept', '', '', ?)`, s, s, fmt.Sprintf("2026-01-0%dT00:00:00Z", i+1)); err != nil {
 			t.Fatalf("seed said: %v", err)
 		}
 	}
@@ -210,7 +210,7 @@ func TestSortingFactsOnAPaidProviderIsRefusedBeforeAnyRequestWhileBulkWorkIsNotA
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Start(ctx)
-	if _, err := d.Exec(`INSERT INTO said (text, original, state, company, question, created_at) VALUES ('I write Rust services', 'I write Rust services', 'kept', '', '', '2026-01-01T00:00:00Z')`); err != nil {
+	if _, err := d.Exec(`INSERT INTO said (account, text, original, state, company, question, created_at) VALUES (1, 'I write Rust services', 'I write Rust services', 'kept', '', '', '2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
 

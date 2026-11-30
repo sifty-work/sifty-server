@@ -34,17 +34,17 @@ func onSite(r *http.Request, site string) bool {
 	return site != "" && strings.EqualFold(r.Host, site)
 }
 
-func hasSession(accounts *auth.Store) func(*http.Request) (bool, error) {
-	return func(r *http.Request) (bool, error) {
+func hasSession(accounts *auth.Store) func(*http.Request) (int64, error) {
+	return func(r *http.Request) (int64, error) {
 		if tokenOf(r) == "" {
-			return false, nil
+			return 0, nil
 		}
-		_, err := accounts.Session(r.Context(), tokenOf(r))
+		id, _, err := accounts.Session(r.Context(), tokenOf(r))
 		var refused apperr.Unauthorized
 		if errors.As(err, &refused) {
-			return false, nil
+			return 0, nil
 		}
-		return err == nil, err
+		return id, err
 	}
 }
 
@@ -72,7 +72,7 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 		return signedIn{Login: req.Login}, nil
 	})
 	server.Handle(mux, "GET /api/session", logger, func(r *http.Request, _ struct{}) (signedIn, error) {
-		login, err := accounts.Session(r.Context(), tokenOf(r))
+		_, login, err := accounts.Session(r.Context(), tokenOf(r))
 		return signedIn{Login: login}, err
 	})
 	server.Handle(mux, "DELETE /api/session", logger, func(r *http.Request, _ struct{}) (struct{}, error) {

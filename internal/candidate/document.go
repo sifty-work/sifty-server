@@ -141,7 +141,7 @@ func pdfSource(filesDir string, row documentRow) ([]byte, error) {
 	return storedFile(filesDir, row)
 }
 
-func addDocument(ctx context.Context, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, k documentKind, name string, source []byte) (DocumentItem, error) {
+func addDocument(ctx context.Context, database *db.DB, account int64, filesDir string, readers Readers, logger *slog.Logger, k documentKind, name string, source []byte) (DocumentItem, error) {
 	var address, key string
 	if k.key != nil {
 		address = string(source)
@@ -149,7 +149,7 @@ func addDocument(ctx context.Context, database *db.DB, filesDir string, readers 
 		if key, err = k.key(address); err != nil {
 			return DocumentItem{}, err
 		}
-		if item, found, err := documentByKey(ctx, database, key); err != nil || found {
+		if item, found, err := documentByKey(ctx, database, account, key); err != nil || found {
 			return item, err
 		}
 		if name == "" {
@@ -170,16 +170,16 @@ func addDocument(ctx context.Context, database *db.DB, filesDir string, readers 
 	if k.ext != "" {
 		file = source
 	}
-	item, err := saveDocument(ctx, database, filesDir, name, k.kind, address, key, file, text, state, reason)
+	item, err := saveDocument(ctx, database, account, filesDir, name, k.kind, address, key, file, text, state, reason)
 	if err != nil && key != "" {
-		if existing, found, lerr := documentByKey(ctx, database, key); lerr == nil && found {
+		if existing, found, lerr := documentByKey(ctx, database, account, key); lerr == nil && found {
 			return existing, nil
 		}
 	}
 	return item, err
 }
 
-func refreshDocument(ctx context.Context, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, row documentRow) (DocumentItem, error) {
+func refreshDocument(ctx context.Context, database *db.DB, account int64, filesDir string, readers Readers, logger *slog.Logger, row documentRow) (DocumentItem, error) {
 	k, ok := kindOfRow(row)
 	if !ok || k.source == nil {
 		return DocumentItem{}, apperr.Invalid{Message: "This document cannot be read again."}
@@ -207,7 +207,7 @@ func refreshDocument(ctx context.Context, database *db.DB, filesDir string, read
 	if err := clearAnalysisParams(ctx, database, strconv.FormatInt(row.ID, 10)); err != nil {
 		return DocumentItem{}, err
 	}
-	row, err = loadDocumentRow(ctx, database, row.ID)
+	row, err = loadDocumentRow(ctx, database, account, row.ID)
 	if err != nil {
 		return DocumentItem{}, err
 	}
@@ -229,22 +229,23 @@ func rowToItem(row documentRow) DocumentItem {
 	}
 }
 
-func saveDocument(ctx context.Context, database *db.DB, filesDir, name, kind, address, key string, body []byte, text, state, stateReason string) (DocumentItem, error) {
+func saveDocument(ctx context.Context, database *db.DB, account int64, filesDir, name, kind, address, key string, body []byte, text, state, stateReason string) (DocumentItem, error) {
 	row := documentRow{
 		Name: name, Kind: kind, State: state, StateReason: stateReason, CharCount: len([]rune(text)),
 		Text: text, Address: address, CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
-	id, err := insertDocument(ctx, database, row, key)
+	id, err := insertDocument(ctx, database, account, row, key)
 	if err != nil {
 		return DocumentItem{}, err
 	}
 	row.ID = id
 	if len(body) > 0 {
-		if err := os.MkdirAll(filesDir, 0700); err != nil {
+		folder := strconv.FormatInt(account, 10)
+		if err := os.MkdirAll(filepath.Join(filesDir, folder), 0700); err != nil {
 			deleteDocumentRow(ctx, database, id)
 			return DocumentItem{}, fmt.Errorf("candidate: document dir: %w", err)
 		}
-		fileName := fmt.Sprintf("doc_%d", id)
+		fileName := fmt.Sprintf("%s/doc_%d", folder, id)
 		if err := os.WriteFile(filepath.Join(filesDir, fileName), body, 0600); err != nil {
 			deleteDocumentRow(ctx, database, id)
 			return DocumentItem{}, fmt.Errorf("candidate: write document file: %w", err)
@@ -258,13 +259,13 @@ func saveDocument(ctx context.Context, database *db.DB, filesDir, name, kind, ad
 	return rowToItem(row), nil
 }
 
-func documentByKey(ctx context.Context, database *db.DB, key string) (DocumentItem, bool, error) {
-	row, found, err := selectDocumentByKey(ctx, database, key)
+func documentByKey(ctx context.Context, database *db.DB, account int64, key string) (DocumentItem, bool, error) {
+	row, found, err := selectDocumentByKey(ctx, database, account, key)
 	return rowToItem(row), found, err
 }
 
-func listDocumentsFromDB(ctx context.Context, database *db.DB) (DocumentListResp, error) {
-	rows, err := selectDocuments(ctx, database)
+func listDocumentsFromDB(ctx context.Context, database *db.DB, account int64) (DocumentListResp, error) {
+	rows, err := selectDocuments(ctx, database, account)
 	if err != nil {
 		return DocumentListResp{}, err
 	}
@@ -275,8 +276,8 @@ func listDocumentsFromDB(ctx context.Context, database *db.DB) (DocumentListResp
 	return DocumentListResp{Documents: items}, nil
 }
 
-func deleteDocument(ctx context.Context, database *db.DB, filesDir string, id int64) error {
-	row, err := loadDocumentRow(ctx, database, id)
+func deleteDocument(ctx context.Context, database *db.DB, account int64, filesDir string, id int64) error {
+	row, err := loadDocumentRow(ctx, database, account, id)
 	if err != nil {
 		return err
 	}
@@ -289,37 +290,18 @@ func deleteDocument(ctx context.Context, database *db.DB, filesDir string, id in
 	return deleteDocumentRow(ctx, database, id)
 }
 
-func DocumentText(ctx context.Context, database *db.DB, id int64) (string, bool, error) {
-	row, err := loadDocumentRow(ctx, database, id)
-	if err != nil {
-		if _, ok := err.(apperr.NotFound); ok {
-			return "", false, nil
-		}
-		return "", false, err
-	}
-	return row.Text, true, nil
-}
-
-func DocumentName(ctx context.Context, database *db.DB, id int64) (string, error) {
-	row, err := loadDocumentRow(ctx, database, id)
-	if _, missing := err.(apperr.NotFound); missing {
-		return "", nil
-	}
-	return row.Name, err
-}
-
-func setDocumentMarks(ctx context.Context, database *db.DB, id int64, req DocumentPatchReq) (DocumentItem, error) {
+func setDocumentMarks(ctx context.Context, database *db.DB, account, id int64, req DocumentPatchReq) (DocumentItem, error) {
 	if req.CV != nil {
-		if err := updateDocumentCV(ctx, database, id, *req.CV); err != nil {
+		if err := updateDocumentCV(ctx, database, account, id, *req.CV); err != nil {
 			return DocumentItem{}, err
 		}
 	}
 	if req.Evidence != nil {
-		if err := updateDocumentEvidence(ctx, database, id, *req.Evidence); err != nil {
+		if err := updateDocumentEvidence(ctx, database, account, id, *req.Evidence); err != nil {
 			return DocumentItem{}, err
 		}
 	}
-	row, err := loadDocumentRow(ctx, database, id)
+	row, err := loadDocumentRow(ctx, database, account, id)
 	if err != nil {
 		return DocumentItem{}, err
 	}

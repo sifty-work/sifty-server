@@ -88,13 +88,16 @@ func changed(res sql.Result, err error, none error) error {
 	return nil
 }
 
-func (s *Store) Add(ctx context.Context, login, password string) error {
+func (s *Store) Add(ctx context.Context, login, password string) (int64, error) {
 	hash, err := newHash(password)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	res, err := s.db.ExecContext(ctx, `INSERT INTO account (login, password, created_at) VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING`, login, hash, stamp(s.now()))
-	return changed(res, err, apperr.Conflict{Message: "An account with this login already exists."})
+	if err = changed(res, err, apperr.Conflict{Message: "An account with this login already exists."}); err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
 }
 
 func (s *Store) SetPassword(ctx context.Context, login, password string) error {
@@ -146,18 +149,19 @@ func (s *Store) SignIn(ctx context.Context, login, password, address string) (st
 	return "", s.refusal(ctx, wrongText)
 }
 
-func (s *Store) Session(ctx context.Context, token string) (string, error) {
+func (s *Store) Session(ctx context.Context, token string) (int64, string, error) {
 	now := s.now()
+	var id int64
 	var login string
-	err := s.db.QueryRowContext(ctx, `SELECT a.login FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ?`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&login)
+	err := s.db.QueryRowContext(ctx, `SELECT a.id, a.login FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ?`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&id, &login)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", s.refusal(ctx, "Sign in to Sifty.")
+		return 0, "", s.refusal(ctx, "Sign in to Sifty.")
 	}
 	if err != nil {
-		return "", err
+		return 0, "", err
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE session SET last_used_at = ? WHERE token_hash = ? AND last_used_at < ?`, stamp(now), tokenHash(token), stamp(now.Add(-time.Hour)))
-	return login, err
+	return id, login, err
 }
 
 func (s *Store) SignOut(ctx context.Context, token string) error {

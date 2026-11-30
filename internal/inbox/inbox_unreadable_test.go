@@ -9,7 +9,7 @@ import (
 func TestUnreadableDataRefusesDecisionAndDeletionAndFailsList(t *testing.T) {
 	for name, corrupt := range map[string]string{
 		"invalid profile JSON": `UPDATE profile SET data='{"targetRoles": 17' WHERE id=1`,
-		"invalid My data":      `UPDATE me SET data='{"skills": 17' WHERE id=1`,
+		"invalid My data":      `INSERT INTO me (account, data) VALUES (1, '{"skills": 17')`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := openTestDB(t)

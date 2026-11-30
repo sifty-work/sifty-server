@@ -11,6 +11,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 type ProposalItem struct {
@@ -70,11 +71,12 @@ func SaveProposals(ctx context.Context, database *db.DB, docID int64, facts []Ra
 func CancelAnalysisHandler(database *db.DB, cancel func(kind, subject string) error) func(*http.Request, struct{}) (DocumentItem, error) {
 	return func(r *http.Request, _ struct{}) (DocumentItem, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseDocumentID(r)
 		if err != nil {
 			return DocumentItem{}, err
 		}
-		row, err := loadDocumentRow(ctx, database, id)
+		row, err := loadDocumentRow(ctx, database, account, id)
 		if err != nil {
 			return DocumentItem{}, err
 		}
@@ -87,7 +89,7 @@ func CancelAnalysisHandler(database *db.DB, cancel func(kind, subject string) er
 		if err := updateDocumentAnalysisCancelled(ctx, database, id); err != nil {
 			return DocumentItem{}, err
 		}
-		row, err = loadDocumentRow(ctx, database, id)
+		row, err = loadDocumentRow(ctx, database, account, id)
 		if err != nil {
 			return DocumentItem{}, err
 		}
@@ -95,12 +97,12 @@ func CancelAnalysisHandler(database *db.DB, cancel func(kind, subject string) er
 	}
 }
 
-func listProposals(ctx context.Context, database *db.DB) (ProposalListResp, error) {
-	me, _, profile, err := loadHeldData(ctx, database)
+func listProposals(ctx context.Context, database *db.DB, account int64) (ProposalListResp, error) {
+	me, _, profile, err := loadHeldData(ctx, database, account)
 	if err != nil {
 		return ProposalListResp{}, err
 	}
-	rows, err := selectProposalsToReview(ctx, database)
+	rows, err := selectProposalsToReview(ctx, database, account)
 	if err != nil {
 		return ProposalListResp{}, err
 	}
@@ -120,19 +122,19 @@ func listProposals(ctx context.Context, database *db.DB) (ProposalListResp, erro
 	return ProposalListResp{Proposals: items}, nil
 }
 
-func loadHeldData(ctx context.Context, database *db.DB) (MeData, int64, ProfileData, error) {
-	me, err := LoadMe(ctx, database)
+func loadHeldData(ctx context.Context, database *db.DB, account int64) (MeData, int64, ProfileData, error) {
+	me, err := LoadMe(ctx, database, account)
 	if err != nil {
 		return MeData{}, 0, ProfileData{}, err
 	}
-	id, err := ActiveProfileID(ctx, database)
+	id, err := ActiveProfileID(ctx, database, account)
 	if errors.As(err, &apperr.NotFound{}) {
 		return me, 0, ProfileData{}, nil
 	}
 	if err != nil {
 		return MeData{}, 0, ProfileData{}, err
 	}
-	profile, err := LoadProfileData(ctx, database, id)
+	profile, err := LoadProfileData(ctx, database, account, id)
 	return me, id, profile, err
 }
 
@@ -153,11 +155,12 @@ type waitingProposal struct {
 func AcceptProposalHandler(database *db.DB, changed func()) func(*http.Request, struct{}) (ProposalListResp, error) {
 	return func(r *http.Request, _ struct{}) (ProposalListResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseProposalID(r)
 		if err != nil {
 			return ProposalListResp{}, err
 		}
-		p, err := loadWaitingProposal(ctx, database, id)
+		p, err := loadWaitingProposal(ctx, database, account, id)
 		if err != nil {
 			return ProposalListResp{}, err
 		}
@@ -165,7 +168,7 @@ func AcceptProposalHandler(database *db.DB, changed func()) func(*http.Request, 
 		if !ok {
 			return ProposalListResp{}, apperr.Invalid{Message: "This kind of suggestion can no longer be accepted."}
 		}
-		me, profileID, profile, err := loadHeldData(ctx, database)
+		me, profileID, profile, err := loadHeldData(ctx, database, account)
 		if err != nil {
 			return ProposalListResp{}, err
 		}
@@ -179,7 +182,7 @@ func AcceptProposalHandler(database *db.DB, changed func()) func(*http.Request, 
 		}
 		wrote := false
 		if state, _ := kind.check(p.value, me, profile); state != held {
-			wrote, err = writeProposal(ctx, tx, kind, p, me, profileID, profile)
+			wrote, err = writeProposal(ctx, tx, account, kind, p, me, profileID, profile)
 			if err != nil {
 				return ProposalListResp{}, err
 			}
@@ -190,11 +193,11 @@ func AcceptProposalHandler(database *db.DB, changed func()) func(*http.Request, 
 		if wrote && changed != nil {
 			changed()
 		}
-		return listProposals(ctx, database)
+		return listProposals(ctx, database, account)
 	}
 }
 
-func writeProposal(ctx context.Context, x execer, kind proposalField, p waitingProposal, me MeData, profileID int64, profile ProfileData) (bool, error) {
+func writeProposal(ctx context.Context, x execer, account int64, kind proposalField, p waitingProposal, me MeData, profileID int64, profile ProfileData) (bool, error) {
 	newMe, newProfile := me, profile
 	kind.apply(p.value, &newMe, &newProfile)
 	meChanged, profileChanged := !jsonEqual(me, newMe), !jsonEqual(profile, newProfile)
@@ -202,7 +205,7 @@ func writeProposal(ctx context.Context, x execer, kind proposalField, p waitingP
 		if errs := ValidateMeData(newMe); len(errs) > 0 {
 			return false, apperr.Invalid{Message: strings.Join(errs, "; ")}
 		}
-		if err := SaveMe(ctx, x, newMe); err != nil {
+		if err := SaveMe(ctx, x, account, newMe); err != nil {
 			return false, err
 		}
 	}
@@ -210,7 +213,7 @@ func writeProposal(ctx context.Context, x execer, kind proposalField, p waitingP
 		if profileID == 0 {
 			return false, apperr.NotFound{Message: "Profile not found."}
 		}
-		if err := saveProfileRow(ctx, x, profileID, newProfile); err != nil {
+		if err := saveProfileRow(ctx, x, account, profileID, newProfile); err != nil {
 			return false, err
 		}
 	}
@@ -220,16 +223,17 @@ func writeProposal(ctx context.Context, x execer, kind proposalField, p waitingP
 func RejectProposalHandler(database *db.DB) func(*http.Request, struct{}) (ProposalListResp, error) {
 	return func(r *http.Request, _ struct{}) (ProposalListResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseProposalID(r)
 		if err != nil {
 			return ProposalListResp{}, err
 		}
-		if _, err := loadWaitingProposal(ctx, database, id); err != nil {
+		if _, err := loadWaitingProposal(ctx, database, account, id); err != nil {
 			return ProposalListResp{}, err
 		}
 		if err := markAnswered(ctx, database, id); err != nil {
 			return ProposalListResp{}, err
 		}
-		return listProposals(ctx, database)
+		return listProposals(ctx, database, account)
 	}
 }

@@ -120,7 +120,7 @@ type racingFetcher struct {
 }
 
 func (f racingFetcher) Get(ctx context.Context, url string, opt fetch.Opt) (fetch.Response, error) {
-	f.d.Exec(`INSERT INTO document (name, kind, state, created_at, address, address_key) VALUES ('rival', 'text', 'ready', 'now', ?, 'https://example.com/jobs')`, url)
+	f.d.Exec(`INSERT INTO document (account, name, kind, state, created_at, address, address_key) VALUES (1, 'rival', 'text', 'ready', 'now', ?, 'https://example.com/jobs')`, url)
 	return f.Map.Get(ctx, url, opt)
 }
 

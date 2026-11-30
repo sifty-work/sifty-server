@@ -42,7 +42,7 @@ func runAnalyzeDocument(
 		return fmt.Errorf("analyze_document: bad subject %q: %w", j.Subject, err)
 	}
 
-	text, exists, err := candidate.DocumentText(ctx, database, docID)
+	text, account, exists, err := candidate.DocumentText(ctx, database, docID)
 	if err != nil {
 		return err
 	}
@@ -50,14 +50,14 @@ func runAnalyzeDocument(
 		return nil
 	}
 
-	me, err := candidate.LoadMe(ctx, database)
+	me, err := candidate.LoadMe(ctx, database, account)
 	if err != nil {
 		return err
 	}
-	profileID, aerr := candidate.ActiveProfileID(ctx, database)
+	profileID, aerr := candidate.ActiveProfileID(ctx, database, account)
 	var profile candidate.ProfileData
 	if aerr == nil && profileID > 0 {
-		profile, err = candidate.LoadProfileData(ctx, database, profileID)
+		profile, err = candidate.LoadProfileData(ctx, database, account, profileID)
 		if err != nil {
 			return err
 		}

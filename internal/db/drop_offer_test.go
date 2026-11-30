@@ -9,6 +9,7 @@ import (
 func TestMigrationDropsOfferFactsAndRequirementCounts(t *testing.T) {
 	d, path := openBefore(t, "028")
 	for _, q := range []string{
+		`UPDATE profile SET data='{"name":"Mine"}' WHERE id=1`,
 		`INSERT INTO vacancy (id, identity, title, company, url, first_seen, last_seen)
 		 VALUES (1, 'a|b', 'Engineer', 'Acme', 'https://example.com/jobs/1', '2024-01-01', '2024-01-01')`,
 		`INSERT INTO vacancy (id, identity, title, company, url, first_seen, last_seen)

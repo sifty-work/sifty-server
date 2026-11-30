@@ -58,6 +58,7 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open seed db: %v", err)
 	}
+	addHarnessAccount(t, d)
 	v := insertFullVacancy(t, d, "https://jobs.example.com/mask", "Backend Engineer", "Stackworks")
 	ts := time.Now().UTC().Format(time.RFC3339)
 	if _, err := d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated)

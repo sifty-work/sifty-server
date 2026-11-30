@@ -26,7 +26,7 @@ func sessionServer(t *testing.T, clock *testClock) string {
 	t.Helper()
 	d := openTestDB(t)
 	store := auth.New(d, clock.Now)
-	if err := store.Add(context.Background(), "ada", testPassword); err != nil {
+	if _, err := store.Add(context.Background(), "ada", testPassword); err != nil {
 		t.Fatalf("add account: %v", err)
 	}
 	r := runner.New(d, map[string]int{"net": 1, "cpu": 1}, time.Now, nil)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	siftyapi "github.com/sifty-works/sifty-server/api"
@@ -131,14 +132,15 @@ func registerAllRoutes(
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model { return source.For(kind, class, vacancy...) }, answerData{database}, vacancyCatalogue{database}, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
-		return fit.FactSources(r.Context(), database)
+		return fit.FactSources(r.Context(), database, server.Account(r.Context()))
 	})
 	server.Handle(mux, "POST /api/facts/classify", logger, func(r *http.Request, _ struct{}) (classifyFactsResp, error) {
-		waiting, err := candidate.HasUnclassified(r.Context(), database)
+		account := server.Account(r.Context())
+		waiting, err := candidate.HasUnclassified(r.Context(), database, account)
 		if err != nil || !waiting || (modelReady != nil && modelReady(jobKinds["classify_facts"].work) != nil) {
 			return classifyFactsResp{}, err
 		}
-		id, err := enqueue("classify_facts", "")
+		id, err := enqueue("classify_facts", strconv.FormatInt(account, 10))
 		return classifyFactsResp{Pending: id != 0}, err
 	})
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))

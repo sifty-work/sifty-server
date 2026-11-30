@@ -48,7 +48,11 @@ func visibleInAProfile(ctx context.Context, database *db.DB) (string, []any, err
 	var args []any
 	var failed []error
 	for _, id := range ids {
-		p, err := candidate.ProfileSearch(ctx, database, id)
+		account, err := candidate.ProfileAccount(ctx, database, id)
+		var p candidate.Profile
+		if err == nil {
+			p, err = candidate.ProfileSearch(ctx, database, account, id)
+		}
 		if err != nil {
 			failed = append(failed, fmt.Errorf("analysis: profile %d: %w", id, err))
 			continue

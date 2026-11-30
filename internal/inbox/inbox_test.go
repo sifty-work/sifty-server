@@ -38,7 +38,18 @@ func openTestDB(t *testing.T) *db.DB {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { d.Close() })
+	seedAccount(t, d)
 	return d
+}
+
+func seedAccount(t *testing.T, d *db.DB) {
+	t.Helper()
+	if _, err := d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("add account: %v", err)
+	}
+	if _, err := d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"Default"}')`); err != nil {
+		t.Fatalf("add a profile: %v", err)
+	}
 }
 
 func newCat(d *db.DB) *catalog.Catalog {
@@ -56,7 +67,7 @@ type serverOpts struct {
 func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (bool, error) { return true, nil }},
+	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (int64, error) { return 1, nil }},
 		func(mux *http.ServeMux) {
 			inbox.RegisterRoutes(mux, d, testNowFn, logger,
 				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil)
@@ -234,7 +245,7 @@ type profileData struct {
 func writeProfile(t *testing.T, d *db.DB, id int, pd profileData) {
 	t.Helper()
 	b, _ := json.Marshal(pd)
-	_, err := d.Exec(`INSERT INTO profile (id,data) VALUES (?,?)
+	_, err := d.Exec(`INSERT INTO profile (id,account,data) VALUES (?,1,?)
 		ON CONFLICT(id) DO UPDATE SET data=excluded.data`, id, string(b))
 	if err != nil {
 		t.Fatalf("writeProfile: %v", err)
@@ -1075,7 +1086,7 @@ func TestVisibility_ProfileSearch(t *testing.T) {
 				add(t, cat, postWithText(fmt.Sprintf("https://example.com/jobs/vis%d", i), title, "Acme", text))
 			}
 			if tc.exclude != "" {
-				d.Exec(`INSERT INTO exclusion (kind,value,norm,profile_id,created) VALUES ('word',?,?,1,'2026-01-01T00:00:00Z')`,
+				d.Exec(`INSERT INTO exclusion (account,kind,value,norm,profile_id,created) VALUES (1,'word',?,?,1,'2026-01-01T00:00:00Z')`,
 					tc.exclude, tc.exclude)
 			}
 			body := apiGet(t, newTestServer(t, d), "/api/vacancies?q="+tc.query)

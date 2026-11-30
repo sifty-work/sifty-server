@@ -25,8 +25,9 @@ func fixture(t *testing.T) (*db.DB, *catalog.Catalog, []int64) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	d.Exec(`UPDATE profile SET data='{"name":"One","targetRoles":["Backend Engineer"]}' WHERE id=1`)
-	d.Exec(`INSERT INTO profile (data) VALUES ('{"name":"Two","targetRoles":["Data Analyst"]}')`)
+	d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z')`)
+	d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"One","targetRoles":["Backend Engineer"]}')`)
+	d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"Two","targetRoles":["Data Analyst"]}')`)
 	cat := catalog.New(d, func() time.Time { return time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC) })
 	var ids []int64
 	for i, p := range []listing.Posting{
@@ -271,7 +272,7 @@ func TestRecomputeMarksOnlyAnalysedVacanciesAnalysed(t *testing.T) {
 func TestLoadedProfileAssumesASkillItsExperienceNames(t *testing.T) {
 	d, _, _ := fixture(t)
 	me := candidate.MeData{Experience: []candidate.Experience{{Company: "Acme", Title: "Engineer", Start: "2015-01", End: "2023-12", Skills: []string{"Solidity"}}}}
-	if err := candidate.SaveMe(ctx, d, me); err != nil {
+	if err := candidate.SaveMe(ctx, d, 1, me); err != nil {
 		t.Fatal(err)
 	}
 	p, err := fit.LoadProfile(ctx, d, 1, rules())

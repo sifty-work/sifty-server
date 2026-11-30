@@ -103,11 +103,15 @@ func Inputs(p ProfileView, r Rules) int64 {
 }
 
 func LoadProfile(ctx context.Context, database *db.DB, id int64, r Rules) (Profile, error) {
-	pd, err := candidate.EffectiveProfile(ctx, database, id)
+	account, err := candidate.ProfileAccount(ctx, database, id)
 	if err != nil {
 		return Profile{}, err
 	}
-	me, err := candidate.LoadMe(ctx, database)
+	pd, err := candidate.EffectiveProfile(ctx, database, account, id)
+	if err != nil {
+		return Profile{}, err
+	}
+	me, err := candidate.LoadMe(ctx, database, account)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -325,8 +329,8 @@ func writeBatch(ctx context.Context, database *db.DB, batch []listed, sets map[i
 	return int(n), tx.Commit()
 }
 
-func FactSources(ctx context.Context, database *db.DB) (map[string]string, error) {
-	me, err := candidate.LoadMe(ctx, database)
+func FactSources(ctx context.Context, database *db.DB, account int64) (map[string]string, error) {
+	me, err := candidate.LoadMe(ctx, database, account)
 	if err != nil {
 		return nil, err
 	}

@@ -275,6 +275,7 @@ precise_reading: true
 	if err != nil {
 		t.Fatalf("open seed db: %v", err)
 	}
+	addHarnessAccount(t, seed)
 	insertProfile(t, seed, 1, "Backend Engineer")
 	opened := insertFullVacancy(t, seed, "https://jobs.example.com/paid-1", "Backend Engineer", "Stackworks")
 	insertFullVacancy(t, seed, "https://jobs.example.com/paid-2", "Backend Engineer", "Northwind")

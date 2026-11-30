@@ -175,8 +175,16 @@ func toRow(rr repoRow, now time.Time, inputs int64, analysisSet map[int64]bool) 
 	}
 }
 
+func profileSearch(ctx context.Context, database *db.DB, profileID int64) (candidate.Profile, error) {
+	account, err := candidate.ProfileAccount(ctx, database, profileID)
+	if err != nil {
+		return candidate.Profile{}, err
+	}
+	return candidate.ProfileSearch(ctx, database, account, profileID)
+}
+
 func profileVisibility(ctx context.Context, database *db.DB, profileID int64) (candidate.Filter, error) {
-	p, err := candidate.ProfileSearch(ctx, database, profileID)
+	p, err := profileSearch(ctx, database, profileID)
 	if err != nil {
 		return candidate.Filter{}, err
 	}
@@ -201,8 +209,8 @@ func visibleIDs(ctx context.Context, database *db.DB, vis candidate.Filter) (can
 	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{string(encoded)}}, rows.Err()
 }
 
-func profileReach(ctx context.Context, database *db.DB, now time.Time, profileID int64) (ReachResp, error) {
-	own, err := candidate.ProfileSearch(ctx, database, profileID)
+func profileReach(ctx context.Context, database *db.DB, now time.Time, account, profileID int64) (ReachResp, error) {
+	own, err := candidate.ProfileSearch(ctx, database, account, profileID)
 	if err != nil {
 		return ReachResp{}, err
 	}
@@ -227,7 +235,7 @@ func profileReach(ctx context.Context, database *db.DB, now time.Time, profileID
 	role, term := column(candidate.RoleClause), column(candidate.TermClause)
 	profiles := make([]profileFilter, len(ids))
 	for i, id := range ids {
-		p, err := candidate.ProfileSearch(ctx, database, id)
+		p, err := profileSearch(ctx, database, id)
 		if err != nil {
 			return ReachResp{}, err
 		}

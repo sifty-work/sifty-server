@@ -22,10 +22,11 @@ func serveWithVacancies(t *testing.T, profile, me string, vs []mustVacancy) (str
 	if err != nil {
 		t.Fatalf("open seed db: %v", err)
 	}
+	addHarnessAccount(t, seed)
 	if _, err := seed.Exec(`UPDATE profile SET data=? WHERE id=1`, profile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := seed.Exec(`UPDATE me SET data=? WHERE id=1`, me); err != nil {
+	if _, err := seed.Exec(`INSERT INTO me (account, data) VALUES (1, ?)`, me); err != nil {
 		t.Fatal(err)
 	}
 	var ids []int64

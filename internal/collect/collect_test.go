@@ -53,6 +53,12 @@ func newEnv(t *testing.T) *env {
 	return newEnvClock(t, func() time.Time { return base }, false)
 }
 
+func exclude(t *testing.T, d *db.DB, login, kind, value, norm string) {
+	t.Helper()
+	d.Exec(`INSERT OR IGNORE INTO account (login, password, created_at) VALUES (?, 'x', '2026-01-01T00:00:00Z')`, login)
+	d.Exec(`INSERT INTO exclusion (account, kind, value, norm, created) SELECT id, ?, ?, ?, datetime('now') FROM account WHERE login=?`, kind, value, norm, login)
+}
+
 func addSource(t *testing.T, e *env, url string) {
 	t.Helper()
 	e.store.Update(func(c *config.Config) error {
@@ -94,7 +100,7 @@ func newEnvClock(t *testing.T, now func() time.Time, offline bool) *env {
 		Version: "test", Port: 19999,
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Status:  col.StatusFunc(),
-		Session: func(*http.Request) (bool, error) { return true, nil },
+		Session: func(*http.Request) (int64, error) { return 1, nil },
 	}, func(mux *http.ServeMux) {
 		col.RegisterRoutes(mux)
 	})
@@ -809,10 +815,37 @@ func TestCollect_ExcludedBeforeDetail(t *testing.T) {
 		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
 	addSource(t, e, "https://boards.greenhouse.io/acme")
 
-	e.db.Exec(`INSERT INTO exclusion (kind,value,norm,profile_id,created) VALUES ('word','engineer','engineer',0,datetime('now'))`)
+	exclude(t, e.db, "ada", "word", "engineer", "engineer")
 
 	runCollect(t, e)
 	checkExclusionRun(t, e, 2)
+}
+
+func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		excludedBy []string
+		want       int
+	}{
+		"one of two accounts excludes it": {[]string{"ada"}, 0},
+		"both accounts exclude it":        {[]string{"ada", "grace"}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
+				fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
+			addSource(t, e, "https://boards.greenhouse.io/acme")
+			exclude(t, e.db, "grace", "word", "none", "none")
+			for _, login := range tc.excludedBy {
+				exclude(t, e.db, login, "word", "engineer", "engineer")
+			}
+			runCollect(t, e)
+			var got int
+			e.db.QueryRow(`SELECT excluded FROM source_run ORDER BY job_id DESC LIMIT 1`).Scan(&got)
+			if got != tc.want {
+				t.Errorf("%d pages skipped as excluded, want %d", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestCollect_ExcludedAfterDetail(t *testing.T) {
@@ -823,7 +856,7 @@ func TestCollect_ExcludedAfterDetail(t *testing.T) {
 		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte(exclusionDetailPage)}})
 	addSource(t, e, "https://feeds.example.com/excl.xml")
 
-	e.db.Exec(`INSERT INTO exclusion (kind,value,norm,profile_id,created) VALUES ('company','ExclCo','exclco',0,datetime('now'))`)
+	exclude(t, e.db, "ada", "company", "ExclCo", "exclco")
 
 	runCollect(t, e)
 	checkExclusionRun(t, e, 1)
@@ -883,10 +916,7 @@ func TestCollect_PostingWithoutEmployerIsStoredOnlyWhenAnEmployerIsFound(t *test
 				e.fm.Set(noEmployerListURL, openingsFeed("Harbor Works"))
 				runCollect(t, e)
 			case "excluded":
-				if _, err := e.db.Exec(`INSERT INTO exclusion (kind,value,norm,profile_id,created) VALUES ('word','engineer','engineer',0,?)`,
-					stored.Format(time.RFC3339)); err != nil {
-					t.Fatal(err)
-				}
+				exclude(t, e.db, "ada", "word", "engineer", "engineer")
 			case "without":
 				res, err := e.db.Exec(`INSERT INTO vacancy (identity, title, company, url, first_seen, last_seen, text_state)
 					VALUES ('|data engineer', 'Data Engineer', '', ?, ?, ?, 'summary')`,

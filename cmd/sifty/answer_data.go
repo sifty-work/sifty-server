@@ -17,16 +17,32 @@ import (
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/places"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 type answerData struct{ database *db.DB }
 
+func (d answerData) account(ctx context.Context) (int64, error) {
+	if id := server.Account(ctx); id != 0 {
+		return id, nil
+	}
+	return lowestAccount(ctx, d.database)
+}
+
 func (d answerData) SaveQA(ctx context.Context, question, answer, company string, vacancy int64, at time.Time) error {
-	return candidate.SaveQA(ctx, d.database, question, answer, company, vacancy, at)
+	account, err := d.account(ctx)
+	if err != nil {
+		return err
+	}
+	return candidate.SaveQA(ctx, d.database, account, question, answer, company, vacancy, at)
 }
 
 func (d answerData) SaveSaid(ctx context.Context, fact, company string, vacancy int64, question string, at time.Time) (application.SaidItem, error) {
-	item, err := candidate.SaveSaid(ctx, d.database, fact, company, vacancy, question, at)
+	account, err := d.account(ctx)
+	if err != nil {
+		return application.SaidItem{}, err
+	}
+	item, err := candidate.SaveSaid(ctx, d.database, account, fact, company, vacancy, question, at)
 	return application.SaidItem(item), err
 }
 
@@ -78,27 +94,31 @@ func (k knownValues) putChoice(key string, options []candidate.OptionItem, value
 }
 
 func (d answerData) Known(ctx context.Context) (answer.Known, error) {
-	me, err := candidate.LoadMe(ctx, d.database)
+	account, err := d.account(ctx)
 	if err != nil {
 		return answer.Known{}, err
 	}
-	profileID, err := candidate.ActiveProfileID(ctx, d.database)
+	me, err := candidate.LoadMe(ctx, d.database, account)
 	if err != nil {
 		return answer.Known{}, err
 	}
-	prof, err := candidate.EffectiveProfile(ctx, d.database, profileID)
+	profileID, err := candidate.ActiveProfileID(ctx, d.database, account)
 	if err != nil {
 		return answer.Known{}, err
 	}
-	items, err := candidate.SavedAnswers(ctx, d.database)
+	prof, err := candidate.EffectiveProfile(ctx, d.database, account, profileID)
 	if err != nil {
 		return answer.Known{}, err
 	}
-	said, err := candidate.SaidItems(ctx, d.database, 0, "kept")
+	items, err := candidate.SavedAnswers(ctx, d.database, account)
 	if err != nil {
 		return answer.Known{}, err
 	}
-	docs, err := candidate.EvidenceDocuments(ctx, d.database)
+	said, err := candidate.SaidItems(ctx, d.database, account, 0, "kept")
+	if err != nil {
+		return answer.Known{}, err
+	}
+	docs, err := candidate.EvidenceDocuments(ctx, d.database, account)
 	if err != nil {
 		return answer.Known{}, err
 	}

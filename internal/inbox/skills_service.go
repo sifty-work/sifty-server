@@ -20,7 +20,11 @@ func applySkillsDecision(ctx context.Context, database *db.DB, vacancyID, profil
 	if err != nil {
 		return skillsResult{}, err
 	}
-	me, err := candidate.LoadMe(ctx, database)
+	account, err := candidate.ProfileAccount(ctx, database, profileID)
+	if err != nil {
+		return skillsResult{}, err
+	}
+	me, err := candidate.LoadMe(ctx, database, account)
 	if err != nil {
 		return skillsResult{}, err
 	}
@@ -45,7 +49,7 @@ func applySkillsDecision(ctx context.Context, database *db.DB, vacancyID, profil
 	if !changed {
 		return skillsResult{}, nil
 	}
-	if err := candidate.SaveMe(ctx, database, me); err != nil {
+	if err := candidate.SaveMe(ctx, database, account, me); err != nil {
 		return skillsResult{}, err
 	}
 	if err := fit.RecomputeVacancy(ctx, database, vacancyID, r); err != nil {

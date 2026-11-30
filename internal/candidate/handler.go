@@ -267,10 +267,8 @@ func trimStrings[T any](v *T) {
 	}
 }
 
-const photoFileName = "me_photo"
-
-func photoPath(filesDir string) string {
-	return filepath.Join(filesDir, photoFileName)
+func photoName(account int64) string {
+	return strconv.FormatInt(account, 10) + "/me_photo"
 }
 
 func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger, filesDir, missing string, storedName func(*http.Request) (string, error)) {
@@ -308,12 +306,13 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		}
 	}
 	server.Handle(mux, "GET /api/me", logger, func(r *http.Request, _ struct{}) (MeData, error) {
-		return LoadMe(r.Context(), database)
+		return LoadMe(r.Context(), database, server.Account(r.Context()))
 	})
 
 	server.Handle(mux, "PATCH /api/me", logger, func(r *http.Request, patch MePatchReq) (MeData, error) {
 		ctx := r.Context()
-		me, err := LoadMe(ctx, database)
+		account := server.Account(ctx)
+		me, err := LoadMe(ctx, database, account)
 		if err != nil {
 			return MeData{}, err
 		}
@@ -324,7 +323,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if errs := ValidateMeData(updated); len(errs) > 0 {
 			return MeData{}, apperr.Invalid{Message: strings.Join(errs, "; ")}
 		}
-		if err := SaveMe(ctx, database, updated); err != nil {
+		if err := SaveMe(ctx, database, account, updated); err != nil {
 			return MeData{}, err
 		}
 		notify()
@@ -332,52 +331,55 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "GET /api/profiles", logger, func(r *http.Request, _ struct{}) (ProfileListResp, error) {
-		return listProfiles(r.Context(), database)
+		return listProfiles(r.Context(), database, server.Account(r.Context()))
 	})
 
 	server.Handle(mux, "GET /api/profiles/{id}", logger, func(r *http.Request, _ struct{}) (ProfileDetailResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseProfileID(r)
 		if err != nil {
 			return ProfileDetailResp{}, err
 		}
-		own, err := LoadProfileData(ctx, database, id)
+		own, err := LoadProfileData(ctx, database, account, id)
 		if err != nil {
 			return ProfileDetailResp{}, err
 		}
-		return loadProfileDetail(ctx, database, id, own)
+		return loadProfileDetail(ctx, database, account, id, own)
 	})
 
 	server.Handle(mux, "POST /api/profiles", logger, func(r *http.Request, req CreateProfileReq) (ProfileDetailResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		name := strings.TrimSpace(req.Name)
 		if name == "" {
 			return ProfileDetailResp{}, apperr.Invalid{Message: "Name must not be empty."}
 		}
-		newID, pd, err := createProfile(ctx, database, name)
+		newID, pd, err := createProfile(ctx, database, account, name)
 		if err != nil {
 			return ProfileDetailResp{}, err
 		}
 		notify()
-		return loadProfileDetail(ctx, database, newID, pd)
+		return loadProfileDetail(ctx, database, account, newID, pd)
 	})
 
 	server.Handle(mux, "PATCH /api/profiles/{id}", logger, func(r *http.Request, patch ProfilePatchReq) (ProfileDetailResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseProfileID(r)
 		if err != nil {
 			return ProfileDetailResp{}, err
 		}
-		own, err := LoadProfileData(ctx, database, id)
+		own, err := LoadProfileData(ctx, database, account, id)
 		if err != nil {
 			return ProfileDetailResp{}, err
 		}
 		if patch.Name == nil || strings.TrimSpace(*patch.Name) == "" {
 			delete(patch.named, "name")
 		}
-		firstID, _ := firstProfileID(ctx, database)
+		firstID, _ := firstProfileID(ctx, database, account)
 		if firstID != id {
-			if firstPD, fErr := LoadProfileData(ctx, database, firstID); fErr == nil {
+			if firstPD, fErr := LoadProfileData(ctx, database, account, firstID); fErr == nil {
 				clearInheritedUnchanged(&patch, own, firstPD)
 			}
 		}
@@ -389,37 +391,39 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if errs := ValidateProfileData(updated); len(errs) > 0 {
 			return ProfileDetailResp{}, apperr.Invalid{Message: strings.Join(errs, "; ")}
 		}
-		if err := saveProfileRow(ctx, database, id, updated); err != nil {
+		if err := saveProfileRow(ctx, database, account, id, updated); err != nil {
 			return ProfileDetailResp{}, err
 		}
 		notify()
-		return loadProfileDetail(ctx, database, id, updated)
+		return loadProfileDetail(ctx, database, account, id, updated)
 	})
 
 	server.Handle(mux, "DELETE /api/profiles/{id}", logger, func(r *http.Request, _ struct{}) (ProfileListResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseProfileID(r)
 		if err != nil {
 			return ProfileListResp{}, err
 		}
-		if err := deleteProfile(ctx, database, id); err != nil {
+		if err := deleteProfile(ctx, database, account, id); err != nil {
 			return ProfileListResp{}, err
 		}
-		return listProfiles(ctx, database)
+		return listProfiles(ctx, database, account)
 	})
 
 	server.Handle(mux, "PUT /api/active-profile", logger, func(r *http.Request, req SetActiveReq) (ProfileListResp, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		if req.ID == 0 {
 			return ProfileListResp{}, apperr.Invalid{Message: "ID is required."}
 		}
-		if _, err := LoadProfileData(ctx, database, req.ID); err != nil {
+		if _, err := LoadProfileData(ctx, database, account, req.ID); err != nil {
 			return ProfileListResp{}, err
 		}
-		if err := setActiveProfile(ctx, database, req.ID); err != nil {
+		if err := setActiveProfile(ctx, database, account, req.ID); err != nil {
 			return ProfileListResp{}, err
 		}
-		return listProfiles(ctx, database)
+		return listProfiles(ctx, database, account)
 	})
 
 	server.HandleRaw(mux, "PUT /api/me/photo", nil, func(w http.ResponseWriter, r *http.Request) {
@@ -441,11 +445,12 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 			server.MapError(w, apperr.Invalid{Message: "The photo must be a PNG, JPEG or WebP image."}, logger)
 			return
 		}
-		if err := os.MkdirAll(filesDir, 0700); err != nil {
+		name := photoName(server.Account(r.Context()))
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(filesDir, name)), 0700); err != nil {
 			server.MapError(w, fmt.Errorf("candidate: photo dir: %w", err), logger)
 			return
 		}
-		if err := os.WriteFile(photoPath(filesDir), body, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(filesDir, name), body, 0600); err != nil {
 			server.MapError(w, fmt.Errorf("candidate: save photo: %w", err), logger)
 			return
 		}
@@ -456,7 +461,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if filesDir == "" {
 			return struct{}{}, fmt.Errorf("candidate: no files dir configured")
 		}
-		path := photoPath(filesDir)
+		path := filepath.Join(filesDir, photoName(server.Account(r.Context())))
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return struct{}{}, fmt.Errorf("candidate: delete photo: %w", err)
 		}
@@ -464,25 +469,25 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.HandleRaw(mux, "GET /api/me/photo", "application/octet-stream", func(w http.ResponseWriter, r *http.Request) {
-		serveStoredFile(w, r, logger, filesDir, "No photo set.", func(*http.Request) (string, error) {
-			return photoFileName, nil
+		serveStoredFile(w, r, logger, filesDir, "No photo set.", func(r *http.Request) (string, error) {
+			return photoName(server.Account(r.Context())), nil
 		})
 	})
 
 	server.Handle(mux, "GET /api/qa", logger, func(r *http.Request, _ struct{}) (QAListResp, error) {
-		return listQA(r.Context(), database)
+		return listQA(r.Context(), database, server.Account(r.Context()))
 	})
 
 	server.Handle(mux, "POST /api/qa", logger, func(r *http.Request, req QACreateReq) (QAItem, error) {
-		return createQA(r.Context(), database, req)
+		return createQA(r.Context(), database, server.Account(r.Context()), req)
 	})
 
 	server.Handle(mux, "PATCH /api/qa", logger, func(r *http.Request, req QAPatchReq) (QAItem, error) {
-		return patchQA(r.Context(), database, req)
+		return patchQA(r.Context(), database, server.Account(r.Context()), req)
 	})
 
 	server.Handle(mux, "DELETE /api/qa", logger, func(r *http.Request, req QADeleteReq) (struct{}, error) {
-		return struct{}{}, removeQA(r.Context(), database, req.ID)
+		return struct{}{}, removeQA(r.Context(), database, server.Account(r.Context()), req.ID)
 	})
 
 	server.Handle(mux, "GET /api/said", logger, func(r *http.Request, _ struct{}) (SaidListResp, error) {
@@ -493,7 +498,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 				return SaidListResp{}, apperr.Invalid{Message: "The vacancy is not a number."}
 			}
 		}
-		items, err := SaidItems(r.Context(), database, vacancy, strings.Split(cmp.Or(r.URL.Query().Get("state"), "kept"), ",")...)
+		items, err := SaidItems(r.Context(), database, server.Account(r.Context()), vacancy, strings.Split(cmp.Or(r.URL.Query().Get("state"), "kept"), ",")...)
 		if items == nil {
 			items = []SaidItem{}
 		}
@@ -505,7 +510,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if err != nil {
 			return struct{}{}, apperr.NotFound{Message: "Entry not found."}
 		}
-		return struct{}{}, PatchSaid(r.Context(), database, id, req)
+		return struct{}{}, PatchSaid(r.Context(), database, server.Account(r.Context()), id, req)
 	})
 
 	server.Handle(mux, "DELETE /api/said/{id}", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
@@ -513,7 +518,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if err != nil {
 			return struct{}{}, apperr.NotFound{Message: "Entry not found."}
 		}
-		return struct{}{}, deleteSaid(r.Context(), database, id)
+		return struct{}{}, deleteSaid(r.Context(), database, server.Account(r.Context()), id)
 	})
 
 	server.Handle(mux, "GET /api/reference", logger, func(r *http.Request, _ struct{}) (ReferenceResp, error) {
@@ -564,7 +569,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 				return
 			}
 		}
-		item, err := addDocument(r.Context(), database, filesDir, readers, logger, k, name, source)
+		item, err := addDocument(r.Context(), database, server.Account(r.Context()), filesDir, readers, logger, k, name, source)
 		if server.MapError(w, err, logger) {
 			return
 		}
@@ -574,7 +579,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "GET /api/documents", logger, func(r *http.Request, _ struct{}) (DocumentListResp, error) {
-		return listDocumentsFromDB(r.Context(), database)
+		return listDocumentsFromDB(r.Context(), database, server.Account(r.Context()))
 	})
 
 	server.Handle(mux, "DELETE /api/documents/{id}", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
@@ -582,7 +587,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if err != nil {
 			return struct{}{}, err
 		}
-		return struct{}{}, deleteDocument(r.Context(), database, filesDir, id)
+		return struct{}{}, deleteDocument(r.Context(), database, server.Account(r.Context()), filesDir, id)
 	})
 
 	server.Handle(mux, "PATCH /api/documents/{id}", logger, func(r *http.Request, req DocumentPatchReq) (DocumentItem, error) {
@@ -593,7 +598,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if req.Evidence == nil && req.CV == nil {
 			return DocumentItem{}, apperr.Invalid{Message: "Evidence or cv is required."}
 		}
-		return setDocumentMarks(r.Context(), database, id, req)
+		return setDocumentMarks(r.Context(), database, server.Account(r.Context()), id, req)
 	})
 
 	server.HandleRaw(mux, "GET /api/documents/{id}/text", "text/plain", func(w http.ResponseWriter, r *http.Request) {
@@ -602,7 +607,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 			server.MapError(w, err, logger)
 			return
 		}
-		row, err := loadDocumentRow(r.Context(), database, id)
+		row, err := loadDocumentRow(r.Context(), database, server.Account(r.Context()), id)
 		if server.MapError(w, err, logger) {
 			return
 		}
@@ -621,7 +626,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 			if err != nil {
 				return "", err
 			}
-			row, err := loadDocumentRow(r.Context(), database, id)
+			row, err := loadDocumentRow(r.Context(), database, server.Account(r.Context()), id)
 			if err != nil {
 				return "", err
 			}
@@ -631,7 +636,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 
 	server.HandleRaw(mux, "GET /api/extension/cv", "application/octet-stream", func(w http.ResponseWriter, r *http.Request) {
 		serveStoredFile(w, r, logger, filesDir, "Mark your CV in Profile › Files.", func(r *http.Request) (string, error) {
-			row, err := selectCVDocument(r.Context(), database)
+			row, err := selectCVDocument(r.Context(), database, server.Account(r.Context()))
 			if err == sql.ErrNoRows {
 				return "", nil
 			}
@@ -642,24 +647,26 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 
 	server.Handle(mux, "POST /api/documents/{id}/refresh", logger, func(r *http.Request, _ struct{}) (DocumentItem, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseDocumentID(r)
 		if err != nil {
 			return DocumentItem{}, err
 		}
-		row, err := loadDocumentRow(ctx, database, id)
+		row, err := loadDocumentRow(ctx, database, account, id)
 		if err != nil {
 			return DocumentItem{}, err
 		}
-		return refreshDocument(ctx, database, filesDir, readers, logger, row)
+		return refreshDocument(ctx, database, account, filesDir, readers, logger, row)
 	})
 
 	server.Handle(mux, "POST /api/documents/{id}/analyze", logger, func(r *http.Request, _ struct{}) (DocumentItem, error) {
 		ctx := r.Context()
+		account := server.Account(ctx)
 		id, err := parseDocumentID(r)
 		if err != nil {
 			return DocumentItem{}, err
 		}
-		row, err := loadDocumentRow(ctx, database, id)
+		row, err := loadDocumentRow(ctx, database, account, id)
 		if err != nil {
 			return DocumentItem{}, err
 		}
@@ -672,7 +679,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if enqueue != nil {
 			enqueue("analyze_document", strconv.FormatInt(id, 10))
 		}
-		row, err = loadDocumentRow(ctx, database, id)
+		row, err = loadDocumentRow(ctx, database, account, id)
 		if err != nil {
 			return DocumentItem{}, err
 		}
@@ -680,7 +687,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "GET /api/proposals", logger, func(r *http.Request, _ struct{}) (ProposalListResp, error) {
-		return listProposals(r.Context(), database)
+		return listProposals(r.Context(), database, server.Account(r.Context()))
 	})
 
 	server.Handle(mux, "POST /api/proposals/{id}/accept", logger, AcceptProposalHandler(database, changed))
@@ -703,24 +710,24 @@ func parseDocumentID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
-func EffectiveProfile(ctx context.Context, database *db.DB, profileID int64) (ProfileData, error) {
-	pd, err := LoadProfileData(ctx, database, profileID)
+func EffectiveProfile(ctx context.Context, database *db.DB, account, profileID int64) (ProfileData, error) {
+	pd, err := LoadProfileData(ctx, database, account, profileID)
 	if err != nil {
 		return ProfileData{}, err
 	}
-	firstID, err := firstProfileID(ctx, database)
+	firstID, err := firstProfileID(ctx, database, account)
 	if err != nil || firstID == profileID {
 		return pd, err
 	}
-	base, err := LoadProfileData(ctx, database, firstID)
+	base, err := LoadProfileData(ctx, database, account, firstID)
 	if err != nil {
 		return ProfileData{}, err
 	}
 	return Effective(pd, base), nil
 }
 
-func ProfileSearch(ctx context.Context, database *db.DB, profileID int64) (Profile, error) {
-	pd, err := EffectiveProfile(ctx, database, profileID)
+func ProfileSearch(ctx context.Context, database *db.DB, account, profileID int64) (Profile, error) {
+	pd, err := EffectiveProfile(ctx, database, account, profileID)
 	if err != nil {
 		return Profile{}, err
 	}

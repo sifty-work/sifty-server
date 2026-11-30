@@ -41,6 +41,7 @@ func openTestDB(t *testing.T) *db.DB {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { d.Close() })
+	addHarnessAccount(t, d)
 	return d
 }
 
@@ -63,6 +64,17 @@ func (cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func init() { http.DefaultTransport = cookieTransport{} }
+
+func addHarnessAccount(t *testing.T, d *db.DB) *auth.Store {
+	t.Helper()
+	accounts := auth.New(d, time.Now)
+	if id, err := accounts.Add(context.Background(), "harness", harnessPassword); err == nil {
+		if _, err := d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Default"}')`, id); err != nil {
+			t.Fatalf("add a profile: %v", err)
+		}
+	}
+	return accounts
+}
 
 func signInHarness(t *testing.T, host string, accounts *auth.Store) {
 	t.Helper()
@@ -87,9 +99,7 @@ func startServerWithStderr(t *testing.T, dir string, offline bool, stderr io.Wri
 		t.Fatalf("open the data folder: %v", err)
 	}
 	defer database.Close()
-	accounts := auth.New(database, time.Now)
-	accounts.Add(context.Background(), "harness", harnessPassword)
-	signInHarness(t, fmt.Sprintf("127.0.0.1:%d", port), accounts)
+	signInHarness(t, fmt.Sprintf("127.0.0.1:%d", port), addHarnessAccount(t, database))
 	return port, cancel
 }
 
@@ -189,8 +199,7 @@ func newRouteServerWithReading(t *testing.T, d *db.DB, r *runner.Runner, readers
 
 func newRouteServerOn(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource) string {
 	t.Helper()
-	accounts := auth.New(d, time.Now)
-	accounts.Add(context.Background(), "harness", harnessPassword)
+	accounts := addHarnessAccount(t, d)
 	base := newRouteServerWithAccounts(t, d, r, readers, rd, source, accounts)
 	u, _ := url.Parse(base)
 	signInHarness(t, u.Host, accounts)
@@ -321,7 +330,7 @@ func insertProfile(t *testing.T, d *db.DB, id int, roles ...string) {
 		rolesJSON += `,"` + r + `"`
 	}
 	rolesJSON += `]`
-	_, err := d.Exec(`INSERT INTO profile (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`,
+	_, err := d.Exec(`INSERT INTO profile (id, account, data) VALUES (?, 1, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`,
 		id, `{"name":"Tester","targetRoles":`+rolesJSON+`}`)
 	if err != nil {
 		t.Fatalf("insert profile: %v", err)

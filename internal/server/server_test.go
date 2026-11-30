@@ -24,7 +24,7 @@ func newTestServer(t *testing.T, routes func(*http.ServeMux)) *httptest.Server {
 		Debug:   false,
 		Logger:  logger,
 		Static:  nil,
-		Session: func(*http.Request) (bool, error) { return true, nil },
+		Session: func(*http.Request) (int64, error) { return 1, nil },
 	}, routes)
 	ts := httptest.NewServer(h)
 	ts.Client().Transport = &portRewriteTransport{base: ts.Client().Transport, host: "127.0.0.1:9999"}

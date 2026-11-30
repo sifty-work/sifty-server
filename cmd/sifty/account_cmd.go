@@ -48,11 +48,13 @@ func cmdAccount(ctx context.Context, args []string, stdout, stderr io.Writer) (e
 	}
 	defer database.Close()
 	store := auth.New(database, time.Now)
-	change, done := store.Add, "Account "+login+" made."
+	done := "Account " + login + " made."
 	if args[0] == "password" {
-		change, done = store.SetPassword, "Password of "+login+" changed; its sessions are ended."
+		done, err = "Password of "+login+" changed; its sessions are ended.", store.SetPassword(ctx, login, password)
+	} else {
+		_, err = store.Add(ctx, login, password)
 	}
-	if err := change(ctx, login, password); err != nil {
+	if err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout, done)

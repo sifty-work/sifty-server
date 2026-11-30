@@ -14,6 +14,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/runner"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 type repoRow struct {
@@ -43,11 +44,12 @@ const orderNewest = `ORDER BY published_at DESC, first_seen DESC, id DESC`
 const orderDecided = `ORDER BY d.decided_at DESC, d.vacancy DESC`
 
 func resolveProfile(ctx context.Context, database *db.DB, pid int64) (int64, error) {
+	account := server.Account(ctx)
 	if pid == 0 {
-		return candidate.ActiveProfileID(ctx, database)
+		return candidate.ActiveProfileID(ctx, database, account)
 	}
 	var id int64
-	err := database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=?`, pid).Scan(&id)
+	err := database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=? AND account=?`, pid, account).Scan(&id)
 	if err == sql.ErrNoRows {
 		return 0, apperr.NotFound{Message: "Profile not found."}
 	}

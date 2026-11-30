@@ -43,8 +43,8 @@ type unsorted struct {
 	headings  []string
 }
 
-func loadUnsorted(ctx context.Context, database *db.DB) (u unsorted, err error) {
-	if u.me, err = LoadMe(ctx, database); err != nil {
+func loadUnsorted(ctx context.Context, database *db.DB, account int64) (u unsorted, err error) {
+	if u.me, err = LoadMe(ctx, database, account); err != nil {
 		return u, err
 	}
 	for _, f := range u.me.ConfirmedFacts {
@@ -52,7 +52,7 @@ func loadUnsorted(ctx context.Context, database *db.DB) (u unsorted, err error) 
 			u.facts = append(u.facts, unsortedFact{key: f.Text, shown: cmp.Or(f.Wording, f.Text)})
 		}
 	}
-	said, err := selectSaid(ctx, database, 0, []string{"kept"})
+	said, err := selectSaid(ctx, database, account, 0, []string{"kept"})
 	if err != nil {
 		return u, err
 	}
@@ -61,7 +61,7 @@ func loadUnsorted(ctx context.Context, database *db.DB) (u unsorted, err error) 
 			u.facts = append(u.facts, unsortedFact{shown: s.Text, said: s.ID})
 		}
 	}
-	if u.answers, err = selectQAs(ctx, database); err != nil {
+	if u.answers, err = selectQAs(ctx, database, account); err != nil {
 		return u, err
 	}
 	seen := map[string]bool{}
@@ -76,13 +76,13 @@ func loadUnsorted(ctx context.Context, database *db.DB) (u unsorted, err error) 
 	return u, nil
 }
 
-func HasUnclassified(ctx context.Context, database *db.DB) (bool, error) {
-	u, err := loadUnsorted(ctx, database)
+func HasUnclassified(ctx context.Context, database *db.DB, account int64) (bool, error) {
+	u, err := loadUnsorted(ctx, database, account)
 	return len(u.facts)+len(u.questions) > 0, err
 }
 
-func ClassifyNew(ctx context.Context, database *db.DB, m models.Model, scrub func(MeData) func(string) string) error {
-	u, err := loadUnsorted(ctx, database)
+func ClassifyNew(ctx context.Context, database *db.DB, account int64, m models.Model, scrub func(MeData) func(string) string) error {
+	u, err := loadUnsorted(ctx, database, account)
 	if err != nil || len(u.facts)+len(u.questions) == 0 {
 		return err
 	}
@@ -114,7 +114,7 @@ func ClassifyNew(ctx context.Context, database *db.DB, m models.Model, scrub fun
 		}
 		if f.said == 0 {
 			found[f.key] = [2]string{statement, topic}
-		} else if err := setSaidTopic(ctx, database, f.said, statement, topic); err != nil {
+		} else if err := setSaidTopic(ctx, database, account, f.said, statement, topic); err != nil {
 			return err
 		}
 	}
@@ -125,22 +125,22 @@ func ClassifyNew(ctx context.Context, database *db.DB, m models.Model, scrub fun
 		}
 		for _, it := range u.answers {
 			if it.Group == u.questions[r.N-1].Group && it.Heading == "" {
-				if err := setQAHeading(ctx, database, it.ID, group); err != nil {
+				if err := setQAHeading(ctx, database, account, it.ID, group); err != nil {
 					return err
 				}
 			}
 		}
 	}
-	return saveSorted(ctx, database, found)
+	return saveSorted(ctx, database, account, found)
 }
 
-func saveSorted(ctx context.Context, database *db.DB, found map[string][2]string) error {
+func saveSorted(ctx context.Context, database *db.DB, account int64, found map[string][2]string) error {
 	tx, err := beginTx(ctx, database)
 	if err != nil {
 		return fmt.Errorf("candidate: begin sort: %w", err)
 	}
 	defer tx.Rollback()
-	me, err := LoadMe(ctx, tx)
+	me, err := LoadMe(ctx, tx, account)
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func saveSorted(ctx context.Context, database *db.DB, found map[string][2]string
 			me.ConfirmedFacts[i].Statement, me.ConfirmedFacts[i].Topic = v[0], v[1]
 		}
 	}
-	if err := SaveMe(ctx, tx, me); err != nil {
+	if err := SaveMe(ctx, tx, account, me); err != nil {
 		return err
 	}
 	return tx.Commit()

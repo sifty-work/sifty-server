@@ -317,7 +317,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 	})
 
 	server.Handle(mux, "GET /api/exclusions", logger, func(r *http.Request, req ExclusionListReq) (ExclusionsResp, error) {
-		rows, err := queryExclusions(r.Context(), database, req.Profile)
+		rows, err := queryExclusions(r.Context(), database, server.Account(r.Context()), req.Profile)
 		if err != nil {
 			return ExclusionsResp{}, err
 		}
@@ -325,7 +325,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 	})
 
 	server.Handle(mux, "POST /api/exclusions", logger, func(r *http.Request, req AddExclusionReq) (ExclusionsResp, error) {
-		rows, err := addExclusion(r.Context(), database, string(req.Kind), req.Value, req.Profile)
+		rows, err := addExclusion(r.Context(), database, server.Account(r.Context()), string(req.Kind), req.Value, req.Profile)
 		if err != nil {
 			return ExclusionsResp{}, err
 		}
@@ -333,7 +333,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 	})
 
 	server.Handle(mux, "DELETE /api/exclusions", logger, func(r *http.Request, req DeleteExclusionReq) (ExclusionsResp, error) {
-		rows, err := removeExclusion(r.Context(), database, req.ID, req.Profile)
+		rows, err := removeExclusion(r.Context(), database, server.Account(r.Context()), req.ID, req.Profile)
 		if err != nil {
 			return ExclusionsResp{}, err
 		}
@@ -341,7 +341,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 	})
 
 	server.Handle(mux, "GET /api/exclusions/preview", logger, func(r *http.Request, req PreviewReq) (PreviewResp, error) {
-		n, err := previewCount(r.Context(), database, string(req.Kind), req.Value)
+		n, err := previewCount(r.Context(), database, server.Account(r.Context()), string(req.Kind), req.Value)
 		if err != nil {
 			return PreviewResp{}, err
 		}
@@ -359,7 +359,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil || id <= 0 {
 			return ReachResp{}, apperr.NotFound{Message: "Profile not found."}
 		}
-		return profileReach(r.Context(), database, now(), id)
+		return profileReach(r.Context(), database, now(), server.Account(r.Context()), id)
 	})
 }
 

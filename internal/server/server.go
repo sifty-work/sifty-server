@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -88,7 +89,14 @@ type Options struct {
 	Recovered         []RecoveredFile
 	ExtensionOrigin   string
 	Site              string
-	Session           func(*http.Request) (bool, error)
+	Session           func(*http.Request) (int64, error)
+}
+
+type accountKey struct{}
+
+func Account(ctx context.Context) int64 {
+	id, _ := ctx.Value(accountKey{}).(int64)
+	return id
 }
 
 func New(opts Options, routes func(*http.ServeMux)) http.Handler {
@@ -149,18 +157,19 @@ func chain(h http.Handler, opts Options) http.Handler {
 		}
 
 		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !(p == "/api/version" && r.Method == http.MethodGet) {
-			signedIn := false
+			var account int64
 			var err error
 			if opts.Session != nil {
-				signedIn, err = opts.Session(r)
+				account, err = opts.Session(r)
 			}
 			if MapError(w, err, opts.Logger) {
 				return
 			}
-			if !signedIn {
+			if account == 0 {
 				writeError(w, http.StatusUnauthorized, "Sign in to Sifty.")
 				return
 			}
+			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, account))
 		}
 
 		isBinaryUpload := isMutating(r.Method) && uploadSet[r.URL.Path]

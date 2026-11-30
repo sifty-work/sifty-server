@@ -270,13 +270,13 @@ func TestAnalyzeDuplicateFilterCoverage(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fix := newAnalyzeFix(t)
-			fix.d.Exec(`INSERT OR REPLACE INTO me (id, data) VALUES (1, ?)`, tc.meJSON)
+			fix.d.Exec(`INSERT INTO me (account, data) VALUES (1, ?) ON CONFLICT(account) DO UPDATE SET data=excluded.data`, tc.meJSON)
 
 			if tc.profJSON != "" {
-				fix.d.Exec(`INSERT INTO profile (data) VALUES (?)`, tc.profJSON)
+				fix.d.Exec(`INSERT INTO profile (account, data) VALUES (1, ?)`, tc.profJSON)
 				var profID int64
 				fix.d.QueryRow(`SELECT last_insert_rowid()`).Scan(&profID)
-				fix.d.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('active_profile', ?)`,
+				fix.d.Exec(`INSERT OR REPLACE INTO account_setting (account, key, value) VALUES (1, 'active_profile', ?)`,
 					fmt.Sprintf("%d", profID))
 			}
 
@@ -761,8 +761,8 @@ func TestAnalyzeCheckpointSurvivesCancel(t *testing.T) {
 func TestAnalyzeInterruptedDoesNotAutoRestart(t *testing.T) {
 	d := openTestDB(t)
 
-	d.Exec(`INSERT INTO document (name, kind, state, state_reason, char_count, evidence, text, file_name, created_at)
-		VALUES ('cv.txt', 'text', 'analysing', '', 100, 0, 'Expert Go engineer.', '', datetime('now'))`)
+	d.Exec(`INSERT INTO document (account, name, kind, state, state_reason, char_count, evidence, text, file_name, created_at)
+		VALUES (1, 'cv.txt', 'text', 'analysing', '', 100, 0, 'Expert Go engineer.', '', datetime('now'))`)
 	var docID int64
 	d.QueryRow(`SELECT last_insert_rowid()`).Scan(&docID)
 
