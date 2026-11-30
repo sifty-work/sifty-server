@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -162,6 +163,18 @@ func findHeadings(body, company string) []heading {
 			continue
 		}
 		switch n.DataAtom {
+		case atom.Ul, atom.Ol:
+			var heads []heading
+			for li := n.FirstChild; li != nil; li = li.NextSibling {
+				if t := html.UnescapeString(strings.TrimSpace(nodeText(li))); li.DataAtom == atom.Li && strings.HasSuffix(t, ":") && len(strings.Fields(t)) <= maxColonWords {
+					if kind := classify(normHeading(t), company, anyPhrase); kind == SectionNiceToHave || kind == SectionRequirements {
+						heads = append(heads, heading{text: t, level: lineLevel, kind: kind})
+					}
+				}
+			}
+			if slices.ContainsFunc(heads, func(h heading) bool { return h.kind == SectionNiceToHave }) {
+				out = append(out, heads...)
+			}
 		case atom.H1, atom.H2:
 			add(nodeText(n), 2, true, anyPhrase)
 		case atom.H3:
