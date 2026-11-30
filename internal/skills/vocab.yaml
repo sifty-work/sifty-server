@@ -788,6 +788,13 @@ groups:
   - name: Airbyte
   - name: Marketo
   - name: DATEV
+  - name: HL7
+  - name: Selenium
+  - name: NGINX
+  - name: VMware
+  - name: Microsoft Intune
+    terms:
+      - Intune
 
 families:
   Clouds: [AWS, GCP, Azure]
@@ -803,7 +810,7 @@ families:
   LLM APIs: [OpenAI API, Claude, Gemini, Amazon Bedrock, ChatGPT]
   Vector stores: [Vector databases, pgvector, Qdrant, ChromaDB]
   BI tools: [Tableau, Power BI, Looker, Qlik, Sigma Computing]
-  Test frameworks: [pytest, JUnit, Jest, Cypress, Playwright]
+  Test frameworks: [pytest, JUnit, Jest, Cypress, Playwright, Selenium]
   Workflow orchestrators: [Airflow, Dagster, Prefect, Temporal]
   CRM tools: [Salesforce, HubSpot, Microsoft Dynamics]
   Blockchains: [Ethereum, Solana, Aptos]
