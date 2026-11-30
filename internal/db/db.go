@@ -91,9 +91,7 @@ func Open(path string, migrations fs.FS) (*DB, error) {
 			sqldb.Close()
 			return nil, fmt.Errorf("db: backup before migration: %w", err)
 		}
-		if err := pruneBackups(backupsDir, 5); err != nil {
-			_ = err
-		}
+		PruneBackups(backupsDir, ".db", 5)
 	}
 
 	for _, m := range pending {
@@ -220,22 +218,20 @@ func CopyReadOnly(path, dst string) error {
 	return nil
 }
 
-func pruneBackups(dir string, keep int) error {
+func PruneBackups(dir, suffix string, keep int) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
 	var files []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasPrefix(e.Name(), "sifty-") && strings.HasSuffix(e.Name(), ".db") {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), "sifty-") && strings.HasSuffix(e.Name(), suffix) {
 			files = append(files, filepath.Join(dir, e.Name()))
 		}
 	}
 	sort.Strings(files)
 	for len(files) > keep {
-		if err := os.Remove(files[0]); err != nil && !os.IsNotExist(err) {
-			return err
-		}
+		os.Remove(files[0])
 		files = files[1:]
 	}
 	return nil

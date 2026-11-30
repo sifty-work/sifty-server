@@ -7,12 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/db"
 	"gopkg.in/yaml.v3"
 )
 
@@ -351,28 +351,7 @@ func writeBackup(settingsPath string, data []byte) error {
 		return err
 	}
 
-	return pruneBackups(backupDir, 10)
-}
-
-func pruneBackups(dir string, keep int) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	var paths []string
-	for _, e := range entries {
-		if !e.IsDir() &&
-			strings.HasPrefix(e.Name(), "sifty-") &&
-			strings.HasSuffix(e.Name(), ".yaml") {
-			paths = append(paths, filepath.Join(dir, e.Name()))
-		}
-	}
-	sort.Strings(paths)
-	for len(paths) > keep {
-		os.Remove(paths[0])
-		paths = paths[1:]
-	}
-	return nil
+	return db.PruneBackups(backupDir, ".yaml", 10)
 }
 
 func AtomicWrite(path string, data []byte) error {

@@ -12,14 +12,14 @@ type a16zCompany struct {
 }
 
 type a16zJob struct {
-	Title         string      `json:"title"`
-	URL           string      `json:"url"`
-	CompanyName   string      `json:"companyName"`
-	CompanyDomain string      `json:"companyDomain"`
-	CreatedAt     string      `json:"createdAt"`
-	Locations     []string    `json:"locations"`
-	Remote        bool        `json:"remote"`
-	Salary        *a16zSalary `json:"salary"`
+	Title         string     `json:"title"`
+	URL           string     `json:"url"`
+	CompanyName   string     `json:"companyName"`
+	CompanyDomain string     `json:"companyDomain"`
+	CreatedAt     string     `json:"createdAt"`
+	Locations     []string   `json:"locations"`
+	Remote        bool       `json:"remote"`
+	Salary        a16zSalary `json:"salary"`
 }
 
 type a16zSalary struct {
@@ -69,7 +69,7 @@ func a16zJobsToPostings(jobs []a16zJob, base string) ([]listing.Posting, bool) {
 			Title:    j.Title,
 			Company:  j.CompanyName,
 			Location: strings.Join(j.Locations, " · "),
-			Fields:   setFields("workplace_type", wm, "salary", a16zSalaryText(j.Salary)),
+			Fields:   setFields("workplace_type", wm, "salary", salaryRangeText(j.Salary.Currency, j.Salary.MinValue, j.Salary.MaxValue, j.Salary.Period)),
 		}
 		if t, ok := parseDate(j.CreatedAt); ok {
 			p.Published, p.PublishedBasis = t, "createdAt"
@@ -79,13 +79,6 @@ func a16zJobsToPostings(jobs []a16zJob, base string) ([]listing.Posting, bool) {
 		}
 	}
 	return out, len(out) > 0
-}
-
-func a16zSalaryText(s *a16zSalary) string {
-	if s == nil {
-		return ""
-	}
-	return salaryRangeText(s.Currency, s.MinValue, s.MaxValue, s.Period)
 }
 
 func jsObjToJSON(s string) string {
