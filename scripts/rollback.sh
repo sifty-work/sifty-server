@@ -6,7 +6,7 @@ set -euo pipefail
 rollback() {
   local cur prev copy
   load
-  cur=$(readlink "$rel/current" 2>/dev/null || true)
+  cur=$(readlink "$link" 2>/dev/null || true)
   cur=${cur##*/}
   [ -n "$cur" ] || die "Rollback refused: no release is recorded in $rel."
   prev=$(cat "$rel/$cur/from" 2>/dev/null || true)

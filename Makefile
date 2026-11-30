@@ -3,7 +3,7 @@ VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 LDFLAGS  := -X main.version=$(VERSION)
 GO_BUILD := go build -ldflags "$(LDFLAGS)"
 
-.PHONY: build dev check budget clean web release rollback uncomment
+.PHONY: build dev check budget clean web release rollback deploy uncomment
 
 web:
 	@set -euo pipefail; \
@@ -61,6 +61,9 @@ release: web
 	  exit 1; \
 	fi
 	@bash scripts/release.sh
+
+deploy:
+	@bash scripts/deploy.sh
 
 rollback:
 	@CONFIRM=$(CONFIRM) bash scripts/rollback.sh

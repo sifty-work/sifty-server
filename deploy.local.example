@@ -1,0 +1,6 @@
+host=example-vps
+dir=/srv/example/sifty
+port=7400
+site=www.example.com
+key=/path/to/sifty-tunnel-key
+pub=ssh-ed25519 AAAAexamplepublickeyexamplepublickeyexamplepublickey sifty-tunnel

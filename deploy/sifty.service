@@ -1,0 +1,12 @@
+[Unit]
+Description=Sifty
+After=network.target
+
+[Service]
+User=ubuntu
+ExecStart={{dir}}/current/sifty serve --data-dir {{dir}}/data --port {{port}} --site {{site}}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
