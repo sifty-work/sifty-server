@@ -33,7 +33,7 @@ func cmdGenAPI(args []string, stdout, stderr io.Writer) error {
 	devNull := slog.New(slog.NewTextHandler(io.Discard, nil))
 	devColl := collect.New(nil, nil, nil, nil, nil, false, nil, devNull)
 	server.New(server.Options{Logger: devNull}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, devNull, nil, nil, nil, nil, nil, nil, nil, "", candidate.Readers{}, devColl, nil, nil, "", nil, nil, nil, nil)
+		registerAllRoutes(mux, devNull, nil, nil, nil, nil, nil, nil, nil, "", candidate.Readers{}, devColl, nil, nil, "", nil, nil, nil, nil, nil)
 	})
 	routes := server.Routes()
 	data, err := genDoc(routes)
@@ -107,7 +107,7 @@ func genDoc(routes []server.RouteInfo) ([]byte, error) {
 		"info":    map[string]any{"title": "Sifty API", "version": "dev"},
 		"paths":   paths,
 		"components": map[string]any{
-			"responses": map[string]any{"Error": map[string]any{"description": "Error", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object", "required": []string{"error"}, "properties": map[string]any{"error": map[string]any{"type": "string"}}}}}}},
+			"responses": map[string]any{"Error": map[string]any{"description": "Error", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object", "required": []string{"error"}, "properties": map[string]any{"error": map[string]any{"type": "string"}, "noAccount": map[string]any{"type": "boolean"}, "retryAfter": map[string]any{"type": "integer"}}}}}}},
 			"schemas":   schemas,
 		},
 	}

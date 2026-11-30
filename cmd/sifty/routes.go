@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"time"
 
+	siftyapi "github.com/sifty-works/sifty-server/api"
 	"github.com/sifty-works/sifty-server/internal/answer"
 	"github.com/sifty-works/sifty-server/internal/application"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -21,6 +23,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
+
+type VersionResp struct {
+	Version    string `json:"version"`
+	API        string `json:"api"`
+	Collecting bool   `json:"collecting"`
+}
 
 type classifyFactsResp struct {
 	Pending bool `json:"pending"`
@@ -58,6 +66,7 @@ func registerAllRoutes(
 	rd *reading,
 	source modelSource,
 	search *websearch.Client,
+	accounts *auth.Store,
 ) {
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
@@ -100,6 +109,9 @@ func registerAllRoutes(
 		}
 		return id, err
 	}
+	server.Handle(mux, "GET /api/version", logger, func(*http.Request, struct{}) (VersionResp, error) {
+		return VersionResp{Version: version, API: siftyapi.Sha256(), Collecting: collectActive != nil && collectActive()}, nil
+	})
 	server.Handle(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
 	server.Handle(mux, "GET /api/work", logger, workHandler(database, gate, r, now))
 	server.Handle(mux, "GET /api/logs", logger, logsHandler(database, r, now, logPath, heldKeys))
@@ -130,5 +142,6 @@ func registerAllRoutes(
 	})
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
+	registerSession(mux, logger, accounts)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
 }

@@ -15,3 +15,17 @@ func (e Conflict) Error() string { return e.Message }
 type Busy struct{ Message string }
 
 func (e Busy) Error() string { return e.Message }
+
+type Unauthorized struct {
+	Message   string
+	NoAccount bool
+}
+
+func (e Unauthorized) Error() string { return e.Message }
+
+type TooManyRequests struct {
+	Message    string
+	RetryAfter int
+}
+
+func (e TooManyRequests) Error() string { return e.Message }

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/collect"
@@ -142,6 +143,11 @@ func newRouteServerWithReading(t *testing.T, d *db.DB, r *runner.Runner, readers
 
 func newRouteServerOn(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource) string {
 	t.Helper()
+	return newRouteServerWithAccounts(t, d, r, readers, rd, source, auth.New(d, time.Now))
+}
+
+func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -154,7 +160,7 @@ func newRouteServerOn(t *testing.T, d *db.DB, r *runner.Runner, readers candidat
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/documents"},
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, filepath.Join(t.TempDir(), logFileName), nil, rd, source, nil)
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, filepath.Join(t.TempDir(), logFileName), nil, rd, source, nil, accounts)
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

@@ -26,6 +26,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return cmdVersion(stdout)
 	case "serve":
 		return cmdServe(ctx, rest, stdout, stderr)
+	case "account":
+		return cmdAccount(ctx, rest, stdout, stderr)
 	case "config":
 		return cmdConfig(rest, stdout, stderr)
 	case "backup":
@@ -63,6 +65,7 @@ type serveFlags struct {
 	offline   bool
 	debug     bool
 	replayDir string
+	rest      []string
 }
 
 func parseServeFlags(args []string) (serveFlags, error) {
@@ -81,6 +84,7 @@ func parseServeFlags(args []string) (serveFlags, error) {
 		return f, err
 	}
 
+	f.rest = fs.Args()
 	fs.Visit(func(flag *flag.Flag) {
 		if flag.Name == "port" {
 			f.port = portVal
@@ -95,6 +99,7 @@ func usage() string {
 
 Commands:
   serve          Start the application server
+  account        Make an account (add <login>) or change its password (password <login>)
   backup         Write the database, settings and documents to one archive
   config         Manage configuration
   gen-api        Generate api/openapi.yaml from the route registry

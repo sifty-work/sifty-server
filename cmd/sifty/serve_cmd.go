@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	siftyapi "github.com/sifty-works/sifty-server/api"
 	"github.com/sifty-works/sifty-server/extension"
 	"github.com/sifty-works/sifty-server/internal/analysis"
 	"github.com/sifty-works/sifty-server/internal/answer"
 	"github.com/sifty-works/sifty-server/internal/application"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/collect"
@@ -210,7 +210,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	handler := server.New(server.Options{
 		Version:           version,
-		APISha256:         siftyapi.Sha256(),
 		Port:              port,
 		Offline:           offline,
 		Debug:             cfg.Debug,
@@ -232,7 +231,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search)
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search, auth.New(database, time.Now))
 	})
 
 	srv := &http.Server{
@@ -388,6 +387,9 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 	modelCallCutoff := now.UTC().Add(-90 * 24 * time.Hour)
 	if _, err := database.ExecContext(ctx, `DELETE FROM model_call WHERE created_at < ?`, modelCallCutoff.Format(time.RFC3339)); err != nil {
 		return fmt.Errorf("retention: model_call: %w", err)
+	}
+	if err := auth.Purge(ctx, database, now); err != nil {
+		return fmt.Errorf("retention: sessions: %w", err)
 	}
 	return nil
 }

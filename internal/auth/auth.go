@@ -2,18 +2,217 @@ package auth
 
 import (
 	"context"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
+
+	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/db"
 )
 
-type Account struct {
-	ID    int64
-	Login string
+const (
+	iterations    = 600000
+	minPassword   = 12
+	sessionLife   = 30 * 24 * time.Hour
+	maxWait       = 5 * time.Minute
+	wrongText     = "Wrong login or password"
+	noAccountText = "No account yet. Make one on the machine that holds the data: sifty account add <login>"
+	unknownHash   = "pbkdf2-sha256$600000$c2lmdHktdW5rbm93bg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+)
+
+var enc = base64.RawStdEncoding
+
+type streak struct {
+	count int
+	last  time.Time
 }
 
-type Accounts interface {
-	Add(ctx context.Context, login, password string, now time.Time) error
-	SetPassword(ctx context.Context, login, password string) error
-	SignIn(ctx context.Context, login, password, address string, now time.Time) (string, error)
-	Lookup(ctx context.Context, token string, now time.Time) (Account, bool, error)
-	SignOut(ctx context.Context, token string) error
+type Store struct {
+	db     *db.DB
+	now    func() time.Time
+	mu     sync.Mutex
+	failed map[string]*streak
+}
+
+func New(database *db.DB, now func() time.Time) *Store {
+	return &Store{db: database, now: now, failed: map[string]*streak{}}
+}
+
+func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+func tokenHash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func newHash(password string) (string, error) {
+	if utf8.RuneCountInString(password) < minPassword {
+		return "", apperr.Invalid{Message: "The password needs at least " + strconv.Itoa(minPassword) + " characters."}
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	key, err := pbkdf2.Key(sha256.New, password, salt, iterations, 32)
+	return strings.Join([]string{"pbkdf2-sha256", strconv.Itoa(iterations), enc.EncodeToString(salt), enc.EncodeToString(key)}, "$"), err
+}
+
+func checkPassword(stored, password string) bool {
+	parts := strings.Split(stored, "$")
+	if len(parts) != 4 {
+		return false
+	}
+	n, _ := strconv.Atoi(parts[1])
+	salt, _ := enc.DecodeString(parts[2])
+	want, _ := enc.DecodeString(parts[3])
+	got, err := pbkdf2.Key(sha256.New, password, salt, n, len(want))
+	return err == nil && len(want) > 0 && subtle.ConstantTimeCompare(got, want) == 1
+}
+
+func changed(res sql.Result, err error, none error) error {
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return none
+	}
+	return nil
+}
+
+func (s *Store) Add(ctx context.Context, login, password string) error {
+	hash, err := newHash(password)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO account (login, password, created_at) VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING`, login, hash, stamp(s.now()))
+	return changed(res, err, apperr.Conflict{Message: "An account with this login already exists."})
+}
+
+func (s *Store) SetPassword(ctx context.Context, login, password string) error {
+	hash, err := newHash(password)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE account SET password = ? WHERE login = ?`, hash, login)
+	return changed(res, err, apperr.NotFound{Message: "No account has this login."})
+}
+
+func (s *Store) refusal(ctx context.Context, text string) error {
+	var exists bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM account)`).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return apperr.Unauthorized{Message: noAccountText, NoAccount: true}
+	}
+	return apperr.Unauthorized{Message: text}
+}
+
+func (s *Store) SignIn(ctx context.Context, login, password, address string) (string, error) {
+	now, keys := s.now(), []string{"login:" + login, "address:" + address}
+	if wait := s.wait(keys, now); wait > 0 {
+		return "", tooMany(wait)
+	}
+	var id int64
+	var stored string
+	err := s.db.QueryRowContext(ctx, `SELECT id, password FROM account WHERE login = ?`, login).Scan(&id, &stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		stored = unknownHash
+	} else if err != nil {
+		return "", err
+	}
+	if checkPassword(stored, password) && id != 0 {
+		s.mu.Lock()
+		for _, k := range keys {
+			delete(s.failed, k)
+		}
+		s.mu.Unlock()
+		raw := make([]byte, 32)
+		rand.Read(raw)
+		token := base64.RawURLEncoding.EncodeToString(raw)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO session (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)`, tokenHash(token), id, stamp(now), stamp(now))
+		return token, err
+	}
+	s.fail(keys, now)
+	return "", s.refusal(ctx, wrongText)
+}
+
+func (s *Store) Session(ctx context.Context, token string) (string, error) {
+	now := s.now()
+	var login string
+	err := s.db.QueryRowContext(ctx, `SELECT a.login FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ?`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&login)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", s.refusal(ctx, "Sign in to Sifty.")
+	}
+	if err != nil {
+		return "", err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE session SET last_used_at = ? WHERE token_hash = ? AND last_used_at < ?`, stamp(now), tokenHash(token), stamp(now.Add(-time.Hour)))
+	return login, err
+}
+
+func (s *Store) SignOut(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM session WHERE token_hash = ?`, tokenHash(token))
+	return err
+}
+
+func Purge(ctx context.Context, database *db.DB, now time.Time) error {
+	_, err := database.ExecContext(ctx, `DELETE FROM session WHERE last_used_at <= ?`, stamp(now.Add(-sessionLife)))
+	return err
+}
+
+func waitFor(count int) time.Duration {
+	if count < 5 {
+		return 0
+	}
+	return min(time.Second<<min(count-5, 9), maxWait)
+}
+
+func (s *Store) wait(keys []string, now time.Time) (longest time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, e := range s.failed {
+		if now.After(e.last.Add(waitFor(e.count) + maxWait)) {
+			delete(s.failed, key)
+		}
+	}
+	for _, k := range keys {
+		if e := s.failed[k]; e != nil {
+			longest = max(longest, e.last.Add(waitFor(e.count)).Sub(now))
+		}
+	}
+	return longest
+}
+
+func (s *Store) fail(keys []string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range keys {
+		if s.failed[k] == nil {
+			s.failed[k] = &streak{}
+		}
+		s.failed[k].count++
+		s.failed[k].last = now
+	}
+}
+
+func tooMany(wait time.Duration) error {
+	secs := int(math.Ceil(wait.Seconds()))
+	n, unit := secs, "second"
+	if secs >= 60 {
+		n, unit = (secs+59)/60, "minute"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return apperr.TooManyRequests{Message: fmt.Sprintf("Too many attempts. Try again in %d %s.", n, unit), RetryAfter: secs}
 }

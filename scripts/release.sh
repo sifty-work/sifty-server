@@ -155,7 +155,7 @@ release() {
   sha=$(shasum -a 256 api/openapi.yaml | awk '{print $1}')
   prev=$(readlink "$rel/current" 2>/dev/null || true)
   prev=${prev##*/}
-  while curl -fs --max-time 5 "$url/api/status" | grep -qF '"collecting":{'; do
+  while curl -fs --max-time 5 "$url/api/version" | grep -qF '"collecting":true'; do
     echo "A collection is in progress; waiting for it to finish."
     sleep 10
   done

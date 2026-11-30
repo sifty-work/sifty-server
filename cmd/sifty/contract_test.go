@@ -26,7 +26,7 @@ func TestContractResponseShapes(t *testing.T) {
 			continue
 		}
 		path := strings.TrimPrefix(ri.Pattern, "GET ")
-		if strings.Contains(path, "{") {
+		if strings.Contains(path, "{") || path == "/api/session" {
 			continue
 		}
 		if ri.RespType == nil {

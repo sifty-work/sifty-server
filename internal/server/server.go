@@ -63,11 +63,6 @@ type StatusResp struct {
 	ExtensionID string `json:"extension_id"`
 }
 
-type VersionResp struct {
-	Version string `json:"version"`
-	API     string `json:"api"`
-}
-
 const (
 	maxBodyBytes       = 1 << 20
 	maxUploadBodyBytes = 2 << 20
@@ -82,7 +77,6 @@ func init() {
 
 type Options struct {
 	Version           string
-	APISha256         string
 	Port              int
 	Offline           bool
 	Debug             bool
@@ -112,10 +106,6 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 			resp.Models = opts.ModelsStatus()
 		}
 		return resp, nil
-	})
-
-	Handle(mux, "GET /api/version", opts.Logger, func(r *http.Request, _ struct{}) (VersionResp, error) {
-		return VersionResp{Version: opts.Version, API: opts.APISha256}, nil
 	})
 
 	if routes != nil {
@@ -283,6 +273,14 @@ func MapError(w http.ResponseWriter, err error, logger *slog.Logger) bool {
 		writeError(w, http.StatusConflict, e.Message)
 	case apperr.Busy:
 		writeError(w, http.StatusLocked, e.Message)
+	case apperr.Unauthorized:
+		body := map[string]any{"error": e.Message}
+		if e.NoAccount {
+			body["noAccount"] = true
+		}
+		writeJSON(w, http.StatusUnauthorized, body)
+	case apperr.TooManyRequests:
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": e.Message, "retryAfter": e.RetryAfter})
 	default:
 		id := counter.Add(1)
 		logger.Error("internal error", "id", id, "error", err)

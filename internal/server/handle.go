@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"maps"
@@ -54,6 +55,14 @@ func HandleRaw(mux *http.ServeMux, pattern string, answer any, fn http.HandlerFu
 	mux.HandleFunc(pattern, fn)
 }
 
+type cookiesKey struct{}
+
+func SetCookie(r *http.Request, c *http.Cookie) {
+	if jar, ok := r.Context().Value(cookiesKey{}).(*[]*http.Cookie); ok {
+		*jar = append(*jar, c)
+	}
+}
+
 func Handle[Req, Resp any](mux *http.ServeMux, pattern string, log *slog.Logger, fn func(*http.Request, Req) (Resp, error)) {
 	reqType, rspType := normType[Req](), normType[Resp]()
 	routeMu.Lock()
@@ -64,9 +73,13 @@ func Handle[Req, Resp any](mux *http.ServeMux, pattern string, log *slog.Logger,
 		if MapError(w, err, log) {
 			return
 		}
-		resp, err := fn(r, req)
+		var cookies []*http.Cookie
+		resp, err := fn(r.WithContext(context.WithValue(r.Context(), cookiesKey{}, &cookies)), req)
 		if MapError(w, err, log) {
 			return
+		}
+		for _, c := range cookies {
+			http.SetCookie(w, c)
 		}
 		if rspType == nil {
 			w.WriteHeader(http.StatusNoContent)

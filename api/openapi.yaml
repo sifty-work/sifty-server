@@ -7,6 +7,10 @@ components:
                         properties:
                             error:
                                 type: string
+                            noAccount:
+                                type: boolean
+                            retryAfter:
+                                type: integer
                         required:
                             - error
                         type: object
@@ -2149,11 +2153,14 @@ components:
             properties:
                 api:
                     type: string
+                collecting:
+                    type: boolean
                 version:
                     type: string
             required:
                 - version
                 - api
+                - collecting
             type: object
         WorkAuthorization:
             properties:
@@ -2489,6 +2496,23 @@ components:
                     type: string
             required:
                 - text
+            type: object
+        signInReq:
+            properties:
+                login:
+                    type: string
+                password:
+                    type: string
+            required:
+                - login
+                - password
+            type: object
+        signedIn:
+            properties:
+                login:
+                    type: string
+            required:
+                - login
             type: object
         toggleSourceReq:
             properties:
@@ -3376,6 +3400,42 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/secretsResp'
+                    description: OK
+    /api/session:
+        delete:
+            operationId: deleteApiSession
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+        get:
+            operationId: getApiSession
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/signedIn'
+                    description: OK
+        post:
+            operationId: postApiSession
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/signInReq'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/signedIn'
                     description: OK
     /api/settings/file:
         get:
