@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.28.0
+
+- The login in the header is now a menu with "Sign out", and the profile switcher shows a target icon, so a search profile and the account no longer look alike.
+
 ## 0.27.0
 
 - Sifty now opens with a sign-in form (login and password) until the browser holds a session; before the first sign-in make an account with `sifty account add <login>` on the machine that holds the data (the password twice, at least 12 characters; the form names the command while no account exists). The header shows your login beside Settings with a "Sign out" button, and when the server cannot be reached every place now says "Sifty is not reachable right now. Try again in a minute."
