@@ -30,8 +30,31 @@ const (
 
 type Stored struct {
 	Form
+	ID     int64
 	State  string
 	Reason string
+}
+
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func JobSubject(account, vacancy int64) string { return fmt.Sprintf("%d:%d", account, vacancy) }
+
+func ParseJobSubject(subject string) (account, vacancy int64, err error) {
+	if _, err = fmt.Sscanf(subject, "%d:%d", &account, &vacancy); err != nil || account <= 0 {
+		return 0, 0, fmt.Errorf("formread: job subject %q has no account and vacancy", subject)
+	}
+	return account, vacancy, nil
+}
+
+func formID(ctx context.Context, q rowQuerier, account, vacancy int64) (int64, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM application_form WHERE account=? AND vacancy=?`, account, vacancy).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, apperr.NotFound{Message: "This role has no application form yet."}
+	}
+	return id, err
 }
 
 func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, error) {
@@ -54,11 +77,29 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 	return out, nil
 }
 
-func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, error) {
+func Shortlisting(ctx context.Context, database *db.DB, vacancy int64) ([]int64, error) {
+	rows, err := database.QueryContext(ctx,
+		`SELECT DISTINCT p.account FROM decision d JOIN profile p ON p.id=d.profile WHERE d.vacancy=? AND d.stage='shortlist' AND p.account IS NOT NULL ORDER BY p.account`, vacancy)
+	if err != nil {
+		return nil, fmt.Errorf("formread: shortlisting accounts: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("formread: shortlisting accounts: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func Load(ctx context.Context, database *db.DB, account, vacancy int64) (Stored, bool, error) {
 	var s Stored
 	err := database.QueryRowContext(ctx,
-		`SELECT url, system, state, reason, employer_text FROM application_form WHERE vacancy=?`, vacancy).
-		Scan(&s.URL, &s.System, &s.State, &s.Reason, &s.Text)
+		`SELECT id, url, system, state, reason, employer_text FROM application_form WHERE account=? AND vacancy=?`, account, vacancy).
+		Scan(&s.ID, &s.URL, &s.System, &s.State, &s.Reason, &s.Text)
 	if err == sql.ErrNoRows {
 		return Stored{}, false, nil
 	}
@@ -66,7 +107,7 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 		return Stored{}, false, fmt.Errorf("formread: load: %w", err)
 	}
 	rows, err := database.QueryContext(ctx,
-		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision, removed, changed FROM application_field WHERE form=? ORDER BY position`, vacancy)
+		`SELECT key, label, kind, required, options, answer, source, note, asks, sources, ready, revision, removed, changed FROM application_field WHERE form=? ORDER BY position`, s.ID)
 	if err != nil {
 		return Stored{}, false, fmt.Errorf("formread: load fields: %w", err)
 	}
@@ -88,16 +129,16 @@ func Load(ctx context.Context, database *db.DB, vacancy int64) (Stored, bool, er
 	return s, true, nil
 }
 
-func EmployerText(ctx context.Context, database *db.DB, vacancy int64) (string, error) {
+func EmployerText(ctx context.Context, database *db.DB, account, vacancy int64) (string, error) {
 	var text string
-	err := database.QueryRowContext(ctx, `SELECT employer_text FROM application_form WHERE vacancy=?`, vacancy).Scan(&text)
+	err := database.QueryRowContext(ctx, `SELECT employer_text FROM application_form WHERE account=? AND vacancy=?`, account, vacancy).Scan(&text)
 	if err != nil && err != sql.ErrNoRows {
 		return "", fmt.Errorf("formread: employer text: %w", err)
 	}
 	return text, nil
 }
 
-func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, reason string, at time.Time) error {
+func Save(ctx context.Context, database *db.DB, account, vacancy int64, f Form, state, reason string, at time.Time) error {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("formread: save %d: %w", vacancy, err)
@@ -107,15 +148,19 @@ func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, re
 		state = StateEmpty
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO application_form (vacancy, url, system, state, reason, read_at, employer_text) VALUES (?, ?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, state=excluded.state, reason=excluded.reason, read_at=excluded.read_at, employer_text=excluded.employer_text
+		`INSERT INTO application_form (account, vacancy, url, system, state, reason, read_at, employer_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(account, vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, state=excluded.state, reason=excluded.reason, read_at=excluded.read_at, employer_text=excluded.employer_text
 		 WHERE application_form.system<>? OR excluded.state=?`,
-		vacancy, f.URL, f.System, state, reason, at.UTC().Format(time.RFC3339), f.Text, SystemPage, StateRead)
+		account, vacancy, f.URL, f.System, state, reason, at.UTC().Format(time.RFC3339), f.Text, SystemPage, StateRead)
+	var form int64
+	if err == nil {
+		form, err = formID(ctx, tx, account, vacancy)
+	}
 	if err == nil && f.System != SystemEmail {
-		_, err = tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key IN (?, ?)`, vacancy, EmailSubject, EmailLetter)
+		_, err = tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key IN (?, ?)`, form, EmailSubject, EmailLetter)
 	}
 	if err == nil && (state == StateRead || state == StateEmpty) {
-		err = saveFields(ctx, tx, vacancy, f.Fields)
+		err = saveFields(ctx, tx, form, f.Fields)
 	}
 	if err != nil {
 		return fmt.Errorf("formread: save %d: %w", vacancy, err)
@@ -125,9 +170,9 @@ func Save(ctx context.Context, database *db.DB, vacancy int64, f Form, state, re
 
 const requirementsChanged = "answer<>'[]' AND (kind<>excluded.kind OR required<>excluded.required OR options<>excluded.options)"
 
-func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) error {
+func saveFields(ctx context.Context, tx *sql.Tx, form int64, fields []Field) error {
 	old := map[string]string{}
-	rows, err := tx.QueryContext(ctx, `SELECT key, label FROM application_field WHERE form=?`, vacancy)
+	rows, err := tx.QueryContext(ctx, `SELECT key, label FROM application_field WHERE form=?`, form)
 	if err != nil {
 		return err
 	}
@@ -145,14 +190,14 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 		delete(old, key)
 	}
 	for key := range old {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key=? AND source<>? AND NOT ready`, vacancy, key, SourceUser); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM application_field WHERE form=? AND key=? AND source<>? AND NOT ready`, form, key, SourceUser); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE application_field SET removed=1 WHERE form=? AND key=?`, vacancy, key); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE application_field SET removed=1 WHERE form=? AND key=?`, form, key); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM answer_version WHERE form=? AND key NOT IN (SELECT key FROM application_field WHERE form=?)`, vacancy, vacancy); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM answer_version WHERE form=? AND key NOT IN (SELECT key FROM application_field WHERE form=?)`, form, form); err != nil {
 		return err
 	}
 	for i, field := range fields {
@@ -161,7 +206,7 @@ func saveFields(ctx context.Context, tx *sql.Tx, vacancy int64, fields []Field) 
 			`INSERT INTO application_field (form, key, position, label, kind, required, options) VALUES (?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(form, key) DO UPDATE SET position=excluded.position, label=excluded.label, kind=excluded.kind, required=excluded.required, options=excluded.options, removed=0,
 			 changed=changed OR (`+requirementsChanged+`), ready=ready AND NOT (`+requirementsChanged+`)`,
-			vacancy, keys[i], i, field.Label, field.Kind, field.Required, string(options)); err != nil {
+			form, keys[i], i, field.Label, field.Kind, field.Required, string(options)); err != nil {
 			return err
 		}
 	}

@@ -82,6 +82,7 @@ func (s *formSite) Get(ctx context.Context, url string, _ fetch.Opt) (fetch.Resp
 
 type formFix struct {
 	d       *db.DB
+	r       *runner.Runner
 	base    string
 	site    *formSite
 	vacancy int64
@@ -114,7 +115,7 @@ func newFormFixOn(t *testing.T, pageURL, dataPrefix string, source func(*db.DB, 
 	t.Cleanup(cancel)
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer")
-	return formFix{d: d, base: base, site: site, vacancy: insertFullVacancy(t, d, pageURL, "Backend Engineer", "Stackworks")}
+	return formFix{d: d, r: r, base: base, site: site, vacancy: insertFullVacancy(t, d, pageURL, "Backend Engineer", "Stackworks")}
 }
 
 func (f formFix) shortlist(t *testing.T) {
@@ -231,7 +232,7 @@ func TestShortlistedLeverVacancyGetsItsFormReadFromTheApplyPage(t *testing.T) {
 	if view["state"] != "ready" {
 		t.Fatalf("state = %v, view %v", view["state"], view)
 	}
-	stored, _, err := formread.Load(context.Background(), f.d, f.vacancy)
+	stored, _, err := formread.Load(context.Background(), f.d, harnessID, f.vacancy)
 	if err != nil {
 		t.Fatal(err)
 	}

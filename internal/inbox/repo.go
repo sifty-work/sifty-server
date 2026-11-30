@@ -33,11 +33,20 @@ type repoRow struct {
 	fit            fit.Stored
 }
 
+const unreadSQL = `NOT EXISTS (SELECT 1 FROM vacancy_seen s WHERE s.vacancy=v.id AND s.account=?)`
+
+const ownApplication = `FROM application WHERE vacancy=v.id AND profile IN (SELECT id FROM profile WHERE account=?) ORDER BY applied_at DESC LIMIT 1`
+
 const listCols = `v.id, v.company, v.title, v.location, v.published_at, v.published_basis,
-    v.seen_at='' AS unread, COALESCE(d.reason,'') AS reason,
-    (SELECT applied_at FROM application WHERE vacancy=v.id ORDER BY applied_at DESC LIMIT 1),
-    (SELECT profile_name FROM application WHERE vacancy=v.id ORDER BY applied_at DESC LIMIT 1),
+    ` + unreadSQL + ` AS unread, COALESCE(d.reason,'') AS reason,
+    (SELECT applied_at ` + ownApplication + `),
+    (SELECT profile_name ` + ownApplication + `),
     v.expires_at, ` + fit.Columns
+
+func accountArgs(ctx context.Context) []any {
+	account := server.Account(ctx)
+	return []any{account, account, account}
+}
 
 const orderNewest = `ORDER BY published_at DESC, first_seen DESC, id DESC`
 
@@ -135,7 +144,8 @@ func filterClauses(now time.Time, f Filters, skipSources bool) ([]string, []any)
 	}
 
 	if f.Unread {
-		parts = append(parts, "v.seen_at=''")
+		parts = append(parts, unreadSQL)
+		args = append(args, f.account)
 	}
 
 	if b, bArgs := fit.Buckets(f.Fit, f.inputs); b != "" {
@@ -321,7 +331,7 @@ func listRows(ctx context.Context, database *db.DB, now time.Time, profileID int
 
 	sqlRows, err := database.QueryContext(ctx,
 		`SELECT `+listCols+` FROM vacancy v `+join+` WHERE `+where+` `+order+` LIMIT ? OFFSET ?`,
-		append(args, limit, offset)...)
+		append(append(accountArgs(ctx), args...), limit, offset)...)
 	if err != nil {
 		return nil, fmt.Errorf("inbox: list: %w", err)
 	}
@@ -374,15 +384,15 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 	err = database.QueryRowContext(ctx, `
 		SELECT COALESCE(d.stage,'inbox'),
 		       v.id, v.company, v.title, v.location, v.published_at, v.published_basis,
-		       v.seen_at='' AS unread, COALESCE(d.reason,'') AS reason,
-		       (SELECT applied_at FROM application WHERE vacancy=v.id ORDER BY applied_at DESC LIMIT 1),
-		       (SELECT profile_name FROM application WHERE vacancy=v.id ORDER BY applied_at DESC LIMIT 1),
+		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason,
+		       (SELECT applied_at `+ownApplication+`),
+		       (SELECT profile_name `+ownApplication+`),
 		       v.expires_at,
 		       v.url, v.apply_url, v.text_state, v.body,
 		       `+fit.Columns+`
 		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
 		WHERE v.id=? AND `+notExcludedFor,
-		profileID, profileID, vacancyID, profileID).Scan(append([]any{
+		append(accountArgs(ctx), profileID, profileID, vacancyID, profileID)...).Scan(append([]any{
 		&stage,
 		&row.id, &row.company, &row.title, &row.location, &row.publishedAt, &row.publishedBasis,
 		&unread, &row.reason,
@@ -450,7 +460,7 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	if vis.SQL != "" {
 		visible, visArgs = ` AND (`+vis.SQL+`)`, vis.Args
 	}
-	args := append([]any{profileID, profileID}, sameArgs...)
+	args := append(append(accountArgs(ctx), profileID, profileID), sameArgs...)
 	args = append(args, now.UTC().Format(time.RFC3339))
 	args = append(args, visArgs...)
 	args = append(args, inputs, companyLimit)

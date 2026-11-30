@@ -45,7 +45,10 @@ func openTestDB(t *testing.T) *db.DB {
 	return d
 }
 
-const harnessPassword = "harness password"
+const (
+	harnessPassword = "harness password"
+	harnessID       = 1
+)
 
 var (
 	rawTransport = http.DefaultTransport

@@ -18,12 +18,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
-func openAt049(t *testing.T, dir string, accounts bool) *db.DB {
+func openBefore(t *testing.T, dir, version string) *db.DB {
 	t.Helper()
 	before := fstest.MapFS{}
 	names, _ := fs.Glob(db.Migrations, "*.sql")
 	for _, name := range names {
-		if name >= "050" {
+		if name >= version {
 			break
 		}
 		data, _ := fs.ReadFile(db.Migrations, name)
@@ -31,8 +31,14 @@ func openAt049(t *testing.T, dir string, accounts bool) *db.DB {
 	}
 	d, err := db.Open(filepath.Join(dir, dbFileName), before)
 	if err != nil {
-		t.Fatalf("open the fixture at 049: %v", err)
+		t.Fatalf("open the fixture before %s: %v", version, err)
 	}
+	return d
+}
+
+func openAt049(t *testing.T, dir string, accounts bool) *db.DB {
+	t.Helper()
+	d := openBefore(t, dir, "050")
 	const at = `'2026-01-01T00:00:00Z'`
 	seed := []string{
 		`UPDATE me SET data='{"displayName":"Ada Example"}' WHERE id=1`,

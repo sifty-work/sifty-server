@@ -1,0 +1,1 @@
+- Each account has its own application forms, answers and their versions, read marks and background drafting; another account's vacancy page, lists and extension never show them.

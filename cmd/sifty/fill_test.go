@@ -117,7 +117,7 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 	if out, status := apiGet(t, base, "/api/extension/fill/0"); status != http.StatusNotFound || out["error"] != "Nothing stored for this page." {
 		t.Errorf("GET fill/0 = %v (status %d)", out, status)
 	}
-	if err := formread.Save(context.Background(), d, vacancy, formread.Form{}, formread.StateUnsupported, "", time.Now()); err != nil {
+	if err := formread.Save(context.Background(), d, harnessID, vacancy, formread.Form{}, formread.StateUnsupported, "", time.Now()); err != nil {
 		t.Fatalf("a preparation that finds no template: %v", err)
 	}
 	if kept, _ := apiGet(t, base, fmt.Sprintf("/api/vacancies/%d/application", vacancy)); len(kept["fields"].([]any)) != 3 {

@@ -53,16 +53,16 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 	return Subject{}, rows.Err()
 }
 
-func Pasteable(ctx context.Context, database *db.DB, vacancy int64) error {
-	stored, have, err := Load(ctx, database, vacancy)
+func Pasteable(ctx context.Context, database *db.DB, account, vacancy int64) error {
+	stored, have, err := Load(ctx, database, account, vacancy)
 	if err != nil || !have || stored.State != StateRead || stored.System == SystemPage || stored.System == SystemEmail {
 		return err
 	}
 	return apperr.Invalid{Message: "This form was read from " + stored.System + "; Paste is only for a form that could not be read."}
 }
 
-func Merge(ctx context.Context, database *db.DB, vacancy int64, page string, fields []Field, at time.Time) ([]Field, error) {
-	stored, _, err := Load(ctx, database, vacancy)
+func Merge(ctx context.Context, database *db.DB, account, vacancy int64, page string, fields []Field, at time.Time) ([]Field, error) {
+	stored, _, err := Load(ctx, database, account, vacancy)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func Merge(ctx context.Context, database *db.DB, vacancy int64, page string, fie
 			form.Fields = append(form.Fields, fields[i])
 		}
 	}
-	return out, Save(ctx, database, vacancy, form, StateRead, "", at)
+	return out, Save(ctx, database, account, vacancy, form, StateRead, "", at)
 }
 
 func encode(list []string) string {
@@ -88,12 +88,16 @@ func encode(list []string) string {
 	return string(b)
 }
 
-func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Field) error {
+func SaveAnswers(ctx context.Context, database *db.DB, account, vacancy int64, fields []Field) error {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	form, err := formID(ctx, tx, account, vacancy)
+	if err != nil {
+		return err
+	}
 	for _, f := range fields {
 		values, asks, sources := encode(f.Values), encode(f.Asks), encode(f.Sources)
 		res, err := tx.ExecContext(ctx,
@@ -112,7 +116,7 @@ func SaveAnswers(ctx context.Context, database *db.DB, form int64, fields []Fiel
 	return tx.Commit()
 }
 
-func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, values []string, revision int64, source string, basis Basis) error {
+func Edit(ctx context.Context, database *db.DB, account, vacancy int64, key string, values []string, revision int64, source string, basis Basis) error {
 	if source != SourceUser && source != SourceDrafted {
 		return apperr.Invalid{Message: "The source of an answer is user or drafted."}
 	}
@@ -122,20 +126,24 @@ func Edit(ctx context.Context, database *db.DB, vacancy int64, key string, value
 		return err
 	}
 	defer tx.Rollback()
-	if err := edit(ctx, tx, vacancy, key, encoded, source, asks, sources, revision); err != nil {
+	form, err := formID(ctx, tx, account, vacancy)
+	if err != nil {
 		return err
 	}
-	if err := appendVersion(ctx, tx, vacancy, key, encoded, source, basis); err != nil {
+	if err := edit(ctx, tx, form, key, encoded, source, asks, sources, revision); err != nil {
+		return err
+	}
+	if err := appendVersion(ctx, tx, form, key, encoded, source, basis); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source, asks, sources string, revision int64) error {
+func edit(ctx context.Context, tx *sql.Tx, form int64, key, encoded, source, asks, sources string, revision int64) error {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE application_field SET answer=?, source=?, note='', asks=?, sources=?, ready=0, changed=0, revision=revision+1
 		 WHERE form=? AND key=? AND revision=?`,
-		encoded, source, asks, sources, vacancy, key, revision)
+		encoded, source, asks, sources, form, key, revision)
 	if err != nil {
 		return err
 	}
@@ -145,10 +153,14 @@ func edit(ctx context.Context, tx *sql.Tx, vacancy int64, key, encoded, source, 
 	return nil
 }
 
-func SetReady(ctx context.Context, database *db.DB, vacancy int64, key string, ready bool, revision int64) error {
+func SetReady(ctx context.Context, database *db.DB, account, vacancy int64, key string, ready bool, revision int64) error {
+	form, err := formID(ctx, database, account, vacancy)
+	if err != nil {
+		return err
+	}
 	res, err := database.ExecContext(ctx,
 		`UPDATE application_field SET ready=(? AND answer<>'[]'), changed=changed AND NOT ? WHERE form=? AND key=? AND revision=?`,
-		ready, ready, vacancy, key, revision)
+		ready, ready, form, key, revision)
 	if err != nil {
 		return err
 	}

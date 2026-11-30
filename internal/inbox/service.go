@@ -17,6 +17,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/places"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 type Filters struct {
@@ -27,6 +28,7 @@ type Filters struct {
 	Unread     bool
 	Fit        []string
 	inputs     int64
+	account    int64
 }
 
 type Stage string
@@ -317,6 +319,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 	if err != nil {
 		return nil, Counts{}, nil, 0, 0, err
 	}
+	f.account = server.Account(ctx)
 	f.inputs, err = fitInputs(ctx, database, profileID, r)
 	if err != nil {
 		return nil, Counts{}, nil, 0, 0, err

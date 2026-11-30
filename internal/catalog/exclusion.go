@@ -18,7 +18,7 @@ const NotExcluded = `((SELECT count(DISTINCT e.account) FROM exclusion e WHERE e
 
 const NotExcludedBy = `NOT EXISTS (SELECT 1 FROM exclusion e WHERE e.account=? AND e.profile_id=0 AND (` + exclInner + `))`
 
-const NotExcludedFor = `NOT EXISTS (SELECT 1 FROM exclusion e WHERE (e.profile_id=0 OR e.profile_id=?) AND (` + exclInner + `))`
+const NotExcludedFor = `NOT EXISTS (SELECT 1 FROM exclusion e JOIN profile p ON p.id=? WHERE e.account=p.account AND (e.profile_id=0 OR e.profile_id=p.id) AND (` + exclInner + `))`
 
 func Excluded(ctx context.Context, database *db.DB, title, company, applyURL string) (bool, error) {
 	identity := listing.Identity(company, title)

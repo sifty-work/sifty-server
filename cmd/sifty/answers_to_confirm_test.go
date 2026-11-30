@@ -22,7 +22,7 @@ func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 		open("wordy", "Where do you see yourself in five years", formread.KindShortText),
 		open("picked", "Which kind of team suits you", formread.KindChoice, "Small, quiet and focused on one product, with long stretches of deep work", "Large"),
 	}}
-	if err := formread.Save(ctx, f.d, f.vacancy, form, formread.StateRead, "", time.Now()); err != nil {
+	if err := formread.Save(ctx, f.d, harnessID, f.vacancy, form, formread.StateRead, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	long := strings.Repeat("ledger ", 15)
@@ -33,7 +33,7 @@ func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 		{drafted("shortened", long), drafted("wordy", long), drafted("picked", "Small, quiet and focused on one product, with long stretches of deep work")},
 		{drafted("shortened", "I rebuilt a ledger.")},
 	} {
-		if err := formread.SaveAnswers(ctx, f.d, f.vacancy, answers); err != nil {
+		if err := formread.SaveAnswers(ctx, f.d, harnessID, f.vacancy, answers); err != nil {
 			t.Fatal(err)
 		}
 	}

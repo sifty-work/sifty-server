@@ -734,13 +734,13 @@ func TestSeen_MarksRead(t *testing.T) {
 		t.Fatalf("seen: status %d, want 204", status)
 	}
 	var seenAt string
-	d.QueryRow(`SELECT seen_at FROM vacancy WHERE id=?`, id).Scan(&seenAt)
+	d.QueryRow(`SELECT seen_at FROM vacancy_seen WHERE vacancy=?`, id).Scan(&seenAt)
 	if seenAt == "" {
 		t.Error("seen_at: should be set after /seen")
 	}
 	apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/seen", id), struct{}{})
 	var seenAt2 string
-	d.QueryRow(`SELECT seen_at FROM vacancy WHERE id=?`, id).Scan(&seenAt2)
+	d.QueryRow(`SELECT seen_at FROM vacancy_seen WHERE vacancy=?`, id).Scan(&seenAt2)
 	if seenAt2 != seenAt {
 		t.Errorf("seen_at changed on repeat call: %q → %q", seenAt, seenAt2)
 	}

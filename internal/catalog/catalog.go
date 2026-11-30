@@ -302,7 +302,6 @@ type vacancyRow struct {
 	expiresAt         string
 	firstSeen         string
 	lastSeen          string
-	seenAt            string
 	textState         string
 	contentHash       string
 	version           int
@@ -336,12 +335,12 @@ func save(ctx context.Context, tx *sql.Tx, v vacancyRow) (int64, error) {
 		UPDATE vacancy SET
 			identity=?, title=?, company=?, location=?, tags=?, source_fields=?,
 			apply_url=?, published_at=?, published_basis=?, expires_at=?,
-			last_seen=?, seen_at=?, text_state=?, content_hash=?, version=?, body=?,
+			last_seen=?, text_state=?, content_hash=?, version=?, body=?,
 			detail_requested_at=?
 		WHERE id=?`,
 		v.identity, v.title, v.company, v.location, v.tagsJSON, v.fieldsJSON,
 		v.applyURL, v.publishedAt, v.publishedBasis, v.expiresAt,
-		v.lastSeen, v.seenAt, v.textState, v.contentHash, v.version, v.body,
+		v.lastSeen, v.textState, v.contentHash, v.version, v.body,
 		v.detailRequestedAt, v.id)
 	return v.id, err
 }
@@ -351,13 +350,13 @@ func loadVacancy(ctx context.Context, tx *sql.Tx, id int64) (vacancyRow, error) 
 	err := tx.QueryRowContext(ctx, `
 		SELECT id, identity, title, company, url, apply_url, location, tags, source_fields,
 		       published_at, published_basis, expires_at,
-		       first_seen, last_seen, seen_at, text_state, content_hash, version, body,
+		       first_seen, last_seen, text_state, content_hash, version, body,
 		       detail_requested_at
 		FROM vacancy WHERE id = ?`, id).Scan(
 		&ex.id, &ex.identity, &ex.title, &ex.company, &ex.url, &ex.applyURL, &ex.location,
 		&ex.tagsJSON, &ex.fieldsJSON,
 		&ex.publishedAt, &ex.publishedBasis, &ex.expiresAt,
-		&ex.firstSeen, &ex.lastSeen, &ex.seenAt, &ex.textState, &ex.contentHash, &ex.version, &ex.body,
+		&ex.firstSeen, &ex.lastSeen, &ex.textState, &ex.contentHash, &ex.version, &ex.body,
 		&ex.detailRequestedAt)
 	return ex, err
 }
@@ -691,7 +690,6 @@ func performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
 
 	for _, r := range rows[1:] {
 		upd.firstSeen = pickEarlier(upd.firstSeen, r.firstSeen)
-		upd.seenAt = pickEarlier(upd.seenAt, r.seenAt)
 		if r.publishedAt != "" && (upd.publishedAt == "" || r.publishedAt < upd.publishedAt) {
 			upd.publishedAt = r.publishedAt
 			upd.publishedBasis = r.publishedBasis
@@ -754,6 +752,11 @@ func performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
 			`INSERT INTO vacancy_alias (old_id, new_id) VALUES (?, ?)`,
 			oldID, upd.id); err != nil {
 			return fmt.Errorf("insert alias for %d: %w", oldID, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO vacancy_seen (account, vacancy, seen_at) SELECT account, ?, seen_at FROM vacancy_seen WHERE vacancy = ?`,
+			upd.id, oldID); err != nil {
+			return fmt.Errorf("move read marks from %d: %w", oldID, err)
 		}
 		if err := dropVacancy(ctx, tx, oldID); err != nil {
 			return fmt.Errorf("drop merged %d: %w", oldID, err)

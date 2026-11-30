@@ -87,7 +87,7 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 		out[i] = formread.Field{ID: fl.ID, Values: g.Values, Source: string(g.Source), Note: g.Note, Basis: g.Basis}
 	}
 	if vacancy > 0 {
-		if err := formread.SaveAnswers(ctx, database, vacancy, out); err != nil {
+		if err := formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, out); err != nil {
 			return answered, out, err
 		}
 	}
@@ -100,7 +100,7 @@ func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *
 	})
 	server.Handle(mux, "GET /api/extension/fill/{form}", logger, func(r *http.Request, _ struct{}) (FillResponse, error) {
 		id, _ := strconv.ParseInt(r.PathValue("form"), 10, 64)
-		stored, ok, err := formread.Load(r.Context(), database, id)
+		stored, ok, err := formread.Load(r.Context(), database, server.Account(r.Context()), id)
 		if err != nil || !ok {
 			return FillResponse{}, cmp.Or(err, error(apperr.NotFound{Message: "Nothing stored for this page."}))
 		}
@@ -128,7 +128,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 	}
 	vac := Vacancy{Title: subject.Title, Company: subject.Company}
 	if subject.ID > 0 {
-		if fields, err = formread.Merge(ctx, database, subject.ID, page, fields, time.Now()); err != nil {
+		if fields, err = formread.Merge(ctx, database, server.Account(ctx), subject.ID, page, fields, time.Now()); err != nil {
 			return FillResponse{}, err
 		}
 	} else {
@@ -140,7 +140,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 	}
 	stored := map[string]formread.Field{}
 	if subject.ID > 0 {
-		saved, _, err := formread.Load(ctx, database, subject.ID)
+		saved, _, err := formread.Load(ctx, database, server.Account(ctx), subject.ID)
 		if err != nil {
 			return FillResponse{}, err
 		}

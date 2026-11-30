@@ -3,7 +3,6 @@ package formread
 import (
 	"cmp"
 	"context"
-	"strconv"
 
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -18,13 +17,12 @@ type ApplicationView struct {
 	Fields []Field `json:"fields"`
 }
 
-func ViewOf(ctx context.Context, database *db.DB, vacancy int64, searching bool) (ApplicationView, error) {
-	stored, have, err := Load(ctx, database, vacancy)
+func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, searching bool) (ApplicationView, error) {
+	stored, have, err := Load(ctx, database, account, vacancy)
 	if err != nil {
 		return ApplicationView{}, err
 	}
-	subject := strconv.FormatInt(vacancy, 10)
-	job, failure, err := runner.Latest(ctx, database, Kind, subject)
+	job, failure, err := runner.Latest(ctx, database, Kind, JobSubject(account, vacancy))
 	if err != nil {
 		return ApplicationView{}, err
 	}
@@ -34,7 +32,7 @@ func ViewOf(ctx context.Context, database *db.DB, vacancy int64, searching bool)
 	v := ApplicationView{System: stored.System, Fields: []Field{}}
 	if stored.State == StateRead {
 		v.Fields = stored.Fields
-		if err := attachVersions(ctx, database, vacancy, v.Fields); err != nil {
+		if err := attachVersions(ctx, database, stored.ID, v.Fields); err != nil {
 			return ApplicationView{}, err
 		}
 	}

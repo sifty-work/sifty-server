@@ -305,7 +305,7 @@ func ownPersonalRows(ctx context.Context, database *db.DB, filesDir string) erro
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"me", "profile", "document", "qa", "said", "exclusion"} {
+	for _, table := range []string{"me", "profile", "document", "qa", "said", "exclusion", "vacancy_seen", "application_form"} {
 		res, err := tx.ExecContext(ctx, `UPDATE `+table+` SET account=? WHERE account IS NULL`, sql.NullInt64{Int64: owner, Valid: owner != 0})
 		if err != nil {
 			return err
@@ -586,15 +586,15 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 
 	r.Register(runner.Kind{
 		Name: formread.Kind,
-		Run: func(runCtx context.Context, j *runner.Job) error {
+		Run: forAccount(func(runCtx context.Context, j *runner.Job) error {
 			return application.Prepare(runCtx, j, database, vacancyCatalogue{database}, forms, answerer, now)
-		},
+		}),
 	})
 	r.Register(runner.Kind{
 		Name: formread.AnswerKind,
-		Run: func(runCtx context.Context, j *runner.Job) error {
+		Run: forAccount(func(runCtx context.Context, j *runner.Job) error {
 			return application.AnswerStored(runCtx, j, database, vacancyCatalogue{database}, answerer)
-		},
+		}),
 	})
 
 	r.Register(runner.Kind{

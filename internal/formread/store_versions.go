@@ -45,8 +45,8 @@ func versionsByKey(ctx context.Context, q queryer, form int64) (map[string][]Ver
 	return out, rows.Err()
 }
 
-func attachVersions(ctx context.Context, database *db.DB, vacancy int64, fields []Field) error {
-	versions, err := versionsByKey(ctx, database, vacancy)
+func attachVersions(ctx context.Context, database *db.DB, form int64, fields []Field) error {
+	versions, err := versionsByKey(ctx, database, form)
 	if err != nil {
 		return err
 	}
@@ -84,13 +84,17 @@ func appendVersion(ctx context.Context, tx *sql.Tx, form int64, key, answer, sou
 	return err
 }
 
-func SwitchVersion(ctx context.Context, database *db.DB, vacancy int64, key string, index int, revision int64) (Version, error) {
+func SwitchVersion(ctx context.Context, database *db.DB, account, vacancy int64, key string, index int, revision int64) (Version, error) {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return Version{}, err
 	}
 	defer tx.Rollback()
-	all, err := versionsByKey(ctx, tx, vacancy)
+	form, err := formID(ctx, tx, account, vacancy)
+	if err != nil {
+		return Version{}, err
+	}
+	all, err := versionsByKey(ctx, tx, form)
 	if err != nil {
 		return Version{}, err
 	}
@@ -99,7 +103,7 @@ func SwitchVersion(ctx context.Context, database *db.DB, vacancy int64, key stri
 		return Version{}, apperr.NotFound{Message: "This version does not exist."}
 	}
 	v := versions[index]
-	if err := edit(ctx, tx, vacancy, key, encode(v.Values), v.Source, encode(v.Asks), encode(v.Sources), revision); err != nil {
+	if err := edit(ctx, tx, form, key, encode(v.Values), v.Source, encode(v.Asks), encode(v.Sources), revision); err != nil {
 		return Version{}, err
 	}
 	return v, tx.Commit()

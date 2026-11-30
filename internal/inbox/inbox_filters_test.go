@@ -188,7 +188,7 @@ func TestFilter_Unread(t *testing.T) {
 			cat := newCat(d)
 			idUnread := add(t, cat, post("https://example.com/jobs/u1", "Unread Engineer", "Co"))
 			idRead := add(t, cat, post("https://example.com/jobs/u2", "Read Engineer", "Co"))
-			d.Exec(`UPDATE vacancy SET seen_at=? WHERE id=?`, testNow.UTC().Format(time.RFC3339), idRead)
+			d.Exec(`INSERT INTO vacancy_seen (account, vacancy, seen_at) VALUES ((SELECT min(id) FROM account), ?, ?)`, idRead, testNow.UTC().Format(time.RFC3339))
 
 			ts := newTestServer(t, d)
 			rs := getRows(apiGet(t, ts, "/api/vacancies?unread=true"))

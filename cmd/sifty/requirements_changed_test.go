@@ -16,17 +16,17 @@ func TestAnAnsweredQuestionWhoseOptionsChangedIsMarkedUntilTheAnswerChanges(t *t
 	team := func(options ...string) formread.Form {
 		return formread.Form{URL: ashbyPage, System: "ashby", Fields: []formread.Field{{ID: "team", Label: "Which team interests you most", Kind: "choice", Options: options}}}
 	}
-	if err := formread.Save(ctx, f.d, f.vacancy, team("Payments", "Risk"), formread.StateRead, "", time.Now()); err != nil {
+	if err := formread.Save(ctx, f.d, harnessID, f.vacancy, team("Payments", "Risk"), formread.StateRead, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := formread.SaveAnswers(ctx, f.d, f.vacancy, []formread.Field{{ID: "team", Values: []string{"Payments"}, Source: formread.SourceDrafted}}); err != nil {
+	if err := formread.SaveAnswers(ctx, f.d, harnessID, f.vacancy, []formread.Field{{ID: "team", Values: []string{"Payments"}, Source: formread.SourceDrafted}}); err != nil {
 		t.Fatal(err)
 	}
 	if out, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/application/fields/team/ready", f.vacancy), map[string]any{"ready": true, "revision": 1}); status != http.StatusOK {
 		t.Fatalf("mark ready: status %d: %v", status, out)
 	}
 
-	if err := formread.Save(ctx, f.d, f.vacancy, team("Risk", "Growth"), formread.StateRead, "", time.Now()); err != nil {
+	if err := formread.Save(ctx, f.d, harnessID, f.vacancy, team("Risk", "Growth"), formread.StateRead, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

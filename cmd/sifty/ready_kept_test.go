@@ -17,13 +17,13 @@ func TestAReadyAnswerIsKeptWhenItsQuestionDisappears(t *testing.T) {
 		return formread.Field{ID: id, Label: label, Kind: "textarea"}
 	}
 	first := formread.Form{URL: ashbyPage, System: "ashby", Fields: []formread.Field{open("story", "Describe a hard problem you solved"), open("plans", "Where do you see yourself in five years")}}
-	if err := formread.Save(ctx, f.d, f.vacancy, first, formread.StateRead, "", time.Now()); err != nil {
+	if err := formread.Save(ctx, f.d, harnessID, f.vacancy, first, formread.StateRead, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	drafted := func(id, text string) formread.Field {
 		return formread.Field{ID: id, Values: []string{text}, Source: formread.SourceDrafted}
 	}
-	if err := formread.SaveAnswers(ctx, f.d, f.vacancy, []formread.Field{drafted("story", "I rebuilt a ledger."), drafted("plans", "Leading a team.")}); err != nil {
+	if err := formread.SaveAnswers(ctx, f.d, harnessID, f.vacancy, []formread.Field{drafted("story", "I rebuilt a ledger."), drafted("plans", "Leading a team.")}); err != nil {
 		t.Fatal(err)
 	}
 	if out, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/application/fields/story/ready", f.vacancy), map[string]any{"ready": true, "revision": 1}); status != http.StatusOK {
@@ -31,7 +31,7 @@ func TestAReadyAnswerIsKeptWhenItsQuestionDisappears(t *testing.T) {
 	}
 
 	again := formread.Form{URL: ashbyPage, System: "ashby", Fields: []formread.Field{open("why", "Why do you want to join us")}}
-	if err := formread.Save(ctx, f.d, f.vacancy, again, formread.StateRead, "", time.Now()); err != nil {
+	if err := formread.Save(ctx, f.d, harnessID, f.vacancy, again, formread.StateRead, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

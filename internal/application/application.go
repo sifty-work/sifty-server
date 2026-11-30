@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/runner"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 type SaidItem struct {
@@ -54,7 +55,7 @@ func vacancyForAnswers(ctx context.Context, database *db.DB, cat Catalogue, id i
 	if err != nil {
 		return answer.Vacancy{}, err
 	}
-	stored, err := formread.EmployerText(ctx, database, id)
+	stored, err := formread.EmployerText(ctx, database, server.Account(ctx), id)
 	if err != nil {
 		return answer.Vacancy{}, err
 	}
@@ -76,7 +77,7 @@ func load(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64
 	if err != nil {
 		return loaded{}, err
 	}
-	v, err := formread.ViewOf(ctx, database, vacancy, state == "queued" || state == "running")
+	v, err := formread.ViewOf(ctx, database, server.Account(ctx), vacancy, state == "queued" || state == "running")
 	if err == nil {
 		v.Email, err = locate.Email(ctx, database, vacancy)
 	}
@@ -110,7 +111,7 @@ func requirePrepared(fields []formread.Field) error {
 }
 
 func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
-	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
+	account, vacancy, err := formread.ParseJobSubject(j.Subject)
 	if err != nil {
 		return runner.Permanent(err)
 	}
@@ -127,10 +128,10 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 	}
 	defer rel()
 	draft := func(form formread.Form) error {
-		if err := formread.Save(ctx, database, vacancy, form, formread.StateRead, "", now()); err != nil {
+		if err := formread.Save(ctx, database, account, vacancy, form, formread.StateRead, "", now()); err != nil {
 			return err
 		}
-		stored, _, err := formread.Load(ctx, database, vacancy)
+		stored, _, err := formread.Load(ctx, database, account, vacancy)
 		if err != nil {
 			return err
 		}
@@ -141,14 +142,14 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 		if err != nil {
 			return err
 		}
-		stored, have, err := formread.Load(ctx, database, vacancy)
+		stored, have, err := formread.Load(ctx, database, account, vacancy)
 		if err != nil {
 			return err
 		}
 		if email != "" && !(have && stored.System == formread.SystemPage) {
 			return draft(EmailForm())
 		}
-		return formread.Save(ctx, database, vacancy, form, state, reason, now())
+		return formread.Save(ctx, database, account, vacancy, form, state, reason, now())
 	}
 	for _, page := range pages {
 		form, err := reader.Read(ctx, page)
@@ -158,7 +159,7 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 		case errors.Is(err, formread.ErrNoTemplate):
 			continue
 		case errors.As(err, &closed):
-			return formread.Save(ctx, database, vacancy, formread.Form{URL: page, System: closed.System}, formread.StateClosed, "", now())
+			return formread.Save(ctx, database, account, vacancy, formread.Form{URL: page, System: closed.System}, formread.StateClosed, "", now())
 		case errors.As(err, &unreadable):
 			return unread(formread.Form{URL: page, System: unreadable.System}, formread.StateUnreadable, unreadable.Reason)
 		case err != nil:
@@ -173,7 +174,7 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 }
 
 func AnswerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, answerer func(vacancy int64) answer.Answerer) error {
-	vacancy, err := strconv.ParseInt(j.Subject, 10, 64)
+	account, vacancy, err := formread.ParseJobSubject(j.Subject)
 	if err != nil {
 		return runner.Permanent(err)
 	}
@@ -182,7 +183,7 @@ func AnswerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catal
 		return err
 	}
 	defer rel()
-	stored, have, err := formread.Load(ctx, database, vacancy)
+	stored, have, err := formread.Load(ctx, database, account, vacancy)
 	if err != nil || !have || stored.System != formread.SystemPage || stored.State != formread.StateRead {
 		return err
 	}
@@ -206,9 +207,21 @@ func QueuePrepare(ctx context.Context, database *db.DB, enqueue func(runner.Spec
 	if err != nil {
 		return err
 	}
-	if stored, have, err := formread.Load(ctx, database, vacancy); err != nil || (have && stored.State != formread.StateUnsupported) {
+	accounts, err := formread.Shortlisting(ctx, database, vacancy)
+	if err != nil {
 		return err
 	}
-	_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: subject})
-	return err
+	for _, account := range accounts {
+		stored, have, err := formread.Load(ctx, database, account, vacancy)
+		if err != nil {
+			return err
+		}
+		if have && stored.State != formread.StateUnsupported {
+			continue
+		}
+		if _, err := enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

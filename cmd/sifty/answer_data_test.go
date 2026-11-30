@@ -10,6 +10,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/answer"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/runner"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 func TestAnswersUseTheActiveProfileCompensationTheLegalNameAndFreeMovementOfWorkAuthorization(t *testing.T) {
@@ -31,7 +32,7 @@ func TestAnswersUseTheActiveProfileCompensationTheLegalNameAndFreeMovementOfWork
 	send(http.MethodPut, "/api/active-profile", map[string]any{"id": id})
 	send(http.MethodPost, "/api/qa", map[string]any{"question": "Why do you want to work here?", "answer": "I like the product."})
 
-	out, err := answer.Coded{Data: answerData{d}}.Answer(context.Background(), answer.Vacancy{}, formread.Form{Fields: []formread.Field{
+	out, err := answer.Coded{Data: answerData{d}}.Answer(server.WithAccount(context.Background(), harnessID), answer.Vacancy{}, formread.Form{Fields: []formread.Field{
 		{ID: "salary", Label: "Salary expectations", Kind: "short_text"},
 		{ID: "name", Label: "Full name", Kind: "short_text"},
 		{ID: "why", Label: "Why do you want to work here?", Kind: "long_text"},

@@ -280,8 +280,8 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			return struct{}{}, err
 		}
 		_, err = database.ExecContext(r.Context(),
-			`UPDATE vacancy SET seen_at=? WHERE id=? AND seen_at=''`,
-			time.Now().UTC().Format(time.RFC3339), vacancyID)
+			`INSERT OR IGNORE INTO vacancy_seen (account, vacancy, seen_at) VALUES (?, ?, ?)`,
+			server.Account(r.Context()), vacancyID, time.Now().UTC().Format(time.RFC3339))
 		return struct{}{}, err
 	})
 

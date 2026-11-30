@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -14,9 +15,11 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/places"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -26,7 +29,7 @@ func (d answerData) account(ctx context.Context) (int64, error) {
 	if id := server.Account(ctx); id != 0 {
 		return id, nil
 	}
-	return lowestAccount(ctx, d.database)
+	return 0, errors.New("answer data: no account")
 }
 
 func (d answerData) SaveQA(ctx context.Context, question, answer, company string, vacancy int64, at time.Time) error {
@@ -44,6 +47,16 @@ func (d answerData) SaveSaid(ctx context.Context, fact, company string, vacancy 
 	}
 	item, err := candidate.SaveSaid(ctx, d.database, account, fact, company, vacancy, question, at)
 	return application.SaidItem(item), err
+}
+
+func forAccount(run func(context.Context, *runner.Job) error) func(context.Context, *runner.Job) error {
+	return func(ctx context.Context, j *runner.Job) error {
+		account, _, err := formread.ParseJobSubject(j.Subject)
+		if err != nil {
+			return runner.Permanent(err)
+		}
+		return run(server.WithAccount(ctx, account), j)
+	}
 }
 
 type vacancyCatalogue struct{ database *db.DB }

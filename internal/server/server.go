@@ -99,6 +99,10 @@ func Account(ctx context.Context) int64 {
 	return id
 }
 
+func WithAccount(ctx context.Context, id int64) context.Context {
+	return context.WithValue(ctx, accountKey{}, id)
+}
+
 func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 
@@ -169,7 +173,7 @@ func chain(h http.Handler, opts Options) http.Handler {
 				writeError(w, http.StatusUnauthorized, "Sign in to Sifty.")
 				return
 			}
-			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, account))
+			r = r.WithContext(WithAccount(r.Context(), account))
 		}
 
 		isBinaryUpload := isMutating(r.Method) && uploadSet[r.URL.Path]
