@@ -1,1 +1,0 @@
-- The page's "N to confirm", the disabled "Submit application" and the extension's own stop now agree on which answers wait for a confirmation: a card is a long-text question or an answer longer than 12 words now, and a shortened drafted answer becomes a row that waits for Confirm.

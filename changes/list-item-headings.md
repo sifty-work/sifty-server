@@ -1,1 +1,0 @@
-- A list item such as "Bonus:" or "Preferred:" now opens the Nice to have part of a vacancy, and "Required:" beside it opens Required, so the items after each get the right level. Vacancies are read again by code once.

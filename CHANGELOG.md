@@ -2,6 +2,15 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.26.0
+
+- A list of skills whose names are also ordinary words, such as "Spark or Flink" or "Excel, SAS", is now read as skills, while two-letter names like "TS" in "Active TS/SAP clearance" are still not.
+- A list item such as "Bonus:" or "Preferred:" now opens the Nice to have part of a vacancy, and "Required:" beside it opens Required, so the items after each get the right level. Vacancies are read again by code once.
+- A vacancy's requirement list now stops at the closing text of its section (pay range, benefits, equal opportunity, how to apply), so those paragraphs no longer show up as requirements; vacancies are read again once.
+- German nice-to-have wording makes a requirement line nice to have like the English markers: a line that opens with "idealerweise" or "von vorteil", or ends with "von Vorteil", "wünschenswert" or "willkommen", or says "kein Muss" or "keine Voraussetzung" ("Zertifikate wie PMP sind ein Plus, aber kein Muss"); a marker inside a line leaves it required, as in English. HL7, Selenium, NGINX, VMware and Intune are recognised as skills, and Selenium counts as close to the other test frameworks. Vacancies are read again by code once.
+- The page's "N to confirm", the disabled "Submit application" and the extension's own stop now agree on which answers wait for a confirmation: a card is a long-text question or an answer longer than 12 words now, and a shortened drafted answer becomes a row that waits for Confirm.
+- The extension has an icon, in the toolbar and on its card, and a shorter description; each release also writes `sifty-extension-<version>.zip` for the Chrome Web Store, and a `store` folder with its listing texts, the publishing steps, the icon, the screenshots and the promo tile, and the extension's privacy page is in `docs/extension-privacy.md`.
+
 ## 0.25.0
 
 - The extension's options hold a list of Sifty addresses on this computer, one per line: a Sifty page on any listed address can fill and submit through the extension and gets its answers, the CV and the outcome from that address, and a page on an unlisted local address says the extension is set to another address and what to add.
