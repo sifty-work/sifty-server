@@ -28,11 +28,11 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 
 ## Exclusions
 
-There is one list of exclusions, managed in Settings › Exclusions: one row for each exclusion, with its value and under it its kind and scope ("company · All profiles"), and a remove icon; under the rows, a two-way choice "Word" or "Company", the value field and "Add".
+Each account has one list of exclusions, managed in Settings › Exclusions: one row for each exclusion, with its value and under it its kind and scope ("company · All profiles"), and a remove icon; under the rows, a two-way choice "Word" or "Company", the value field and "Add".
 
 - An exclusion is a **word** or a **company**, and it applies to **all profiles** or to **one profile**.
 - A word matches as a case-insensitive substring of the title or the company. A company matches the exact company name after normalisation. A company exclusion also matches a vacancy whose apply address points to that company's Greenhouse board.
-- A matching vacancy is hidden everywhere: in every list, in counters and in search. An exclusion that applies to all profiles also stops the vacancy's assessment and the fetching of its page (see `collection.md`).
+- A matching vacancy is hidden everywhere: in every list, in counters and in search. When every account has an exclusion for all its profiles that matches, the vacancy's assessment and the fetching of its page stop as well (see `collection.md`).
 - While a word is typed, the form shows "Would hide N roles".
 - "Block company" on a vacancy adds a company exclusion for all profiles. It is offered only when the role names an employer, which a role stored before employers became required may not.
 - The "Except" field on a profile page shows and edits the word exclusions of that profile in the same list.
@@ -113,7 +113,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 
 **Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).
 
-**Delete** removes a vacancy for good (see `collection.md` for how collection keeps it away).
+**Delete** removes a vacancy for good (administrators only; refused while another account has applied to it; see `collection.md` for how collection keeps it away).
 
 - It is not offered in Inbox: "Dismiss roles in Inbox; permanent Delete is available outside Inbox".
 - It is refused while a collection run is in progress ("Collection is running; try again when it ends.") or while a model call for this vacancy is running ("A model is working on this role; try again when it ends.").
