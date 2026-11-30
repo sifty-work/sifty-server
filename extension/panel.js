@@ -47,7 +47,7 @@ var SiftyPanel = (() => {
     }
     return svg;
   };
-  const SOURCES = { my_data: 'My data', qa: 'Questions & Answers', drafted: 'drafted', user: 'your answer' };
+  const SOURCES = { my_data: 'My data', qa: 'Questions & Answers', drafted: 'drafted', user: 'your answer', files: 'Profile › Files', ticked: 'ticked on Submit' };
   const short = (s) => (s.length > 90 ? s.slice(0, 88).trimEnd() + '…' : s);
 
   const create = (onClose) => {
@@ -121,11 +121,14 @@ var SiftyPanel = (() => {
     };
 
     const mark = (target, text, tone) => {
-      outlines.push([target, target.style.outline, target.style.outlineOffset]);
+      const old = marks.find((m) => m.target === target);
+      if (!old) outlines.push([target, target.style.outline, target.style.outlineOffset]);
       target.style.outline = '2px solid ' + TONES[tone];
       target.style.outlineOffset = '2px';
-      const node = el('span', text, root, 'mark ' + tone);
-      marks.push({ target, node });
+      const node = old ? old.node : el('span', '', root);
+      node.textContent = text;
+      node.className = 'mark ' + tone;
+      if (!old) marks.push({ target, node });
       place();
     };
 

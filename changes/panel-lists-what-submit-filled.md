@@ -1,0 +1,1 @@
+- After Submit application attaches your CV and ticks the required consent box, the panel lists them as filled and the page marks them "Sifty" instead of asking you to do it.

@@ -62,6 +62,8 @@ var SiftySubmit = (() => {
       await env.wait(300);
 
       const again = env.read();
+      const source = (f) => (role.get(f.key) === 'cv' && f.control === 'file' ? 'files' : role.get(f.key) === 'consent' && f.required ? 'ticked' : null);
+      try { env.filled(again.fields.filter((f) => hasValue(f) && source(f)).map((f) => ({ key: f.key, source: source(f) }))); } catch {}
       const empty = again.fields.filter((f) => f.required && !hasValue(f));
       if (empty.length) return await stop(need(empty));
       if (blocked()) return await stop(blocked());

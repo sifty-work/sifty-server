@@ -78,6 +78,17 @@
     return 'Sifty could not be reached';
   };
 
+  const filled = (list) => {
+    for (const { key, source } of list) {
+      const entry = model.entries.find((e) => e.key === key);
+      if (!entry) continue;
+      done.set(key, { key, label: entry.label, action: 'fill', source });
+      panel.mark(target(key), 'Sifty', 'filled');
+    }
+    model.entries = model.entries.map((e) => done.get(e.key) || e);
+    show();
+  };
+
   const submit = async (data) => {
     model.status = 'Submitting…';
     model.tone = 'busy';
@@ -94,6 +105,7 @@
       cv: () => ask({ kind: 'cv' }),
       wait: sleep,
       report,
+      filled,
     });
     model.status = result.pressed ? 'Submitted: check the page for the confirmation.' : 'Not submitted: ' + result.reason;
     model.tone = result.pressed ? 'done' : 'warn';

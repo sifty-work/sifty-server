@@ -410,7 +410,7 @@ const searchField = ({ chips = [], typed = '', open = false, neighbour = false }
   return h('label', {}, 'Languages', el);
 };
 
-const applyForm = ({ name = 'Ada Example', statement = false, languages = null } = {}) => {
+const applyForm = ({ name = 'Ada Example', statement = false, languages = null, refuseFiles = false } = {}) => {
   const log = { presses: [], clicked: [], files: [], events: [] };
   const box = (key, text, extra) => h('label', {}, h('input', { type: 'checkbox', name: key, ...extra }), h('span', {}, text));
   const root = h('div', {},
@@ -435,6 +435,7 @@ const applyForm = ({ name = 'Ada Example', statement = false, languages = null }
         (own.type === 'submit' ? log.presses : log.clicked).push(own.name || el.text());
       },
       set files(list) {
+        if (refuseFiles) throw new Error('the page refused the file');
         own.value = 'C:\\fakepath\\' + list[0].name;
         log.files.push({ field: own.name, name: list[0].name, bytes: list[0].parts[0].length });
       },
@@ -462,6 +463,7 @@ const cvFile = { name: 'cv.pdf', type: 'application/pdf', data: btoa('%PDF-1.4 i
 
 const runPage = (form, options = {}) => {
   const outcomes = [];
+  const filled = [];
   const result = SiftySubmit.run({
     mode: 'submit',
     data: serverAnswer(),
@@ -474,9 +476,10 @@ const runPage = (form, options = {}) => {
     cv: async () => cvFile,
     wait: async () => {},
     report: async (o) => { outcomes.push(o); },
+    filled: (list) => { filled.push(...list); },
     ...options,
   });
-  return result.then((r) => ({ result: plain(r), outcomes: plain(outcomes) }));
+  return result.then((r) => ({ result: plain(r), outcomes: plain(outcomes), filled: plain(filled) }));
 };
 
 const startBrowser = (options = {}) => {
@@ -573,11 +576,13 @@ test('a submit request presses nothing while a required field is empty, and only
   const statement = applyForm({ statement: true });
   const stopped = await runPage(statement);
   assert.deepEqual(stopped.result, { pressed: false, reason: 'I confirm the information is true need you' });
+  assert.deepEqual(stopped.filled, [{ key: 'resume', source: 'files' }, { key: 'privacy', source: 'ticked' }]);
   assert.deepEqual([statement.ticked('privacy'), statement.ticked('news'), statement.ticked('truth'), statement.log.presses], [true, false, false, []]);
 
   const clean = applyForm();
   const sent = await runPage(clean);
   assert.deepEqual([sent.result, sent.outcomes], [{ pressed: true }, [{ pressed: true }]]);
+  assert.deepEqual(sent.filled, [{ key: 'resume', source: 'files' }, { key: 'privacy', source: 'ticked' }]);
   assert.deepEqual([clean.ticked('privacy'), clean.ticked('news'), clean.log.presses], [true, false, ['Submit application']]);
   assert.deepEqual(clean.log.files, [{ field: 'resume', name: 'cv.pdf', bytes: 23 }]);
   assert.deepEqual([clean.fileValue('cover'), clean.log.events], ['', ['resume:input', 'resume:change']]);
@@ -592,7 +597,11 @@ test('a submit request presses nothing while a required field is empty, and only
 
   const noCv = applyForm();
   const refused = await runPage(noCv, { cv: async () => ({ error: 'nocv' }) });
-  assert.deepEqual([refused.result, noCv.log.presses, noCv.log.files], [{ pressed: false, reason: 'mark your CV in Profile › Files' }, [], []]);
+  assert.deepEqual([refused.result, noCv.log.presses, noCv.log.files, refused.filled], [{ pressed: false, reason: 'mark your CV in Profile › Files' }, [], [], []]);
+
+  const jammed = applyForm({ refuseFiles: true });
+  const unattached = await runPage(jammed);
+  assert.deepEqual([unattached.result, jammed.log.presses, unattached.filled], [{ pressed: false, reason: 'Resume need you' }, [], [{ key: 'privacy', source: 'ticked' }]]);
 
   const signedOut = applyForm();
   const unsigned = await runPage(signedOut, { cv: async () => ({ error: 'http', status: 401 }) });
