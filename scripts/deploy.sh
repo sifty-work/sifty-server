@@ -71,7 +71,9 @@ render() {
   printf '%s\n' "$text"
 }
 
-case "${1:-}" in
-  render) render "${2:?usage: deploy.sh render <file>}" ;;
-  *) deploy ;;
-esac
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    render) render "${2:?usage: deploy.sh render <file>}" ;;
+    *) deploy ;;
+  esac
+fi

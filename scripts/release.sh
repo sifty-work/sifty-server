@@ -2,36 +2,15 @@
 set -euo pipefail
 
 cfg="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/release.local"
-verb=Release
-
 . "$(dirname "${BASH_SOURCE[0]}")/switch.sh"
-
-run() { bash -c "$1"; }
 
 load() {
   [ -f "$cfg" ] || die "release.local is missing; copy release.local.example to release.local and fill it in."
-  data=$(setting data_dir)
   rel=$(setting releases_dir)
   repo=$(setting repo_dir)
-  [ -d "$data" ] || die "data_dir $data is not a folder."
   git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "repo_dir $repo is not a git checkout."
-  port=$(sed -n 's/^port:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$data/sifty.yaml" 2>/dev/null || true)
-  url=http://127.0.0.1:${port:-7373}
-  link=$rel/current
   mkdir -p "$rel"
 }
-
-holder() { lsof -t "$data/sifty.lock" 2>/dev/null || true; }
-
-halt() {
-  local pid
-  pid=$(holder)
-  [ -z "$pid" ] || kill "$pid"
-}
-
-running() { [ -n "$(holder)" ]; }
-
-launch() { nohup "$link/sifty" serve --data-dir "$data" </dev/null >>"$rel/serve.log" 2>&1 & }
 
 check_package() {
   local zip=$1 ver=$2 names
@@ -94,14 +73,19 @@ release() {
   [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "Release refused: the checkout is not on the main branch."
   ! grep -q '^## Unreleased' CHANGELOG.md || die "Release refused: CHANGELOG.md has an Unreleased section; move its lines into files in changes/."
   ver=$(next_version)
+  GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/sifty || die "Release refused: the build for the server machine failed."
   [ ! -e "$rel/$ver" ] || die "Release refused: $rel/$ver exists; to finish that release run: bash scripts/release.sh publish $ver"
   mkdir -p "$rel/$ver"
-  make build VERSION="$ver" BINARY="$rel/$ver/sifty" || { rm -rf "$rel/$ver"; die "Release refused: the build failed."; }
   cp -R extension "$rel/$ver/extension"
   find "$rel/$ver/extension" \( -name '*.test.js' -o -name '*.go' -o -name '.DS_Store' \) -delete
   package_store "$ver" "$rel/$ver" || { rm -rf "$rel/$ver"; die "Release refused: the extension package for the store failed."; }
-  switch
-  bash "${BASH_SOURCE[0]}" publish "$ver" || die "Release $ver is running, but publishing it failed; repeat with: bash scripts/release.sh publish $ver"
+  ls -d "$rel"/[0-9]* | sort -rV | tail -n +6 | while read -r d; do [ "$d" -ef "$rel/current" ] || rm -rf "$d"; done
+  finish "$ver"
+}
+
+finish() {
+  publish "$1" || die "Release $1 is built, but publishing it failed; repeat with: bash scripts/release.sh publish $1"
+  bash scripts/deploy.sh || die "Release $1 is published, but the deploy failed; repeat with: make deploy"
 }
 
 publish() {
@@ -117,7 +101,7 @@ publish() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
-    publish) load; cd "$repo"; publish "${2:?usage: release.sh publish <version>}" ;;
+    publish) load; cd "$repo"; finish "${2:?usage: release.sh publish <version>}" ;;
     *) release ;;
   esac
 fi
