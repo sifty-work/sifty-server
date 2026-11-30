@@ -1,0 +1,8 @@
+[Unit]
+Description=Sifty backup
+
+[Service]
+Type=oneshot
+User=ubuntu
+UMask=0077
+ExecStart=/bin/sh -c 'mkdir -p {{dir}}/backups && f=sifty-$$(date -u +%%Y%%m%%dT%%H%%M%%SZ).tar.gz && {{dir}}/current/sifty backup --data-dir {{dir}}/data --out {{dir}}/backups/$$f && ln -sfn $$f {{dir}}/backups/latest.tar.gz && find {{dir}}/backups -maxdepth 1 -name "sifty-*.tar.gz" -mmin +20160 -delete'

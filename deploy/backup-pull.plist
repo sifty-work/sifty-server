@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.sifty.backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>umask 077
+d="{{pull_dir}}"
+mkdir -p "$d"
+t="$d/.incoming.part"
+rm -f "$t"
+if ssh -o IdentitiesOnly=yes -o BatchMode=yes -i "{{backup_key}}" {{host}} &gt; "$t" &amp;&amp; gzip -t "$t" &amp;&amp; tar -tzf "$t" | grep -qx sifty.db
+then
+  last=$(ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort | tail -n 1)
+  if [ -n "$last" ] &amp;&amp; cmp -s "$t" "$last"
+  then
+    rm -f "$t"
+  else
+    mv "$t" "$d/sifty-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+  fi
+else
+  rm -f "$t"
+fi
+ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort -r | tail -n +31 | while IFS= read -r f
+do
+  rm -f "$f"
+done
+last=$(ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort | tail -n 1)
+if [ -z "$last" ] || [ -z "$(find "$last" -mmin -2880)" ]
+then
+  osascript -e 'display notification "No new Sifty backup for more than two days." with title "Sifty"'
+fi
+</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+</dict>
+</plist>

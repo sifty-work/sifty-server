@@ -4,3 +4,6 @@ port=7400
 site=www.example.com
 key=/path/to/sifty-tunnel-key
 pub=ssh-ed25519 AAAAexamplepublickeyexamplepublickeyexamplepublickey sifty-tunnel
+backup_key=/path/to/sifty-backup-key
+backup_pub=ssh-ed25519 AAAAexamplebackuppublickeyexamplebackuppublickey sifty-backup
+pull_dir=/path/to/sifty-backups

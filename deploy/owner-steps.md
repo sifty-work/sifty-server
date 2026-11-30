@@ -1,6 +1,6 @@
 # Putting Sifty on the server machine
 
-The values below come from `deploy.local` (copy `deploy.local.example`; git ignores it): `host` (the ssh alias of the VPS), `dir` (the folder of Sifty on the VPS), `port`, `site` (the www name), `key` (the path of the tunnel key on the Mac Mini) and `pub` (the tunnel's public key line). `<bare>` is `site` without its `www.`. Commands marked "repository" run in the main checkout of sifty-server; the others run where they say. Render a template with `bash scripts/deploy.sh render deploy/<file>`.
+The values below come from `deploy.local` (copy `deploy.local.example`; git ignores it): `host` (the ssh alias of the VPS), `dir` (the folder of Sifty on the VPS), `port`, `site` (the www name), `key` (the path of the tunnel key on the Mac Mini), `pub` (the tunnel's public key line), `backup_key` (the path of the backup key on the Mac Mini), `backup_pub` (the backup key's public line) and `pull_dir` (the folder on the Mac Mini that keeps the pulled archives, outside any repository). `<bare>` is `site` without its `www.`. Commands marked "repository" run in the main checkout of sifty-server; the others run where they say. Render a template with `bash scripts/deploy.sh render deploy/<file>`.
 
 ## The owner's steps
 
@@ -23,6 +23,17 @@ The values below come from `deploy.local` (copy `deploy.local.example`; git igno
    `sifty account add --data-dir <data folder> <login>`
    `ssh -t <host> '<dir>/current/sifty account add --data-dir <dir>/data <login>'`
    Run the second one after the first install below; until the release with sign-in exists the command does not exist.
+6. The backup key and the agent that pulls the archive, on the Mac Mini. The command writes the key to a file and prints only the fingerprint; no one reads the private key, and no agent session is given the file:
+   `ssh-keygen -q -t ed25519 -N '' -C sifty-backup -f ~/.ssh/sifty-backup && chmod 600 ~/.ssh/sifty-backup`
+   Put the one line of `~/.ssh/sifty-backup.pub` into `deploy.local` as `backup_pub=`, the absolute path `~/.ssh/sifty-backup` as `backup_key=` and the absolute path of the folder for the archives as `pull_dir=`. Send only the public line to the coordinator.
+   Allow the key on the VPS; it can only read the newest archive (repository):
+   `bash scripts/deploy.sh render deploy/backup-key.line | ssh <host> 'cat >> ~/.ssh/authorized_keys'`
+   Install the agent, which pulls at 09:00 every day (repository):
+   `bash scripts/deploy.sh render deploy/backup-pull.plist > ~/Library/LaunchAgents/local.sifty.backup.plist`
+   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sifty.backup.plist`
+   After the coordinator has run the first backup on the VPS, pull once and check that an archive lists the database:
+   `launchctl kickstart gui/$(id -u)/local.sifty.backup`
+   `tar -tzf "$(ls -1 <pull_dir>/sifty-*.tar.gz | sort | tail -n 1)" | grep -x sifty.db`
 
 ## The coordinator's first install on the VPS
 
@@ -68,3 +79,19 @@ Before the first step: `ssh <host> 'sudo -n true'` must succeed (`make deploy` s
    `bash scripts/deploy.sh render deploy/nginx-site.conf | ssh <host> 'sudo tee /etc/nginx/sites-available/<bare>.conf >/dev/null'`
    `ssh <host> 'sudo ln -s /etc/nginx/sites-available/<bare>.conf /etc/nginx/sites-enabled/<bare>.conf && (sudo nginx -t || (sudo rm /etc/nginx/sites-enabled/<bare>.conf; false)) && sudo systemctl reload nginx'`
 8. Check the site from outside: `curl -sI https://<site>/api/version` answers 200 with `Strict-Transport-Security`, `curl -sI http://<bare>/` and `curl -sI https://<bare>/` answer 301 to `https://<site>/`; after `ssh <host> 'sudo systemctl stop sifty'` the site answers "Sifty is not reachable right now. Try again in a minute."; start it again with `sudo systemctl start sifty`.
+9. The daily backup, once the site runs (repository). Render the two units, check them, enable the timer and run the service once:
+   `bash scripts/deploy.sh render deploy/sifty-backup.service | ssh <host> 'sudo tee /etc/systemd/system/sifty-backup.service >/dev/null'`
+   `bash scripts/deploy.sh render deploy/sifty-backup.timer | ssh <host> 'sudo tee /etc/systemd/system/sifty-backup.timer >/dev/null'`
+   `ssh <host> 'sudo systemd-analyze verify /etc/systemd/system/sifty-backup.service /etc/systemd/system/sifty-backup.timer'`
+   `ssh <host> 'sudo systemctl daemon-reload && sudo systemctl enable --now sifty-backup.timer && sudo systemctl start sifty-backup.service'`
+   Check: `ssh <host> 'ls -l <dir>/backups && tar -tzf <dir>/backups/latest.tar.gz | grep -x sifty.db'` shows an archive, `latest.tar.gz` pointing at it, and the database in it; `ssh <host> 'systemctl list-timers sifty-backup.timer'` shows the next run at 03:30 UTC. The key line from the owner's step 6 must be in `authorized_keys` before the agent's first pull.
+
+## How to restore
+
+The archives are in `<dir>/backups` on the VPS (the newest as `latest.tar.gz`, 14 days kept) and in `pull_dir` on the Mac Mini (30 kept). The `backups` folder inside the data folder holds copies of the settings and the database made by Sifty itself; it is not the archive folder. The archive has no `secrets.env`; enter the keys again if the restored instance needs them.
+
+1. Stop the service: `ssh <host> 'sudo systemctl stop sifty'`
+2. Move the data folder aside: `ssh <host> 'mv <dir>/data <dir>/data.old && mkdir <dir>/data'`
+3. Unpack the archive into the empty folder: `ssh <host> 'tar -xzf <dir>/backups/latest.tar.gz -C <dir>/data'`. To restore from the Mac Mini's copy instead, `scp <pull_dir>/<archive> <host>:~/restore.tar.gz` and unpack that file.
+4. Start the service and check the version: `ssh <host> 'sudo systemctl start sifty && curl -s http://127.0.0.1:<port>/api/version'`
+5. When the site works as before, remove the old folder: `ssh <host> 'rm -rf <dir>/data.old'`
