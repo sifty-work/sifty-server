@@ -58,7 +58,7 @@ type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(17) }
+func (requirements) Version() int { return derivedVersion(18) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 
@@ -89,6 +89,7 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 	}
 	lines := doc.lines()
 	firstEnd, blockStart, inline, headed := 0, -1, false, false
+	closedAt, filled := -1, -1
 	for i, line := range lines {
 		if strings.HasSuffix(line.Text, ":") {
 			continue
@@ -96,6 +97,10 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 		within, _ := doc.sectionOf(line.Start)
 		section := within.Name
 		inSection := section == SectionRequirements || section == SectionNiceToHave
+		if inSection && !inItem(items, line) && (within.Start == closedAt || within.Start == filled && (nonRequirementRe.MatchString(line.Text) || eeoRe.MatchString(line.Text)) && !fallbackRe.MatchString(line.Text)) {
+			closedAt = within.Start
+			continue
+		}
 		later := false
 		if inSection {
 			block, opened := blockOf(doc, within, line.Start)
@@ -143,6 +148,7 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 							f.Flag = facts.Preferred
 						}
 						out = append(out, f)
+						filled = within.Start
 					}
 				}
 			}

@@ -1,0 +1,1 @@
+- A vacancy's requirement list now stops at the closing text of its section (pay range, benefits, equal opportunity, how to apply), so those paragraphs no longer show up as requirements; vacancies are read again once.
