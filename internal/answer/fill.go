@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -166,8 +165,7 @@ func reply(subject formread.Subject, fields []formread.Field) FillResponse {
 			out.Left = append(out.Left, FillLeft{Key: fl.ID, Reason: cmp.Or(fl.Note, noteNoAnswerYet), Role: map[string]string{noteConsent: "consent", noteCV: "cv"}[fl.Note]})
 			continue
 		}
-		toConfirm := fl.Source == string(SourceDrafted) && !fl.Ready && fl.Kind != formread.KindLongText && len(strings.Fields(strings.Join(fl.Values, " "))) <= 12
-		out.Answers = append(out.Answers, FillAnswer{Key: fl.ID, Value: fl.Values[0], Values: fl.Values, Source: fl.Source, Note: fl.Note, Confirm: toConfirm})
+		out.Answers = append(out.Answers, FillAnswer{Key: fl.ID, Value: fl.Values[0], Values: fl.Values, Source: fl.Source, Note: fl.Note, Confirm: ToConfirm(fl)})
 	}
 	return out
 }

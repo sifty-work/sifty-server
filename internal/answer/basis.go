@@ -25,8 +25,16 @@ func Limit(label string) int {
 func Annotate(fields []formread.Field) {
 	for i := range fields {
 		f := &fields[i]
-		f.Limit, f.Generic = Limit(f.Label), Generic(f.Values)
+		f.Limit, f.Generic, f.Long, f.Confirm = Limit(f.Label), Generic(f.Values), Long(*f), ToConfirm(*f)
 	}
+}
+
+func Long(f formread.Field) bool {
+	return f.Kind == formread.KindLongText || f.Kind == formread.KindShortText && len(strings.Fields(strings.Join(f.Values, " "))) > 12
+}
+
+func ToConfirm(f formread.Field) bool {
+	return f.Source == string(SourceDrafted) && !f.Ready && !Long(f)
 }
 
 func Generic(values []string) []string {

@@ -34,6 +34,8 @@ type Field struct {
 	Version  int       `json:"version"`
 	Limit    int       `json:"limit,omitempty"`
 	Generic  []string  `json:"generic"`
+	Long     bool      `json:"long"`
+	Confirm  bool      `json:"confirm"`
 }
 
 type Form struct {

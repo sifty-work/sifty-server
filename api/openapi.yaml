@@ -592,6 +592,8 @@ components:
                     type: array
                 changed:
                     type: boolean
+                confirm:
+                    type: boolean
                 generic:
                     items:
                         type: string
@@ -605,6 +607,8 @@ components:
                 limit:
                     format: int64
                     type: integer
+                long:
+                    type: boolean
                 note:
                     type: string
                 options:
@@ -653,6 +657,8 @@ components:
                 - versions
                 - version
                 - generic
+                - long
+                - confirm
             type: object
         FillAnswer:
             properties:
