@@ -5,7 +5,7 @@ What the user gets: the application is one program that starts on an empty data 
 ## Where data lives
 
 - Everything the application stores lives in one folder, chosen by `--data-dir`, then the `SIFTY_DATA_DIR` environment variable, then a `data` folder beside the working folder when one is already there, and otherwise the application folder of this user: `Library/Application Support/Sifty` on macOS and `.config/sifty` elsewhere. The path is made absolute. The folder is created with access for the user who runs the application only.
-- Only a browser on this machine can use the application; other web pages cannot make it act. A second copy started on the same data folder refuses to start.
+- Only a signed-in browser can use the application: on this machine, or, when the server runs with a site (`serve --site <host>`), through that site's HTTPS address; other web pages cannot make it act. A second copy started on the same data folder refuses to start.
 - **What leaves the machine:**
   - requests to the job sites of the sources, and to the pages of vacancies;
   - requests to public applicant tracking boards and to employers' sites, including the public data of applicant tracking systems read for application forms;
@@ -13,6 +13,13 @@ What the user gets: the application is one program that starts on an empty data 
   - requests to pages the user adds as link documents;
   - prompts to the model providers the user configured.
 - There is no telemetry.
+
+## Signing in
+
+- Every page of the application first shows a sign-in form, login and password, until the browser holds a session; this holds on this machine as well as on a site. "Sign out" ends the session; a session not used for 30 days ends by itself.
+- There is no registration, no account page and no password reset by mail. An account is made, and its password changed, by a command on the machine that holds the data folder: `sifty account add <login>` and `sifty account password <login>`, each asking for the password twice; a password has at least 12 characters. While no account exists, the sign-in form says so and names the command.
+- A wrong login or password is answered "Wrong login or password", without saying which. After five failures in a row for one login or from one address, each further try from it waits, from one second doubling up to five minutes, and the form says how long; the count starts afresh when the application restarts.
+- Without a session the application answers nothing but the sign-in itself and its version. Until the extension signs in too, its own requests from this machine are answered as before; the extension does not reach a site.
 
 ## First start
 
