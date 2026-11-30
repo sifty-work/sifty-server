@@ -142,14 +142,13 @@ func chain(h http.Handler, opts Options) http.Handler {
 			return
 		}
 
-		extension := local && extensionRequest(origin, r.URL.Path, opts.ExtensionOrigin)
-		if origin != "" && !extension && !(local && allowedOrigin(origin, opts.Port)) && !(site && origin == "https://"+opts.Site) {
+		if origin != "" && !extensionRequest(origin, r.URL.Path, opts.ExtensionOrigin) && !(local && allowedOrigin(origin, opts.Port)) && !(site && origin == "https://"+opts.Site) {
 			writeError(w, http.StatusForbidden,
 				"This address may only be opened from this computer.")
 			return
 		}
 
-		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && !extension && p != "/api/session" && !(p == "/api/version" && r.Method == http.MethodGet) {
+		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !(p == "/api/version" && r.Method == http.MethodGet) {
 			signedIn := false
 			var err error
 			if opts.Session != nil {

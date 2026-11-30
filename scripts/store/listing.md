@@ -21,7 +21,7 @@ What it does:
 
 Supported job boards: Greenhouse, Ashby, Gem, Workable and Lever.
 
-Privacy: the extension talks only to Sifty on this computer (127.0.0.1 or localhost). It has no server of its own, sends nothing to its author, has no analytics and loads no remote code. The form, with your answers and your CV, goes to the employer only when you press Submit application in Sifty.
+Privacy: the extension talks only to your own Sifty: the site where you are signed in, or Sifty on this computer. What it sends is kept with your own account and used only to prepare your applications; it has no analytics and loads no remote code. The form, with your answers and your CV, goes to the employer only when you press Submit application in Sifty.
 
 What it never does without your press:
 
@@ -37,16 +37,17 @@ Productivity
 
 ## Single purpose
 
-Fill and, on the owner's press, submit job application forms with answers from the owner's local Sifty
+Fill and, on the owner's press, submit job application forms with answers from the owner's own Sifty
 
 ## Permission justifications
 
 - `activeTab`: reads the form of the page the owner opened when the owner presses the toolbar button.
 - `scripting`: runs the fill script in that tab, or in the tab Sifty opened at the owner's request.
 - `storage`: keeps the list of Sifty addresses and the time of each Submit application press, so a form is not sent twice by accident.
-- `http://127.0.0.1/*` and `http://localhost/*`: talks to Sifty on this computer for the answers, the CV and the outcome; nothing leaves the computer through these.
+- `https://www.sifty.work/*`: talks to the owner's Sifty on its site, signed in, for the answers, the CV and the outcome.
+- `http://127.0.0.1/*` and `http://localhost/*`: talks to Sifty on this computer the same way; nothing leaves the computer through these.
 - Host permissions `https://boards.greenhouse.io/*`, `https://job-boards.greenhouse.io/*`, `https://boards.eu.greenhouse.io/*`, `https://job-boards.eu.greenhouse.io/*`, `https://jobs.ashbyhq.com/*`, `https://jobs.gem.com/*`, `https://apply.workable.com/*` and `https://jobs.lever.co/*`: the application systems (Greenhouse, Ashby, Gem, Workable, Lever) whose forms Sifty reads; the extension opens and fills their application page when the owner presses Auto-fill or Submit application in Sifty.
-- `externally_connectable` (`http://127.0.0.1/*`, `http://localhost/*`): only the owner's Sifty page on this computer can ask the extension to open, fill or submit.
+- `externally_connectable` (`https://www.sifty.work/*`, `http://127.0.0.1/*`, `http://localhost/*`): only the owner's Sifty page, on its site or on this computer, can ask the extension to open, fill or submit.
 
 ## Remote code
 
@@ -54,8 +55,8 @@ No. The extension runs only the code in its package.
 
 ## Data use
 
-Personally identifiable information and other user data are handled locally only: the extension passes them between the open form and the Sifty server on the owner's computer. They are not sold, not used or transferred for purposes unrelated to the single purpose, and not used to determine creditworthiness or for lending.
+Personally identifiable information and website content (the form's fields, the page's text and the CV) pass only between the open form and the owner's own Sifty, on its site under the owner's account or on the owner's computer, for the single purpose. They are not sold, not used or transferred for purposes unrelated to the single purpose, and not used to determine creditworthiness or for lending.
 
 ## Privacy policy URL
 
-https://github.com/sifty-works/sifty-server/blob/main/docs/extension-privacy.md
+https://www.sifty.work/privacy.html

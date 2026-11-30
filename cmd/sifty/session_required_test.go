@@ -41,10 +41,6 @@ func TestEveryAPIRouteRefusesARequestWithoutASession(t *testing.T) {
 			if status, _ := send(method, path); status != 200 {
 				t.Errorf("%s without a session = %d, want 200", route.Pattern, status)
 			}
-		case strings.HasPrefix(path, "/api/extension/"):
-			if status, _ := send(method, path); status != 401 {
-				t.Errorf("%s without a session and without the extension's origin = %d, want 401", route.Pattern, status)
-			}
 		default:
 			if status, body := send(method, path); status != 401 || !strings.Contains(body, `"error"`) {
 				t.Errorf("%s without a session = %d %s, want 401 with an error", route.Pattern, status, body)
@@ -129,19 +125,31 @@ func TestTheSiteIsAnsweredOnlyWithASessionAndItsCookieIsSecure(t *testing.T) {
 	}
 }
 
-func TestExtensionRoutesNeedNoSessionOnlyOnTheLocalAddress(t *testing.T) {
+func TestExtensionRoutesNeedASessionOnEveryHost(t *testing.T) {
 	port, cancel := startServer(t, t.TempDir(), true, "--site", testSite)
 	defer cancel()
 	origin, err := extension.Origin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	from := map[string]string{"Origin": origin}
-	if got := siteSend(t, "POST", port, "/api/extension/fill", fmt.Sprintf("127.0.0.1:%d", port), from, nil, nil).StatusCode; got == 401 || got == 403 {
-		t.Errorf("the extension's origin on the local address = %d, want it answered without a session", got)
-	}
-	if got := siteSend(t, "POST", port, "/api/extension/fill", testSite, from, nil, nil).StatusCode; got != 403 {
-		t.Errorf("the extension's origin on the site = %d, want 403", got)
+	for _, host := range []string{fmt.Sprintf("127.0.0.1:%d", port), testSite} {
+		from := map[string]string{"Origin": origin}
+		if got := siteSend(t, "POST", port, "/api/extension/fill", host, from, nil, nil).StatusCode; got != 401 {
+			t.Errorf("the extension's origin on %s without a session = %d, want 401", host, got)
+		}
+		signIn := siteSend(t, "POST", port, "/api/session", host, nil, signInReq{Login: "harness", Password: harnessPassword}, nil)
+		var cookie *http.Cookie
+		for _, c := range signIn.Cookies() {
+			if c.Name == sessionCookie {
+				cookie = c
+			}
+		}
+		if cookie == nil {
+			t.Fatalf("sign-in on %s = %d without a cookie", host, signIn.StatusCode)
+		}
+		if got := siteSend(t, "POST", port, "/api/extension/fill", host, from, nil, cookie).StatusCode; got == 401 || got == 403 {
+			t.Errorf("the extension's origin on %s with a session = %d, want it answered", host, got)
+		}
 	}
 }
 
