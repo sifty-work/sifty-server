@@ -2,6 +2,11 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.29.0
+
+- The browser extension works with https://www.sifty.work through the browser's own sign-in, and carries the Chrome Web Store id.
+- The browser extension's panel, field marks and options page take the Sifty look.
+
 ## 0.28.0
 
 - The login in the header is now a menu with "Sign out", and the profile switcher shows a target icon, so a search profile and the account no longer look alike.

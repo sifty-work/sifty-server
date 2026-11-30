@@ -1,1 +1,0 @@
-- The browser extension works with https://www.sifty.work through the browser's own sign-in, and carries the Chrome Web Store id.
