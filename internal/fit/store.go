@@ -19,7 +19,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/skills"
 )
 
-const ScoringVersion = 20
+const ScoringVersion = 21
 
 var commonWordsSum = sha256.Sum256(commonWordsBytes)
 

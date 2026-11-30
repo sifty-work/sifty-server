@@ -184,6 +184,9 @@ func TestAlternativesAreOneEntryNamingThemAndSeparateSkillsAreSeparateEntries(t 
 		{"Python or Go, Docker", [][]string{{"Python", "Go"}, {"Docker"}}},
 		{"Proficiency in one or more of Rust, TypeScript, Python or Move", [][]string{{"Rust", "TypeScript", "Python"}}},
 		{"JavaScript/TypeScript", [][]string{{"JavaScript", "TypeScript"}}},
+		{"Spark or Flink", [][]string{{"Spark", "Apache Flink"}}},
+		{"Data analysis in Excel, SAS", [][]string{{"Excel"}, {"SAS"}}},
+		{"Active TS/SAP clearance", nil},
 		{"Hands-on experience with crypto wallets, blockchain, or related Web3 products", [][]string{{"Crypto wallets", "Blockchain", "Web3"}}},
 	} {
 		t.Run(c.line, func(t *testing.T) {

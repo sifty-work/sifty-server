@@ -1,0 +1,1 @@
+- A list of skills whose names are also ordinary words, such as "Spark or Flink" or "Excel, SAS", is now read as skills, while two-letter names like "TS" in "Active TS/SAP clearance" are still not.

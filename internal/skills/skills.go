@@ -216,6 +216,10 @@ func (v *vocab) scan(text string) (hits []hit, toks []token) {
 		}
 	}
 	whole := len(toks) == 1
+	listed := map[int]bool{}
+	for _, h := range cands {
+		listed[h.from] = len(toks[h.from].text) > 2 && toks[h.from].text == v.terms[toks[h.from].lower].exact
+	}
 	for _, h := range cands {
 		t := toks[h.from]
 		info := v.terms[t.lower]
@@ -226,7 +230,7 @@ func (v *vocab) scan(text string) (hits []hit, toks []token) {
 				if k < 0 || k >= len(toks) || k == h.from {
 					continue
 				}
-				if v.context[toks[k].lower] || (covered[k] && k >= h.from-2 && k <= h.from+2) {
+				if v.context[toks[k].lower] || ((covered[k] || listed[k] && listed[h.from]) && k >= h.from-2 && k <= h.from+2) {
 					accepted = true
 					break
 				}
