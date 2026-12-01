@@ -2,6 +2,12 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.31.0
+
+- Each account has its own application forms, answers and their versions, read marks and background drafting; another account's vacancy page, lists and extension never show them.
+- Submit application no longer ticks an optional consent box that comes right after a required field: a single checkbox is required only when its own text, its question heading or its own attribute says so.
+- After Submit application attaches your CV and ticks the required consent box, the panel lists them as filled and the page marks them "Sifty" instead of asking you to do it.
+
 ## 0.30.2
 
 No notable changes
