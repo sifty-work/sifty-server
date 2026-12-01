@@ -49,7 +49,7 @@ Each account has one list of exclusions, managed in Settings › Exclusions: one
 - the title;
 - the location: as stored when it has no more than three entries separated by " · ", otherwise the first two and "+N more" ("Remote · AD +188 more"), with the full text on hover when shortened; a list of every country of the reference list shows as "Anywhere", and one that leaves out one to five of them as "Anywhere except Poland, Chile"; "Location unstated" when empty;
 - in Applied, "· Applied <date>"; in the other lists, "Applied <date> from <profile>" when the user applied to this vacancy from any profile (a deleted profile is named by its last name);
-- the publication line: "Published <date> · <age>", "Source date … (unverified)" or "Publication date not reported"; for a vacancy its source no longer lists it ends with " · No longer on the site" and the whole line is dark red.
+- the publication line: "Published <date> · <age>", "Source date … (unverified)" or "Publication date not reported"; for a vacancy its source no longer lists it ends with " · No longer on the site" and the whole line is olive, the yellow the logo's word starts with.
 
 **Read and unread.** An unread row is bold. Opening it marks it read for all profiles. With the Unread filter on, the row stays visible until the user selects another one ("Opening marks a role read. It stays here until you choose another role.").
 
@@ -134,7 +134,7 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 
 **Left column, from top to bottom:**
 
-1. The company, the title, and a line with "Original listing ↗" ("Listing expired", "No longer on the site" in dark red, and "Applied <date> from <profile>" when they apply). The sources are not named on the page. For a vacancy no longer on the site the rest of the overview is paler and Select is disabled, its note shown on hover.
+1. The company, the title, and a line with "Original listing ↗" ("Listing expired", "No longer on the site" in bright red, and "Applied <date> from <profile>" when they apply). The sources are not named on the page. For a vacancy no longer on the site the rest of the overview is paler and Select is disabled, its note shown on hover.
 2. "You match" beside "Check yourself", then Skills.
 3. The Shortlist check, when a check exists.
 4. "Other requirements", unfolded, with "N of M answered".
