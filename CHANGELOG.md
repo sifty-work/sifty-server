@@ -2,6 +2,12 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.34.0
+
+- "Eligibility to work in <country>" in a vacancy text now restricts its place, like "eligible to work in".
+- The number of waiting access requests is on the Settings button, which opens them; the menu under the login no longer has an Accounts item.
+- Each row of Settings › Administration › Accounts names its "Mac Mini model" switch.
+
 ## 0.33.0
 
 - Continue with Google or GitHub on the sign-in form and Request access, and Connect or Disconnect them from the menu under the login.
