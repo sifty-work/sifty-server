@@ -1,1 +1,0 @@
-- Going from one vacancy to another no longer flashes "No roles": the previous vacancy stays, dimmed, until the next one is shown.

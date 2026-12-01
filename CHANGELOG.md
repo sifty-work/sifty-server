@@ -2,6 +2,22 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.35.0
+
+- A vacancy its source no longer lists shows its publication line in dark red with "No longer on the site", a paler overview and a disabled Select, and Inbox and Shortlist hide it unless the switch "Show delisted" is on; Archive's Applied and Dismissed switch stands in the list's toolbar.
+- The sign-in page shows the form over a slowly drifting field of invented vacancy cards, with the provider buttons above it.
+- A vacancy its job board no longer lists is left out of Inbox and Shortlist and their counts, and cannot be selected from Inbox; the hidden vacancies come back to view with the web release that has the switch, and until then the pinned client lists none of them.
+- The vacancy page no longer shows the pay converted to the user's currency beside the vacancy's own sum, and the band tile's `converted` field is gone from the API; Fit still compares the converted sum.
+- A vacancy that its job board stopped listing for two collection runs in a row is marked as no longer listed in the list and in the vacancy; the web client shows the mark in a later release.
+- Lists and counts open faster while your profile and the collected vacancies are unchanged.
+- After Shortlist, Dismiss or another decision, the next vacancy opens at once while the decision is saved; a failed save shows its message and returns to the vacancy.
+- The site sends its data compressed, so lists and vacancies arrive faster over a slow connection.
+- Going from one vacancy to another no longer flashes "No roles": the previous vacancy stays, dimmed, until the next one is shown.
+- A site that refuses one page (a vacancy, an application form, a page you link, an employer page found by the search) no longer stops its whole source for a day: only that page is "Blocked by site", and a vacancy is asked again after 7 days; a refused list, feed or board, or a bot check, still pauses the site for 24 hours.
+- While a target role is typed in the profile, the titles of collected roles are offered with their counts.
+- A one-word target role matches a title by its head word: "Product Designer" no longer matches the target "Product" alone, and "Senior Engineer" no longer matches "Senior".
+- A form question about "eligibility to work" is drafted from your work authorizations, like "eligible to work".
+
 ## 0.34.0
 
 - "Eligibility to work in <country>" in a vacancy text now restricts its place, like "eligible to work in".

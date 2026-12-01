@@ -1,1 +1,0 @@
-- After Shortlist, Dismiss or another decision, the next vacancy opens at once while the decision is saved; a failed save shows its message and returns to the vacancy.

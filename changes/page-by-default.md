@@ -1,1 +1,0 @@
-- A site that refuses one page (a vacancy, an application form, a page you link, an employer page found by the search) no longer stops its whole source for a day: only that page is "Blocked by site", and a vacancy is asked again after 7 days; a refused list, feed or board, or a bot check, still pauses the site for 24 hours.

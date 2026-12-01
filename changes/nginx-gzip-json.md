@@ -1,1 +1,0 @@
-- The site sends its data compressed, so lists and vacancies arrive faster over a slow connection.
