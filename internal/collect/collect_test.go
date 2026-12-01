@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -84,6 +85,11 @@ func runCollect(t *testing.T, e *env) runner.Job {
 
 func newEnvClock(t *testing.T, now func() time.Time, offline bool) *env {
 	t.Helper()
+	return newEnvFetcher(t, now, offline, nil)
+}
+
+func newEnvFetcher(t *testing.T, now func() time.Time, offline bool, real func(*db.DB) fetch.Fetcher) *env {
+	t.Helper()
 	database := openDB(t)
 	dir := t.TempDir()
 	store, _, err := config.Open(filepath.Join(dir, "sifty.yaml"))
@@ -91,9 +97,13 @@ func newEnvClock(t *testing.T, now func() time.Time, offline bool) *env {
 		t.Fatal(err)
 	}
 	fm := fetchtest.NewMap()
+	var f fetch.Fetcher = fm
+	if real != nil {
+		f = real(database)
+	}
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1, "browser": 1}, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	cat := catalog.New(database, now)
-	col := collect.New(store, cat, r, fm, database, offline, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	col := collect.New(store, cat, r, f, database, offline, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	col.Register()
 
 	h := server.New(server.Options{
@@ -761,13 +771,75 @@ func TestRunBlockedDetailSavesPostingAsBlocked(t *testing.T) {
 	e := newEnv(t)
 	const vacURL = "https://generic.example.com/jobs/4"
 	e.fm.Set("https://generic.example.com/jobs", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: companyFeedListing(vacURL)}})
-	e.fm.Set(vacURL, fetchtest.MapEntry{Err: fetch.ErrBlocked})
+	e.fm.Set(vacURL, fetchtest.MapEntry{Err: fetch.ErrStillBlocked})
 	addSource(t, e, "https://generic.example.com/jobs")
 	runCollect(t, e)
 	var state, reqAt string
 	if e.db.QueryRow(`SELECT text_state, detail_requested_at FROM vacancy WHERE url = ?`, vacURL).Scan(&state, &reqAt); state != "blocked" || reqAt != "" {
 		t.Errorf("text_state=%q detail_requested_at=%q, want blocked and empty", state, reqAt)
 	}
+}
+
+func TestARefusedVacancyPageLeavesTheSourceListReadableOnTheNextRun(t *testing.T) {
+	var mu sync.Mutex
+	now, feedRefused, hits := base, false, map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		refused := r.URL.Path == "/a" || (r.URL.Path == "/feed" && feedRefused)
+		mu.Unlock()
+		page := `<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Role B","hiringOrganization":{"name":"Northwind"},"url":"http://` + r.Host + `/b","description":"<p>Run the ledger.</p>"}</script></head></html>`
+		switch {
+		case refused:
+			w.WriteHeader(403)
+		case r.URL.Path == "/feed":
+			w.Header().Set("Content-Type", "application/xml")
+			item := func(id string) string {
+				return `<item><title>Role ` + strings.ToUpper(id) + `</title><company>Northwind</company><link>http://` + r.Host + `/` + id + `</link></item>`
+			}
+			fmt.Fprint(w, `<rss version="2.0"><channel>`+item("a")+item("b")+`</channel></rss>`)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, page)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	e := newEnvFetcher(t, func() time.Time { mu.Lock(); defer mu.Unlock(); return now }, false, func(d *db.DB) fetch.Fetcher {
+		return fetch.New(fetch.Options{
+			Blocks: fetch.NewDomainBlocks(d),
+			Clock:  func() time.Time { mu.Lock(); defer mu.Unlock(); return now },
+			Sleep:  func(context.Context, time.Duration) error { return nil },
+			Policy: func(net.IP) bool { return true },
+		})
+	})
+	addSource(t, e, srv.URL+"/feed")
+	run := func(wantFeed, wantA int, wantStatus string) {
+		t.Helper()
+		mu.Lock()
+		now = now.Add(3 * time.Hour)
+		mu.Unlock()
+		j := runCollect(t, e)
+		var status, errText string
+		e.db.QueryRow(`SELECT status, error FROM source_run WHERE job_id = ?`, j.ID).Scan(&status, &errText)
+		mu.Lock()
+		defer mu.Unlock()
+		if hits["/feed"] != wantFeed || hits["/a"] != wantA || status != wantStatus {
+			t.Errorf("feed requests %d, page A requests %d, source run %q (%q); want %d, %d, %q", hits["/feed"], hits["/a"], status, errText, wantFeed, wantA, wantStatus)
+		}
+	}
+	run(1, 1, "ok")
+	var stateA, stateB, requestedA string
+	e.db.QueryRow(`SELECT text_state, detail_requested_at FROM vacancy WHERE url LIKE '%/a'`).Scan(&stateA, &requestedA)
+	e.db.QueryRow(`SELECT text_state FROM vacancy WHERE url LIKE '%/b'`).Scan(&stateB)
+	if stateA != "blocked" || requestedA == "" || stateB != "full" {
+		t.Errorf("page A %q requested %q, page B %q; want blocked, set, full", stateA, requestedA, stateB)
+	}
+	run(2, 1, "ok")
+	mu.Lock()
+	feedRefused = true
+	mu.Unlock()
+	run(3, 1, "error")
+	run(3, 1, "error")
 }
 
 func TestSourceRunRowDeletedWithJob(t *testing.T) {

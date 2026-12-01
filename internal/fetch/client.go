@@ -206,7 +206,7 @@ func (c *client) Get(ctx context.Context, rawURL string, opt Opt) (Response, err
 
 	finalURL := httpResp.Request.URL.String()
 	ct := httpResp.Header.Get("Content-Type")
-	resp, err := c.interpretResponse(httpResp.StatusCode, ct, httpResp.Header, body, finalURL)
+	resp, err := c.interpretResponse(httpResp.StatusCode, ct, httpResp.Header, body, finalURL, opt.Page)
 	if err != nil {
 		if !errors.Is(err, ErrBlocked) && !errors.Is(err, ErrNotFound) {
 			c.recordTransient(domain)
@@ -230,11 +230,11 @@ func parseAndCheckURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-func (c *client) interpretResponse(status int, ct string, header http.Header, body []byte, finalURL string) (Response, error) {
+func (c *client) interpretResponse(status int, ct string, header http.Header, body []byte, finalURL string, page bool) (Response, error) {
 	domain := domainKey(hostOf(finalURL))
 	if err := StatusError(status, header, body); err != nil {
-		if errors.Is(err, ErrBlocked) {
-			c.recordBlock(domain)
+		if errors.Is(err, ErrBlocked) && (!page || botCheck(status, header, body)) {
+			c.blocks.Block(domain, c.clock().Add(blockDuration))
 		}
 		return Response{}, wrapErr(err, "HTTP %d from %s", status, domain)
 	}
@@ -256,13 +256,9 @@ func (c *client) checkBlocked(domain string) error {
 		return nil
 	}
 	if c.clock().Before(until) {
-		return wrapErr(ErrBlocked, "domain %s is blocked until %s", domain, until.Format(time.RFC3339))
+		return wrapErr(ErrStillBlocked, "domain %s is blocked until %s", domain, until.Format(time.RFC3339))
 	}
 	return nil
-}
-
-func (c *client) recordBlock(domain string) {
-	c.blocks.Block(domain, c.clock().Add(blockDuration))
 }
 
 func (c *client) checkBackoff(domain string) error {
@@ -282,14 +278,7 @@ func (c *client) recordTransient(domain string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ds := c.getOrCreate(domain)
-	if ds.backoff == 0 {
-		ds.backoff = backoffInitial
-	} else {
-		ds.backoff *= 2
-		if ds.backoff > backoffMax {
-			ds.backoff = backoffMax
-		}
-	}
+	ds.backoff = min(max(ds.backoff*2, backoffInitial), backoffMax)
 	ds.backoffUntil = c.clock().Add(ds.backoff)
 }
 

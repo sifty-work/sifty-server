@@ -16,6 +16,7 @@ type Fetcher interface {
 
 type Opt struct {
 	Accept string
+	Page   bool
 }
 
 type Response struct {
@@ -26,12 +27,13 @@ type Response struct {
 }
 
 var (
-	ErrBlocked   = errors.New("blocked by site")
-	ErrNotFound  = errors.New("not found")
-	ErrTransient = errors.New("transient error")
-	ErrTimeout   = fmt.Errorf("%w: request timed out", ErrTransient)
-	ErrRefused   = errors.New("refused: private or disallowed address")
-	ErrOffline   = errors.New("offline")
+	ErrBlocked      = errors.New("blocked by site")
+	ErrStillBlocked = fmt.Errorf("%w: domain already blocked", ErrBlocked)
+	ErrNotFound     = errors.New("not found")
+	ErrTransient    = errors.New("transient error")
+	ErrTimeout      = fmt.Errorf("%w: request timed out", ErrTransient)
+	ErrRefused      = errors.New("refused: private or disallowed address")
+	ErrOffline      = errors.New("offline")
 )
 
 func wrapErr(sentinel error, format string, args ...any) error {
@@ -57,12 +59,15 @@ func UserText(err error) string {
 	}
 }
 
-func StatusError(status int, header http.Header, body []byte) error {
-	cf := header.Get("cf-mitigated") == "challenge" ||
+func botCheck(status int, header http.Header, body []byte) bool {
+	return header.Get("cf-mitigated") == "challenge" ||
 		containsTitleExact(body, "Just a moment...") ||
 		(status == 503 && bytes.Contains(body, []byte("challenge-platform")))
+}
+
+func StatusError(status int, header http.Header, body []byte) error {
 	switch {
-	case status == 403 || cf:
+	case status == 403 || botCheck(status, header, body):
 		return ErrBlocked
 	case status == 404 || status == 410:
 		return ErrNotFound

@@ -40,7 +40,7 @@ func (r *Reader) Read(ctx context.Context, page string) (Form, error) {
 	if t.Format == "html" {
 		accept = "text/html"
 	}
-	resp, err := r.fetcher.Get(ctx, dataURL, fetch.Opt{Accept: accept})
+	resp, err := r.fetcher.Get(ctx, dataURL, fetch.Opt{Accept: accept, Page: true})
 	if errors.Is(err, fetch.ErrNotFound) && r.gone(ctx, page, dataURL) {
 		return Form{}, Closed{System: t.System}
 	}
@@ -76,7 +76,7 @@ func (r *Reader) gone(ctx context.Context, page, dataURL string) bool {
 	if page == dataURL {
 		return true
 	}
-	_, err := r.fetcher.Get(ctx, page, fetch.Opt{Accept: "text/html"})
+	_, err := r.fetcher.Get(ctx, page, fetch.Opt{Accept: "text/html", Page: true})
 	return errors.Is(err, fetch.ErrNotFound)
 }
 

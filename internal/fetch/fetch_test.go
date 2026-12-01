@@ -153,6 +153,24 @@ func TestGet_block_survives_restart_and_expires(t *testing.T) {
 	}
 }
 
+func TestABotCheckOnAPageBlocksTheDomain(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("cf-mitigated", "challenge")
+		w.WriteHeader(403)
+	}))
+	defer srv.Close()
+	f := newTestFetcher(testBlocks(t), newFakeClock(), &sleepRecorder{})
+	ctx := context.Background()
+	if _, err := f.Get(ctx, srv.URL+"/jobs/1", fetch.Opt{Page: true}); !errors.Is(err, fetch.ErrBlocked) || errors.Is(err, fetch.ErrStillBlocked) {
+		t.Fatalf("first page: want a plain ErrBlocked, got %v", err)
+	}
+	if _, err := f.Get(ctx, srv.URL+"/jobs/2", fetch.Opt{Page: true}); !errors.Is(err, fetch.ErrStillBlocked) || calls.Load() != 1 {
+		t.Errorf("second page: want ErrStillBlocked without a request, got %v after %d requests", err, calls.Load())
+	}
+}
+
 func TestStatusRule(t *testing.T) {
 	cases := []struct {
 		name    string

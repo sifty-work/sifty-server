@@ -147,19 +147,14 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 						if k.New && !p.Published.IsZero() && p.Published.Before(oldest) {
 							continue
 						}
-						excluded := false
-						if excl, exclErr := catalog.Excluded(ctx, c.db, p.Title, p.Company, p.ApplyURL); exclErr != nil {
-							c.log.Warn("collect: exclusion check", "error", exclErr)
-						} else {
-							excluded = excl
-						}
+						excluded := c.excluded(ctx, p)
 						noCompany := p.Company == "" && (k.New || !k.HasCompany)
 						if !excluded {
 							askAgain := k.New || k.Requested.IsZero() || c.now().Sub(k.Requested) > 7*24*time.Hour
 							needDetail := (p.Text == "" && (k.New || (!k.HasText && askAgain))) ||
 								(noCompany && askAgain)
 							if needDetail {
-								p, excluded = c.addVacancyPage(ctx, p, s, excluded)
+								p, excluded = c.addVacancyPage(ctx, p, s)
 							}
 						}
 						if noCompany && p.Company == "" {
@@ -250,27 +245,38 @@ func (c *Collector) listSource(ctx context.Context, s config.SourceConfig) ([]li
 	return source.List(ctx, c.fetcher, mod, site)
 }
 
-func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s config.SourceConfig, excluded bool) (listing.Posting, bool) {
+func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s config.SourceConfig) (listing.Posting, bool) {
 	pu, _ := url.Parse(p.URL)
 	if pu == nil {
 		pu = &url.URL{}
 	}
 	_, pageSite := source.For(pu)
 	pageSite.Name = s.Name
-	det, detErr := source.Detail(ctx, c.fetcher, p, pageSite)
+	det, detErr := source.Detail(ctx, pageFetcher{c.fetcher}, p, pageSite)
 	switch {
 	case detErr == nil:
 		p = det
 		p.Requested = true
 	case errors.Is(detErr, fetch.ErrBlocked):
 		p.TextState = listing.TextBlocked
+		p.Requested = !errors.Is(detErr, fetch.ErrStillBlocked)
 	case !errors.Is(detErr, fetch.ErrOffline) && !errors.Is(detErr, fetch.ErrRefused):
 		p.Requested = true
 	}
-	if excl, exclErr := catalog.Excluded(ctx, c.db, p.Title, p.Company, p.ApplyURL); exclErr != nil {
-		c.log.Warn("collect: exclusion check after detail", "error", exclErr)
-	} else {
-		excluded = excl
+	return p, c.excluded(ctx, p)
+}
+
+func (c *Collector) excluded(ctx context.Context, p listing.Posting) bool {
+	excl, err := catalog.Excluded(ctx, c.db, p.Title, p.Company, p.ApplyURL)
+	if err != nil {
+		c.log.Warn("collect: exclusion check", "error", err)
 	}
-	return p, excluded
+	return excl
+}
+
+type pageFetcher struct{ fetch.Fetcher }
+
+func (f pageFetcher) Get(ctx context.Context, rawURL string, opt fetch.Opt) (fetch.Response, error) {
+	opt.Page = true
+	return f.Fetcher.Get(ctx, rawURL, opt)
 }
