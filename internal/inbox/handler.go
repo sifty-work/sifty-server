@@ -95,6 +95,19 @@ type TermCount struct {
 	Count int    `json:"count"`
 }
 
+type RoleTitlesReq struct {
+	Q string `json:"q"`
+}
+
+type RoleTitle struct {
+	Title string `json:"title"`
+	Count int    `json:"count"`
+}
+
+type RoleTitlesResp struct {
+	Titles []RoleTitle `json:"titles"`
+}
+
 type ReachResp struct {
 	Roles    []TermCount `json:"roles"`
 	Keywords []TermCount `json:"keywords"`
@@ -360,6 +373,10 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			return ReachResp{}, apperr.NotFound{Message: "Profile not found."}
 		}
 		return profileReach(r.Context(), database, now(), server.Account(r.Context()), id)
+	})
+
+	server.Handle(mux, "GET /api/role-titles", logger, func(r *http.Request, req RoleTitlesReq) (RoleTitlesResp, error) {
+		return roleTitles(r.Context(), database, now(), req.Q)
 	})
 }
 

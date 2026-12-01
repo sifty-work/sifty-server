@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-12-01 — the backend and the frontend get room for role title suggestions
+
+The backend code budget goes from 26,896 lines to 26,946 and the frontend code budget from 8,204 lines to 8,244, with the role title suggestions the owner chose: while a target role is typed in the profile, the titles of collected roles are offered with their counts, without a model. The backend lines are spent on the route, one query of the distinct titles of roles that are not expired with their counts, cut by the first typed word, Fit's reading of each title's main part and its alternatives, grouped ignoring case, the match of every typed word at the start of a word, the order and the limit of eight. The frontend lines are spent on the call, the list under the Roles input while typing pauses, and one option list with its keyboard shared with the location typeahead. Measured on this day: backend 26,896 on main, frontend 8,202 on the web client's main branch. Accepted because the owner chose the suggestions and both budgets were at their limit.
+
 ## 2026-12-01 — the backend gets room for judging one-word target roles by the title's head word
 
 The backend code budget goes from 26,856 lines to 26,896. The Role criterion judges one-word target roles by the head word of the title's main part and not by any word of the title. The lines are spent on the word set of one-word targets, the title's main part and its alternatives, the head word, the share with its lower bound, the job-noun list read from an embedded file, and the scoring version. Basis: the owner's standing permission of 2026-11-24.

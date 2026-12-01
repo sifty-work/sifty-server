@@ -1760,6 +1760,26 @@ components:
                 - level
                 - verdict
             type: object
+        RoleTitle:
+            properties:
+                count:
+                    format: int64
+                    type: integer
+                title:
+                    type: string
+            required:
+                - title
+                - count
+            type: object
+        RoleTitlesResp:
+            properties:
+                titles:
+                    items:
+                        $ref: '#/components/schemas/RoleTitle'
+                    type: array
+            required:
+                - titles
+            type: object
         Row:
             properties:
                 applied:
@@ -3581,6 +3601,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/ReferenceResp'
+                    description: OK
+    /api/role-titles:
+        get:
+            operationId: getApiRole-titles
+            parameters:
+                - in: query
+                  name: q
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RoleTitlesResp'
                     description: OK
     /api/said:
         get:

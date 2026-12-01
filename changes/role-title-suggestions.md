@@ -1,0 +1,1 @@
+- While a target role is typed in the profile, the titles of collected roles are offered with their counts.

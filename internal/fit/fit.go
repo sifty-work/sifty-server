@@ -404,14 +404,14 @@ func TitleAlternatives(title string) []string {
 	if len(parts) == 0 {
 		return nil
 	}
-	i := max(0, slices.IndexFunc(parts, func(p string) bool { return slices.ContainsFunc(tokens(p), isJob) }))
+	i := max(0, slices.IndexFunc(parts, func(p string) bool { return slices.ContainsFunc(Tokens(p), isJob) }))
 	return altRe.Split(strings.TrimSpace(parts[i]), -1)
 }
 
 func role(targets []string, title string) float64 {
-	best, tt, one := na, tokens(title), map[string]bool{}
+	best, tt, one := na, Tokens(title), map[string]bool{}
 	for _, t := range targets {
-		rt := tokens(t)
+		rt := Tokens(t)
 		if len(rt) == 0 || len(tt) == 0 {
 			continue
 		}
@@ -428,9 +428,9 @@ func role(targets []string, title string) float64 {
 		best = max(best, 2*float64(common)/float64(len(rt)+len(tt)))
 	}
 	alts := TitleAlternatives(title)
-	anyJob := slices.ContainsFunc(tokens(strings.Join(alts, " ")), isJob)
+	anyJob := slices.ContainsFunc(Tokens(strings.Join(alts, " ")), isJob)
 	for _, alt := range alts {
-		words := slices.DeleteFunc(tokens(alt), func(x string) bool { return roleStop[x] })
+		words := slices.DeleteFunc(Tokens(alt), func(x string) bool { return roleStop[x] })
 		head, n := "", 0
 		for _, x := range words {
 			if isJob(x) || !anyJob {
@@ -447,7 +447,7 @@ func role(targets []string, title string) float64 {
 	return best
 }
 
-func tokens(s string) []string {
+func Tokens(s string) []string {
 	var out []string
 	for _, t := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '+' && r != '#' && r != '.'

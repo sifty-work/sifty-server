@@ -1,10 +1,12 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -813,4 +815,31 @@ func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID
 		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Date: h.decidedAt})
 	}
 	return open, history, nil
+}
+
+func roleTitles(ctx context.Context, database *db.DB, now time.Time, q string) (RoleTitlesResp, error) {
+	typed, found := fit.Tokens(q), map[string]RoleTitle{}
+	if n := len(strings.TrimSpace(q)); n < 2 || n > 100 || len(typed) == 0 {
+		return RoleTitlesResp{Titles: []RoleTitle{}}, nil
+	}
+	rows, err := titleCounts(ctx, database, now, typed[0])
+	if err != nil {
+		return RoleTitlesResp{}, err
+	}
+	for _, row := range rows {
+		for _, alt := range fit.TitleAlternatives(row.Title) {
+			alt = strings.TrimSpace(alt)
+			words := " " + strings.Join(fit.Tokens(alt), " ")
+			if alt == "" || slices.ContainsFunc(typed, func(t string) bool { return !strings.Contains(words, " "+t) }) {
+				continue
+			}
+			k := strings.ToLower(alt)
+			found[k] = RoleTitle{cmp.Or(found[k].Title, alt), found[k].Count + row.Count}
+		}
+	}
+	out := slices.AppendSeq([]RoleTitle{}, maps.Values(found))
+	slices.SortFunc(out, func(a, b RoleTitle) int {
+		return cmp.Or(b.Count-a.Count, strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)))
+	})
+	return RoleTitlesResp{Titles: out[:min(len(out), 8)]}, nil
 }

@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -493,4 +494,13 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 		out.history = append(out.history, h)
 	}
 	return out, hrows.Err()
+}
+
+func titleCounts(ctx context.Context, database *db.DB, now time.Time, word string) (out []RoleTitle, err error) {
+	var raw string
+	if err = database.QueryRowContext(ctx, `SELECT json_group_array(json_object('title', t, 'count', n)) FROM (SELECT MIN(v.title) AS t, COUNT(*) AS n FROM vacancy v WHERE `+notExpiredSQL+` AND instr(lower(v.title), ?) > 0 GROUP BY lower(v.title))`, now.UTC().Format(time.RFC3339), word).Scan(&raw); err != nil {
+		return nil, fmt.Errorf("inbox: role titles: %w", err)
+	}
+	err = json.Unmarshal([]byte(raw), &out)
+	return out, err
 }
