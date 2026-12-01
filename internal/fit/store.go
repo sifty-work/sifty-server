@@ -19,9 +19,9 @@ import (
 	"github.com/sifty-works/sifty-server/internal/skills"
 )
 
-const ScoringVersion = 21
+const ScoringVersion = 22
 
-var commonWordsSum = sha256.Sum256(commonWordsBytes)
+var wordListsSum = sha256.Sum256(append(commonWordsBytes[:len(commonWordsBytes):len(commonWordsBytes)], jobNounsBytes...))
 
 const current = `(f.inputs IS ? AND f.version IS v.version)`
 
@@ -98,7 +98,7 @@ func Inputs(p ProfileView, r Rules) int64 {
 	h := fnv.New64a()
 	h.Write(b)
 	h.Write(skills.VocabBytes)
-	h.Write(commonWordsSum[:])
+	h.Write(wordListsSum[:])
 	return int64(h.Sum64())
 }
 

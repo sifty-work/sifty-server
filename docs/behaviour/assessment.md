@@ -16,7 +16,7 @@ Fit is a number from 0 to 100 and the only number the user sees. Each criterion 
 
 | Criterion | Starting weight | Strictness | How it is compared |
 |---|---|---|---|
-| Role | 0.25 | prefer | best word overlap of the vacancy title with a target role; a match from half of the words, "Partly matches your target roles" below that, and "far from your target roles" only when no word matches |
+| Role | 0.25 | prefer | the best of two readings of the vacancy title. A target role of several words is compared by word overlap with the title. The one-word target roles form a set of words: the title's main part (the first of its parts cut at a bracketed part, " - ", "|", a comma, a parenthesis, a colon or "@" that holds a job noun, or its first part when none does, so "Graduate Hiring - Golang Engineer" is read as "Golang Engineer"), split into alternatives at "/", "or" and "&", is read by its head word, the last job noun of the alternative (engineer, manager, designer, founder and the like; level words such as senior or staff are none), or its last word when the title has no job noun, and an alternative counts only when its head word, or its plural, is in the set, with the share of its words in the set, at least half. A match from half, "Partly matches your target roles" below that, and "far from your target roles" only when nothing matches |
 | Money | 0.20 | prefer | `min(1, top of the vacancy range / user's minimum)` after conversion |
 | Location | 0.075 | prefer | the vacancy's places against the locations lists; see Location below |
 | Remote restriction (work authorization) | 0.075 | must | see Location below |

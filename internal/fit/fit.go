@@ -1,8 +1,10 @@
 package fit
 
 import (
+	_ "embed"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,9 @@ import (
 	"github.com/sifty-works/sifty-server/internal/places"
 	"github.com/sifty-works/sifty-server/internal/skills"
 )
+
+//go:embed job-nouns.txt
+var jobNounsBytes []byte
 
 type ProfileView struct {
 	Goals          candidate.GoalsView
@@ -383,12 +388,35 @@ func weakSource(s facts.Source) bool {
 	return s.Way == "" || s.Way == facts.Model || s.Way == facts.SiteField && s.Origin == facts.Aggregator
 }
 
+var (
+	titleCutRe = regexp.MustCompile(`\s[-–—|]\s|[,(:@]|\[[^\]]*\]`)
+	altRe      = regexp.MustCompile(`(?i)\s*/\s*|\s+(?:or|&)\s+`)
+	roleStop   = wordSet(strings.Fields("of and the for in at to with a"))
+	jobNouns   = wordSet(strings.Fields(string(jobNounsBytes)))
+)
+
+func inSet(set map[string]bool, x string) bool { return set[x] || set[strings.TrimSuffix(x, "s")] }
+
+func isJob(x string) bool { return inSet(jobNouns, x) }
+
+func TitleAlternatives(title string) []string {
+	parts := slices.DeleteFunc(titleCutRe.Split(title, -1), func(p string) bool { return strings.TrimSpace(p) == "" })
+	if len(parts) == 0 {
+		return nil
+	}
+	i := max(0, slices.IndexFunc(parts, func(p string) bool { return slices.ContainsFunc(tokens(p), isJob) }))
+	return altRe.Split(strings.TrimSpace(parts[i]), -1)
+}
+
 func role(targets []string, title string) float64 {
-	best := na
-	tt := tokens(title)
+	best, tt, one := na, tokens(title), map[string]bool{}
 	for _, t := range targets {
 		rt := tokens(t)
 		if len(rt) == 0 || len(tt) == 0 {
+			continue
+		}
+		if len(rt) == 1 {
+			one[rt[0]], best = true, max(best, 0)
 			continue
 		}
 		common := 0
@@ -398,6 +426,23 @@ func role(targets []string, title string) float64 {
 			}
 		}
 		best = max(best, 2*float64(common)/float64(len(rt)+len(tt)))
+	}
+	alts := TitleAlternatives(title)
+	anyJob := slices.ContainsFunc(tokens(strings.Join(alts, " ")), isJob)
+	for _, alt := range alts {
+		words := slices.DeleteFunc(tokens(alt), func(x string) bool { return roleStop[x] })
+		head, n := "", 0
+		for _, x := range words {
+			if isJob(x) || !anyJob {
+				head = x
+			}
+			if inSet(one, x) {
+				n++
+			}
+		}
+		if inSet(one, head) {
+			best = max(best, 0.5, float64(n)/float64(len(words)))
+		}
 	}
 	return best
 }

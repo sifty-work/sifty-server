@@ -84,6 +84,8 @@ func TestEachCriterionMatchesMismatchesOrCannotBeCompared(t *testing.T) {
 	}{
 		{"role overlap", "role", goals(candidate.GoalsView{TargetRoles: []string{"Backend Engineer"}}), vacancy{Title: "Senior Backend Engineer"}, 0.8},
 		{"role disjoint", "role", goals(candidate.GoalsView{TargetRoles: []string{"Designer"}}), vacancy{Title: "Go Engineer"}, 0},
+		{"role needs the head word of the title", "role", goals(candidate.GoalsView{TargetRoles: []string{"Senior", "Blockchain", "Engineer", "Principal", "Staff"}}), vacancy{Title: "Principal Product Designer"}, 0},
+		{"role skips alternatives without a job noun", "role", goals(candidate.GoalsView{TargetRoles: []string{"Senior", "Blockchain", "Engineer", "Principal", "Staff"}}), vacancy{Title: "Senior/Staff Product Manager"}, 0},
 		{"role without targets", "role", goals(candidate.GoalsView{WorkMode: preferred("remote")}), vacancy{Title: "Go Engineer"}, -1},
 		{"money range above minimum", "money", goals(candidate.GoalsView{Compensation: eur}), vacancy{Text: "Salary: €95,000 - €110,000 per year"}, 1},
 		{"money top below minimum", "money", goals(candidate.GoalsView{Compensation: eur}), vacancy{Text: "Salary: EUR 60k - 72k per year"}, 0.8},

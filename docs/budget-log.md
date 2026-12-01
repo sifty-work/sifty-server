@@ -2,6 +2,10 @@
 
 Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest first. An entry says when the budget changed, which measure, from what to what, what the lines are spent on, and why the change was accepted instead of making the code smaller. Lines are counted the way `scripts/budget.sh` counts them, so this log and the measure cannot drift apart. An entry is never edited once written; a change that is later undone gets an entry of its own.
 
+## 2026-12-01 — the backend gets room for judging one-word target roles by the title's head word
+
+The backend code budget goes from 26,856 lines to 26,896. The Role criterion judges one-word target roles by the head word of the title's main part and not by any word of the title. The lines are spent on the word set of one-word targets, the title's main part and its alternatives, the head word, the share with its lower bound, the job-noun list read from an embedded file, and the scoring version. Basis: the owner's standing permission of 2026-11-24.
+
 ## 2026-12-01 — the frontend gets room for signing in with Google or GitHub
 
 The frontend code budget goes from 8,180 lines to 8,204, the measured size, counted the way the web client's `scripts/budget.sh` counts, with the web part of the sign-in with Google or GitHub the owner approved. Measured on this day: 8,142 on the web client's main branch and 8,204 with the change. The 62 lines are spent on "Continue with Google" and "Continue with GitHub" on the sign-in card and Request access, reading the return from a provider and showing only the texts the server lists for its code, the address cleaned at once so a reload does not repeat it, and Connect and Disconnect in the menu under the login with Change password hidden for an account without a password. The rise was accepted because the owner approved the sign-in and the B3 pages had used the room raised for the stage; the budget is raised to the measure and no further.

@@ -1,0 +1,1 @@
+- A one-word target role matches a title by its head word: "Product Designer" no longer matches the target "Product" alone, and "Senior Engineer" no longer matches "Senior".
