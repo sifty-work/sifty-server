@@ -25,7 +25,7 @@ then
 else
   rm -f "$t"
 fi
-ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort -r | tail -n +31 | while IFS= read -r f
+ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort -r | tail -n +8 | while IFS= read -r f
 do
   rm -f "$f"
 done
