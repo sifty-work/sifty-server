@@ -5,12 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -188,15 +190,39 @@ func profileSearch(ctx context.Context, database *db.DB, profileID int64) (candi
 	return candidate.ProfileSearch(ctx, database, account, profileID)
 }
 
-func profileVisibility(ctx context.Context, database *db.DB, profileID int64) (candidate.Filter, error) {
+type visibleKey struct {
+	database *db.DB
+	profile  int64
+}
+
+type visibleIDsOf struct {
+	query, mark string
+	filter      candidate.Filter
+}
+
+var (
+	visibleMu    sync.Mutex
+	visibleCache = map[visibleKey]visibleIDsOf{}
+)
+
+func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidate.Filter, error) {
 	p, err := profileSearch(ctx, database, profileID)
 	if err != nil {
 		return candidate.Filter{}, err
 	}
-	return candidate.Visibility(p), nil
-}
-
-func visibleIDs(ctx context.Context, database *db.DB, vis candidate.Filter) (candidate.Filter, error) {
+	vis := candidate.Visibility(p)
+	query := vis.SQL + fmt.Sprint(vis.Args)
+	var mark []byte
+	if err := database.QueryRowContext(ctx, `SELECT block FROM vacancy_fts_data WHERE id = 10`).Scan(&mark); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
+	}
+	key := visibleKey{database, profileID}
+	visibleMu.Lock()
+	hit, ok := visibleCache[key]
+	visibleMu.Unlock()
+	if ok && hit.query == query && hit.mark == string(mark) {
+		return hit.filter, nil
+	}
 	rows, err := database.QueryContext(ctx, `SELECT v.id FROM vacancy v WHERE `+vis.SQL, vis.Args...)
 	if err != nil {
 		return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
@@ -210,8 +236,15 @@ func visibleIDs(ctx context.Context, database *db.DB, vis candidate.Filter) (can
 		}
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return candidate.Filter{}, err
+	}
 	encoded, _ := json.Marshal(ids)
-	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{string(encoded)}}, rows.Err()
+	filter := candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{string(encoded)}}
+	visibleMu.Lock()
+	visibleCache[key] = visibleIDsOf{query, string(mark), filter}
+	visibleMu.Unlock()
+	return filter, nil
 }
 
 func profileReach(ctx context.Context, database *db.DB, now time.Time, account, profileID int64) (ReachResp, error) {
@@ -277,7 +310,7 @@ func buildCounts(cm map[string]int) Counts {
 }
 
 func loadCounts(ctx context.Context, database *db.DB, now time.Time, profileID int64) (Counts, error) {
-	vis, err := profileVisibility(ctx, database, profileID)
+	vis, err := visibleIDs(ctx, database, profileID)
 	if err != nil {
 		return Counts{}, err
 	}
@@ -289,7 +322,7 @@ func loadCounts(ctx context.Context, database *db.DB, now time.Time, profileID i
 }
 
 func rowAndCounts(ctx context.Context, database *db.DB, now func() time.Time, profileID, vacancyID int64, r fit.Rules) (Row, Counts, error) {
-	vis, err := profileVisibility(ctx, database, profileID)
+	vis, err := visibleIDs(ctx, database, profileID)
 	if err != nil {
 		return Row{}, Counts{}, err
 	}
@@ -314,11 +347,7 @@ func rowAndCounts(ctx context.Context, database *db.DB, now func() time.Time, pr
 }
 
 func list(ctx context.Context, database *db.DB, now func() time.Time, profileID int64, stage, q, sort string, f Filters, limit, offset int, r fit.Rules) ([]Row, Counts, []SourceCount, int, int, error) {
-	vis, err := profileVisibility(ctx, database, profileID)
-	if err != nil {
-		return nil, Counts{}, nil, 0, 0, err
-	}
-	vis, err = visibleIDs(ctx, database, vis)
+	vis, err := visibleIDs(ctx, database, profileID)
 	if err != nil {
 		return nil, Counts{}, nil, 0, 0, err
 	}
@@ -797,7 +826,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID, vacancyID int64, company string,
 	inputs int64, analysisSet map[int64]bool) ([]CompanyRole, []CompanyDecision, error) {
 
-	vis, err := profileVisibility(ctx, database, profileID)
+	vis, err := visibleIDs(ctx, database, profileID)
 	if err != nil {
 		return nil, nil, err
 	}

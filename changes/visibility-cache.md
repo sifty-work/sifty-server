@@ -1,0 +1,1 @@
+- Lists and counts open faster while your profile and the collected vacancies are unchanged.

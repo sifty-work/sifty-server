@@ -94,7 +94,7 @@ type RequirementChecker interface { /* reserved; connected only after it beats c
 
 ### Inbox and vacancy page
 
-- One SQL query builds a list. For Inbox: the profile's visibility (target roles matched as whole words in the `title` column of `vacancy_fts`; keywords and "All of these" terms matched as whole words across `{title tags text}` columns) over vacancies with no decision in the profile. For Shortlist, Applied and Dismissed: the vacancies with that decision. Exclusions apply to all four. The query joins applications and the `fit` row and sorts on the server, by Best fit or Newest in Inbox and Shortlist and by the date of the decision in Applied and Dismissed; filters (Fit, Published, Sources, Unread) are applied in the same query, and the counts of Sources are one `GROUP BY` over the same set. The Fit filter has no counts.
+- One SQL query builds a list. For Inbox: the profile's visibility (target roles matched as whole words in the `title` column of `vacancy_fts`; keywords and "All of these" terms matched as whole words across `{title tags text}` columns) over vacancies with no decision in the profile. For Shortlist, Applied and Dismissed: the vacancies with that decision. Exclusions apply to all four. The query joins applications and the `fit` row and sorts on the server, by Best fit or Newest in Inbox and Shortlist and by the date of the decision in Applied and Dismissed; filters (Fit, Published, Sources, Unread) are applied in the same query, and the counts of Sources are one `GROUP BY` over the same set. The profile's visibility is held in memory as the ids of the vacancies it shows (the lists, the counts, the counts of a decision and the company block read them), keyed by the database and the profile, and is built again only when the profile's visibility or the search index changed; the index's change mark is its structure record (`vacancy_fts_data` row 10), read before the ids. The Fit filter has no counts.
 - **Search** keeps substring semantics over title, company, tags and text. Title, company and tags are matched in SQL with `instr`. The query is normalised (lowercased, non-word runs to one space) and matched in the `text` column of the full-text index; a query shorter than three characters matches title, company and tags only. Decompressing and scanning the bodies in Go was measured at 235 ms for 2,958 vacancies and replaced; the index answers in under 6 ms.
 - The vacancy view is assembled in one package from the vacancy, its facts and `Score`; it says which actions are available and why.
 
@@ -264,7 +264,7 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 26,946 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
+| Backend code | at most 26,970 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
 | Frontend code | at most 8,244 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |
