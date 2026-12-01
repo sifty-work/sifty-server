@@ -27,6 +27,7 @@ const (
 	sessionLife   = 30 * 24 * time.Hour
 	maxWait       = 5 * time.Minute
 	wrongText     = "Wrong login or password"
+	pendingText   = "Your request is waiting for approval."
 	noAccountText = "No account yet. Make one on the machine that holds the data: sifty account add <login>"
 	unknownHash   = "pbkdf2-sha256$600000$c2lmdHktdW5rbm93bg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
@@ -43,10 +44,14 @@ type Store struct {
 	now    func() time.Time
 	mu     sync.Mutex
 	failed map[string]*streak
+	key    []byte
+	used   map[string]time.Time
 }
 
 func New(database *db.DB, now func() time.Time) *Store {
-	return &Store{db: database, now: now, failed: map[string]*streak{}}
+	key := make([]byte, 32)
+	rand.Read(key)
+	return &Store{db: database, now: now, failed: map[string]*streak{}, key: key, used: map[string]time.Time{}}
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -93,7 +98,7 @@ func (s *Store) Add(ctx context.Context, login, password string) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO account (login, password, created_at) VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING`, login, hash, stamp(s.now()))
+	res, err := s.db.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state) VALUES (?, ?, ?, 'administrator', 'active') ON CONFLICT(login) DO NOTHING`, login, hash, stamp(s.now()))
 	if err = changed(res, err, apperr.Conflict{Message: "An account with this login already exists."}); err != nil {
 		return 0, err
 	}
@@ -126,14 +131,18 @@ func (s *Store) SignIn(ctx context.Context, login, password, address string) (st
 		return "", tooMany(wait)
 	}
 	var id int64
-	var stored string
-	err := s.db.QueryRowContext(ctx, `SELECT id, password FROM account WHERE login = ?`, login).Scan(&id, &stored)
+	var stored, state string
+	err := s.db.QueryRowContext(ctx, `SELECT id, password, state FROM account WHERE login = ?`, login).Scan(&id, &stored, &state)
 	if errors.Is(err, sql.ErrNoRows) {
 		stored = unknownHash
 	} else if err != nil {
 		return "", err
 	}
-	if checkPassword(stored, password) && id != 0 {
+	correct := checkPassword(stored, password) && id != 0
+	if correct && state == "pending" {
+		return "", apperr.Unauthorized{Message: pendingText}
+	}
+	if correct && state == "active" {
 		s.mu.Lock()
 		for _, k := range keys {
 			delete(s.failed, k)
@@ -149,19 +158,17 @@ func (s *Store) SignIn(ctx context.Context, login, password, address string) (st
 	return "", s.refusal(ctx, wrongText)
 }
 
-func (s *Store) Session(ctx context.Context, token string) (int64, string, error) {
+func (s *Store) Session(ctx context.Context, token string) (id int64, login string, admin bool, err error) {
 	now := s.now()
-	var id int64
-	var login string
-	err := s.db.QueryRowContext(ctx, `SELECT a.id, a.login FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ?`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&id, &login)
+	err = s.db.QueryRowContext(ctx, `SELECT a.id, a.login, a.role = 'administrator' FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ? AND a.state = 'active'`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&id, &login, &admin)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, "", s.refusal(ctx, "Sign in to Sifty.")
+		return 0, "", false, s.refusal(ctx, "Sign in to Sifty.")
 	}
 	if err != nil {
-		return 0, "", err
+		return 0, "", false, err
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE session SET last_used_at = ? WHERE token_hash = ? AND last_used_at < ?`, stamp(now), tokenHash(token), stamp(now.Add(-time.Hour)))
-	return id, login, err
+	return id, login, admin, err
 }
 
 func (s *Store) SignOut(ctx context.Context, token string) error {

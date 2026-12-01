@@ -55,7 +55,7 @@ func newEnv(t *testing.T) *env {
 
 func exclude(t *testing.T, d *db.DB, login, kind, value, norm string) {
 	t.Helper()
-	d.Exec(`INSERT OR IGNORE INTO account (login, password, created_at) VALUES (?, 'x', '2026-01-01T00:00:00Z')`, login)
+	d.Exec(`INSERT OR IGNORE INTO account (login, password, created_at, state) VALUES (?, 'x', '2026-01-01T00:00:00Z', 'active')`, login)
 	d.Exec(`INSERT INTO exclusion (account, kind, value, norm, created) SELECT id, ?, ?, ?, datetime('now') FROM account WHERE login=?`, kind, value, norm, login)
 }
 
@@ -824,10 +824,13 @@ func TestCollect_ExcludedBeforeDetail(t *testing.T) {
 func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		excludedBy []string
+		state      map[string]string
 		want       int
 	}{
-		"one of two accounts excludes it": {[]string{"ada"}, 0},
-		"both accounts exclude it":        {[]string{"ada", "grace"}, 1},
+		"one of two accounts excludes it":                            {[]string{"ada"}, nil, 0},
+		"both accounts exclude it":                                   {[]string{"ada", "grace"}, nil, 1},
+		"the only active account excludes it and another is pending": {[]string{"ada"}, map[string]string{"grace": "pending"}, 1},
+		"a disabled account excludes it and the active one does not": {[]string{"ada"}, map[string]string{"ada": "disabled"}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
@@ -837,6 +840,9 @@ func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 			exclude(t, e.db, "grace", "word", "none", "none")
 			for _, login := range tc.excludedBy {
 				exclude(t, e.db, login, "word", "engineer", "engineer")
+			}
+			for login, state := range tc.state {
+				e.db.Exec(`UPDATE account SET state=? WHERE login=?`, state, login)
 			}
 			runCollect(t, e)
 			var got int

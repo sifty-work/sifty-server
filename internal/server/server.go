@@ -136,6 +136,8 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 	return chain(mux, opts)
 }
 
+var openRoutes = map[string]bool{"GET /api/version": true, "GET /api/access/challenge": true, "POST /api/access-requests": true}
+
 func chain(h http.Handler, opts Options) http.Handler {
 	uploadSet := make(map[string]bool, len(opts.BinaryUploadPaths))
 	for _, p := range opts.BinaryUploadPaths {
@@ -160,7 +162,7 @@ func chain(h http.Handler, opts Options) http.Handler {
 			return
 		}
 
-		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !(p == "/api/version" && r.Method == http.MethodGet) {
+		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !openRoutes[r.Method+" "+p] {
 			var account int64
 			var err error
 			if opts.Session != nil {

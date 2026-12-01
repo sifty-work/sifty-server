@@ -51,6 +51,8 @@ const (
 	dbFileName   = "sifty.db"
 )
 
+var serveClock = time.Now
+
 func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags, err := parseServeFlags(args)
 	if err != nil {
@@ -214,7 +216,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 
-	accounts := auth.New(database, time.Now)
+	accounts := auth.New(database, serveClock)
 	handler := server.New(server.Options{
 		Version:           version,
 		Port:              port,

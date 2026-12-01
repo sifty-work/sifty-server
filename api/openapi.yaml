@@ -23,6 +23,28 @@ components:
             required:
                 - name
             type: object
+        AccessRequest:
+            properties:
+                challenge:
+                    type: string
+                email:
+                    type: string
+                login:
+                    type: string
+                nonce:
+                    type: string
+                password:
+                    type: string
+                website:
+                    type: string
+            required:
+                - login
+                - password
+                - email
+                - website
+                - challenge
+                - nonce
+            type: object
         Action:
             properties:
                 confirm:
@@ -2181,6 +2203,17 @@ components:
                 - name
                 - url
             type: object
+        challengeResp:
+            properties:
+                bits:
+                    format: int64
+                    type: integer
+                challenge:
+                    type: string
+            required:
+                - challenge
+                - bits
+            type: object
         checkResp:
             properties:
                 state:
@@ -2509,6 +2542,8 @@ components:
             type: object
         signedIn:
             properties:
+                admin:
+                    type: boolean
                 login:
                     type: string
             required:
@@ -2720,6 +2755,32 @@ info:
     version: dev
 openapi: 3.1.0
 paths:
+    /api/access-requests:
+        post:
+            operationId: postApiAccess-requests
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AccessRequest'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+    /api/access/challenge:
+        get:
+            operationId: getApiAccessChallenge
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/challengeResp'
+                    description: OK
     /api/active-profile:
         put:
             operationId: putApiActive-profile

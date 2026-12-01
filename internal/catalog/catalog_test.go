@@ -590,7 +590,7 @@ func TestUpsert_SameEuropeanGreenhouseVacancyFromTwoSourcesIsOne(t *testing.T) {
 	if id2, _, err := cat.Upsert(context.Background(), p2, "src2"); err != nil || id2 != id1 {
 		t.Errorf("second upsert: id %d (want %d), err %v", id2, id1, err)
 	}
-	d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z')`)
+	d.Exec(`INSERT INTO account (id, login, password, created_at, state) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z', 'active')`)
 	d.Exec(`INSERT INTO exclusion (account, kind, value, norm, profile_id, created) VALUES (1, 'company', 'acme', 'acme', 0, datetime('now'))`)
 	if ok, _ := catalog.Excluded(context.Background(), d, "Role", "Unrelated", p1.ApplyURL); !ok {
 		t.Error("company exclusion does not match the apply address on a European board")
