@@ -2116,8 +2116,6 @@ components:
             properties:
                 bucket:
                     type: string
-                converted:
-                    type: string
                 full:
                     type: string
                 line:

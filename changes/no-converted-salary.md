@@ -1,0 +1,1 @@
+- The vacancy page no longer shows the pay converted to the user's currency beside the vacancy's own sum, and the band tile's `converted` field is gone from the API; Fit still compares the converted sum.

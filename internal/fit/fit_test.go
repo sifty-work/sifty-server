@@ -426,35 +426,35 @@ func TestBucketEdges(t *testing.T) {
 	}
 }
 
-func TestMoneyTileIsCompactAndKeepsItsConversionApart(t *testing.T) {
+func TestMoneyTileIsCompact(t *testing.T) {
 	cases := []struct {
-		name             string
-		money            fit.Money
-		value, converted string
+		name  string
+		money fit.Money
+		value string
 	}{
-		{"a range of whole thousands", fit.Money{Min: 190000, Max: 225000, Currency: "USD", Period: "year"}, "$190–225k a year", "≈ €207,000"},
-		{"pounds keep their symbol", fit.Money{Min: 40000, Max: 50000, Currency: "GBP", Period: "year"}, "£40–50k a year", "≈ €59,000"},
-		{"a currency without a symbol keeps its code", fit.Money{Max: 120000, Currency: "CHF", Period: "year"}, "CHF 120k a year", "≈ €130,000"},
-		{"yen keep their code and convert at the rate from the settings", fit.Money{Max: 8000000, Currency: "JPY", Period: "year"}, "JPY 8M a year", "≈ €50,000"},
-		{"an amount that is not whole thousands gets one decimal", fit.Money{Max: 7500, Currency: "EUR", Period: "month"}, "€7.5k a month", "≈ €90,000"},
-		{"a million and more is written in millions", fit.Money{Max: 1200000, Currency: "USD", Period: "year"}, "$1.2M a year", "≈ €1,104,000"},
-		{"ends that differ in suffix carry one each", fit.Money{Min: 900, Max: 1200000, Currency: "EUR", Period: "year"}, "€900–1.2M a year", "≈ €1,200,000"},
-		{"a sum that rounds up to a thousand thousands is written in millions", fit.Money{Max: 999950, Currency: "USD", Period: "year"}, "$1M a year", "≈ €920,000"},
-		{"a sum just under that still reads in thousands", fit.Money{Max: 999949, Currency: "USD", Period: "year"}, "$999.9k a year", "≈ €920,000"},
-		{"a sum that rounds up to a thousand is written in thousands", fit.Money{Max: 999.5, Currency: "EUR", Period: "day"}, "€1k a day", "≈ €260,000"},
-		{"an amount below a thousand keeps its digits", fit.Money{Max: 850, Currency: "EUR", Period: "day"}, "€850 a day", "≈ €221,000"},
-		{"only a minimum writes one number", fit.Money{Min: 60000, Currency: "EUR", Period: "year"}, "€60k a year", ""},
-		{"only a maximum writes one number", fit.Money{Max: 80000, Currency: "EUR", Period: "year"}, "€80k a year", "≈ €80,000"},
-		{"no period appends nothing", fit.Money{Max: 95000, Currency: "EUR"}, "€95k", "≈ €95,000"},
-		{"an hourly rate reads with the right article", fit.Money{Min: 24, Max: 33, Currency: "USD", Period: "hour"}, "$24–33 an hour", "≈ €63,000"},
-		{"a currency without a rate leaves the conversion empty", fit.Money{Min: 500000, Max: 600000, Currency: "SEK", Period: "year"}, "SEK 500–600k a year", ""},
+		{"a range of whole thousands", fit.Money{Min: 190000, Max: 225000, Currency: "USD", Period: "year"}, "$190–225k a year"},
+		{"pounds keep their symbol", fit.Money{Min: 40000, Max: 50000, Currency: "GBP", Period: "year"}, "£40–50k a year"},
+		{"a currency without a symbol keeps its code", fit.Money{Max: 120000, Currency: "CHF", Period: "year"}, "CHF 120k a year"},
+		{"yen keep their code", fit.Money{Max: 8000000, Currency: "JPY", Period: "year"}, "JPY 8M a year"},
+		{"an amount that is not whole thousands gets one decimal", fit.Money{Max: 7500, Currency: "EUR", Period: "month"}, "€7.5k a month"},
+		{"a million and more is written in millions", fit.Money{Max: 1200000, Currency: "USD", Period: "year"}, "$1.2M a year"},
+		{"ends that differ in suffix carry one each", fit.Money{Min: 900, Max: 1200000, Currency: "EUR", Period: "year"}, "€900–1.2M a year"},
+		{"a sum that rounds up to a thousand thousands is written in millions", fit.Money{Max: 999950, Currency: "USD", Period: "year"}, "$1M a year"},
+		{"a sum just under that still reads in thousands", fit.Money{Max: 999949, Currency: "USD", Period: "year"}, "$999.9k a year"},
+		{"a sum that rounds up to a thousand is written in thousands", fit.Money{Max: 999.5, Currency: "EUR", Period: "day"}, "€1k a day"},
+		{"an amount below a thousand keeps its digits", fit.Money{Max: 850, Currency: "EUR", Period: "day"}, "€850 a day"},
+		{"only a minimum writes one number", fit.Money{Min: 60000, Currency: "EUR", Period: "year"}, "€60k a year"},
+		{"only a maximum writes one number", fit.Money{Max: 80000, Currency: "EUR", Period: "year"}, "€80k a year"},
+		{"no period appends nothing", fit.Money{Max: 95000, Currency: "EUR"}, "€95k"},
+		{"an hourly rate reads with the right article", fit.Money{Min: 24, Max: 33, Currency: "USD", Period: "hour"}, "$24–33 an hour"},
+		{"a currency without a rate keeps its sum", fit.Money{Min: 500000, Max: 600000, Currency: "SEK", Period: "year"}, "SEK 500–600k a year"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			v := fit.Vacancy{Title: "Engineer", Full: true, Money: &c.money}
 			tile := fit.Score(goals(candidate.GoalsView{TargetRoles: []string{"Engineer"}}), v, rules()).Tiles[0]
-			if tile.Name != "Money" || tile.Value != c.value || tile.Converted != c.converted {
-				t.Errorf("money tile = %+v, want value %q and converted %q", tile, c.value, c.converted)
+			if tile.Name != "Money" || tile.Value != c.value {
+				t.Errorf("money tile = %+v, want value %q", tile, c.value)
 			}
 		})
 	}
@@ -467,7 +467,7 @@ func TestTilesNeverDisagreeWithTheCriteria(t *testing.T) {
 	p.Languages = []candidate.Language{{Name: "English"}}
 	f := score(p, vacancy{Domain: "exchange", Location: "Remote (EU only) · Remote", Text: "Salary: EUR 120,000 per year\nEmployment type: Permanent, full-time"})
 	want := []fit.Tile{
-		{Name: "Money", Value: "€120k a year", Converted: "≈ €120,000", Line: "Pays €120k a year — meets your minimum", Verdict: "✓"},
+		{Name: "Money", Value: "€120k a year", Line: "Pays €120k a year — meets your minimum", Verdict: "✓"},
 		{Name: "Location", Value: "Remote (EU only)", Line: "Remote (EU only) — preferred", Verdict: "✓", Bucket: "preferred"},
 		{Name: "Work mode", Value: "remote", Line: "Remote — in your Never list", Verdict: "✕", Bucket: "never"},
 		{Name: "Contract", Value: "employment", Line: "Employment — preferred", Verdict: "✓", Bucket: "preferred"},

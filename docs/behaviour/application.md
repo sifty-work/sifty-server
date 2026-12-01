@@ -102,7 +102,7 @@ What the user gets: Auto-fill in Sifty opens the employer's page and fills the a
 | Reading companies | new vacancies with "Precise reading" on; opening a vacancy of a company not read yet (see `assessment.md`) | the Domain row of the vacancy | 1 per company, 2 when the first answer has no usable quote |
 | Recomputing Fit | changes of vacancies, goals, My data, or weights | dimmed results until done | none |
 | Text retention | daily (see `settings-and-data.md`) | "Text removed after 60 days unseen" | none |
-| Updating exchange rates | weekly, not offline (see `assessment.md`) | the converted sums and Fit | none |
+| Updating exchange rates | weekly, not offline (see `assessment.md`) | Fit | none |
 | Shortlist check | entering Shortlist; opening a shortlisted vacancy whose check is outdated (see `assessment.md`) | the check on the vacancy page | 1 |
 | Employer's page | entering Shortlist, the Open employer site button, startup | the Open employer site button's state | 0–1 to choose among search results; at most two web searches per search |
 | Form reading and drafting | entering Shortlist, opening the tab when nothing was prepared, Retry preparation | the Application page's states | 1 to draft |

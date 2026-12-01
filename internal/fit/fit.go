@@ -111,13 +111,12 @@ type Criterion struct {
 }
 
 type Tile struct {
-	Name      string `json:"name"`
-	Value     string `json:"value"`
-	Converted string `json:"converted,omitempty"`
-	Full      string `json:"full,omitempty"`
-	Line      string `json:"line"`
-	Verdict   string `json:"verdict"`
-	Bucket    string `json:"bucket,omitempty"`
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Full    string `json:"full,omitempty"`
+	Line    string `json:"line"`
+	Verdict string `json:"verdict"`
+	Bucket  string `json:"bucket,omitempty"`
 }
 
 const domainName = "Domain"
@@ -217,12 +216,12 @@ const (
 var tiles = []struct {
 	name      string
 	criterion string
-	value     func(v Vacancy, g geo, rates map[string]float64) (value, converted, full string)
+	value     func(v Vacancy, g geo) (value, full string)
 }{
 	{"Money", "money", moneyTile},
 	{"Location", "location", locationTile},
-	{"Work mode", "work_mode", func(v Vacancy, _ geo, _ map[string]float64) (string, string, string) {
-		return list(v.WorkModes, notStated), "", ""
+	{"Work mode", "work_mode", func(v Vacancy, _ geo) (string, string) {
+		return list(v.WorkModes, notStated), ""
 	}},
 	{"Contract", "engagement", contractTile},
 	{"Time zone", "time_zone", timeZoneTile},
@@ -301,9 +300,9 @@ func Score(p ProfileView, v Vacancy, r Rules) Fit {
 	g := geoOf(v)
 	g.held = p.Authorizations
 	for _, t := range tiles {
-		value, converted, full := t.value(v, g, r.Rates)
+		value, full := t.value(v, g)
 		line, verdict, bucket := tileLine(f.Criteria, t.criterion, value != notStated)
-		f.Tiles = append(f.Tiles, Tile{t.name, value, converted, full, line, verdict, bucket})
+		f.Tiles = append(f.Tiles, Tile{t.name, value, full, line, verdict, bucket})
 	}
 	f.Tiles = append(f.Tiles, keyFactTiles(v, p, f.Criteria)...)
 	f.Tiles = slices.DeleteFunc(f.Tiles, func(t Tile) bool {
@@ -596,13 +595,6 @@ func per(period string) string {
 		return " an " + period
 	}
 	return " a " + period
-}
-
-func rounded(x float64) float64 {
-	if x < 1000 {
-		return x
-	}
-	return math.Round(x/1000) * 1000
 }
 
 func amount(x float64) string {

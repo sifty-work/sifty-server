@@ -323,20 +323,17 @@ func moneyValue(m *Money) string {
 	return symbol(m.Currency) + cash(m.Min, m.Max) + per(m.Period)
 }
 
-func moneyTile(v Vacancy, _ geo, rates map[string]float64) (string, string, string) {
+func moneyTile(v Vacancy, _ geo) (string, string) {
 	m := v.Money
 	if m == nil {
-		return notStated, "", ""
+		return notStated, ""
 	}
-	if eur := convert(m.Max, m, "EUR", "year", rates); eur > 0 {
-		return moneyValue(m), "≈ €" + amount(rounded(eur)), ""
-	}
-	return moneyValue(m), "", ""
+	return moneyValue(m), ""
 }
 
-func timeZoneTile(v Vacancy, g geo, _ map[string]float64) (string, string, string) {
+func timeZoneTile(v Vacancy, g geo) (string, string) {
 	if v.TimeZone != "" {
-		return v.TimeZone, "", ""
+		return v.TimeZone, ""
 	}
 	var zones []string
 	for _, b := range places.Bands() {
@@ -345,14 +342,14 @@ func timeZoneTile(v Vacancy, g geo, _ map[string]float64) (string, string, strin
 		}
 	}
 	if len(zones) == len(places.Bands()) {
-		return "Any", "", ""
+		return "Any", ""
 	}
-	return list(zones, notStated), "", ""
+	return list(zones, notStated), ""
 }
 
-func authorizationTile(v Vacancy, g geo, _ map[string]float64) (string, string, string) {
+func authorizationTile(v Vacancy, g geo) (string, string) {
 	if g.anywhere {
-		return "No restriction", "", ""
+		return "No restriction", ""
 	}
 	if u, _ := restriction(g.held, g.places, false, g.known); u == 1 {
 		var names []string
@@ -361,37 +358,37 @@ func authorizationTile(v Vacancy, g geo, _ map[string]float64) (string, string, 
 				names = append(names, places.Names([]string{a.Country}))
 			}
 		}
-		return strings.Join(names, ", "), "", strings.Join(v.Locations, places.Separator)
+		return strings.Join(names, ", "), strings.Join(v.Locations, places.Separator)
 	}
 	short, full := places.Short(v.Locations)
-	return list([]string{short}, notStated), "", full
+	return list([]string{short}, notStated), full
 }
 
-func locationTile(v Vacancy, g geo, _ map[string]float64) (string, string, string) {
+func locationTile(v Vacancy, g geo) (string, string) {
 	switch {
 	case len(v.Locations) > 0:
 		short, full := places.Short(v.Locations)
-		return short, "", full
+		return short, full
 	case g.anywhere:
-		return "Remote, anywhere", "", ""
+		return "Remote, anywhere", ""
 	}
-	return notStated, "", ""
+	return notStated, ""
 }
 
-func contractTile(v Vacancy, _ geo, _ map[string]float64) (string, string, string) {
-	return list(strings.Fields(v.Engagement), notStated), "", ""
+func contractTile(v Vacancy, _ geo) (string, string) {
+	return list(strings.Fields(v.Engagement), notStated), ""
 }
 
-func hoursTile(v Vacancy, _ geo, _ map[string]float64) (string, string, string) {
+func hoursTile(v Vacancy, _ geo) (string, string) {
 	h := v.Hours
 	if h == nil {
-		return notStated, "", ""
+		return notStated, ""
 	}
-	return list([]string{h.Mode, strings.Trim(amount(h.Min)+"–"+amount(h.Max), "–") + map[bool]string{true: " h/week"}[h.Max > 0]}, notStated), "", ""
+	return list([]string{h.Mode, strings.Trim(amount(h.Min)+"–"+amount(h.Max), "–") + map[bool]string{true: " h/week"}[h.Max > 0]}, notStated), ""
 }
 
-func languagesTile(v Vacancy, _ geo, _ map[string]float64) (string, string, string) {
-	return list(v.Languages, notStated), "", ""
+func languagesTile(v Vacancy, _ geo) (string, string) {
+	return list(v.Languages, notStated), ""
 }
 
 const shortfallYears = 2
