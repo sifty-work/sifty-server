@@ -19,6 +19,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/server"
 )
 
 const (
@@ -110,7 +111,7 @@ func (s *Store) SetPassword(ctx context.Context, login, password string) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE account SET password = ? WHERE login = ?`, hash, login)
+	res, err := s.db.ExecContext(ctx, `UPDATE account SET password = ?, temporary = 0 WHERE login = ?`, hash, login)
 	return changed(res, err, apperr.NotFound{Message: "No account has this login."})
 }
 
@@ -158,17 +159,44 @@ func (s *Store) SignIn(ctx context.Context, login, password, address string) (st
 	return "", s.refusal(ctx, wrongText)
 }
 
-func (s *Store) Session(ctx context.Context, token string) (id int64, login string, admin bool, err error) {
+func (s *Store) open(ctx context.Context, id int64, now time.Time) (string, error) {
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO session (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)`, tokenHash(token), id, stamp(now), stamp(now))
+	return token, err
+}
+
+func (s *Store) Session(ctx context.Context, token string) (who server.Who, login string, err error) {
 	now := s.now()
-	err = s.db.QueryRowContext(ctx, `SELECT a.id, a.login, a.role = 'administrator' FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ? AND a.state = 'active'`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&id, &login, &admin)
+	err = s.db.QueryRowContext(ctx, `SELECT a.id, a.login, a.role = 'administrator', a.temporary FROM session s JOIN account a ON a.id = s.account_id WHERE s.token_hash = ? AND s.last_used_at > ? AND a.state = 'active'`, tokenHash(token), stamp(now.Add(-sessionLife))).Scan(&who.Account, &login, &who.Admin, &who.Temporary)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, "", false, s.refusal(ctx, "Sign in to Sifty.")
+		return server.Who{}, "", s.refusal(ctx, "Sign in to Sifty.")
 	}
 	if err != nil {
-		return 0, "", false, err
+		return server.Who{}, "", err
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE session SET last_used_at = ? WHERE token_hash = ? AND last_used_at < ?`, stamp(now), tokenHash(token), stamp(now.Add(-time.Hour)))
-	return id, login, admin, err
+	return who, login, err
+}
+
+func (s *Store) ChangePassword(ctx context.Context, id int64, current, next, address string) (string, error) {
+	var login, stored string
+	if err := s.db.QueryRowContext(ctx, `SELECT login, password FROM account WHERE id = ?`, id).Scan(&login, &stored); err != nil {
+		return "", err
+	}
+	now, keys := s.now(), []string{"login:" + login, "address:" + address}
+	if wait := s.wait(keys, now); wait > 0 {
+		return "", tooMany(wait)
+	}
+	if !checkPassword(stored, current) {
+		s.fail(keys, now)
+		return "", apperr.Invalid{Message: "The current password is wrong."}
+	}
+	if err := s.SetPassword(ctx, login, next); err != nil {
+		return "", err
+	}
+	return s.open(ctx, id, now)
 }
 
 func (s *Store) SignOut(ctx context.Context, token string) error {

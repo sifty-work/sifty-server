@@ -80,7 +80,13 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	}
 	id, err := enqueue(shortlistcheck.Kind, subject)
 	var explained runner.Explained
+	var forbidden apperr.Forbidden
 	switch {
+	case errors.As(err, &forbidden):
+		if force {
+			return cs, err
+		}
+		cs.refused = forbidden.Message
 	case errors.As(err, &explained):
 		if !active {
 			cs.refused = explained.Sentence()

@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
+	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
@@ -176,14 +178,21 @@ func workHandler(database *db.DB, gate *models.Gate, r *runner.Runner, now func(
 		if r == nil {
 			return out, nil
 		}
-		ctx := req.Context()
+		ctx, account, admin := req.Context(), server.Account(req.Context()), server.Admin(req.Context())
+		own := func(j runner.Job) bool {
+			owner, err := jobAccount(ctx, database, j.Kind, j.Subject)
+			return admin || err == nil && owner == account
+		}
 		var err error
-		if gate == nil || gate.Store().Get().WebSearch != config.NoSearch {
+		if admin && (gate == nil || gate.Store().Get().WebSearch != config.NoSearch) {
 			if out.Search, err = locate.Notice(ctx, database); err != nil {
 				return workResp{}, err
 			}
 		}
 		for _, j := range r.Running() {
+			if !own(j) {
+				continue
+			}
 			item := workRunning{ID: j.ID, Kind: j.Kind, Label: label(j.Kind), Since: j.Started.UTC().Format(time.RFC3339)}
 			if item.Subject, err = subjectOf(ctx, database, j); err != nil {
 				return workResp{}, err
@@ -197,6 +206,19 @@ func workHandler(database *db.DB, gate *models.Gate, r *runner.Runner, now func(
 		queued, err := r.QueuedByKind()
 		if err != nil {
 			return workResp{}, err
+		}
+		if !admin {
+			queued = nil
+			for _, j := range r.Active() {
+				i := slices.IndexFunc(queued, func(q runner.QueuedKind) bool { return q.Kind == j.Kind })
+				switch {
+				case j.State != "queued" || !own(j):
+				case i < 0:
+					queued = append(queued, runner.QueuedKind{Kind: j.Kind, Count: 1, NotBefore: j.NotBefore})
+				default:
+					queued[i].Count++
+				}
+			}
 		}
 		pace, err := r.DonePace(now().Add(-paceWindow), paceMinJobs)
 		if err != nil {

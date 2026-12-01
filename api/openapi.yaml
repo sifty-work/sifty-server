@@ -45,6 +45,40 @@ components:
                 - challenge
                 - nonce
             type: object
+        Account:
+            properties:
+                admin:
+                    type: boolean
+                createdAt:
+                    type: string
+                disabled:
+                    type: boolean
+                email:
+                    type: string
+                id:
+                    format: int64
+                    type: integer
+                lastSignIn:
+                    type: string
+                login:
+                    type: string
+                models:
+                    type: boolean
+                requestedAt:
+                    type: string
+                you:
+                    type: boolean
+            required:
+                - id
+                - login
+                - email
+                - admin
+                - disabled
+                - models
+                - createdAt
+                - lastSignIn
+                - you
+            type: object
         Action:
             properties:
                 confirm:
@@ -208,6 +242,20 @@ components:
                     items:
                         type: string
                     type: array
+            type: object
+        Change:
+            properties:
+                disabled:
+                    oneOf:
+                        - type: boolean
+                        - type: "null"
+                models:
+                    oneOf:
+                        - type: boolean
+                        - type: "null"
+            required:
+                - disabled
+                - models
             type: object
         CheckAnswer:
             properties:
@@ -2009,6 +2057,9 @@ components:
                         - type: "null"
                 offline:
                     type: boolean
+                pendingRequests:
+                    format: int64
+                    type: integer
                 recovered:
                     items:
                         $ref: '#/components/schemas/RecoveredFile'
@@ -2025,6 +2076,7 @@ components:
                 - catalogue
                 - attention
                 - recovered
+                - pendingRequests
                 - extension_id
             type: object
         TermCount:
@@ -2193,6 +2245,15 @@ components:
             required:
                 - country
             type: object
+        accountList:
+            properties:
+                accounts:
+                    items:
+                        $ref: '#/components/schemas/Account'
+                    type: array
+            required:
+                - accounts
+            type: object
         addSourceReq:
             properties:
                 name:
@@ -2202,6 +2263,13 @@ components:
             required:
                 - name
                 - url
+            type: object
+        approveReq:
+            properties:
+                models:
+                    type: boolean
+            required:
+                - models
             type: object
         challengeResp:
             properties:
@@ -2361,6 +2429,16 @@ components:
                 - dailyLimit
                 - todayCalls
                 - preciseReading
+            type: object
+        passwordReq:
+            properties:
+                current:
+                    type: string
+                new:
+                    type: string
+            required:
+                - current
+                - new
             type: object
         pasteBody:
             properties:
@@ -2546,6 +2624,8 @@ components:
                     type: boolean
                 login:
                     type: string
+                mustChangePassword:
+                    type: boolean
             required:
                 - login
             type: object
@@ -2799,6 +2879,87 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/ProfileListResp'
                     description: OK
+    /api/admin/accounts:
+        get:
+            operationId: getApiAdminAccounts
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/accountList'
+                    description: OK
+    /api/admin/accounts/{id}:
+        delete:
+            operationId: deleteApiAdminAccountsId
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+        patch:
+            operationId: patchApiAdminAccountsId
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/Change'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+    /api/admin/accounts/{id}/reset-password:
+        post:
+            operationId: postApiAdminAccountsIdReset-password
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                additionalProperties:
+                                    type: string
+                                type: object
+                    description: OK
+    /api/admin/requests:
+        get:
+            operationId: getApiAdminRequests
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/accountList'
+                    description: OK
+    /api/admin/requests/{id}/approve:
+        post:
+            operationId: postApiAdminRequestsIdApprove
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/approveReq'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+    /api/admin/requests/{id}/decline:
+        post:
+            operationId: postApiAdminRequestsIdDecline
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/collection/start:
         post:
             operationId: postApiCollectionStart
@@ -3498,6 +3659,20 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/signedIn'
                     description: OK
+    /api/session/password:
+        put:
+            operationId: putApiSessionPassword
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/passwordReq'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/settings/file:
         get:
             operationId: getApiSettingsFile

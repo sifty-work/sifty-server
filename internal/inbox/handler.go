@@ -285,7 +285,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		return struct{}{}, err
 	})
 
-	server.Handle(mux, "DELETE /api/vacancies/{id}", logger, func(r *http.Request, _ struct{}) (DeleteVacancyResp, error) {
+	server.HandleAdmin(mux, "DELETE /api/vacancies/{id}", logger, func(r *http.Request, _ struct{}) (DeleteVacancyResp, error) {
 		profileID, err := parseProfileQuery(r)
 		if err != nil {
 			return DeleteVacancyResp{}, err

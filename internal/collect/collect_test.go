@@ -100,7 +100,7 @@ func newEnvClock(t *testing.T, now func() time.Time, offline bool) *env {
 		Version: "test", Port: 19999,
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Status:  col.StatusFunc(),
-		Session: func(*http.Request) (int64, error) { return 1, nil },
+		Session: func(*http.Request) (server.Who, error) { return server.Who{Account: 1, Admin: true}, nil },
 	}, func(mux *http.ServeMux) {
 		col.RegisterRoutes(mux)
 	})

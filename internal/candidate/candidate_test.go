@@ -48,7 +48,7 @@ func newServerWithFiles(t *testing.T, d *db.DB, filesDir string, changed ...func
 		Port:              9999,
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/me/photo"},
-		Session:           func(*http.Request) (int64, error) { return 1, nil },
+		Session:           func(*http.Request) (server.Who, error) { return server.Who{Account: 1, Admin: true}, nil },
 	}, func(mux *http.ServeMux) {
 		var notify func()
 		if len(changed) > 0 {

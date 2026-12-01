@@ -231,6 +231,10 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		ExtensionOrigin:   extensionOrigin,
 		Site:              flags.site,
 		Session:           hasSession(accounts),
+		Pending: func(ctx context.Context) (int, error) {
+			waiting, err := accounts.List(ctx, true, 0)
+			return len(waiting), err
+		},
 	}, func(mux *http.ServeMux) {
 		sourceNames := func() map[string]string {
 			cfg := store.Get()
@@ -459,7 +463,12 @@ func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, 
 	if !ok || len(r.Active("recompute_fit", analysis.Kind, analysis.ReadKind)) > 0 || now.Before(last.Updated.Add(2*time.Minute)) || gate.Ready(models.NamedTask("shortlist_check").Work) != nil {
 		return nil
 	}
-	return inbox.QueueDueChecks(ctx, database, func(kind, subject string) (int64, error) { return r.Enqueue(runner.Spec{Kind: kind, Subject: subject}) })
+	return inbox.QueueDueChecks(ctx, database, func(kind, subject string) (int64, error) {
+		if err := mayQueue(ctx, database, kind, subject); err != nil {
+			return 0, err
+		}
+		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
+	})
 }
 
 func queueDue(now time.Time, r *runner.Runner, online, start bool) {
@@ -573,7 +582,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 
 	answerer := func(vacancy int64) answer.Answerer {
 		model := gate.For(models.NamedTask("draft_answers").Work, "background", vacancy)
-		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
+		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: memberModel{model, database}}}
 	}
 	r.Register(runner.Kind{
 		Name: "classify_facts",

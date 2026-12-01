@@ -22,7 +22,7 @@ const (
 	refreshText  = "Refresh the page and try again."
 )
 
-var ChallengeBits = 20
+var ChallengeBits = 18
 
 var loginPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{3,40}$`)
 

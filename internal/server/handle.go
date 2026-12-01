@@ -20,6 +20,7 @@ type RouteInfo struct {
 	ReqType  reflect.Type
 	RespType reflect.Type
 	Raw      any
+	Admin    bool
 }
 
 var (
@@ -64,11 +65,23 @@ func SetCookie(r *http.Request, c *http.Cookie) {
 }
 
 func Handle[Req, Resp any](mux *http.ServeMux, pattern string, log *slog.Logger, fn func(*http.Request, Req) (Resp, error)) {
+	handle(mux, pattern, log, false, fn)
+}
+
+func HandleAdmin[Req, Resp any](mux *http.ServeMux, pattern string, log *slog.Logger, fn func(*http.Request, Req) (Resp, error)) {
+	handle(mux, pattern, log, true, fn)
+}
+
+func handle[Req, Resp any](mux *http.ServeMux, pattern string, log *slog.Logger, admin bool, fn func(*http.Request, Req) (Resp, error)) {
 	reqType, rspType := normType[Req](), normType[Resp]()
 	routeMu.Lock()
-	routeMap[pattern] = RouteInfo{Pattern: pattern, ReqType: reqType, RespType: rspType}
+	routeMap[pattern] = RouteInfo{Pattern: pattern, ReqType: reqType, RespType: rspType, Admin: admin}
 	routeMu.Unlock()
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if admin && !Admin(r.Context()) {
+			MapError(w, apperr.Forbidden{Message: "Only an administrator can do this."}, log)
+			return
+		}
 		req, err := decodeReq[Req](pattern, r)
 		if MapError(w, err, log) {
 			return

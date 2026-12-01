@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -766,6 +767,10 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		band.Score, band.Text = &f.Score, fmt.Sprintf("Fit %d /100", f.Score)
 	}
 	apiRow := toRow(row, t, inputs, rs)
+	actions := stageActions(stage, vd, apiRow.Company)
+	if !server.Admin(ctx) {
+		actions = slices.DeleteFunc(actions, func(a Action) bool { return a.Key == "delete" })
+	}
 	alsoOpen, history, err := companyBlock(ctx, database, t, profileID, vacancyID, row.company, inputs, rs)
 	if err != nil {
 		return VacancyView{}, err
@@ -777,7 +782,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		Sources:  sources,
 		Original: vd.url,
 		Status:   statusText(stage, row.reason, row.appliedAt, t),
-		Actions:  stageActions(stage, vd, apiRow.Company),
+		Actions:  actions,
 		Listing:  lv,
 		Band:     band,
 		Check:    cs.view(f.Open(), queue, t),

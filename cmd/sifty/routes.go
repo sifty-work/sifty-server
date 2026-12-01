@@ -74,6 +74,9 @@ func registerAllRoutes(
 		if r == nil {
 			return 0, nil
 		}
+		if err := mayQueue(context.Background(), database, s.Kind, s.Subject); err != nil {
+			return 0, err
+		}
 		id, adopted, err := r.AdoptInterrupted(s.Kind, s.Subject)
 		switch {
 		case err != nil:
@@ -114,22 +117,24 @@ func registerAllRoutes(
 	server.Handle(mux, "GET /api/version", logger, func(*http.Request, struct{}) (VersionResp, error) {
 		return VersionResp{Version: version, API: siftyapi.Sha256(), Collecting: collectActive != nil && collectActive()}, nil
 	})
-	server.Handle(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
+	server.HandleAdmin(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
 	server.Handle(mux, "GET /api/work", logger, workHandler(database, gate, r, now))
-	server.Handle(mux, "GET /api/logs", logger, logsHandler(database, r, now, logPath, heldKeys))
-	server.Handle(mux, "GET /api/models", logger, models.ModelsHandler(gate))
-	server.Handle(mux, "PATCH /api/models", logger, models.PatchModelsHandler(gate, recomputeFit))
-	server.Handle(mux, "GET /api/settings/file", logger, models.SettingsFileHandler(gate))
-	server.Handle(mux, "PUT /api/settings/file", logger, models.PutSettingsFileHandler(gate, recomputeFit))
-	server.Handle(mux, "GET /api/vacancy-page", logger, fit.VacancyPageHandler(gate.Store))
-	server.Handle(mux, "PATCH /api/vacancy-page", logger, fit.PatchVacancyPageHandler(gate.Store))
-	server.Handle(mux, "GET /api/web-search", logger, search.Handler())
-	server.Handle(mux, "PATCH /api/web-search", logger, search.PatchHandler())
-	server.Handle(mux, "GET /api/secrets", logger, models.SecretsHandler(gate))
-	server.Handle(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
-	server.Handle(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))
+	server.HandleAdmin(mux, "GET /api/logs", logger, logsHandler(database, r, now, logPath, heldKeys))
+	server.HandleAdmin(mux, "GET /api/models", logger, models.ModelsHandler(gate))
+	server.HandleAdmin(mux, "PATCH /api/models", logger, models.PatchModelsHandler(gate, recomputeFit))
+	server.HandleAdmin(mux, "GET /api/settings/file", logger, models.SettingsFileHandler(gate))
+	server.HandleAdmin(mux, "PUT /api/settings/file", logger, models.PutSettingsFileHandler(gate, recomputeFit))
+	server.HandleAdmin(mux, "GET /api/vacancy-page", logger, fit.VacancyPageHandler(gate.Store))
+	server.HandleAdmin(mux, "PATCH /api/vacancy-page", logger, fit.PatchVacancyPageHandler(gate.Store))
+	server.HandleAdmin(mux, "GET /api/web-search", logger, search.Handler())
+	server.HandleAdmin(mux, "PATCH /api/web-search", logger, search.PatchHandler())
+	server.HandleAdmin(mux, "GET /api/secrets", logger, models.SecretsHandler(gate))
+	server.HandleAdmin(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
+	server.HandleAdmin(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page)
-	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model { return source.For(kind, class, vacancy...) }, answerData{database}, vacancyCatalogue{database}, now)
+	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
+		return memberModel{source.For(kind, class, vacancy...), database}
+	}, answerData{database}, vacancyCatalogue{database}, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database, server.Account(r.Context()))
@@ -146,5 +151,6 @@ func registerAllRoutes(
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
 	registerSession(mux, logger, accounts, site)
+	registerAdmin(mux, logger, accounts, filesDir)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
 }

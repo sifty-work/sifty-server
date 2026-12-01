@@ -44,7 +44,7 @@ var pathParam = regexp.MustCompile(`\{(id|form)\}`)
 
 var withoutPersonalID = strings.Fields(`DELETE_/api/me/photo DELETE_/api/secrets/{name} DELETE_/api/session DELETE_/api/sources PATCH_/api/me PATCH_/api/models
 	PATCH_/api/sources PATCH_/api/vacancy-page PATCH_/api/web-search POST_/api/access-requests POST_/api/collection/start POST_/api/documents POST_/api/extension/fill POST_/api/facts/classify
-	POST_/api/me/skills POST_/api/profiles POST_/api/providers/{name}/check POST_/api/qa POST_/api/session POST_/api/sources PUT_/api/me/photo PUT_/api/secrets/{name}
+	POST_/api/me/skills POST_/api/profiles POST_/api/providers/{name}/check POST_/api/qa POST_/api/session POST_/api/sources PUT_/api/me/photo PUT_/api/secrets/{name} PUT_/api/session/password
 	PUT_/api/settings/file PUT_/api/sources/schedule`)
 
 func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
@@ -115,7 +115,7 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 	callAs(t, base, grace, "GET", "/api/profiles", nil)
 	d.Exec(`UPDATE profile SET data='{"name":"Default","targetRoles":["Backend Engineer"]}' WHERE account=2`)
 	before := dump()
-	ids := map[string]string{"documents": "7", "proposals": "7", "qa": "7", "said": "7", "exclusions": "7", "profiles": "1", "active-profile": "1", "vacancies": fmt.Sprint(vacancy), "extension": fmt.Sprint(vacancy)}
+	ids := map[string]string{"documents": "7", "proposals": "7", "qa": "7", "said": "7", "exclusions": "7", "admin": "7", "profiles": "1", "active-profile": "1", "vacancies": fmt.Sprint(vacancy), "extension": fmt.Sprint(vacancy)}
 
 	page := fmt.Sprintf("/api/vacancies/%d/application", vacancy)
 	if text, status := callAs(t, base, grace, "GET", page, nil); status != 200 || strings.Contains(text, "ada-marker") || !strings.Contains(text, `"fields":[]`) {

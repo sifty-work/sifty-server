@@ -61,7 +61,8 @@ type StatusResp struct {
 	Models     *models.ModelsStatus `json:"models,omitempty"`
 	Recovered  []RecoveredFile      `json:"recovered"`
 
-	ExtensionID string `json:"extension_id"`
+	PendingRequests int    `json:"pendingRequests"`
+	ExtensionID     string `json:"extension_id"`
 }
 
 const (
@@ -89,18 +90,29 @@ type Options struct {
 	Recovered         []RecoveredFile
 	ExtensionOrigin   string
 	Site              string
-	Session           func(*http.Request) (int64, error)
+	Session           func(*http.Request) (Who, error)
+	Pending           func(context.Context) (int, error)
 }
 
-type accountKey struct{}
-
-func Account(ctx context.Context) int64 {
-	id, _ := ctx.Value(accountKey{}).(int64)
-	return id
+type Who struct {
+	Account   int64
+	Admin     bool
+	Temporary bool
 }
+
+type whoKey struct{}
+
+func who(ctx context.Context) Who {
+	w, _ := ctx.Value(whoKey{}).(Who)
+	return w
+}
+
+func Account(ctx context.Context) int64 { return who(ctx).Account }
+
+func Admin(ctx context.Context) bool { return who(ctx).Admin }
 
 func WithAccount(ctx context.Context, id int64) context.Context {
-	return context.WithValue(ctx, accountKey{}, id)
+	return context.WithValue(ctx, whoKey{}, Who{Account: id})
 }
 
 func New(opts Options, routes func(*http.ServeMux)) http.Handler {
@@ -119,7 +131,11 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 		if opts.ModelsStatus != nil {
 			resp.Models = opts.ModelsStatus()
 		}
-		return resp, nil
+		var err error
+		if opts.Pending != nil && Admin(r.Context()) {
+			resp.PendingRequests, err = opts.Pending(r.Context())
+		}
+		return resp, err
 	})
 
 	if routes != nil {
@@ -163,19 +179,23 @@ func chain(h http.Handler, opts Options) http.Handler {
 		}
 
 		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !openRoutes[r.Method+" "+p] {
-			var account int64
+			var session Who
 			var err error
 			if opts.Session != nil {
-				account, err = opts.Session(r)
+				session, err = opts.Session(r)
 			}
 			if MapError(w, err, opts.Logger) {
 				return
 			}
-			if account == 0 {
+			if session.Account == 0 {
 				writeError(w, http.StatusUnauthorized, "Sign in to Sifty.")
 				return
 			}
-			r = r.WithContext(WithAccount(r.Context(), account))
+			if session.Temporary && r.Method+" "+p != "PUT /api/session/password" {
+				writeError(w, http.StatusForbidden, "Change your temporary password first.")
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), whoKey{}, session))
 		}
 
 		isBinaryUpload := isMutating(r.Method) && uploadSet[r.URL.Path]
@@ -304,6 +324,8 @@ func MapError(w http.ResponseWriter, err error, logger *slog.Logger) bool {
 		writeError(w, http.StatusNotFound, e.Message)
 	case apperr.Conflict:
 		writeError(w, http.StatusConflict, e.Message)
+	case apperr.Forbidden:
+		writeError(w, http.StatusForbidden, e.Message)
 	case apperr.Busy:
 		writeError(w, http.StatusLocked, e.Message)
 	case apperr.Unauthorized:

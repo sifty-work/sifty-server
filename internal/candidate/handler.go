@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -677,7 +678,10 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 			return DocumentItem{}, fmt.Errorf("candidate: set analysing: %w", err)
 		}
 		if enqueue != nil {
-			enqueue("analyze_document", strconv.FormatInt(id, 10))
+			if _, err := enqueue("analyze_document", strconv.FormatInt(id, 10)); errors.As(err, new(apperr.Forbidden)) {
+				updateDocumentState(ctx, database, id, row.State, row.StateReason)
+				return DocumentItem{}, err
+			}
 		}
 		row, err = loadDocumentRow(ctx, database, account, id)
 		if err != nil {

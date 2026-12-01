@@ -29,3 +29,11 @@ type TooManyRequests struct {
 }
 
 func (e TooManyRequests) Error() string { return e.Message }
+
+type Forbidden struct{ Message string }
+
+func (e Forbidden) Error() string { return e.Message }
+
+func (e Forbidden) Sentence() string { return e.Message }
+
+func (e Forbidden) Final() bool { return true }

@@ -70,6 +70,10 @@ const reviseNothing = "The model changed nothing. Try again."
 
 func refused(logger *slog.Logger, what string, vacancy int64, fallback string, err error) error {
 	var explained runner.Explained
+	var forbidden apperr.Forbidden
+	if errors.As(err, &forbidden) {
+		return forbidden
+	}
 	if errors.As(err, &explained) {
 		return apperr.Invalid{Message: explained.Sentence()}
 	}

@@ -145,7 +145,7 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		return c.buildSourcesResp(), nil
 	})
 
-	server.Handle(mux, "POST /api/sources", c.log, func(r *http.Request, req addSourceReq) (SourcesResp, error) {
+	server.HandleAdmin(mux, "POST /api/sources", c.log, func(r *http.Request, req addSourceReq) (SourcesResp, error) {
 		return c.updateSources(func(cfg *config.Config) error {
 			cfg.Sources = append(cfg.Sources, config.SourceConfig{
 				Name:    req.Name,
@@ -156,7 +156,7 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		})
 	})
 
-	server.Handle(mux, "PATCH /api/sources", c.log, func(r *http.Request, req toggleSourceReq) (SourcesResp, error) {
+	server.HandleAdmin(mux, "PATCH /api/sources", c.log, func(r *http.Request, req toggleSourceReq) (SourcesResp, error) {
 		return c.updateSources(func(cfg *config.Config) error {
 			for i := range cfg.Sources {
 				key, _ := config.SourceKey(cfg.Sources[i].URL)
@@ -169,7 +169,7 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		})
 	})
 
-	server.Handle(mux, "DELETE /api/sources", c.log, func(r *http.Request, req removeSourceReq) (SourcesResp, error) {
+	server.HandleAdmin(mux, "DELETE /api/sources", c.log, func(r *http.Request, req removeSourceReq) (SourcesResp, error) {
 		return c.updateSources(func(cfg *config.Config) error {
 			for i, s := range cfg.Sources {
 				key, _ := config.SourceKey(s.URL)
@@ -182,7 +182,7 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		})
 	})
 
-	server.Handle(mux, "PUT /api/sources/schedule", c.log, func(r *http.Request, req scheduleReq) (SourcesResp, error) {
+	server.HandleAdmin(mux, "PUT /api/sources/schedule", c.log, func(r *http.Request, req scheduleReq) (SourcesResp, error) {
 		d, err := time.ParseDuration(req.Interval)
 		if err != nil {
 			return SourcesResp{}, apperr.Invalid{Message: config.IntervalRefusal}
@@ -199,7 +199,7 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		})
 	})
 
-	server.Handle(mux, "POST /api/collection/start", c.log, func(r *http.Request, req collectReq) (server.StatusExtra, error) {
+	server.HandleAdmin(mux, "POST /api/collection/start", c.log, func(r *http.Request, req collectReq) (server.StatusExtra, error) {
 		if req.Force || c.scheduled(r.Context(), c.now()) {
 			c.runner.Enqueue(runner.Spec{Kind: "collect"})
 		}
