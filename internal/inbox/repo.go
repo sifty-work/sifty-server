@@ -31,8 +31,11 @@ type repoRow struct {
 	appliedAt      string
 	appliedName    string
 	expiresAt      string
+	unlisted       bool
 	fit            fit.Stored
 }
+
+const unlistedSQL = `COALESCE((SELECT MIN(missed)>=2 FROM vacancy_source WHERE vacancy_id=v.id),0)`
 
 const unreadSQL = `NOT EXISTS (SELECT 1 FROM vacancy_seen s WHERE s.vacancy=v.id AND s.account=?)`
 
@@ -42,7 +45,7 @@ const listCols = `v.id, v.company, v.title, v.location, v.published_at, v.publis
     ` + unreadSQL + ` AS unread, COALESCE(d.reason,'') AS reason,
     (SELECT applied_at ` + ownApplication + `),
     (SELECT profile_name ` + ownApplication + `),
-    v.expires_at, ` + fit.Columns
+    v.expires_at, ` + unlistedSQL + `, ` + fit.Columns
 
 func accountArgs(ctx context.Context) []any {
 	account := server.Account(ctx)
@@ -350,7 +353,7 @@ func scanListRows(stage string, sqlRows *sql.Rows) ([]repoRow, error) {
 			&row.id, &row.company, &row.title, &row.location,
 			&row.publishedAt, &row.publishedBasis,
 			&unread, &row.reason,
-			&appliedAt, &appliedName, &row.expiresAt}, row.fit.Dest()...)
+			&appliedAt, &appliedName, &row.expiresAt, &row.unlisted}, row.fit.Dest()...)
 		if stage == "" {
 			dest = append(dest, &row.stage)
 		}
@@ -388,7 +391,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason,
 		       (SELECT applied_at `+ownApplication+`),
 		       (SELECT profile_name `+ownApplication+`),
-		       v.expires_at,
+		       v.expires_at, `+unlistedSQL+`,
 		       v.url, v.apply_url, v.text_state, v.body,
 		       `+fit.Columns+`
 		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
@@ -398,7 +401,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		&row.id, &row.company, &row.title, &row.location, &row.publishedAt, &row.publishedBasis,
 		&unread, &row.reason,
 		&appliedAt, &appliedName,
-		&row.expiresAt,
+		&row.expiresAt, &row.unlisted,
 		&vd.url, &vd.applyURL, &vd.textState, &vd.body}, row.fit.Dest()...)...)
 	if err == sql.ErrNoRows {
 		return "", repoRow{}, viewData{}, apperr.NotFound{Message: "Role not found."}

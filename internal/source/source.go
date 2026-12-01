@@ -130,6 +130,15 @@ func For(u *url.URL) (Module, Site) {
 	return srcGeneric, s
 }
 
+func ListsWhole(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	mod, _ := For(u)
+	return slices.Contains([]string{"greenhouse", "lever", "ashby", "a16z", "paradigm"}, mod.Name())
+}
+
 func GroupKey(u *url.URL) string {
 	mod, _ := For(u)
 	if g, ok := mod.(Grouper); ok {

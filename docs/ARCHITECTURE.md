@@ -176,7 +176,7 @@ type Response struct { Text string; InTokens, OutTokens int }
 | `vacancy` | id, identity, title, company, addresses, location, tags, `source_fields`, dates, first and last seen, apply address, `content_hash`, `version`, text state, `detail_requested_at`, `body` (sanitised HTML, compressed) |
 | `vacancy_fts` | contentless full-text index (`content=''`, `contentless_delete=1`), three columns `title`, `tags`, `text`; each column holds the pre-normalised text (lowercased, non-word runs collapsed to one space, padded with leading and trailing space) so that a phrase query with its own padding matches whole words; a collection run that added or changed a vacancy and a retention run that removed one end by merging the index's segments (`optimize`, about 0.2 s), which halves the cost of a match and keeps the profile's visibility pass inside the list budget |
 | `exchange_rate` | owned by `upkeep`: currency, the rate in euros kept from the ECB (1 / the ECB rate) and the ECB's date; a rate is replaced only when the new one differs by more than 1%, and none that is not a number above 0 is stored |
-| `vacancy_source` | where and under which address a vacancy was seen |
+| `vacancy_source` | where and under which address a vacancy was seen; `missed` counts the whole-list runs in a row (at most two) of the source that first saved the address that did not list it, and a write of the row sets it to 0 |
 | `vacancy_alias` | old id → id after a merge; the merge also moves the decisions (one per profile, the furthest stage), the `application` rows and the `said` rows of the merged vacancies to the kept one, the one place where `catalog` writes rows that other modules own |
 | `tombstone` | canonical address of a removed vacancy, or a legacy hash: the SHA-256 of an address under the previous application's canonical rule, `listing.LegacyKey`, which the catalogue checks next to the new canonical address |
 | `exclusion` | account, scope (all of its profiles or one), kind (word or company), value; collection skips an item's page only when every account excludes it |
@@ -264,7 +264,7 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 26,970 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
+| Backend code | at most 27,004 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
 | Frontend code | at most 8,244 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |

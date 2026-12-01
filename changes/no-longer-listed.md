@@ -1,0 +1,1 @@
+- A vacancy that its job board stopped listing for two collection runs in a row is marked as no longer listed in the list and in the vacancy; the web client shows the mark in a later release.

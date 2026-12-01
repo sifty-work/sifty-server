@@ -62,6 +62,7 @@ type Row struct {
 	Reason       string  `json:"reason,omitempty"`
 	Applied      string  `json:"applied,omitempty"`
 	Expired      bool    `json:"expired,omitempty"`
+	Unlisted     bool    `json:"unlisted,omitempty"`
 	Fit          FitMark `json:"fit"`
 }
 
@@ -178,6 +179,7 @@ func toRow(rr repoRow, now time.Time, inputs int64, analysisSet map[int64]bool) 
 		Reason:       rr.reason,
 		Applied:      appliedText(rr.appliedAt, rr.appliedName, rr.stage, now),
 		Expired:      rr.expiresAt != "" && rr.expiresAt <= nowStr,
+		Unlisted:     rr.unlisted,
 		Fit:          fitMark(rr.fit, inputs, rr.id, analysisSet),
 	}
 }

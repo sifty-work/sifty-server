@@ -1,0 +1,1 @@
+ALTER TABLE vacancy_source ADD COLUMN missed INTEGER NOT NULL DEFAULT 0;

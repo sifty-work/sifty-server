@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -364,7 +366,7 @@ func loadVacancy(ctx context.Context, tx *sql.Tx, id int64) (vacancyRow, error) 
 func saveSource(ctx context.Context, tx *sql.Tx, vacancyID int64, src, u, seenAt string) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO vacancy_source (vacancy_id, source, url, seen_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT(url) DO UPDATE SET seen_at = excluded.seen_at`,
+		ON CONFLICT(url) DO UPDATE SET seen_at = excluded.seen_at, missed = 0`,
 		vacancyID, src, u, seenAt)
 	return err
 }
@@ -822,4 +824,14 @@ func pickEarlier(a, b string) string {
 		return b
 	}
 	return a
+}
+
+func (c *Catalog) MarkMissed(ctx context.Context, sources []string, listed map[string]bool) error {
+	srcs, _ := json.Marshal(sources)
+	seen, _ := json.Marshal(slices.Collect(maps.Keys(listed)))
+	if _, err := c.db.ExecContext(ctx, `UPDATE vacancy_source SET missed = missed + 1 WHERE missed < 2
+		AND source IN (SELECT value FROM json_each(?)) AND url NOT IN (SELECT value FROM json_each(?))`, string(srcs), string(seen)); err != nil {
+		return fmt.Errorf("catalog: mark missed: %w", err)
+	}
+	return nil
 }

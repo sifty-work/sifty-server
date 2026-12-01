@@ -87,6 +87,7 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 	seenURLs := make(map[string]bool)
 	var mu sync.Mutex
 	var doneCount, failedCount, changed int
+	var wholeRead []string
 
 	var wg sync.WaitGroup
 	for _, g := range groups {
@@ -199,6 +200,12 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 					c.log.Debug("collect: source failed", "key", key, "error", listErr)
 				}
 
+				if listErr == nil && source.ListsWhole(s.URL) {
+					mu.Lock()
+					wholeRead = append(wholeRead, key)
+					mu.Unlock()
+				}
+
 				runStatus, errText := sourceRunStatus(listErr, len(postings))
 				c.writeSourceRun(j.ID, key, srcStarted, c.now(), runStatus, errText,
 					len(postings), cntNew, cntUpdated, cntUnchanged, cntExcluded, cntRemoved, cntRefused)
@@ -215,6 +222,12 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 		}()
 	}
 	wg.Wait()
+
+	if ctx.Err() == nil && len(wholeRead) > 0 {
+		if err := c.catalog.MarkMissed(ctx, wholeRead, seenURLs); err != nil {
+			c.log.Warn("collect: mark missed", "error", err)
+		}
+	}
 
 	if changed > 0 {
 		if err := c.catalog.OptimizeIndex(ctx); err != nil {

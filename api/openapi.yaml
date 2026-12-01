@@ -1812,6 +1812,8 @@ components:
                     type: string
                 title:
                     type: string
+                unlisted:
+                    type: boolean
                 unread:
                     type: boolean
             required:
@@ -2201,6 +2203,8 @@ components:
                     type: string
                 title:
                     type: string
+                unlisted:
+                    type: boolean
                 unread:
                     type: boolean
             required:
