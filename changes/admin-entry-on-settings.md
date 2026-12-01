@@ -1,0 +1,2 @@
+- The number of waiting access requests is on the Settings button, which opens them; the menu under the login no longer has an Accounts item.
+- Each row of Settings › Administration › Accounts names its "Mac Mini model" switch.
