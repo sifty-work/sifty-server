@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.32.0
+
+- Requests for access and the administrator's pages: Request access under the sign-in form, Settings › Administration with Requests and Accounts, the count of waiting requests on the menu under the login, setting a new password after a temporary one, and Change password in that menu.
+
 ## 0.31.0
 
 - Each account has its own application forms, answers and their versions, read marks and background drafting; another account's vacancy page, lists and extension never show them.
