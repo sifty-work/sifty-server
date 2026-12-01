@@ -56,7 +56,7 @@ Each account has one list of exclusions, managed in Settings › Exclusions: one
 
 **When a vacancy leaves the open list** — moved to another stage, deleted, or hidden by blocking its company — the selection moves to the next vacancy below it, or to the one above when it was the last.
 
-**The working area always shows a vacancy while the list holds one.** On start, and whenever the list changes stage, profile, query or filters and no vacancy is open, the first vacancy of the list opens by itself; opening it this way does not mark it read, since the user did not choose it. When the list holds nothing, the working area reads "No roles" and "This stage has no visible roles. Change stage or filters, or collect jobs in Sources."; while the list is loading, and while the server does not answer, it shows nothing.
+**The working area always shows a vacancy while the list holds one.** On start, and whenever the list changes stage, profile, query or filters and no vacancy is open, the first vacancy of the list opens by itself; opening it this way does not mark it read, since the user did not choose it. While the next vacancy loads, the previous one stays in the working area, dimmed after a moment, and its buttons and action keys do nothing until the next one is shown. When the list holds nothing, the working area reads "No roles" and "This stage has no visible roles. Change stage or filters, or collect jobs in Sources."; while the list is loading, and while the server does not answer, it shows nothing.
 
 **Empty states:**
 
