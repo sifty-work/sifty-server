@@ -1,2 +1,0 @@
-- The sign-in page fits a phone's width with 16 px at each side, and its spacing and the darkening behind the form follow the design.
-- A vacancy no longer on the site is marked in the list in the olive the logo starts with, and on its page in bright red; Show delisted stands level with the Published choices.

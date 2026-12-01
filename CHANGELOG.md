@@ -2,6 +2,11 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.36.0
+
+- The sign-in page fits a phone's width with 16 px at each side, and its spacing and the darkening behind the form follow the design.
+- A vacancy no longer on the site is marked in the list in the olive the logo starts with, and on its page in bright red; Show delisted stands level with the Published choices.
+
 ## 0.35.0
 
 - A vacancy its source no longer lists shows its publication line in dark red with "No longer on the site", a paler overview and a disabled Select, and Inbox and Shortlist hide it unless the switch "Show delisted" is on; Archive's Applied and Dismissed switch stands in the list's toolbar.
