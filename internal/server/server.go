@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -154,6 +155,8 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 
 var openRoutes = map[string]bool{"GET /api/version": true, "GET /api/access/challenge": true, "POST /api/access-requests": true}
 
+var oauthRoute = regexp.MustCompile(`^GET /api/oauth/[a-z]+/(start|callback)$`)
+
 func chain(h http.Handler, opts Options) http.Handler {
 	uploadSet := make(map[string]bool, len(opts.BinaryUploadPaths))
 	for _, p := range opts.BinaryUploadPaths {
@@ -178,7 +181,7 @@ func chain(h http.Handler, opts Options) http.Handler {
 			return
 		}
 
-		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !openRoutes[r.Method+" "+p] {
+		if p := path.Clean(r.URL.Path); strings.HasPrefix(p, "/api/") && p != "/api/session" && !openRoutes[r.Method+" "+p] && !oauthRoute.MatchString(r.Method+" "+p) {
 			var session Who
 			var err error
 			if opts.Session != nil {

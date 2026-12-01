@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"math/big"
 	"net/mail"
@@ -20,6 +21,8 @@ const (
 	challengeMin = 3 * time.Second
 	challengeMax = 10 * time.Minute
 	refreshText  = "Refresh the page and try again."
+	closedText   = "Requests are closed for now. Try again later."
+	limitText    = "Too many requests from your network. Try again tomorrow."
 )
 
 var ChallengeBits = 18
@@ -35,20 +38,20 @@ type AccessRequest struct {
 	Nonce     string `json:"nonce"`
 }
 
-func (s *Store) sign(payload string) string {
+func (s *Store) sign(prefix, payload string) string {
 	m := hmac.New(sha256.New, s.key)
-	m.Write([]byte(payload))
+	m.Write([]byte(prefix + payload))
 	return hex.EncodeToString(m.Sum(nil))
 }
 
 func (s *Store) Challenge() string {
 	payload := strconv.FormatInt(s.now().UnixNano(), 10)
-	return payload + "." + s.sign(payload)
+	return payload + "." + s.sign("challenge:", payload)
 }
 
 func (s *Store) issued(challenge string) (time.Time, bool) {
 	payload, signature, ok := strings.Cut(challenge, ".")
-	if !ok || !hmac.Equal([]byte(signature), []byte(s.sign(payload))) {
+	if !ok || !hmac.Equal([]byte(signature), []byte(s.sign("challenge:", payload))) {
 		return time.Time{}, false
 	}
 	n, err := strconv.ParseInt(payload, 10, 64)
@@ -108,6 +111,16 @@ func (s *Store) Request(ctx context.Context, in AccessRequest, address string) e
 	if err != nil {
 		return err
 	}
+	return s.enrol(ctx, in.Login, hash, parsed.Address, address, false, func(*sql.Tx, int64) error {
+		if !s.spend(in.Challenge, issued, now, true) {
+			return apperr.Invalid{Message: refreshText}
+		}
+		return nil
+	})
+}
+
+func (s *Store) enrol(ctx context.Context, login, hash, email, address string, unique bool, after func(*sql.Tx, int64) error) error {
+	now := s.now()
 	own, network := networkOf(address)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -115,22 +128,36 @@ func (s *Store) Request(ctx context.Context, in AccessRequest, address string) e
 	}
 	defer tx.Rollback()
 	since := stamp(now.Add(-24 * time.Hour))
-	var waiting, fromAddress, fromNetwork, taken int
-	err = tx.QueryRowContext(ctx, `SELECT total(state = 'pending'), total(address = ? AND requested_at > ?), total(network = ? AND requested_at > ?), total(login = ?) FROM account`,
-		own, since, network, since, in.Login).Scan(&waiting, &fromAddress, &fromNetwork, &taken)
+	var waiting, fromAddress, fromNetwork int
+	err = tx.QueryRowContext(ctx, `SELECT total(state = 'pending'), total(address = ? AND requested_at > ?), total(network = ? AND requested_at > ?) FROM account`,
+		own, since, network, since).Scan(&waiting, &fromAddress, &fromNetwork)
+	var taken bool
+	base := login
+	for n := 1; err == nil; n++ {
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM account WHERE login = ?)`, login).Scan(&taken)
+		if !taken || !unique {
+			break
+		}
+		login = base + strconv.Itoa(n)
+	}
 	switch {
 	case err != nil:
 		return err
 	case waiting >= 20:
-		return apperr.Busy{Message: "Requests are closed for now. Try again later."}
+		return apperr.Busy{Message: closedText}
 	case fromAddress >= 3 || fromNetwork >= 10:
-		return apperr.TooManyRequests{Message: "Too many requests from your network. Try again tomorrow.", RetryAfter: 24 * 3600}
-	case taken > 0:
+		return apperr.TooManyRequests{Message: limitText, RetryAfter: 24 * 3600}
+	case taken:
 		return apperr.Conflict{Message: "This login is taken."}
-	case !s.spend(in.Challenge, issued, now, true):
-		return apperr.Invalid{Message: refreshText}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state, email, requested_at, address, network) VALUES (?, ?, ?, 'member', 'pending', ?, ?, ?, ?)`, in.Login, hash, stamp(now), parsed.Address, stamp(now), own, network)
+	res, err := tx.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state, email, requested_at, address, network) VALUES (?, ?, ?, 'member', 'pending', ?, ?, ?, ?)`, login, hash, stamp(now), email, stamp(now), own, network)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err == nil {
+		err = after(tx, id)
+	}
 	if err != nil {
 		return err
 	}

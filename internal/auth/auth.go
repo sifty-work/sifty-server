@@ -47,6 +47,9 @@ type Store struct {
 	failed map[string]*streak
 	key    []byte
 	used   map[string]time.Time
+
+	site      string
+	providers []Provider
 }
 
 func New(database *db.DB, now func() time.Time) *Store {
@@ -138,6 +141,9 @@ func (s *Store) SignIn(ctx context.Context, login, password, address string) (st
 		stored = unknownHash
 	} else if err != nil {
 		return "", err
+	}
+	if stored == noPassword {
+		stored, id = unknownHash, 0
 	}
 	correct := checkPassword(stored, password) && id != 0
 	if correct && state == "pending" {

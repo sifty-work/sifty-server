@@ -2229,12 +2229,21 @@ components:
                     type: string
                 collecting:
                     type: boolean
+                signIn:
+                    items:
+                        type: string
+                    type: array
+                signInMessages:
+                    additionalProperties:
+                        type: string
+                    type: object
                 version:
                     type: string
             required:
                 - version
                 - api
                 - collecting
+                - signIn
             type: object
         WorkAuthorization:
             properties:
@@ -2622,12 +2631,20 @@ components:
             properties:
                 admin:
                     type: boolean
+                hasPassword:
+                    type: boolean
+                identities:
+                    items:
+                        type: string
+                    type: array
                 login:
                     type: string
                 mustChangePassword:
                     type: boolean
             required:
                 - login
+                - hasPassword
+                - identities
             type: object
         toggleSourceReq:
             properties:
@@ -3349,6 +3366,22 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/modelsResp'
                     description: OK
+    /api/oauth/{provider}/callback:
+        get:
+            operationId: getApiOauthProviderCallback
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+    /api/oauth/{provider}/start:
+        get:
+            operationId: getApiOauthProviderStart
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/profiles:
         get:
             operationId: getApiProfiles
@@ -3659,6 +3692,14 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/signedIn'
                     description: OK
+    /api/session/identities/{provider}:
+        delete:
+            operationId: deleteApiSessionIdentitiesProvider
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/session/password:
         put:
             operationId: putApiSessionPassword

@@ -41,6 +41,10 @@ func TestEveryAPIRouteRefusesARequestWithoutASession(t *testing.T) {
 			if status, body := send(method, path); status == 401 {
 				t.Errorf("%s without a session = %d %s, want an answer", route.Pattern, status, body)
 			}
+		case strings.HasPrefix(route.Pattern, "GET /api/oauth/"):
+			if status, body := send(method, strings.Replace(pattern, "{provider}", "google", 1)); status == 401 {
+				t.Errorf("%s without a session = %d %s, want an answer", route.Pattern, status, body)
+			}
 		case route.Pattern == "GET /api/version":
 			if status, _ := send(method, path); status != 200 {
 				t.Errorf("%s without a session = %d, want 200", route.Pattern, status)

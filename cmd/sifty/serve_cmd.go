@@ -217,6 +217,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 
 	accounts := auth.New(database, serveClock)
+	accounts.Offer(flags.site, offered(flags.site, secrets))
 	handler := server.New(server.Options{
 		Version:           version,
 		Port:              port,

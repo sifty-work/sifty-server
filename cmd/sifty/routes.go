@@ -29,6 +29,9 @@ type VersionResp struct {
 	Version    string `json:"version"`
 	API        string `json:"api"`
 	Collecting bool   `json:"collecting"`
+
+	SignIn         []string          `json:"signIn"`
+	SignInMessages map[string]string `json:"signInMessages,omitempty"`
 }
 
 type classifyFactsResp struct {
@@ -115,7 +118,11 @@ func registerAllRoutes(
 		return id, err
 	}
 	server.Handle(mux, "GET /api/version", logger, func(*http.Request, struct{}) (VersionResp, error) {
-		return VersionResp{Version: version, API: siftyapi.Sha256(), Collecting: collectActive != nil && collectActive()}, nil
+		resp := VersionResp{Version: version, API: siftyapi.Sha256(), Collecting: collectActive != nil && collectActive(), SignIn: accounts.Providers()}
+		if len(resp.SignIn) > 0 {
+			resp.SignInMessages = auth.Messages
+		}
+		return resp, nil
 	})
 	server.HandleAdmin(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
 	server.Handle(mux, "GET /api/work", logger, workHandler(database, gate, r, now))
@@ -151,6 +158,7 @@ func registerAllRoutes(
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
 	registerSession(mux, logger, accounts, site)
+	registerOAuth(mux, logger, accounts, site)
 	registerAdmin(mux, logger, accounts, filesDir)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
 }

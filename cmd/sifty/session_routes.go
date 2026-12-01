@@ -14,6 +14,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
+	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -27,9 +28,11 @@ type signInReq struct {
 }
 
 type signedIn struct {
-	Login              string `json:"login"`
-	Admin              bool   `json:"admin,omitempty"`
-	MustChangePassword bool   `json:"mustChangePassword,omitempty"`
+	Login              string   `json:"login"`
+	Admin              bool     `json:"admin,omitempty"`
+	MustChangePassword bool     `json:"mustChangePassword,omitempty"`
+	HasPassword        bool     `json:"hasPassword"`
+	Identities         []string `json:"identities"`
 }
 
 type passwordReq struct {
@@ -89,11 +92,18 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 			return signedIn{}, err
 		}
 		server.SetCookie(r, sessionCookieFor(r, site, token, cookieLife))
-		return signedIn{Login: req.Login}, nil
+		return signedIn{Login: req.Login, HasPassword: true}, nil
 	})
 	server.Handle(mux, "GET /api/session", logger, func(r *http.Request, _ struct{}) (signedIn, error) {
 		who, login, err := accounts.Session(r.Context(), tokenOf(r))
-		return signedIn{Login: login, Admin: who.Admin, MustChangePassword: who.Temporary}, err
+		if err != nil {
+			return signedIn{}, err
+		}
+		identities, hasPassword, err := accounts.Identities(r.Context(), who.Account)
+		return signedIn{Login: login, Admin: who.Admin, MustChangePassword: who.Temporary, HasPassword: hasPassword, Identities: identities}, err
+	})
+	server.Handle(mux, "DELETE /api/session/identities/{provider}", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
+		return struct{}{}, accounts.Disconnect(r.Context(), server.Account(r.Context()), r.PathValue("provider"))
 	})
 	server.Handle(mux, "PUT /api/session/password", logger, func(r *http.Request, req passwordReq) (struct{}, error) {
 		token, err := accounts.ChangePassword(r.Context(), server.Account(r.Context()), req.Current, req.New, clientAddress(r, site))
@@ -111,6 +121,64 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 	server.Handle(mux, "DELETE /api/session", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
 		server.SetCookie(r, sessionCookieFor(r, site, "", -time.Second))
 		return struct{}{}, accounts.SignOut(r.Context(), tokenOf(r))
+	})
+}
+
+var providerAddresses = []auth.Provider{
+	{Name: "google", Auth: "https://accounts.google.com/o/oauth2/v2/auth", Token: "https://oauth2.googleapis.com/token", User: "https://openidconnect.googleapis.com/v1/userinfo", Scopes: []string{"openid", "email"}, PKCE: true},
+	{Name: "github", Auth: "https://github.com/login/oauth/authorize", Token: "https://github.com/login/oauth/access_token", User: "https://api.github.com/user", Emails: "https://api.github.com/user/emails", Scopes: []string{"user:email"}},
+}
+
+func offered(site string, secrets *models.Secrets) []auth.Provider {
+	var out []auth.Provider
+	for _, p := range providerAddresses {
+		prefix := strings.ToUpper(p.Name) + "_CLIENT_"
+		p.ID, p.Secret = secrets.Get(prefix+"ID"), secrets.Get(prefix+"SECRET")
+		if site != "" && p.ID != "" && p.Secret != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func oauthCookie(value string, life int) *http.Cookie {
+	return &http.Cookie{Name: "sifty_oauth", Value: value, Path: "/api/oauth/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: life}
+}
+
+func registerOAuth(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, site string) {
+	server.HandleRaw(mux, "GET /api/oauth/{provider}/start", nil, func(w http.ResponseWriter, r *http.Request) {
+		var who server.Who
+		var err error
+		if r.URL.Query().Get("link") == "1" {
+			if who, err = hasSession(accounts)(r); err == nil && (who.Account == 0 || who.Temporary) {
+				err = apperr.Unauthorized{Message: "Sign in to Sifty."}
+			}
+		}
+		var target, nonce string
+		if err == nil {
+			target, nonce, err = accounts.Begin(r.PathValue("provider"), who.Account)
+		}
+		if server.MapError(w, err, logger) {
+			return
+		}
+		http.SetCookie(w, oauthCookie(nonce, 600))
+		http.Redirect(w, r, target, http.StatusFound)
+	})
+	server.HandleRaw(mux, "GET /api/oauth/{provider}/callback", nil, func(w http.ResponseWriter, r *http.Request) {
+		var nonce string
+		if c, err := r.Cookie("sifty_oauth"); err == nil {
+			nonce = c.Value
+		}
+		http.SetCookie(w, oauthCookie("", -1))
+		q := r.URL.Query()
+		token, to, err := accounts.Finish(r.Context(), r.PathValue("provider"), q.Get("state"), nonce, q.Get("code"), q.Get("error") != "", clientAddress(r, site))
+		if err != nil {
+			logger.Warn("provider sign-in failed", "provider", r.PathValue("provider"), "err", err)
+		}
+		if token != "" {
+			http.SetCookie(w, sessionCookieFor(r, site, token, cookieLife))
+		}
+		http.Redirect(w, r, to, http.StatusFound)
 	})
 }
 
