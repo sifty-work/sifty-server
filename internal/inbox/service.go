@@ -497,7 +497,7 @@ func appliedText(appliedAt, profileName, stage string, now time.Time) string {
 	return "Applied " + date + " from " + profileName
 }
 
-func emptyText(rowCount int, stage string, hasFilters bool) string {
+func emptyText(rowCount int, stage string, hasFilters, admin bool) string {
 	if rowCount > 0 {
 		return ""
 	}
@@ -511,6 +511,9 @@ func emptyText(rowCount int, stage string, hasFilters bool) string {
 		return "No applications yet."
 	case "dismissed":
 		return "No dismissed roles."
+	}
+	if !admin {
+		return "Inbox zero. New roles arrive with the next collection."
 	}
 	return "Inbox zero. Collect more jobs in Settings → Sources."
 }

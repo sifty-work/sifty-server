@@ -1,0 +1,1 @@
+- Requests for access and the administrator's pages: Request access under the sign-in form, Settings › Administration with Requests and Accounts, the count of waiting requests on the menu under the login, setting a new password after a temporary one, and Change password in that menu.

@@ -61,7 +61,7 @@ Each account has one list of exclusions, managed in Settings › Exclusions: one
 **Empty states:**
 
 - with a query or filters: "No matching roles. Adjust your filters." and a "Reset filters" button;
-- Inbox: "Inbox zero. Collect more jobs in Settings → Sources.";
+- Inbox: "Inbox zero. Collect more jobs in Settings → Sources." for an administrator, "Inbox zero. New roles arrive with the next collection." for a member;
 - Shortlist: "Nothing shortlisted yet — press Y in Inbox.";
 - Applied: "No applications yet.";
 - Dismissed: "No dismissed roles."

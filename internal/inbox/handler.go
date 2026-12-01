@@ -205,7 +205,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			SourceCounts: srcCounts,
 			Total:        total,
 			Matching:     matching,
-			Empty:        emptyText(matching, stage, hasFilters),
+			Empty:        emptyText(matching, stage, hasFilters, server.Admin(r.Context())),
 			Profile:      pid,
 		}, nil
 	})
