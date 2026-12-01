@@ -7,7 +7,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 - The header carries the stage tabs "Inbox N", "Shortlist N" and "Archive N", the profile switcher (a target icon in the profile's colour, the profile's name and ▾), the user's menu (a person icon, the login and ▾) and the Settings button. Archive counts Applied and Dismissed together. The counts also carry how many Inbox roles were first collected since local midnight of the server's clock.
 - The Sifty logo in the header animates while jobs are collected or a model works; hovering it names what runs, and a click plays one sweep.
 - A status bar along the bottom of every page shows collection, messages, analysis and model work (see `application.md`).
-- Archive has two tabs, Applied and Dismissed.
+- Archive has two tabs, Applied and Dismissed, as a switch at the right of the list's toolbar, in the row with Filters, where Inbox and Shortlist have the sort.
 - Opening a profile or Settings replaces the working area. Changing the stage clears the selected vacancy, the held Unread row, the error and the notice; Archive opens on Applied.
 - Changing the profile reloads the list for that profile.
 - The list width is changed by dragging its edge within limits; a double click resets it; the width is remembered in the browser.
@@ -19,7 +19,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 ## Which vacancies a profile sees
 
 - **Expired vacancies** (past their `expires_at` date) are left out of Inbox, Shortlist and Dismissed and their counters. Applied is not affected: a vacancy the user applied to is shown even if its listing has since expired.
-- **A vacancy its source no longer lists** (see `collection.md`) is left out of Inbox and Shortlist and their counters, with "New today" and the counts beside the Sources filter, unless the request includes it (`includeUnlisted`); Dismissed and Applied show and count it. In Inbox it cannot be selected: its "Select" action is disabled with the note "This role is no longer on the site, so it cannot be selected.", and a decision to Shortlist is refused with that sentence; Undo and Restore are not refused. Nothing queues a Shortlist check or an employer search for it by itself (moving it into Shortlist, opening its page, the search at start-up, the checks after a profile change); "Retry" and the employer-site search the user asks for still run. The "Show removed" switch and its look come with the web release.
+- **A vacancy its source no longer lists** (see `collection.md`) is left out of Inbox and Shortlist and their counters, with "New today" and the counts beside the Sources filter, unless the request includes it (`includeUnlisted`); Dismissed and Applied show and count it. In Inbox it cannot be selected: its "Select" action is disabled with the note "This role is no longer on the site, so it cannot be selected.", and a decision to Shortlist is refused with that sentence; Undo and Restore are not refused. Nothing queues a Shortlist check or an employer search for it by itself (moving it into Shortlist, opening its page, the search at start-up, the checks after a profile change); "Retry" and the employer-site search the user asks for still run. The switch "Show delisted" beside Published includes it.
 - **Inbox** shows the vacancies with no decision in this profile that fit its search:
   - **Target roles and keywords.** When the profile has both, a vacancy fits when a target role is in its title and a keyword is in its title, tags or text. When it has only one of the two, only that one applies. A profile with neither sees an empty Inbox. Terms match whole words and phrases, ignoring case and punctuation. The last word of a term also matches its English plural ("Engineer" finds "Engineers", "Branch" finds "Branches") and, when it is a plural, its singular ("Smart contracts" finds "smart contract"); the other words of a term stay as written, and a term never matches inside another word ("Lead" does not find "Leadership"). Forms follow plain English spelling ("es" only after s, x, z, ch or sh; a plural is cut back to its singular only when the singular is at least four letters); a last word of two letters or fewer, or written with a capital after its first letter ("CSS", "AWS", "iOS"), takes no forms.
   - **All of these.** Every term listed under "All of these" must be in the vacancy's title, tags or text. Terms match as in the line above.
@@ -49,7 +49,7 @@ Each account has one list of exclusions, managed in Settings › Exclusions: one
 - the title;
 - the location: as stored when it has no more than three entries separated by " · ", otherwise the first two and "+N more" ("Remote · AD +188 more"), with the full text on hover when shortened; a list of every country of the reference list shows as "Anywhere", and one that leaves out one to five of them as "Anywhere except Poland, Chile"; "Location unstated" when empty;
 - in Applied, "· Applied <date>"; in the other lists, "Applied <date> from <profile>" when the user applied to this vacancy from any profile (a deleted profile is named by its last name);
-- the publication line: "Published <date> · <age>", "Source date … (unverified)" or "Publication date not reported".
+- the publication line: "Published <date> · <age>", "Source date … (unverified)" or "Publication date not reported"; for a vacancy its source no longer lists it ends with " · No longer on the site" and the whole line is dark red.
 
 **Read and unread.** An unread row is bold. Opening it marks it read for all profiles. With the Unread filter on, the row stays visible until the user selects another one ("Opening marks a role read. It stays here until you choose another role.").
 
@@ -74,7 +74,7 @@ Each account has one list of exclusions, managed in Settings › Exclusions: one
 - **Search** ("Search company, role, tech", key `/`) finds a case-insensitive substring in the title, company, tags and text; in the text, punctuation counts as a space. A vacancy whose text was removed is found by its title, company and tags only. A query shorter than 3 characters matches title, company and tags only.
 - **Filters**, in a panel with a count of active filters:
   - Fit: Strong 75+, Partial 55–74, Weak, Not scored, without counts; a dimmed result counts as Not scored;
-  - Published: All, 7 days or 30 days, by the vacancy's publication date; a vacancy with no publication date passes every choice;
+  - Published: All, 7 days or 30 days, by the vacancy's publication date; a vacancy with no publication date passes every choice; beside it, in Inbox and Shortlist, the switch "Show delisted", off by default, which includes vacancies their source no longer lists (Archive always shows them);
   - Role: Remote (remote, anywhere or telecommute in the location); Leadership title (CTO, Head, Director, Manager, Lead, not "lead generation");
   - Sources: one checkbox per source with its count;
   - Unread (not in Archive);
@@ -134,7 +134,7 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 
 **Left column, from top to bottom:**
 
-1. The company, the title, and a line with "Original listing ↗" ("Listing expired" and "Applied <date> from <profile>" when they apply). The sources are not named on the page.
+1. The company, the title, and a line with "Original listing ↗" ("Listing expired", "No longer on the site" in dark red, and "Applied <date> from <profile>" when they apply). The sources are not named on the page. For a vacancy no longer on the site the rest of the overview is paler and Select is disabled, its note shown on hover.
 2. "You match" beside "Check yourself", then Skills.
 3. The Shortlist check, when a check exists.
 4. "Other requirements", unfolded, with "N of M answered".

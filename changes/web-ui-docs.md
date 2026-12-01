@@ -1,0 +1,2 @@
+- A vacancy its source no longer lists shows its publication line in dark red with "No longer on the site", a paler overview and a disabled Select, and Inbox and Shortlist hide it unless the switch "Show delisted" is on; Archive's Applied and Dismissed switch stands in the list's toolbar.
+- The sign-in page shows the form over a slowly drifting field of invented vacancy cards, with the provider buttons above it.
