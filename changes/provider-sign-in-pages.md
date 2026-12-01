@@ -1,1 +1,0 @@
-- Continue with Google or GitHub on the sign-in form and Request access, and Connect or Disconnect them from the menu under the login.

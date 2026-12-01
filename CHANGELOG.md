@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.33.0
+
+- Continue with Google or GitHub on the sign-in form and Request access, and Connect or Disconnect them from the menu under the login.
+
 ## 0.32.0
 
 - Requests for access and the administrator's pages: Request access under the sign-in form, Settings › Administration with Requests and Accounts, the count of waiting requests on the menu under the login, setting a new password after a temporary one, and Change password in that menu.
