@@ -2,6 +2,8 @@
 
 What the user gets: one set of facts about themselves (My data), several profiles that each describe one kind of job they look for, and documents (CVs, notes, pages) from which a model proposes facts that the user accepts or rejects. Only accepted facts are used as facts; the text of a document marked "Use as evidence" is passed to a model as text, never as facts. Saving a change recomputes only what that change affects, in the background and without a model call.
 
+On a phone the profiles, Files and Facts and answers open from the Profile sheet (see `phone.md`); their pages are the ones described here.
+
 ## Who owns which field
 
 - **My data**, one for all profiles: display name, legal name, contacts, photo, application form answers, skills, skills the user does not have, Confirmed by you, experience, languages, availability, current location, work authorizations.

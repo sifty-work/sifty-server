@@ -59,6 +59,7 @@ The reason of a refused settings file is the sentence the settings screen gives 
 
 ## Settings
 
+- On a phone Settings is one list of its own (see `phone.md`).
 - **Sources:** the sources, the automatic collection switch and the interval (see `collection.md`).
 - **Exclusions:** the account's list of exclusions (see `inbox.md`).
 - **Models:**

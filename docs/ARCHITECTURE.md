@@ -235,6 +235,7 @@ The web client lives in `github.com/sifty-works/sifty-web`. Its source is in tha
 
 - `api/schema.gen.ts` (in sifty-web): TypeScript types generated from `api/openapi.yaml` by `openapi-typescript`; kept up to date by `npm run check` in sifty-web. `api/client.ts`: one typed function per endpoint, using the generated types as its type aliases. `state/`: the list cache by profile, stage and query; decisions of the session (decided rows kept on screen until reload; the decision answer replaces the row; decision p95 under 20 ms); filters, query and sort remembered in the browser. `views/`: shell, tabs, list, row, filters, vacancy view, fit band, ask and offer cards, listing, Shortlist check, dialogs, profile pages, settings pages. `keyboard.ts`: keys by physical position.
 - Views do not call the API directly and compute no verdict or threshold.
+- The client has two layouts in one build: the computer's, and the phone's below 768 px of width or on a touch screen under 500 px high (`docs/behaviour/phone.md`), chosen in the browser by a media query; the list keeps one place in both, so a change of layout keeps the session's state. The phone's home-screen install is the static files `manifest.json` and its icons beside `index.html`, served like every file of the build without a session; there is no service worker. The phone uses the same API; its swipe hint is kept in the browser.
 - To develop the client against a local server: run `make dev` in sifty-server (starts server on port 7300), then `npm run dev` in a sifty-web checkout (Vite proxies `/api` to port 7300).
 - To release a new web client: `npm run release -- <version>` in sifty-web builds the archive and writes `dist/api.sha256`; update `web/release.txt` in sifty-server with the new version, URL and SHA-256; `make release` in sifty-server verifies the description match before building.
 
@@ -265,7 +266,7 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 | Measure | Budget |
 |---|---|
 | Backend code | at most 27,030 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
-| Frontend code | at most 8,308 lines |
+| Frontend code | at most 9,508 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |
 | Model calls for a change of profile or My data | 0 for Fit; the Shortlist checks it outdates are queued in the background once Fit has been quiet for two minutes, at most 2 per shortlisted vacancy |
