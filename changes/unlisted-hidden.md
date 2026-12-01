@@ -1,0 +1,1 @@
+- A vacancy its job board no longer lists is left out of Inbox and Shortlist and their counts, and cannot be selected from Inbox; the hidden vacancies come back to view with the web release that has the switch, and until then the pinned client lists none of them.

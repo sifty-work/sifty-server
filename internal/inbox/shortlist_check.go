@@ -78,6 +78,12 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	if cs.current || !owed || enqueue == nil || cs.jobState == "running" || (failed && !force) {
 		return cs, nil
 	}
+	if listed, err := Listed(ctx, database, vacancyID); err != nil || !(listed || force) {
+		if err == nil {
+			cs.refused = "This role is no longer on the site, so it is not checked."
+		}
+		return cs, err
+	}
 	id, err := enqueue(shortlistcheck.Kind, subject)
 	var explained runner.Explained
 	var forbidden apperr.Forbidden
@@ -169,4 +175,10 @@ func QueueDueChecks(ctx context.Context, database *db.DB, enqueue func(kind, sub
 		}
 	}
 	return rows.Err()
+}
+
+func Listed(ctx context.Context, database *db.DB, vacancyID int64) (bool, error) {
+	var unlisted bool
+	err := database.QueryRowContext(ctx, `SELECT `+unlistedSQL+` FROM vacancy v WHERE v.id=?`, vacancyID).Scan(&unlisted)
+	return !unlisted, err
 }

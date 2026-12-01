@@ -579,13 +579,14 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	}})
 	base := newRouteServerOn(t, d, r, candidate.Readers{}, nil, nil)
 	insertProfile(t, d, 1, "Backend Engineer")
-	var vid [5]int64
+	var vid [6]int64
 	for i := range vid {
 		vid[i] = insertFullVacancy(t, d, fmt.Sprintf("https://jobs.example.com/early-%d", i), "Backend Engineer", "Stackworks")
 		seedFacts(t, d, vid[i], "2026-01-01T00:00:00Z", "Fluent German")
 	}
-	current, outdated, never, failed, dismissed := vid[0], vid[1], vid[2], vid[3], vid[4]
-	for _, v := range []int64{current, outdated, never, failed} {
+	current, outdated, never, failed, dismissed, unlisted := vid[0], vid[1], vid[2], vid[3], vid[4], vid[5]
+	d.Exec(`UPDATE vacancy_source SET missed=2 WHERE vacancy_id=?`, unlisted)
+	for _, v := range []int64{current, outdated, never, failed, unlisted} {
 		d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'shortlist','','2026-01-01T00:00:00Z')`, v)
 	}
 	d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'dismissed','','2026-01-01T00:00:00Z')`, dismissed)

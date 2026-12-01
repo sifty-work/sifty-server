@@ -73,7 +73,7 @@ The company of a Greenhouse vacancy is the company name the API gives, not the b
 ## A vacancy its source no longer lists
 
 - A source whose list holds all of its jobs (a Greenhouse, Lever or Ashby board, a16z and Paradigm) is read whole in each run. A vacancy whose address that source saved first, and which that source's list did not hold in two runs in a row, is marked as no longer on the site. A run in which the source failed counts for nothing, and neither does a run that was cancelled.
-- The mark is on the vacancy only while every address it was seen at is marked; a vacancy another source lists, or a board still lists under another address, is not marked. It hides nothing and changes no count.
+- The mark is on the vacancy only while every address it was seen at is marked; a vacancy another source lists, or a board still lists under another address, is not marked. Inbox and Shortlist leave it out, and their counters, unless the request includes it (the "Show removed" switch of the web client); Dismissed and Applied always show and count it.
 - When any source lists the vacancy again, the mark is gone at once.
 - Two runs, not one, because a source can answer with part of its list for one run.
 - A vacancy first saved through a source without a whole list (a feed, a page, Hacker News) is never marked.

@@ -26,14 +26,15 @@ import (
 )
 
 type Filters struct {
-	Published  int
-	Remote     bool
-	Leadership bool
-	Sources    []string
-	Unread     bool
-	Fit        []string
-	inputs     int64
-	account    int64
+	Published       int
+	Remote          bool
+	Leadership      bool
+	Sources         []string
+	Unread          bool
+	Fit             []string
+	IncludeUnlisted bool
+	inputs          int64
+	account         int64
 }
 
 type Stage string
@@ -316,14 +317,14 @@ func loadCounts(ctx context.Context, database *db.DB, now time.Time, profileID i
 	if err != nil {
 		return Counts{}, err
 	}
-	cm, err := stageCounts(ctx, database, now, profileID, vis)
+	cm, err := stageCounts(ctx, database, now, profileID, vis, false)
 	if err != nil {
 		return Counts{}, err
 	}
 	return buildCounts(cm), nil
 }
 
-func rowAndCounts(ctx context.Context, database *db.DB, now func() time.Time, profileID, vacancyID int64, r fit.Rules) (Row, Counts, error) {
+func rowAndCounts(ctx context.Context, database *db.DB, now func() time.Time, profileID, vacancyID int64, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 	vis, err := visibleIDs(ctx, database, profileID)
 	if err != nil {
 		return Row{}, Counts{}, err
@@ -333,7 +334,7 @@ func rowAndCounts(ctx context.Context, database *db.DB, now func() time.Time, pr
 		return Row{}, Counts{}, err
 	}
 	t := now()
-	cm, err := stageCounts(ctx, database, t, profileID, vis)
+	cm, err := stageCounts(ctx, database, t, profileID, vis, includeUnlisted)
 	if err != nil {
 		return Row{}, Counts{}, err
 	}
@@ -359,7 +360,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 		return nil, Counts{}, nil, 0, 0, err
 	}
 	t := now()
-	cm, err := stageCounts(ctx, database, t, profileID, vis)
+	cm, err := stageCounts(ctx, database, t, profileID, vis, f.IncludeUnlisted)
 	if err != nil {
 		return nil, Counts{}, nil, 0, 0, err
 	}
@@ -388,12 +389,13 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 }
 
 func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, r fit.Rules) (Row, Counts, error) {
+	vacancyID, profileID int64, from, to, reason string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
 	var currentStage string
+	var unlisted bool
 	err := database.QueryRowContext(ctx,
-		`SELECT COALESCE(d.stage,'inbox') FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
-		profileID, vacancyID).Scan(&currentStage)
+		`SELECT COALESCE(d.stage,'inbox'), `+unlistedSQL+` FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
+		profileID, vacancyID).Scan(&currentStage, &unlisted)
 	if err == sql.ErrNoRows {
 		return Row{}, Counts{}, apperr.NotFound{Message: "Role not found."}
 	}
@@ -407,8 +409,12 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 		}
 	}
 
+	if from == "inbox" && to == string(StageShortlist) && unlisted {
+		return Row{}, Counts{}, apperr.Conflict{Message: notSelectable}
+	}
+
 	if from == to {
-		return rowAndCounts(ctx, database, now, profileID, vacancyID, r)
+		return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 	}
 
 	if err := validateMove(from, to, reason); err != nil {
@@ -449,13 +455,13 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	if err := tx.Commit(); err != nil {
 		return Row{}, Counts{}, fmt.Errorf("inbox: decision: commit: %w", err)
 	}
-	if to == string(StageShortlist) {
+	if to == string(StageShortlist) && !unlisted {
 		loadCheck(ctx, database, enqueue, profileID, vacancyID, to, true)
 		if enqueue != nil {
 			enqueue("locate", strconv.FormatInt(vacancyID, 10))
 		}
 	}
-	return rowAndCounts(ctx, database, now, profileID, vacancyID, r)
+	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 }
 
 func validateMove(from, to, reason string) error {
@@ -557,16 +563,17 @@ type ReasonChoice struct {
 }
 
 type Action struct {
-	Key     string         `json:"key"`
-	Label   string         `json:"label"`
-	To      Stage          `json:"to,omitempty"`
-	URL     string         `json:"url,omitempty"`
-	Via     string         `json:"via,omitempty"`
-	Search  bool           `json:"search,omitempty"`
-	Note    string         `json:"note,omitempty"`
-	Message string         `json:"message,omitempty"`
-	Confirm ConfirmDialog  `json:"confirm,omitempty"`
-	Reasons []ReasonChoice `json:"reasons,omitempty"`
+	Key      string         `json:"key"`
+	Label    string         `json:"label"`
+	To       Stage          `json:"to,omitempty"`
+	URL      string         `json:"url,omitempty"`
+	Via      string         `json:"via,omitempty"`
+	Search   bool           `json:"search,omitempty"`
+	Note     string         `json:"note,omitempty"`
+	Disabled bool           `json:"disabled,omitempty"`
+	Message  string         `json:"message,omitempty"`
+	Confirm  ConfirmDialog  `json:"confirm,omitempty"`
+	Reasons  []ReasonChoice `json:"reasons,omitempty"`
 }
 
 type ListingView struct {
@@ -673,16 +680,20 @@ var dismissReasons = []ReasonChoice{
 	{Label: "Vacancy is stale", Reason: "vacancy is stale"},
 }
 
-func stageActions(stage string, vd viewData, company string) []Action {
+const notSelectable = "This role is no longer on the site, so it cannot be selected."
+
+func stageActions(stage string, vd viewData, company string, unlisted bool) []Action {
 	switch stage {
 	case "inbox":
 		out := make([]Action, 0, 3)
 		if company != "" {
 			out = append(out, Action{Key: "block", Label: "Block company"})
 		}
-		return append(out,
-			Action{Key: "dismiss", Label: "Dismiss", To: StageDismissed},
-			Action{Key: "select", Label: "Select", To: StageShortlist})
+		sel := Action{Key: "select", Label: "Select", To: StageShortlist}
+		if unlisted {
+			sel.Disabled, sel.Note = true, notSelectable
+		}
+		return append(out, Action{Key: "dismiss", Label: "Dismiss", To: StageDismissed}, sel)
 	case "shortlist":
 		out := []Action{
 			{Key: "dismiss", Label: "Not for me", To: StageDismissed, Reasons: dismissReasons},
@@ -803,7 +814,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		band.Score, band.Text = &f.Score, fmt.Sprintf("Fit %d /100", f.Score)
 	}
 	apiRow := toRow(row, t, inputs, rs)
-	actions := stageActions(stage, vd, apiRow.Company)
+	actions := stageActions(stage, vd, apiRow.Company, apiRow.Unlisted)
 	if !server.Admin(ctx) {
 		actions = slices.DeleteFunc(actions, func(a Action) bool { return a.Key == "delete" })
 	}

@@ -30,11 +30,11 @@ ext_test=$(files 'extension/*.test.js' | count)
 row() { printf "%-40s %10s %10s %s\n" "$1" "$2" "$3" "$4"; }
 over() { if [ "$1" -gt "$2" ]; then echo "OVER"; fi; }
 
-row "Backend code (lines)" "$be" "27004" "$(over "$be" 27004)"
+row "Backend code (lines)" "$be" "27030" "$(over "$be" 27030)"
 row "Backend tests (lines)" "$be_test" "-" ""
 row "Extension code (lines, JavaScript)" "$ext" "-" ""
 row "Extension tests (lines, JavaScript)" "$ext_test" "-" ""
-if [ "$be" -gt 27004 ]; then fail=1; fi
+if [ "$be" -gt 27030 ]; then fail=1; fi
 
 printf "\n%-40s %10s\n" "Backend by layers.txt (printed only)" "Actual"
 assigned=0

@@ -93,6 +93,13 @@ type SourceCount struct {
 
 const notExpiredSQL = `(v.expires_at='' OR v.expires_at>?)`
 
+func shownSQL(hideUnlisted bool) string {
+	if hideUnlisted {
+		return notExpiredSQL + ` AND NOT ` + unlistedSQL
+	}
+	return notExpiredSQL
+}
+
 const remoteSQL = `(` +
 	`instr(' '||lower(replace(replace(v.location,'-',' '),char(183),' '))||' ',' remote ')>0 OR ` +
 	`instr(' '||lower(replace(replace(v.location,'-',' '),char(183),' '))||' ',' anywhere ')>0 OR ` +
@@ -201,7 +208,7 @@ func scopeClause(now time.Time, profileID int64, stage, q string, vis candidate.
 	args = append(args, fArgs...)
 
 	if stage != "applied" {
-		where += ` AND ` + notExpiredSQL
+		where += ` AND ` + shownSQL(!f.IncludeUnlisted && (isInbox || stage == "shortlist"))
 		args = append(args, now.UTC().Format(time.RFC3339))
 	}
 
@@ -236,7 +243,7 @@ func sourceCounts(ctx context.Context, database *db.DB, now time.Time, profileID
 	return out, rows.Err()
 }
 
-func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID int64, vis candidate.Filter) (map[string]int, error) {
+func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID int64, vis candidate.Filter, includeUnlisted bool) (map[string]int, error) {
 	out := map[string]int{}
 	nowStr := now.UTC().Format(time.RFC3339)
 
@@ -244,9 +251,9 @@ func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 		SELECT d.stage, COUNT(*)
 		FROM vacancy v
 		JOIN decision d ON d.vacancy=v.id AND d.profile=?
-		WHERE `+notExcludedFor+` AND (d.stage='applied' OR `+notExpiredSQL+`)
+		WHERE `+notExcludedFor+` AND (d.stage='applied' OR (d.stage='dismissed' AND `+shownSQL(false)+`) OR (d.stage='shortlist' AND `+shownSQL(!includeUnlisted)+`))
 		GROUP BY d.stage`,
-		profileID, profileID, nowStr)
+		profileID, profileID, nowStr, nowStr)
 	if err != nil {
 		return nil, fmt.Errorf("inbox: counts decided: %w", err)
 	}
@@ -272,7 +279,7 @@ func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 		SELECT COUNT(*), COALESCE(SUM(v.first_seen >= ?), 0)
 		FROM vacancy v
 		LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=?
-		WHERE d.vacancy IS NULL AND `+notExcludedFor+` AND (`+vis.SQL+`) AND `+notExpiredSQL,
+		WHERE d.vacancy IS NULL AND `+notExcludedFor+` AND (`+vis.SQL+`) AND `+shownSQL(!includeUnlisted),
 		inboxArgs...).Scan(&inboxCount, &newToday); err != nil {
 		return nil, fmt.Errorf("inbox: counts inbox: %w", err)
 	}
@@ -471,7 +478,7 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	rows, err := database.QueryContext(ctx,
 		`SELECT `+listCols+`, COALESCE(d.stage,'inbox')
 		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
-		WHERE`+same+` AND `+notExpiredSQL+` AND (d.stage='shortlist' OR (d.vacancy IS NULL`+visible+`))
+		WHERE`+same+` AND `+shownSQL(true)+` AND (d.stage='shortlist' OR (d.vacancy IS NULL`+visible+`))
 		`+fit.OrderBestFit+` LIMIT ?`, args...)
 	if err != nil {
 		return out, fmt.Errorf("inbox: company roles: %w", err)

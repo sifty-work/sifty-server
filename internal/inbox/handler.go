@@ -18,18 +18,19 @@ import (
 )
 
 type ListReq struct {
-	Stage      Stage  `json:"stage"`
-	Profile    int64  `json:"profile"`
-	Q          string `json:"q"`
-	Published  string `json:"published,omitempty"`
-	Remote     bool   `json:"remote,omitempty"`
-	Leadership bool   `json:"leadership,omitempty"`
-	Sources    string `json:"sources,omitempty"`
-	Unread     bool   `json:"unread,omitempty"`
-	Fit        string `json:"fit,omitempty"`
-	Sort       string `json:"sort,omitempty"`
-	Limit      int64  `json:"limit,omitempty"`
-	Offset     int64  `json:"offset,omitempty"`
+	Stage           Stage  `json:"stage"`
+	Profile         int64  `json:"profile"`
+	Q               string `json:"q"`
+	Published       string `json:"published,omitempty"`
+	Remote          bool   `json:"remote,omitempty"`
+	Leadership      bool   `json:"leadership,omitempty"`
+	Sources         string `json:"sources,omitempty"`
+	Unread          bool   `json:"unread,omitempty"`
+	Fit             string `json:"fit,omitempty"`
+	IncludeUnlisted bool   `json:"includeUnlisted,omitempty"`
+	Sort            string `json:"sort,omitempty"`
+	Limit           int64  `json:"limit,omitempty"`
+	Offset          int64  `json:"offset,omitempty"`
 }
 
 type ListResp struct {
@@ -51,10 +52,11 @@ type LocateReq struct {
 }
 
 type DecisionReq struct {
-	Profile int64  `json:"profile"`
-	From    Stage  `json:"from"`
-	To      Stage  `json:"to"`
-	Reason  string `json:"reason"`
+	Profile         int64  `json:"profile"`
+	From            Stage  `json:"from"`
+	To              Stage  `json:"to"`
+	Reason          string `json:"reason"`
+	IncludeUnlisted bool   `json:"includeUnlisted,omitempty"`
 }
 
 type DecisionResp struct {
@@ -196,12 +198,13 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		}
 		unread := req.Unread && stage != "applied" && stage != "dismissed"
 		f := Filters{
-			Published:  published,
-			Remote:     req.Remote,
-			Leadership: req.Leadership,
-			Sources:    sources,
-			Unread:     unread,
-			Fit:        splitComma(req.Fit),
+			Published:       published,
+			Remote:          req.Remote,
+			Leadership:      req.Leadership,
+			Sources:         sources,
+			Unread:          unread,
+			Fit:             splitComma(req.Fit),
+			IncludeUnlisted: req.IncludeUnlisted,
 		}
 		rows, counts, srcCounts, total, matching, err := list(r.Context(), database, now, pid, stage, strings.TrimSpace(req.Q), req.Sort, f, limit, offset, rules())
 		if err != nil {
@@ -276,7 +279,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DecisionResp{}, err
 		}
-		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), req.Reason, rules())
+		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), req.Reason, req.IncludeUnlisted, rules())
 		if err != nil {
 			return DecisionResp{}, err
 		}

@@ -85,6 +85,8 @@ components:
                     enum:
                         - delete
                     type: string
+                disabled:
+                    type: boolean
                 key:
                     type: string
                 label:
@@ -486,6 +488,8 @@ components:
                         - applied
                         - dismissed
                     type: string
+                includeUnlisted:
+                    type: boolean
                 profile:
                     format: int64
                     type: integer
@@ -3925,6 +3929,10 @@ paths:
                   name: fit
                   schema:
                     type: string
+                - in: query
+                  name: includeUnlisted
+                  schema:
+                    type: boolean
                 - in: query
                   name: sort
                   schema:
