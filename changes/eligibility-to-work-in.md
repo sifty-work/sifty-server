@@ -1,0 +1,1 @@
+- "Eligibility to work in <country>" in a vacancy text now restricts its place, like "eligible to work in".
