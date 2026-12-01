@@ -38,7 +38,7 @@ type Module interface {
 }
 
 func List(ctx context.Context, f fetch.Fetcher, mod Module, site Site) ([]listing.Posting, error) {
-	postings, err := mod.List(ctx, f, site)
+	postings, err := mod.List(ctx, listFetcher{f}, site)
 	for i, p := range postings {
 		if site.Remote && p.Fields["workplace_type"] == "" {
 			if p.Fields == nil {
@@ -48,6 +48,13 @@ func List(ctx context.Context, f fetch.Fetcher, mod Module, site Site) ([]listin
 		}
 	}
 	return postings, err
+}
+
+type listFetcher struct{ fetch.Fetcher }
+
+func (f listFetcher) Get(ctx context.Context, rawURL string, opt fetch.Opt) (fetch.Response, error) {
+	opt.List = true
+	return f.Fetcher.Get(ctx, rawURL, opt)
 }
 
 type Matcher interface {

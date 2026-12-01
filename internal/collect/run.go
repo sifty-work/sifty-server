@@ -252,7 +252,7 @@ func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s con
 	}
 	_, pageSite := source.For(pu)
 	pageSite.Name = s.Name
-	det, detErr := source.Detail(ctx, pageFetcher{c.fetcher}, p, pageSite)
+	det, detErr := source.Detail(ctx, c.fetcher, p, pageSite)
 	switch {
 	case detErr == nil:
 		p = det
@@ -272,11 +272,4 @@ func (c *Collector) excluded(ctx context.Context, p listing.Posting) bool {
 		c.log.Warn("collect: exclusion check", "error", err)
 	}
 	return excl
-}
-
-type pageFetcher struct{ fetch.Fetcher }
-
-func (f pageFetcher) Get(ctx context.Context, rawURL string, opt fetch.Opt) (fetch.Response, error) {
-	opt.Page = true
-	return f.Fetcher.Get(ctx, rawURL, opt)
 }

@@ -16,7 +16,7 @@ type Fetcher interface {
 
 type Opt struct {
 	Accept string
-	Page   bool
+	List   bool
 }
 
 type Response struct {

@@ -206,7 +206,7 @@ func (c *client) Get(ctx context.Context, rawURL string, opt Opt) (Response, err
 
 	finalURL := httpResp.Request.URL.String()
 	ct := httpResp.Header.Get("Content-Type")
-	resp, err := c.interpretResponse(httpResp.StatusCode, ct, httpResp.Header, body, finalURL, opt.Page)
+	resp, err := c.interpretResponse(httpResp.StatusCode, ct, httpResp.Header, body, finalURL, opt.List)
 	if err != nil {
 		if !errors.Is(err, ErrBlocked) && !errors.Is(err, ErrNotFound) {
 			c.recordTransient(domain)
@@ -230,10 +230,10 @@ func parseAndCheckURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-func (c *client) interpretResponse(status int, ct string, header http.Header, body []byte, finalURL string, page bool) (Response, error) {
+func (c *client) interpretResponse(status int, ct string, header http.Header, body []byte, finalURL string, list bool) (Response, error) {
 	domain := domainKey(hostOf(finalURL))
 	if err := StatusError(status, header, body); err != nil {
-		if errors.Is(err, ErrBlocked) && (!page || botCheck(status, header, body)) {
+		if errors.Is(err, ErrBlocked) && (list || botCheck(status, header, body)) {
 			c.blocks.Block(domain, c.clock().Add(blockDuration))
 		}
 		return Response{}, wrapErr(err, "HTTP %d from %s", status, domain)

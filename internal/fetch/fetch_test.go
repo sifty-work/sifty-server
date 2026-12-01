@@ -138,9 +138,9 @@ func TestGet_block_survives_restart_and_expires(t *testing.T) {
 	clk := newFakeClock()
 	blocks := testBlocks(t)
 	ctx := context.Background()
-	newTestFetcher(blocks, clk, &sleepRecorder{}).Get(ctx, srv.URL+"/", fetch.Opt{})
+	newTestFetcher(blocks, clk, &sleepRecorder{}).Get(ctx, srv.URL+"/", fetch.Opt{List: true})
 	n := calls.Load()
-	if _, err := newTestFetcher(blocks, clk, &sleepRecorder{}).Get(ctx, srv.URL+"/", fetch.Opt{}); !errors.Is(err, fetch.ErrBlocked) {
+	if _, err := newTestFetcher(blocks, clk, &sleepRecorder{}).Get(ctx, srv.URL+"/", fetch.Opt{List: true}); !errors.Is(err, fetch.ErrBlocked) {
 		t.Fatalf("new fetcher: want ErrBlocked, got %v", err)
 	}
 	if calls.Load() != n {
@@ -163,10 +163,10 @@ func TestABotCheckOnAPageBlocksTheDomain(t *testing.T) {
 	defer srv.Close()
 	f := newTestFetcher(testBlocks(t), newFakeClock(), &sleepRecorder{})
 	ctx := context.Background()
-	if _, err := f.Get(ctx, srv.URL+"/jobs/1", fetch.Opt{Page: true}); !errors.Is(err, fetch.ErrBlocked) || errors.Is(err, fetch.ErrStillBlocked) {
+	if _, err := f.Get(ctx, srv.URL+"/jobs/1", fetch.Opt{}); !errors.Is(err, fetch.ErrBlocked) || errors.Is(err, fetch.ErrStillBlocked) {
 		t.Fatalf("first page: want a plain ErrBlocked, got %v", err)
 	}
-	if _, err := f.Get(ctx, srv.URL+"/jobs/2", fetch.Opt{Page: true}); !errors.Is(err, fetch.ErrStillBlocked) || calls.Load() != 1 {
+	if _, err := f.Get(ctx, srv.URL+"/jobs/2", fetch.Opt{}); !errors.Is(err, fetch.ErrStillBlocked) || calls.Load() != 1 {
 		t.Errorf("second page: want ErrStillBlocked without a request, got %v after %d requests", err, calls.Load())
 	}
 }
