@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.37.0
+
+- On a phone, Undo after a "Not for me" swipe puts the vacancy back in Shortlist.
+
 ## 0.36.0
 
 - The sign-in page fits a phone's width with 16 px at each side, and its spacing and the darkening behind the form follow the design.
