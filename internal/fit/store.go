@@ -287,12 +287,7 @@ func recomputePass(ctx context.Context, database *db.DB, r Rules, progress func(
 }
 
 func writeBatch(ctx context.Context, database *db.DB, batch []listed, sets map[int64]facts.Set, stale map[int64][]Profile, r Rules) (int, error) {
-	tx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("fit: write: %w", err)
-	}
-	defer tx.Rollback()
-	n := int64(0)
+	var rows [][]any
 	for _, l := range batch {
 		if len(stale[l.id]) == 0 {
 			continue
@@ -304,18 +299,29 @@ func writeBatch(ctx context.Context, database *db.DB, batch []listed, sets map[i
 			if f.State == Scored {
 				score = f.Score
 			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO fit (profile, vacancy, version, inputs, listing, state, score, analysed, broken)
-				SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM profile WHERE id=?) AND EXISTS (SELECT 1 FROM vacancy WHERE id=?)
-				ON CONFLICT (profile, vacancy) DO UPDATE SET version=excluded.version, inputs=excluded.inputs,
-				listing=excluded.listing, state=excluded.state, score=excluded.score,
-				analysed=excluded.analysed, broken=excluded.broken`,
-				p.ID, l.id, l.version, p.Inputs, l.key(), f.State, score, f.ReqRead, f.Broken, p.ID, l.id)
-			if err != nil {
-				return 0, fmt.Errorf("fit: write %d: %w", l.id, err)
-			}
-			k, _ := res.RowsAffected()
-			n += k
+			rows = append(rows, []any{p.ID, l.id, l.version, p.Inputs, l.key(), f.State, score, f.ReqRead, f.Broken, p.ID, l.id})
 		}
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("fit: write: %w", err)
+	}
+	defer tx.Rollback()
+	n := int64(0)
+	for _, row := range rows {
+		res, err := tx.ExecContext(ctx, `INSERT INTO fit (profile, vacancy, version, inputs, listing, state, score, analysed, broken)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM profile WHERE id=?) AND EXISTS (SELECT 1 FROM vacancy WHERE id=?)
+			ON CONFLICT (profile, vacancy) DO UPDATE SET version=excluded.version, inputs=excluded.inputs,
+			listing=excluded.listing, state=excluded.state, score=excluded.score,
+			analysed=excluded.analysed, broken=excluded.broken`, row...)
+		if err != nil {
+			return 0, fmt.Errorf("fit: write %d: %w", row[1], err)
+		}
+		k, _ := res.RowsAffected()
+		n += k
 	}
 	return int(n), tx.Commit()
 }
