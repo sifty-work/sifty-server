@@ -627,7 +627,6 @@ type VacancyView struct {
 	Listing  ListingView       `json:"listing"`
 	Band     Band              `json:"band"`
 	Check    *CheckView        `json:"check"`
-	OnFill   bool              `json:"appliedOnFill"`
 }
 
 func listingState(textState string) string {
@@ -841,7 +840,6 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		Listing:  lv,
 		Band:     band,
 		Check:    cs.view(f.Open(), queue, t),
-		OnFill:   vd.onFill,
 	}, nil
 }
 
