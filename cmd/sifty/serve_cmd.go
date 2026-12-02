@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -141,10 +140,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 	defer database.Close()
-	if err := ownPersonalRows(ctx, database, filepath.Join(dataDir, filesDirName)); err != nil {
-		fmt.Fprintln(stderr, err)
-		return err
-	}
 
 	gate := models.NewGate(database, store, offline, secrets, logger)
 	defer gate.Stop(context.Background())
@@ -294,50 +289,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		}
 		return nil
 	}
-}
-
-func lowestAccount(ctx context.Context, database *db.DB) (int64, error) {
-	var id sql.NullInt64
-	err := database.QueryRowContext(ctx, `SELECT min(id) FROM account`).Scan(&id)
-	return id.Int64, err
-}
-
-func ownPersonalRows(ctx context.Context, database *db.DB, filesDir string) error {
-	owner, err := lowestAccount(ctx, database)
-	if err != nil {
-		return err
-	}
-	tx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, table := range []string{"me", "profile", "document", "qa", "said", "exclusion", "vacancy_seen", "application_form"} {
-		res, err := tx.ExecContext(ctx, `UPDATE `+table+` SET account=? WHERE account IS NULL`, sql.NullInt64{Int64: owner, Valid: owner != 0})
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n > 0 && owner == 0 {
-			return errors.New("Create an account first: sifty account add <login>")
-		}
-	}
-	if owner != 0 {
-		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO account_setting (account, key, value) SELECT ?, key, value FROM settings WHERE key='active_profile'`, owner)
-		if err == nil {
-			_, err = tx.ExecContext(ctx, `DELETE FROM settings WHERE key='active_profile'`)
-		}
-	}
-	if err == nil {
-		err = tx.Commit()
-	}
-	if old, kept := filepath.Join(filesDir, "me_photo"), filepath.Join(filesDir, strconv.FormatInt(owner, 10), "me_photo"); err == nil && owner != 0 {
-		if _, statErr := os.Stat(old); statErr == nil {
-			if _, keptErr := os.Stat(kept); keptErr != nil {
-				err = errors.Join(os.MkdirAll(filepath.Dir(kept), 0700), os.Rename(old, kept))
-			}
-		}
-	}
-	return err
 }
 
 func acquireLock(path string) (*os.File, error) {

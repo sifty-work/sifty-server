@@ -277,35 +277,3 @@ func TestTwoAccountsDraftingOneVacancyKeepTheirOwnJobsAndAnswers(t *testing.T) {
 		return scalar(t, f.d, fmt.Sprintf(`SELECT state FROM job WHERE kind='prepare' AND subject='%d'`, f.vacancy)) == "failed"
 	})
 }
-
-func TestFormsAndReadMarksGoToTheLowestAccountAtStart(t *testing.T) {
-	dir := t.TempDir()
-	seed := openBefore(t, dir, "051")
-	const at = `'2026-01-01T00:00:00Z'`
-	for _, q := range []string{
-		`INSERT INTO vacancy (id, identity, title, company, url, first_seen, last_seen, seen_at) VALUES (1, 'a|b', 'Engineer', 'Acme', 'https://example.com/jobs/1', ` + at + `, ` + at + `, ` + at + `), (2, 'c|d', 'Analyst', 'Globex', 'https://example.com/jobs/2', ` + at + `, ` + at + `, '')`,
-		`INSERT INTO application_form (vacancy, url, state, read_at) VALUES (1, 'https://example.com/apply/1', 'read', ` + at + `), (2, 'https://example.com/apply/2', 'read', ` + at + `)`,
-		`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) VALUES (1, 'story', 0, 'Story', 'long_text', 1, '["Mine"]', 'user'), (1, 'team', 1, 'Team', 'short_text', 0, '[]', ''), (2, 'story', 0, 'Story', 'long_text', 1, '[]', '')`,
-		`INSERT INTO answer_version (form, key, position, answer, source, created_at) VALUES (1, 'story', 1, '["Mine"]', 'user', ` + at + `)`,
-	} {
-		if _, err := seed.Exec(q); err != nil {
-			t.Fatalf("seed %q: %v", q, err)
-		}
-	}
-	keys := `(SELECT group_concat(vacancy) FROM application_form) || '/' || (SELECT group_concat(form || key) FROM application_field) || '/' || (SELECT group_concat(form || key || position) FROM answer_version) || '/' || `
-	before := scalar(t, seed, `SELECT `+keys+`(SELECT group_concat(id) FROM vacancy WHERE seen_at <> '')`)
-	seed.Close()
-
-	if err := runAccount(t, dir, testPassword+"\n"+testPassword+"\n", "add", "ada"); err != nil {
-		t.Fatalf("account add: %v", err)
-	}
-	d := startAndStop(t, dir)
-	if after := scalar(t, d, `SELECT `+keys+`(SELECT group_concat(vacancy) FROM vacancy_seen)`); after != before {
-		t.Errorf("keys of forms, fields, versions and read marks after the start = %s, want %s", after, before)
-	}
-	owned := `SELECT (SELECT count(*) FROM application_form WHERE account=1) || (SELECT count(*) FROM application_field f JOIN application_form a ON a.id=f.form WHERE a.account=1)
-		|| (SELECT count(*) FROM answer_version v JOIN application_form a ON a.id=v.form WHERE a.account=1) || (SELECT count(*) FROM vacancy_seen WHERE account=1)`
-	if got := scalar(t, d, owned); got != "2311" {
-		t.Errorf("forms, fields, versions and read marks owned by the new account = %s, want 2, 3, 1 and 1", got)
-	}
-}
