@@ -364,17 +364,6 @@ func (g *Gate) getEntry(name string, pc config.ProviderConfig) (*providerEntry, 
 
 func (g *Gate) Secrets() *Secrets { return g.secrets }
 
-func (g *Gate) forgetKey(name string) {
-	cfg := g.store.Get()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for provider, pc := range cfg.Providers {
-		if pc.KeyEnv == name {
-			delete(g.entries, provider)
-		}
-	}
-}
-
 func (g *Gate) forgetChanged(old, cur map[string]config.ProviderConfig) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

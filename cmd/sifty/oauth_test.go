@@ -60,10 +60,18 @@ func providerServer(t *testing.T, who map[string]map[string]any) (fake *fakeProv
 	t.Helper()
 	fake = newFakeProvider(t, who)
 	dir = t.TempDir()
-	secrets := "GOOGLE_CLIENT_ID=google-id\nGOOGLE_CLIENT_SECRET=google-secret\nGITHUB_CLIENT_ID=github-id\nGITHUB_CLIENT_SECRET=github-secret\n"
-	if err := os.WriteFile(filepath.Join(dir, "secrets.env"), []byte(secrets), 0o600); err != nil {
-		t.Fatal(err)
+	credDir := t.TempDir()
+	for name, val := range map[string]string{
+		"sifty.GOOGLE_CLIENT_ID":     "google-id",
+		"sifty.GOOGLE_CLIENT_SECRET": "google-secret",
+		"sifty.GITHUB_CLIENT_ID":     "github-id",
+		"sifty.GITHUB_CLIENT_SECRET": "github-secret",
+	} {
+		if err := os.WriteFile(filepath.Join(credDir, name), []byte(val+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
 	port, stop = startServer(t, dir, true, "--site", testSite)
 	return
 }

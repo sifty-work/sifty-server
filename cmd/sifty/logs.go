@@ -54,6 +54,9 @@ func heldKeys(store *config.Store, secrets *models.Secrets) func() []string {
 		for _, p := range config.SearchProviders {
 			keys = append(keys, os.Getenv(p.KeyEnv))
 		}
+		for _, p := range providerAddresses {
+			keys = append(keys, os.Getenv(clientVar(p.Name, "ID")), os.Getenv(clientVar(p.Name, "SECRET")))
+		}
 		return keys
 	}
 }

@@ -65,11 +65,10 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 
 ## Settings
 
-- One flat list, without group captions: "Sources" (at the right the number of sites), "Exclusions" (the number of entries), "Models", "API keys" (the number of keys set), "Vacancy page". Then, after a gap, "Change password" when the account has a password (the computer's dialog), "Connect <provider>" or "Disconnect <provider>" for each sign-in provider as in the computer's account menu, the account's login, not tappable, and "Sign out" in red, which asks "Sign out of Sifty?" with "Sign out" and "Cancel". The bar has no account menu.
+- One flat list, without group captions: "Sources" (at the right the number of sites), "Exclusions" (the number of entries), "Models", "Vacancy page". Then, after a gap, "Change password" when the account has a password (the computer's dialog), "Connect <provider>" or "Disconnect <provider>" for each sign-in provider as in the computer's account menu, the account's login, not tappable, and "Sign out" in red, which asks "Sign out of Sifty?" with "Sign out" and "Cancel". The bar has no account menu.
 - A member sees "Exclusions" and the account's rows only, as on the computer.
 - **Sources:** each source with its on/off switch; adding and changing sources, the collection's interval and its age limit stay on the computer.
-- **Models:** which model does what: "Reading", "Shortlist check", "Preparation", "Rewriting" and "Facts", each with a menu of models. A provider without its key shows in the menu as unavailable with "Add key", which opens API keys.
-- **API keys:** every key in one place, the model providers' and the web search's: per provider its state ("Works", "Not checked" or "Invalid"), "Check" and "Replace". The computer keeps its keys under Models and Web search.
+- **Models:** which model does what: "Reading", "Shortlist check", "Preparation", "Rewriting" and "Facts", each with a menu of models.
 - **Exclusions** and **Vacancy page** are the computer's pages at the phone's width.
 - Monitor (Background work, Logs), Web search (the choice of the search provider), the limits (paid bulk work, precise reading, the daily limit), the settings file and Administration (Requests, Accounts) are on the computer only.
 

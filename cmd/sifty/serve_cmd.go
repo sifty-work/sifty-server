@@ -84,7 +84,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	cfg := store.Get()
 
-	secrets, secretsErr := models.OpenSecrets(filepath.Join(dataDir, "secrets.env"))
+	secrets, secretsErr := models.OpenCredentials(os.Getenv("CREDENTIALS_DIRECTORY"))
 	keys := heldKeys(store, secrets)
 	scrubErr := scrubLogs(filepath.Join(dataDir, logDir), keys())
 
@@ -99,7 +99,11 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		logger.Warn("old log lines not scrubbed", "err", scrubErr)
 	}
 	if secretsErr != nil {
-		logger.Warn("secrets.env load failed", "err", secretsErr)
+		logger.Warn("credential folder not read", "err", secretsErr)
+	}
+	old := filepath.Join(dataDir, "secrets.env")
+	if _, err := os.Stat(old); err == nil {
+		logger.Warn("secrets.env is no longer read: move its keys into the credential folder and delete it", "file", old)
 	}
 	if cfgResult.SaveErr != nil {
 		logger.Warn("restored settings not written", "err", cfgResult.SaveErr)

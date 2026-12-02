@@ -2616,43 +2616,6 @@ components:
                 - name
                 - label
             type: object
-        secretPut:
-            properties:
-                value:
-                    type: string
-            required:
-                - value
-            type: object
-        secretView:
-            properties:
-                last4:
-                    type: string
-                name:
-                    type: string
-                providers:
-                    items:
-                        type: string
-                    type: array
-                set:
-                    type: boolean
-                source:
-                    type: string
-            required:
-                - name
-                - providers
-                - set
-                - last4
-                - source
-            type: object
-        secretsResp:
-            properties:
-                keys:
-                    items:
-                        $ref: '#/components/schemas/secretView'
-                    type: array
-            required:
-                - keys
-            type: object
         settingsFile:
             properties:
                 backups:
@@ -3705,47 +3668,6 @@ paths:
                     $ref: '#/components/responses/Error'
                 "204":
                     description: No Content
-    /api/secrets:
-        get:
-            operationId: getApiSecrets
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/secretsResp'
-                    description: OK
-    /api/secrets/{name}:
-        delete:
-            operationId: deleteApiSecretsName
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/secretsResp'
-                    description: OK
-        put:
-            operationId: putApiSecretsName
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/secretPut'
-                required: true
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/secretsResp'
-                    description: OK
     /api/session:
         delete:
             operationId: deleteApiSession

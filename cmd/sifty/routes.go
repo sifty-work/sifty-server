@@ -135,9 +135,6 @@ func registerAllRoutes(
 	server.HandleAdmin(mux, "PATCH /api/vacancy-page", logger, fit.PatchVacancyPageHandler(gate.Store))
 	server.HandleAdmin(mux, "GET /api/web-search", logger, search.Handler())
 	server.HandleAdmin(mux, "PATCH /api/web-search", logger, search.PatchHandler())
-	server.HandleAdmin(mux, "GET /api/secrets", logger, models.SecretsHandler(gate))
-	server.HandleAdmin(mux, "PUT /api/secrets/{name}", logger, models.PutSecretHandler(gate))
-	server.HandleAdmin(mux, "DELETE /api/secrets/{name}", logger, models.DeleteSecretHandler(gate))
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page)
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source.For(kind, class, vacancy...), database}

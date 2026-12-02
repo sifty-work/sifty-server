@@ -129,7 +129,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 	}
 	before := dump()
 
-	sections := []string{"/api/admin/", "/api/collection", "/api/providers", "/api/secrets", "/api/settings", "/api/web-search", "/api/logs", "/api/models", "/api/vacancy-page", "/api/sources"}
+	sections := []string{"/api/admin/", "/api/collection", "/api/providers", "/api/settings", "/api/web-search", "/api/logs", "/api/models", "/api/vacancy-page", "/api/sources"}
 	guarded := 0
 	for _, route := range server.Routes() {
 		method, pattern, _ := strings.Cut(route.Pattern, " ")

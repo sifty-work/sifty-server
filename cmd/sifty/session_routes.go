@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -132,11 +133,16 @@ var providerAddresses = []auth.Provider{
 	{Name: "github", Auth: "https://github.com/login/oauth/authorize", Token: "https://github.com/login/oauth/access_token", User: "https://api.github.com/user", Emails: "https://api.github.com/user/emails", Scopes: []string{"user:email"}},
 }
 
+func clientVar(provider, part string) string {
+	return strings.ToUpper(provider) + "_CLIENT_" + part
+}
+
 func offered(site string, secrets *models.Secrets) []auth.Provider {
 	var out []auth.Provider
 	for _, p := range providerAddresses {
-		prefix := strings.ToUpper(p.Name) + "_CLIENT_"
-		p.ID, p.Secret = secrets.Get(prefix+"ID"), secrets.Get(prefix+"SECRET")
+		id, secret := clientVar(p.Name, "ID"), clientVar(p.Name, "SECRET")
+		p.ID = cmp.Or(os.Getenv(id), secrets.Get(id))
+		p.Secret = cmp.Or(os.Getenv(secret), secrets.Get(secret))
 		if site != "" && p.ID != "" && p.Secret != "" {
 			out = append(out, p)
 		}

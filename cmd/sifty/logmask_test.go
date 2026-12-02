@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,9 +49,11 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 	const fileKey = "file-key-0123456789"
 	t.Setenv("BOX_KEY", envKey)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "secrets.env"), []byte("OTHER_KEY="+fileKey+"\n"), 0600); err != nil {
+	credDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(credDir, "sifty.OTHER_KEY"), []byte(fileKey+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
 	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\nwork: {shortlist_check: box}\n", closedEndpoint(t)+"/"+fileKey+"/"+envKey)
 	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
@@ -108,9 +112,11 @@ func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
 	const fileKey = "file-key-0123456789"
 	t.Setenv("BOX_KEY", envKey)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "secrets.env"), []byte("OTHER_KEY="+fileKey+"\n"), 0600); err != nil {
+	credDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(credDir, "sifty.OTHER_KEY"), []byte(fileKey+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
 	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\n", closedEndpoint(t))
 	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
@@ -161,9 +167,11 @@ func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
 func TestOldLogFilesWithoutKeysAreNotRewritten(t *testing.T) {
 	t.Setenv("BOX_KEY", "env-key-0123456789")
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "secrets.env"), []byte("OTHER_KEY=file-key-0123456789\n"), 0600); err != nil {
+	credDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(credDir, "sifty.OTHER_KEY"), []byte("file-key-0123456789\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
 	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\n", closedEndpoint(t))
 	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
@@ -187,5 +195,34 @@ func TestOldLogFilesWithoutKeysAreNotRewritten(t *testing.T) {
 	got, _ := os.ReadFile(current)
 	if !strings.HasPrefix(string(got), old) || !strings.Contains(strings.TrimPrefix(string(got), old), "Listening on") {
 		t.Errorf("sifty.log should hold the old line and then the lines of this start")
+	}
+}
+
+func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
+	const key = "search-key-invented-0123456789"
+	t.Setenv("BRAVE_API_KEY", key)
+	dir := t.TempDir()
+	port, cancel := startServer(t, dir, false)
+	t.Cleanup(cancel)
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+
+	logPath := filepath.Join(dir, logDir, logFileName)
+	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(logLine("ERROR", "search failed with "+key, "error", "echoed "+key))
+	f.Close()
+
+	resp, err2 := http.Get(base + "/api/logs")
+	if err2 != nil {
+		t.Fatalf("GET /api/logs: %v", err2)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	body := string(b)
+
+	if strings.Contains(body, key) || !strings.Contains(body, "search failed with ***") {
+		t.Errorf("logs = %s, want the search key masked", body)
 	}
 }

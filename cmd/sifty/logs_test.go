@@ -106,9 +106,14 @@ func TestLogsMaskHeldKeysInMessagesAndAttributes(t *testing.T) {
 	const fileKey = "file-key-0123456789"
 	t.Setenv("BOX_KEY", envKey)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "secrets.env"), []byte("OTHER_KEY="+fileKey+"\nSHORT=abc\n"), 0600); err != nil {
+	credDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(credDir, "sifty.OTHER_KEY"), []byte(fileKey+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(credDir, "sifty.SHORT"), []byte("abc\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
 	writeLog(t, dir, logFileName,
 		logLine("ERROR", "call failed with "+envKey, "error", "bad token "+fileKey+" and "+envKey, "note", "abc stays"),
 	)
