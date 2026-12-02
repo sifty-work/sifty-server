@@ -171,7 +171,8 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
 	r.SetPause(gate.IsPaused)
 
-	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search)
+	filesDir := filepath.Join(dataDir, filesDirName)
+	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search, filesDir)
 	queueUnsearched(ctx, database, r, logger)
 	if n, err := candidate.ResetInterruptedAnalyses(ctx, database); err != nil {
 		logger.Warn("interrupted analyses not reset", "err", err)
@@ -207,8 +208,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	collectActive := func() bool {
 		return len(r.Active("collect")) > 0
 	}
-
-	filesDir := filepath.Join(dataDir, filesDirName)
 
 	extensionOrigin, err := extension.Origin()
 	if err != nil {
@@ -372,7 +371,7 @@ func openLog(dataDir string, stderr io.Writer) (*slog.Logger, func(func() []stri
 	return logger, mask.setKeys, func() { logFile.Close() }, nil
 }
 
-func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, database *db.DB, log *slog.Logger, now time.Time, maxAgeMonths int) error {
+func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, database *db.DB, log *slog.Logger, filesDir string, now time.Time, maxAgeMonths int) error {
 	var oldest time.Time
 	if maxAgeMonths > 0 {
 		oldest = now.AddDate(0, -maxAgeMonths, 0)
@@ -399,12 +398,21 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 		}
 	}
 
+	if err := auth.Purge(ctx, database, now); err != nil {
+		return fmt.Errorf("retention: auth: %w", err)
+	}
+
+	purged, err := auth.PurgeUnused(ctx, database, now, func(id int64) error {
+		return candidate.RemoveAccountFiles(filesDir, id)
+	})
+	if err != nil {
+		return fmt.Errorf("retention: purge accounts: %w", err)
+	}
+	log.Info("retention: removed expired member accounts", "count", len(purged))
+
 	modelCallCutoff := now.UTC().Add(-90 * 24 * time.Hour)
 	if _, err := database.ExecContext(ctx, `DELETE FROM model_call WHERE created_at < ?`, modelCallCutoff.Format(time.RFC3339)); err != nil {
 		return fmt.Errorf("retention: model_call: %w", err)
-	}
-	if err := auth.Purge(ctx, database, now); err != nil {
-		return fmt.Errorf("retention: auth: %w", err)
 	}
 	return nil
 }
@@ -456,7 +464,7 @@ func fitRules(store *config.Store, kept *upkeep.Rates) func() fit.Rules {
 	}
 }
 
-func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader, search websearch.WebSearch) func() fit.Rules {
+func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader, search websearch.WebSearch, filesDir string) func() fit.Rules {
 	kept := upkeep.NewRates(database)
 	if err := kept.Load(context.Background()); err != nil {
 		logger.Warn("kept exchange rates not loaded", "err", err)
@@ -568,7 +576,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Name:   "retention",
 		Resume: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runRetention(runCtx, j, cat, database, logger, now(), store.Get().Collection.MaxAgeMonths)
+			return runRetention(runCtx, j, cat, database, logger, filesDir, now(), store.Get().Collection.MaxAgeMonths)
 		},
 	})
 	return rules

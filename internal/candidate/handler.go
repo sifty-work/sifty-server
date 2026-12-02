@@ -272,6 +272,10 @@ func photoName(account int64) string {
 	return strconv.FormatInt(account, 10) + "/me_photo"
 }
 
+func RemoveAccountFiles(filesDir string, id int64) error {
+	return os.RemoveAll(filepath.Join(filesDir, strconv.FormatInt(id, 10)))
+}
+
 func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger, filesDir, missing string, storedName func(*http.Request) (string, error)) {
 	if filesDir == "" {
 		server.MapError(w, apperr.NotFound{Message: missing}, logger)

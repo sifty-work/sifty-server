@@ -8,13 +8,13 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
+	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
@@ -240,12 +240,8 @@ func registerAdmin(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store
 		return map[string]string{"password": password}, err
 	}))
 	server.HandleAdmin(mux, "DELETE /api/admin/accounts/{id}", logger, onAccount(func(ctx context.Context, id int64, _ struct{}) (struct{}, error) {
-		err := accounts.Delete(ctx, server.Account(ctx), id)
-		if err == nil {
-			if err := os.RemoveAll(filepath.Join(filesDir, strconv.FormatInt(id, 10))); err != nil {
-				logger.Warn("account files not removed", "account", id, "err", err)
-			}
-		}
-		return struct{}{}, err
+		return struct{}{}, accounts.Delete(ctx, server.Account(ctx), id, func(id int64) error {
+			return candidate.RemoveAccountFiles(filesDir, id)
+		})
 	}))
 }

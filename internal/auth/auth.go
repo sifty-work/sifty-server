@@ -210,7 +210,13 @@ func Purge(ctx context.Context, database *db.DB, now time.Time) error {
 	if _, err := database.ExecContext(ctx, `DELETE FROM session WHERE last_used_at <= ?`, stamp(now.Add(-sessionLife))); err != nil {
 		return err
 	}
-	_, err := database.ExecContext(ctx, `UPDATE waitlist SET address = '', network = '' WHERE joined_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour)))
+	if _, err := database.ExecContext(ctx, `UPDATE waitlist SET address = '', network = '' WHERE joined_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour))); err != nil {
+		return err
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE account SET address = '', network = '' WHERE requested_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour))); err != nil {
+		return err
+	}
+	_, err := database.ExecContext(ctx, `DELETE FROM waitlist WHERE joined_at <= ?`, stamp(now.AddDate(-1, 0, 0)))
 	return err
 }
 

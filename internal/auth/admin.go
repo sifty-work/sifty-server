@@ -3,7 +3,10 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -98,7 +101,22 @@ func (s *Store) ResetPassword(ctx context.Context, id int64) (string, error) {
 	return string(password), changed(res, err, missing(id))
 }
 
-func (s *Store) Delete(ctx context.Context, actor, id int64) error {
+func deleteAccount(ctx context.Context, tx *sql.Tx, id int64) error {
+	for _, q := range []string{
+		`DELETE FROM application WHERE profile IN (SELECT id FROM profile WHERE account = ?1)`,
+		`DELETE FROM job WHERE subject LIKE ?1 || ':%' OR kind = 'classify_facts' AND subject = CAST(?1 AS TEXT)
+			OR kind = 'shortlist_check' AND CAST(substr(subject, 1, instr(subject, '/') - 1) AS INTEGER) IN (SELECT id FROM profile WHERE account = ?1)
+			OR kind = 'analyze_document' AND CAST(subject AS INTEGER) IN (SELECT id FROM document WHERE account = ?1)`,
+		`DELETE FROM account WHERE id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) Delete(ctx context.Context, actor, id int64, remove func(id int64) error) error {
 	if id == actor {
 		return apperr.Conflict{Message: ownText}
 	}
@@ -107,19 +125,53 @@ func (s *Store) Delete(ctx context.Context, actor, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, q := range []string{
-		`DELETE FROM application WHERE profile IN (SELECT id FROM profile WHERE account = ?1)`,
-		`DELETE FROM job WHERE subject LIKE ?1 || ':%' OR kind = 'classify_facts' AND subject = CAST(?1 AS TEXT)
-			OR kind = 'shortlist_check' AND CAST(substr(subject, 1, instr(subject, '/') - 1) AS INTEGER) IN (SELECT id FROM profile WHERE account = ?1)
-			OR kind = 'analyze_document' AND CAST(subject AS INTEGER) IN (SELECT id FROM document WHERE account = ?1)`,
-	} {
-		if _, err = tx.ExecContext(ctx, q, id); err != nil {
-			return err
-		}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM account WHERE id = ? AND state != 'pending')`, id).Scan(&exists); err != nil {
+		return err
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM account WHERE id = ? AND state != 'pending'`, id)
-	if err = changed(res, err, missing(id)); err != nil {
+	if !exists {
+		return missing(id)
+	}
+	if err := remove(id); err != nil {
+		return err
+	}
+	if err := deleteAccount(ctx, tx, id); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func PurgeUnused(ctx context.Context, database *db.DB, now time.Time, remove func(id int64) error) ([]int64, error) {
+	cutoff := stamp(now.AddDate(-1, 0, 0))
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM account WHERE role = 'member' AND max(created_at, last_sign_in, last_seen) <= ?`, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if err := remove(id); err != nil {
+			return nil, fmt.Errorf("auth: remove files for account %d: %w", id, err)
+		}
+		if err := deleteAccount(ctx, tx, id); err != nil {
+			return nil, fmt.Errorf("auth: delete account %d: %w", id, err)
+		}
+	}
+	return ids, tx.Commit()
 }
