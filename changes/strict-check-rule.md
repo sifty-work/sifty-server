@@ -1,1 +1,0 @@
-- The Shortlist check marks a requirement as met only when the user's data directly states the whole requirement; a related skill, a similar domain or a job title no longer counts, so fewer requirements show a check and more stay open for I have it or I don't. A check that decides nothing is no longer asked a second time. Stored checks run again once.

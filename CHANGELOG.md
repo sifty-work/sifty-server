@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.43.4
+
+- The Shortlist check marks a requirement as met only when the user's data directly states the whole requirement; a related skill, a similar domain or a job title no longer counts, so fewer requirements show a check and more stay open for I have it or I don't. A check that decides nothing is no longer asked a second time. Stored checks run again once.
+
 ## 0.43.3
 
 - Duties listed under a second requirements heading (for example "Requirements" after "Qualifications") that open with "Maintain", "Own", "Coordinate", "Partner with", "Serve as", "Work with" and similar verbs no longer show as Required, when duties fill most of that section.
