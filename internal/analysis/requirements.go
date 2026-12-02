@@ -49,6 +49,9 @@ var (
 	fallbackRe       = regexp.MustCompile(`(?i)\b(?:experience|knowledge|proficien\w*|familiar\w*|years|degree|bachelor|master|skilled|understanding|ability to|fluen\w*|expertise)\b`)
 	offerWordRe      = regexp.MustCompile(`(?i)\b(?:salary|benefits|equity|vacation|insurance|perks|we offer|stipend)\b`)
 	nonRequirementRe = regexp.MustCompile(`(?i)\b(?:` + altRe(append(slices.Clone(vocab.Engagement["non_requirement"]), vocab.Place["notice_words"]...)) + `)\b`)
+	dutyLineRe       = regexp.MustCompile(`(?m)^\W*(?i:` + alt(vocab.Engagement["duty_verbs"]) + `)\b[,/]?\s+\p{Ll}`)
+	demandLineRe     = regexp.MustCompile(`(?m)^[^\n]*` + fallbackRe.String())
+	youRe            = regexp.MustCompile(`(?i)\byou\b`)
 	inlineBulletRe   = regexp.MustCompile(`(?:^|\s)[•·▪●◦]\s*`)
 	inlineDashRe     = regexp.MustCompile(`(?:^|\s)-\s+`)
 	hashtagRe        = regexp.MustCompile(`^(?:#[\p{L}\p{N}_-]+\s*)+$`)
@@ -142,7 +145,7 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 					if (fallback || later) && !reads || len(parts) > 1 && !plus && aboutCompanyRe.MatchString(piece.Text) {
 						continue
 					}
-					if !nonRequirementRe.MatchString(piece.Text) && !eeoRe.MatchString(piece.Text) && !hashtagRe.MatchString(piece.Text) && !aboutCompany(piece.Text, fallback, later || inSection && !inItem(items, line)) {
+					if !nonRequirementRe.MatchString(piece.Text) && !(section == SectionRequirements && dutyLineRe.MatchString(piece.Text) && !fallbackRe.MatchString(piece.Text) && !youRe.MatchString(piece.Text) && len(dutyLineRe.FindAllString(doc.Original[within.Start:within.End], -1)) > len(demandLineRe.FindAllString(doc.Original[within.Start:within.End], -1))) && !eeoRe.MatchString(piece.Text) && !hashtagRe.MatchString(piece.Text) && !aboutCompany(piece.Text, fallback, later || inSection && !inItem(items, line)) {
 						f := requirementFact(piece, base)
 						if plus && !requiredRe.MatchString(notReqRe.ReplaceAllString(piece.Text, " ")) {
 							f.Flag = facts.Preferred

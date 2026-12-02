@@ -109,6 +109,7 @@ engagement:
     - 'work environment—the work environment'
     - 'multiple positions available'
     - 'telecommuting permitted'
+  duty_verbs: [assist, build, collaborate, conduct, create, define, deliver, design, develop, ensure, establish, identify, implement, lead, manage, monitor, oversee, participate, perform, prepare, provide, review, spend, support, triage, troubleshoot]
   type_labels: [job type, employment type, contract type, engagement type, work type, position type, role type]
   type_labels_with_colon: [type, status, engagement, employment]
   type_values: [contract, contractor, freelance, b2b, temporary, fixed-term, fixed term]
