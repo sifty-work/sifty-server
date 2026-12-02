@@ -709,6 +709,9 @@ func TestHN_header_shapes(t *testing.T) {
 		{"an address after a dash does not hide the employment type", "Foxtrot | Full time + Internships \u2013 https://f.example | Software Engineer", "Foxtrot", "Software Engineer", "", "", "Full time / Internships"},
 		{"short role nouns name the role", "Hotel | Berlin | SWE", "Hotel", "SWE", "Berlin", "", ""},
 		{"no role is titled open roles", "Acme Co | Remote (EU) | https://acme.example", "Acme Co", "Open roles", "EU", "Remote", ""},
+		{"a role named only by a noun of the shared list, in the plural", "India | Remote | Staff Accountants", "India", "Staff Accountants", "", "Remote", ""},
+		{"a header that names openings, not a role noun, is still the role", "Juliet | Multiple Roles", "Juliet", "Multiple Roles", "", "", ""},
+		{"a slogan naming whom the product is for is not the role", "Kilo | Berlin | AI for lawyers | Senior Engineer", "Kilo", "Senior Engineer", "Berlin", "", ""},
 	}
 	var children []string
 	for i, tc := range cases {

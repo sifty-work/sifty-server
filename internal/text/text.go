@@ -11,15 +11,22 @@ import (
 //go:embed legal_suffixes.txt
 var legalSuffixList string
 
-var legalSuffixes = func() map[string]bool {
+//go:embed job-nouns.txt
+var JobNouns []byte
+
+var legalSuffixes, jobNouns = words(legalSuffixList), words(string(JobNouns))
+
+func words(list string) map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Fields(legalSuffixList) {
+	for _, w := range strings.Fields(list) {
 		m[w] = true
 	}
 	return m
-}()
+}
 
 func IsLegalSuffix(word string) bool { return legalSuffixes[word] }
+
+func IsJobNoun(word string) bool { return jobNouns[word] || jobNouns[strings.TrimSuffix(word, "s")] }
 
 func CompanyWords(name string) []string {
 	words := strings.Fields(Key(name))

@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/listing"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 var srcHN Module = &hnSource{}
@@ -72,8 +74,18 @@ var (
 	hnSchedRe = regexp.MustCompile(`(?i)\bdays?\b`)
 	hnURLRe   = regexp.MustCompile(`https?://\S*`)
 	hnDomain  = regexp.MustCompile(`^[^\s.]+(?:\.[^\s.]+)+/?$`)
-	hnRoleRe  = regexp.MustCompile(`(?i)\b(?:engineer|engineering|eng|swe|developer|designer|manager|scientist|analyst|lead|head|director|architect|researcher|specialist|consultant|administrator|recruiter|sourcer|marketer|writer|officer|executive|founder|builder|technologist|representative|tester|sales|intern|sre|devops|cto|ceo|coo|cfo|pm|ae|role|position|opening|job)s?\b`)
+	hnHiring  = strings.Fields("engineering sales role roles position positions opening openings job jobs pm pms")
 )
+
+func hnNamesRole(s string) bool {
+	ws := strings.Fields(text.Key(s))
+	for i, w := range ws {
+		if (text.IsJobNoun(w) || slices.Contains(hnHiring, w)) && (i == 0 || ws[i-1] != "for") {
+			return true
+		}
+	}
+	return false
+}
 
 func hnBare(s string) bool {
 	return strings.TrimSpace(hnJoinRe.ReplaceAllString(hnEmpRe.ReplaceAllString(hnWorkRe.ReplaceAllString(s, ""), ""), "")) == ""
@@ -116,7 +128,7 @@ func hnCommentToPosting(c *hnComment) (listing.Posting, bool) {
 			if inner != "" && loc == "" {
 				loc = inner
 			}
-		case hnRoleRe.MatchString(pt):
+		case hnNamesRole(pt):
 			if title == "" {
 				title = pt
 			}

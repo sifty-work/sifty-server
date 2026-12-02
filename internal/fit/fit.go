@@ -1,7 +1,6 @@
 package fit
 
 import (
-	_ "embed"
 	"math"
 	"net/http"
 	"regexp"
@@ -17,10 +16,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/places"
 	"github.com/sifty-works/sifty-server/internal/skills"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
-
-//go:embed job-nouns.txt
-var jobNounsBytes []byte
 
 type ProfileView struct {
 	Goals          candidate.GoalsView
@@ -391,19 +388,16 @@ var (
 	titleCutRe = regexp.MustCompile(`\s[-–—|]\s|[,(:@]|\[[^\]]*\]`)
 	altRe      = regexp.MustCompile(`(?i)\s*/\s*|\s+(?:or|&)\s+`)
 	roleStop   = wordSet(strings.Fields("of and the for in at to with a"))
-	jobNouns   = wordSet(strings.Fields(string(jobNounsBytes)))
 )
 
 func inSet(set map[string]bool, x string) bool { return set[x] || set[strings.TrimSuffix(x, "s")] }
-
-func isJob(x string) bool { return inSet(jobNouns, x) }
 
 func TitleAlternatives(title string) []string {
 	parts := slices.DeleteFunc(titleCutRe.Split(title, -1), func(p string) bool { return strings.TrimSpace(p) == "" })
 	if len(parts) == 0 {
 		return nil
 	}
-	i := max(0, slices.IndexFunc(parts, func(p string) bool { return slices.ContainsFunc(Tokens(p), isJob) }))
+	i := max(0, slices.IndexFunc(parts, func(p string) bool { return slices.ContainsFunc(Tokens(p), text.IsJobNoun) }))
 	return altRe.Split(strings.TrimSpace(parts[i]), -1)
 }
 
@@ -427,12 +421,12 @@ func role(targets []string, title string) float64 {
 		best = max(best, 2*float64(common)/float64(len(rt)+len(tt)))
 	}
 	alts := TitleAlternatives(title)
-	anyJob := slices.ContainsFunc(Tokens(strings.Join(alts, " ")), isJob)
+	anyJob := slices.ContainsFunc(Tokens(strings.Join(alts, " ")), text.IsJobNoun)
 	for _, alt := range alts {
 		words := slices.DeleteFunc(Tokens(alt), func(x string) bool { return roleStop[x] })
 		head, n := "", 0
 		for _, x := range words {
-			if isJob(x) || !anyJob {
+			if text.IsJobNoun(x) || !anyJob {
 				head = x
 			}
 			if inSet(one, x) {

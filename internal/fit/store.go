@@ -17,11 +17,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/skills"
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 const ScoringVersion = 22
 
-var wordListsSum = sha256.Sum256(append(commonWordsBytes[:len(commonWordsBytes):len(commonWordsBytes)], jobNounsBytes...))
+var wordListsSum = sha256.Sum256(append(commonWordsBytes[:len(commonWordsBytes):len(commonWordsBytes)], text.JobNouns...))
 
 const current = `(f.inputs IS ? AND f.version IS v.version)`
 
