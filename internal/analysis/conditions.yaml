@@ -116,6 +116,7 @@ engagement:
     - '(?:base )?hiring range'
     - 'flexible time off'
   duty_verbs: [assist, build, collaborate, conduct, create, define, deliver, design, develop, ensure, establish, identify, implement, lead, manage, monitor, oversee, participate, perform, prepare, provide, review, spend, support, triage, troubleshoot]
+  later_duty_verbs: [act, administer, align, analyse, analyze, assess, champion, communicate, compile, contribute, coordinate, document, draft, drive, enable, engage, evaluate, execute, facilitate, generate, guide, handle, help, integrate, investigate, leverage, maintain, mentor, negotiate, onboard, operate, optimise, optimize, originate, own, partner, plan, present, produce, pursue, recruit, represent, research, resolve, respond, run, schedule, sell, serve, train, translate, update, use, utilize, work, write]
   type_labels: [job type, employment type, contract type, engagement type, work type, position type, role type]
   type_labels_with_colon: [type, status, engagement, employment]
   type_values: [contract, contractor, freelance, b2b, temporary, fixed-term, fixed term]

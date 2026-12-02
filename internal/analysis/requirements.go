@@ -51,6 +51,7 @@ var (
 	offerWordRe      = regexp.MustCompile(`(?i)\b(?:salary|benefits|equity|vacation|insurance|perks|we offer|stipend)\b`)
 	nonRequirementRe = regexp.MustCompile(`(?i)\b(?:` + altRe(append(slices.Clone(vocab.Engagement["non_requirement"]), vocab.Place["notice_words"]...)) + `)\b`)
 	dutyLineRe       = regexp.MustCompile(`(?m)^\W*(?i:` + alt(vocab.Engagement["duty_verbs"]) + `)\b[,/]?\s+\p{Ll}`)
+	laterDutyLineRe  = regexp.MustCompile(`(?m)^\W*(?i:` + alt(slices.Concat(vocab.Engagement["duty_verbs"], vocab.Engagement["later_duty_verbs"])) + `)\b[,/]?\s+\p{Ll}`)
 	demandLineRe     = regexp.MustCompile(`(?m)^[^\n]*` + fallbackRe.String())
 	youRe            = regexp.MustCompile(`(?i)\byou\b`)
 	inlineBulletRe   = regexp.MustCompile(`(?:^|\s)[•·▪●◦]\s*`)
@@ -62,7 +63,7 @@ type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(21) }
+func (requirements) Version() int { return derivedVersion(22) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 
@@ -137,6 +138,10 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 		if inSection {
 			lines = splitBullets(line)
 		}
+		duty := dutyLineRe
+		if slices.ContainsFunc(doc.Sections, func(s Section) bool { return s.Name == SectionRequirements && s.End <= within.Start }) {
+			duty = laterDutyLineRe
+		}
 		for _, l := range lines {
 			for _, whole := range splitLong(l, fallback) {
 				parts := plusParts(whole, base)
@@ -146,7 +151,7 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 					if (fallback || later) && !reads || len(parts) > 1 && !plus && aboutCompanyRe.MatchString(piece.Text) {
 						continue
 					}
-					if !nonRequirementRe.MatchString(piece.Text) && !(section == SectionRequirements && dutyLineRe.MatchString(piece.Text) && !fallbackRe.MatchString(piece.Text) && !youRe.MatchString(piece.Text) && len(dutyLineRe.FindAllString(doc.Original[within.Start:within.End], -1)) > len(demandLineRe.FindAllString(doc.Original[within.Start:within.End], -1))) && !eeoRe.MatchString(piece.Text) && !hashtagRe.MatchString(piece.Text) && !aboutCompany(piece.Text, fallback, later || inSection && !inItem(items, line)) {
+					if !nonRequirementRe.MatchString(piece.Text) && !(section == SectionRequirements && duty.MatchString(piece.Text) && !fallbackRe.MatchString(piece.Text) && !youRe.MatchString(piece.Text) && len(duty.FindAllString(doc.Original[within.Start:within.End], -1)) > len(demandLineRe.FindAllString(doc.Original[within.Start:within.End], -1))) && !eeoRe.MatchString(piece.Text) && !hashtagRe.MatchString(piece.Text) && !aboutCompany(piece.Text, fallback, later || inSection && !inItem(items, line)) {
 						f := requirementFact(piece, base)
 						if plus && !requiredRe.MatchString(notReqRe.ReplaceAllString(piece.Text, " ")) {
 							f.Flag = facts.Preferred
