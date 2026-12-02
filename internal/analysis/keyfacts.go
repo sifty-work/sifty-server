@@ -90,7 +90,6 @@ var (
 	})
 	stageRes = compileNamed(keyVocab.Stages, func(w string) string { return `\b(?:` + w + `)` })
 	raiseRe  = regexp.MustCompile(`(?i)([$€£])\s?(\d[\d.,]*)\s?(k|mm|mn|m|bn|b|million|billion)?\b`)
-	suffixes = map[string]string{"k": "K", "m": "M", "mm": "M", "mn": "M", "million": "M", "b": "B", "bn": "B", "billion": "B"}
 )
 
 type keyFacts struct{}
@@ -214,11 +213,10 @@ func stageValue(stage named, sentence string) (string, bool) {
 func amounts(sentence string) (raise, valuation string) {
 	for _, m := range raiseRe.FindAllStringSubmatchIndex(sentence, -1) {
 		around := amountBeforeRe.FindString(sentence[:m[0]]) + amountAfterRe.FindString(sentence[m[1]:])
-		suffix := ""
+		amount := sentence[m[2]:m[3]] + strings.TrimRight(sentence[m[4]:m[5]], ".,")
 		if m[6] >= 0 {
-			suffix = suffixes[strings.ToLower(sentence[m[6]:m[7]])]
+			amount += strings.ToUpper(sentence[m[6] : m[6]+1])
 		}
-		amount := sentence[m[2]:m[3]] + strings.TrimRight(sentence[m[4]:m[5]], ".,") + suffix
 		switch {
 		case valuationRe.MatchString(around):
 			valuation = cmp.Or(valuation, amount)
