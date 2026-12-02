@@ -1,3 +1,3 @@
-version=0.61.0
-url=https://github.com/sifty-works/sifty-web/releases/download/v0.61.0/sifty-web-0.61.0.tar.gz
-sha256=42e348ccedbd1875f31fee34dd1ad510f7408484d29826990127c0b3aeb08211
+version=0.61.1
+url=https://github.com/sifty-works/sifty-web/releases/download/v0.61.1/sifty-web-0.61.1.tar.gz
+sha256=d63de7920323cf9b0b284046d25df967742f406f3e69fb91b26569ba65de9807
