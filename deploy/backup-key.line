@@ -1,1 +1,1 @@
-restrict,command="cat {{dir}}/backups/latest.tar.gz" {{backup_pub}}
+restrict,command="cat {{dir}}/backups/latest.tar.gz.age" {{backup_pub}}

@@ -5,3 +5,5 @@ site=www.example.com
 backup_key=/path/to/sifty-backup-key
 backup_pub=ssh-ed25519 AAAAexamplebackuppublickeyexamplebackuppublickey sifty-backup
 pull_dir=/path/to/sifty-backups
+backup_recipient=age1qlexampleplaceholderreplacewithyourownpublickeyfromprintedline
+backup_age_key=/path/to/sifty-backup-age.key

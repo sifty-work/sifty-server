@@ -1,15 +1,29 @@
 # Putting Sifty on the server machine
 
-The values below come from `deploy.local` (copy `deploy.local.example`; git ignores it): `host` (the ssh alias of the VPS), `dir` (the folder of Sifty on the VPS), `port`, `site` (the www name), `backup_key` (the path of the backup key on the Mac Mini), `backup_pub` (the backup key's public line) and `pull_dir` (the folder on the Mac Mini that keeps the pulled archives, outside any repository). `<bare>` is `site` without its `www.`. Commands marked "repository" run in the main checkout of sifty-server; the others run where they say. Render a template with `bash scripts/deploy.sh render deploy/<file>`.
+The values below come from `deploy.local` (copy `deploy.local.example`; git ignores it): `host` (the ssh alias of the VPS), `dir` (the folder of Sifty on the VPS), `port`, `site` (the www name), `backup_key` (the path of the backup key on the Mac Mini), `backup_pub` (the backup key's public line), `pull_dir` (the folder on the Mac Mini that keeps the pulled archives, outside any repository), `backup_recipient` (the age public key that encrypts each archive) and `backup_age_key` (the absolute path of the age private key on the Mac Mini). `<bare>` is `site` without its `www.`. Commands marked "repository" run in the main checkout of sifty-server; the others run where they say. Render a template with `bash scripts/deploy.sh render deploy/<file>`.
 
 ## The owner's steps
 
-1. The backup key and the agent that pulls the archive, on the Mac Mini. The command writes the key to a file and prints only the fingerprint; no one reads the private key, and no agent session is given the file:
+1. The age encryption key and the SSH backup key, and the agent that pulls the archive, on the Mac Mini.
+
+   Install age:
+   `brew install age`
+
+   Generate the age key (prints only the public key line; the private key stays in the file):
+   `mkdir -p ~/.config/sifty && age-keygen -o ~/.config/sifty/backup-age.key && chmod 600 ~/.config/sifty/backup-age.key`
+
+   Put the printed `Public key: age1…` value into `deploy.local` as `backup_recipient=` and the absolute path `~/.config/sifty/backup-age.key` as `backup_age_key=`. Send only the public key line to the coordinator. Keep a second copy of the entire one-line private key in the owner's password manager (entry "Sifty backup key") or printed with physical documents; never give the private key to any agent, message or repository.
+
+   Risk: losing both copies makes every archive unreadable (14 days on the VPS, 7 on the Mac Mini); the live database is unaffected. Making a new key makes the next archive readable again.
+
+   Generate the SSH backup key (prints only the fingerprint; no agent session is given the file):
    `ssh-keygen -q -t ed25519 -N '' -C sifty-backup -f ~/.ssh/sifty-backup && chmod 600 ~/.ssh/sifty-backup`
    Put the one line of `~/.ssh/sifty-backup.pub` into `deploy.local` as `backup_pub=`, the absolute path `~/.ssh/sifty-backup` as `backup_key=` and the absolute path of the folder for the archives as `pull_dir=`. Send only the public line to the coordinator.
-   After the coordinator has run the first backup on the VPS, pull once and check that an archive lists the database:
+
+   After the coordinator has run the first backup on the VPS, pull once and check that an archive decrypts and lists the database:
    `launchctl kickstart gui/$(id -u)/local.sifty.backup`
-   `tar -tzf "$(ls -1 <pull_dir>/sifty-*.tar.gz | sort | tail -n 1)" | grep -x sifty.db`
+   `age -d -i <backup_age_key> "$(ls -1 <pull_dir>/sifty-*.tar.gz.age | sort | tail -n 1)" | tar -tzf - | grep -x sifty.db`
+   Then check the second copy of the age key: put it in a temporary file, run the same command with `-i <temporary file>` (it must print `sifty.db`), and delete the temporary file.
 2. Sign-in with Google and GitHub (after the release that has it). Google: in Google Cloud Console make a project, configure the OAuth consent screen (external, the scopes `openid` and `email` only, the app's name Sifty), then Publish app so it is In production (a new app starts in Testing, where only listed test users can sign in; with only these two scopes no Google verification is needed), and create an OAuth client of type Web application with the authorised redirect URI `https://<site>/api/oauth/google/callback`. GitHub: Settings › Developer settings › OAuth Apps › New OAuth App, homepage `https://<site>`, callback `https://<site>/api/oauth/github/callback`, then generate a client secret. Put the four values into the server's credential store, one at a time, typing each at the prompt so it is never shown or kept in the shell's history: `systemd-ask-password -n "<NAME>:" | sudo systemd-creds encrypt --name=sifty.<NAME> - /etc/credstore.encrypted/sifty.<NAME>` for `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (the unit's `ImportCredential=sifty.*` hands them to the service, which drops the `sifty.` prefix), and restart: `ssh -t <host> 'sudo systemctl restart sifty'`. The sign-in page then shows the two buttons; to link your own account, sign in with your password and use Connect in the menu under your login.
 3. The account, before the release that requires sign-in. After the first install below; until the release with sign-in exists the command does not exist (the command asks for the password twice, at least 12 characters):
    `ssh -t <host> 'sudo -u sifty <dir>/current/sifty account add --data-dir <dir>/data <login>'`
@@ -22,6 +36,8 @@ Before the first step: `ssh <host> true` must succeed. Ubuntu's sudo asks for a 
 
 1. The certificate. Once both names in DNS point to the VPS (skip if /etc/letsencrypt already holds the certificate from an old box):
    `ssh -t <host> 'sudo certbot certonly --nginx -d <bare> -d <site>'`
+   Install age before the units are installed:
+   `ssh -t <host> 'sudo apt install age'`
 
 2. Render all configuration files locally, write the install script, and copy everything to the VPS (repository). The scp does not need a terminal:
    ```
@@ -150,20 +166,22 @@ Before the first step: `ssh <host> true` must succeed. Ubuntu's sudo asks for a 
 
 9. The daily backup, once the site runs. The units are already installed; enable the timer and run the service once:
    `ssh -t <host> 'sudo systemctl enable --now sifty-backup.timer && sudo systemctl start sifty-backup.service'`
-   Check: `ssh <host> 'ls -l <dir>/backups && tar -tzf <dir>/backups/latest.tar.gz | grep -x sifty.db'` shows an archive owned by sifty:sifty with mode 0640, `latest.tar.gz` pointing at it, and the database in it; `ssh <host> 'systemctl list-timers sifty-backup.timer'` shows the next run at 03:30 UTC. Allow the backup key on the VPS; it can only read the newest archive (repository):
+   Check on the VPS: `ssh <host> 'ls -l <dir>/backups'` shows an archive `sifty-*.tar.gz.age` owned by sifty:sifty with mode 0640 and `latest.tar.gz.age` pointing at it. Check that the archive has the age header: `ssh <host> 'head -1 <dir>/backups/latest.tar.gz.age'` prints `age-encryption.org/v1`. Check the timer: `ssh <host> 'systemctl list-timers sifty-backup.timer'` shows the next run at 03:30 UTC. Allow the backup key on the VPS; it can only read the newest archive (repository):
    `bash scripts/deploy.sh render deploy/backup-key.line | ssh <host> 'cat >> ~/.ssh/authorized_keys'`
+   If `authorized_keys` already holds a line for this backup key, replace that line instead of adding a second one: sshd uses the first line that matches the key.
    Install the agent, which pulls at 09:00 every day (repository):
    ```
    bash scripts/deploy.sh render deploy/backup-pull.plist > ~/Library/LaunchAgents/local.sifty.backup.plist
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sifty.backup.plist
    ```
-   The backup key line must be in `authorized_keys` before the agent's first pull.
+   The backup key line must be in `authorized_keys` before the agent's first pull. After the first pull, check that the archive decrypts and lists the database on the Mac Mini:
+   `age -d -i <backup_age_key> "$(ls -1 <pull_dir>/sifty-*.tar.gz.age | sort | tail -n 1)" | tar -tzf - | grep -x sifty.db`
 
 10. On the Mac Mini: `fdesetup status` says "FileVault is On." — FileVault protects the pulled archives at rest.
 
 ## How to restore
 
-The archives are in `<dir>/backups` on the VPS (the newest as `latest.tar.gz`, 14 days kept) and in `pull_dir` on the Mac Mini (30 kept). The `backups` folder inside the data folder holds copies of the settings and the database made by Sifty itself; it is not the archive folder. The archive has no key; enter the keys again if the restored instance needs them.
+The archives are age-encrypted files in `<dir>/backups` on the VPS (the newest as `latest.tar.gz.age`, 14 days kept) and in `pull_dir` on the Mac Mini (7 kept). The private key to decrypt them is on the Mac Mini at `backup_age_key`. The `backups` folder inside the data folder holds copies of the settings and the database made by Sifty itself; it is not the archive folder. Enter the keys again if the restored instance needs them; the plain archive is never written to disk.
 
 1. Stop the service: `ssh -t <host> 'sudo systemctl stop sifty'`
 2. Move the data folder aside and make a fresh one:
@@ -171,6 +189,9 @@ The archives are in `<dir>/backups` on the VPS (the newest as `latest.tar.gz`, 1
    ssh -t <host> 'sudo mv <dir>/data <dir>/data.old'
    ssh -t <host> 'sudo install -d -o sifty -g sifty -m 700 <dir>/data'
    ```
-3. Unpack the archive into the empty folder: `ssh <host> 'sudo -u sifty tar -xzf <dir>/backups/latest.tar.gz -C <dir>/data'`. To restore from the Mac Mini's copy instead, `scp <pull_dir>/<archive> <host>:~/restore.tar.gz` and unpack that file: `ssh <host> 'sudo -u sifty tar -xzf - -C <dir>/data < ~/restore.tar.gz'`.
+3. Unpack the archive into the empty folder from the Mac Mini's copy (the plain archive is never written to disk):
+   `age -d -i <backup_age_key> <pull_dir>/<archive> | ssh <host> 'sudo -u sifty tar -xzf - -C <dir>/data'`
+   To use the VPS copy instead, stream it through the Mac Mini:
+   `ssh <host> 'cat <dir>/backups/latest.tar.gz.age' | age -d -i <backup_age_key> | ssh <host> 'sudo -u sifty tar -xzf - -C <dir>/data'`
 4. Start the service and check the version: `ssh -t <host> 'sudo systemctl start sifty' && ssh <host> 'curl -s http://127.0.0.1:<port>/api/version'`
 5. When the site works as before, remove the old folder: `ssh -t <host> 'sudo rm -rf <dir>/data.old'`

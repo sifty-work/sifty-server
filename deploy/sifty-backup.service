@@ -7,7 +7,7 @@ User=sifty
 Group=sifty
 UMask=0027
 NoNewPrivileges=yes
-ExecStart=/bin/sh -c 'mkdir -p {{dir}}/backups && f=sifty-$$(date -u +%%Y%%m%%dT%%H%%M%%SZ).tar.gz && {{dir}}/current/sifty backup --data-dir {{dir}}/data --out {{dir}}/backups/$$f && chmod 0640 {{dir}}/backups/$$f && ln -sfn $$f {{dir}}/backups/latest.tar.gz && find {{dir}}/backups -maxdepth 1 -name "sifty-*.tar.gz" -mmin +20160 -delete'
+ExecStart=/bin/sh -c 'mkdir -p {{dir}}/backups && f=sifty-$$(date -u +%%Y%%m%%dT%%H%%M%%SZ).tar.gz.age && t=/tmp/sifty-backup.tar.gz && rm -f $$t && {{dir}}/current/sifty backup --data-dir {{dir}}/data --out $$t && { /usr/bin/age -r {{backup_recipient}} -o {{dir}}/backups/$$f.part $$t || { rm -f {{dir}}/backups/$$f.part $$t; false; }; } && mv {{dir}}/backups/$$f.part {{dir}}/backups/$$f && rm -f $$t && chmod 0640 {{dir}}/backups/$$f && ln -sfn $$f {{dir}}/backups/latest.tar.gz.age && find {{dir}}/backups -maxdepth 1 -name "sifty-*.tar.gz.age*" -mmin +20160 -delete'
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

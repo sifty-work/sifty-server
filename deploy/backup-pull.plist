@@ -8,28 +8,29 @@
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>umask 077
+    <string>PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+umask 077
 d="{{pull_dir}}"
 mkdir -p "$d"
 t="$d/.incoming.part"
 rm -f "$t"
-if ssh -o IdentitiesOnly=yes -o BatchMode=yes -i "{{backup_key}}" {{host}} &gt; "$t" &amp;&amp; gzip -t "$t" &amp;&amp; tar -tzf "$t" | grep -qx sifty.db
+if ssh -o IdentitiesOnly=yes -o BatchMode=yes -i "{{backup_key}}" {{host}} &gt; "$t" &amp;&amp; [ "$(head -1 "$t")" = "age-encryption.org/v1" ] &amp;&amp; age -d -i "{{backup_age_key}}" "$t" | gzip -t &amp;&amp; age -d -i "{{backup_age_key}}" "$t" | tar -tzf - | grep -qx sifty.db
 then
-  last=$(ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort | tail -n 1)
+  last=$(ls -1 "$d"/sifty-*.tar.gz* 2&gt;/dev/null | sort | tail -n 1)
   if [ -n "$last" ] &amp;&amp; cmp -s "$t" "$last"
   then
     rm -f "$t"
   else
-    mv "$t" "$d/sifty-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+    mv "$t" "$d/sifty-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age"
   fi
 else
   rm -f "$t"
 fi
-ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort -r | tail -n +8 | while IFS= read -r f
+ls -1 "$d"/sifty-*.tar.gz* 2&gt;/dev/null | sort -r | tail -n +8 | while IFS= read -r f
 do
   rm -f "$f"
 done
-last=$(ls -1 "$d"/sifty-*.tar.gz 2&gt;/dev/null | sort | tail -n 1)
+last=$(ls -1 "$d"/sifty-*.tar.gz* 2&gt;/dev/null | sort | tail -n 1)
 if [ -z "$last" ] || [ -z "$(find "$last" -mmin -2880)" ]
 then
   osascript -e 'display notification "No new Sifty backup for more than two days." with title "Sifty"'
