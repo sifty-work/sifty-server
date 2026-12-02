@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.43.6
+
+No notable changes
+
 ## 0.43.5
 
 No notable changes
