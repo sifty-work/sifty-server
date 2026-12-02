@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.44.1
+
+No notable changes
+
 ## 0.44.0
 
 - New: The signed-out page opens on the sign-in form; "Sign up" shows the two plans, your own AI key at €4.99 a month, whose "Create account" opens later, and All inclusive at €10 a week with its waitlist; a session that ends while the page is open returns to the sign-in form.
