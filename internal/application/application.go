@@ -111,7 +111,7 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 	if err != nil {
 		return runner.Permanent(err)
 	}
-	pages, err := formread.Addresses(ctx, database, vacancy)
+	pages, err := locate.Addresses(ctx, database, vacancy)
 	if errors.As(err, new(apperr.NotFound)) {
 		return nil
 	}

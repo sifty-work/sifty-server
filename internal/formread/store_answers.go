@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"net/url"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -29,28 +28,6 @@ type Subject struct {
 func SubjectOf(ctx context.Context, database *db.DB, vacancy int64) (Subject, error) {
 	s := Subject{ID: vacancy}
 	return s, database.QueryRowContext(ctx, `SELECT title, company FROM vacancy WHERE id=?`, vacancy).Scan(&s.Title, &s.Company)
-}
-
-func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), page string) (Subject, error) {
-	u, _ := url.Parse(page)
-	rows, err := database.QueryContext(ctx,
-		`SELECT v.id, v.title, v.company, a.value FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id,
-		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 ORDER BY v.id DESC`, u.Hostname())
-	if err != nil {
-		return Subject{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var s Subject
-		var address string
-		if err := rows.Scan(&s.ID, &s.Title, &s.Company, &address); err != nil {
-			return Subject{}, err
-		}
-		if c, err := canonical(address); err == nil && c == page {
-			return s, nil
-		}
-	}
-	return Subject{}, rows.Err()
 }
 
 func Pasteable(ctx context.Context, database *db.DB, account, vacancy int64) error {

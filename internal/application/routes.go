@@ -109,7 +109,7 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, enq
 	if err != nil {
 		return formread.ApplicationView{}, err
 	}
-	pages, err := formread.Addresses(ctx, database, vacancy)
+	pages, err := locate.Addresses(ctx, database, vacancy)
 	if err != nil {
 		return formread.ApplicationView{}, err
 	}

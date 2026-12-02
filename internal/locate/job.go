@@ -19,8 +19,8 @@ func Run(database *db.DB, finder Locator, now func() time.Time, auto, manual tim
 		if err != nil {
 			return runner.Permanent(err)
 		}
-		v, found, exists, err := load(ctx, database, id)
-		if err != nil || found || !exists {
+		v, page, exists, err := load(ctx, database, id)
+		if err != nil || page != "" || !exists {
 			return err
 		}
 		rel, err := j.Lane(ctx, "net")

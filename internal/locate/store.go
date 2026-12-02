@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,19 +14,48 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
-func load(ctx context.Context, database *db.DB, id int64) (v Vacancy, found, exists bool, err error) {
-	var page string
+func load(ctx context.Context, database *db.DB, id int64) (v Vacancy, page string, exists bool, err error) {
 	err = database.QueryRowContext(ctx,
 		`SELECT v.id, v.title, v.company, v.url, v.apply_url, COALESCE(e.url,''), e.vacancy IS NOT NULL, COALESCE(e.manual,0)
 		 FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id WHERE v.id=?`, id).
 		Scan(&v.ID, &v.Title, &v.Company, &v.URL, &v.ApplyURL, &page, &v.Searched, &v.Manual)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Vacancy{}, false, false, nil
+		return Vacancy{}, "", false, nil
 	}
 	if err != nil {
-		return Vacancy{}, false, false, fmt.Errorf("locate: load vacancy: %w", err)
+		return Vacancy{}, "", false, fmt.Errorf("locate: load vacancy: %w", err)
 	}
-	return v, page != "", true, nil
+	return v, page, true, nil
+}
+
+func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, error) {
+	v, page, exists, err := load(ctx, database, vacancy)
+	if err == nil && !exists {
+		err = apperr.NotFound{Message: "Role not found."}
+	}
+	return slices.DeleteFunc([]string{page, v.ApplyURL, v.URL}, func(a string) bool { return a == "" }), err
+}
+
+func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), page string) (Vacancy, error) {
+	u, _ := url.Parse(page)
+	rows, err := database.QueryContext(ctx,
+		`SELECT v.id, v.title, v.company, a.value FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id,
+		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 ORDER BY v.id DESC`, u.Hostname())
+	if err != nil {
+		return Vacancy{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v Vacancy
+		var address string
+		if err := rows.Scan(&v.ID, &v.Title, &v.Company, &address); err != nil {
+			return Vacancy{}, err
+		}
+		if c, err := canonical(address); err == nil && c == page {
+			return v, nil
+		}
+	}
+	return Vacancy{}, rows.Err()
 }
 
 func save(ctx context.Context, database *db.DB, id int64, l Link, now time.Time) error {

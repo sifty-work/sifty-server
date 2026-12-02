@@ -87,26 +87,6 @@ func formID(ctx context.Context, q rowQuerier, account, vacancy int64) (int64, e
 	return id, err
 }
 
-func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, error) {
-	var employer, applyURL, pageURL string
-	err := database.QueryRowContext(ctx,
-		`SELECT COALESCE(e.url, ''), v.apply_url, v.url FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id WHERE v.id=?`,
-		vacancy).Scan(&employer, &applyURL, &pageURL)
-	if err == sql.ErrNoRows {
-		return nil, apperr.NotFound{Message: "Role not found."}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("formread: addresses: %w", err)
-	}
-	var out []string
-	for _, a := range []string{employer, applyURL, pageURL} {
-		if a != "" {
-			out = append(out, a)
-		}
-	}
-	return out, nil
-}
-
 func Shortlisting(ctx context.Context, database *db.DB, vacancy int64) ([]int64, error) {
 	ids, err := database.IDs(ctx,
 		`SELECT DISTINCT p.account FROM decision d JOIN profile p ON p.id=d.profile WHERE d.vacancy=? AND d.stage='shortlist' AND p.account IS NOT NULL ORDER BY p.account`, vacancy)

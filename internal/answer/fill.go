@@ -10,6 +10,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -102,7 +103,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 	if err != nil || len(req.Fields) == 0 {
 		return FillResponse{}, apperr.Invalid{Message: "The page has no address or no form fields."}
 	}
-	subject, err := formread.FindVacancy(ctx, database, canonical, page)
+	subject, err := locate.FindVacancy(ctx, database, canonical, page)
 	if err != nil {
 		return FillResponse{}, err
 	}
@@ -143,7 +144,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 	return reply(subject, answers), nil
 }
 
-func reply(subject formread.Subject, fields []formread.Field) FillResponse {
+func reply(subject locate.Vacancy, fields []formread.Field) FillResponse {
 	out := FillResponse{Form: subject.ID, Answers: []FillAnswer{}, Left: []FillLeft{}}
 	if subject.ID > 0 {
 		out.Vacancy = &FillVacancy{ID: subject.ID, Title: subject.Title, Company: subject.Company}
