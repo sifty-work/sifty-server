@@ -1,0 +1,1 @@
+- A sub-heading between two lists ("Security Clearance", "Physical Demands", "Company Description") is no longer shown as a Required requirement, and lines under plus headings such as "Highly Desirable", "Good-to-Have Qualifications", "Desired" or "Advantages" are shown as Nice to have.

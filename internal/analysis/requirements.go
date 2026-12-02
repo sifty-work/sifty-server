@@ -39,7 +39,8 @@ var (
 	aPlusRe          = regexp.MustCompile(`(?i)` + aPlus)
 	plusNoteRe       = regexp.MustCompile(`(?i)\s*\(([^()]*` + aPlus + `[^()]*)\)`)
 	clauseEndRe      = regexp.MustCompile(`([.!?]\s+)\p{Lu}|(\s*;\s*)`)
-	bulletRe         = regexp.MustCompile(`^(?:[-*•·–—▪●◦]|\d{1,2}[.)])\s+`)
+	bulletMarks      = "-•·–—▪●◦"
+	bulletRe         = regexp.MustCompile(`^(?:[` + bulletMarks + `*]|\d{1,2}[.)])\s+`)
 	sentenceRe       = regexp.MustCompile(`[.!?]\s+`)
 	gluedSentenceRe  = regexp.MustCompile(`[a-z]{2}[.!?][A-Z]`)
 	aboutCompanyRe   = regexp.MustCompile(`(?i)^(?:we\b|our\b|this\s+(?:role|position|job)\b)`)
@@ -112,7 +113,7 @@ func requirementLines(doc *Doc, items []Span, hasSection bool) []facts.Fact {
 				inline = !strings.Contains(doc.Original[block.Start:line.Start], "\n")
 			}
 			last := lastItemEnd(items, block)
-			if last < 0 && !opened && !headed && line.End > firstEnd && plainHeading(doc, items, lines, i, within) {
+			if (last < 0 && !opened && !headed && line.End > firstEnd || lastItemEnd(items, Section{Start: block.Start, End: line.Start}) >= 0) && plainHeading(doc, items, lines, i, within) {
 				headed = true
 				continue
 			}
@@ -189,7 +190,7 @@ func listItems(doc *Doc) []Span {
 }
 
 func plainHeading(doc *Doc, items []Span, lines []Line, i int, within Section) bool {
-	if !shortPlain(lines[i], items) || fallbackRe.MatchString(lines[i].Text) || len(skills.Groups(lines[i].Text)) > 0 {
+	if !shortPlain(lines[i], items) || strings.IndexAny(lines[i].Text, bulletMarks) == 0 || fallbackRe.MatchString(lines[i].Text) || len(skills.Groups(lines[i].Text)) > 0 {
 		return false
 	}
 	if i+1 >= len(lines) || lines[i+1].Start >= within.End {
@@ -199,7 +200,7 @@ func plainHeading(doc *Doc, items []Span, lines []Line, i int, within Section) b
 	if slices.ContainsFunc(doc.Headings, func(h Span) bool { return h.Start >= lines[i].End && h.End <= next.Start }) {
 		return false
 	}
-	return shortPlain(next, items) || len(strings.Fields(next.Text)) > maxLongParagraphWords
+	return shortPlain(next, items) || inItem(items, next) || len(strings.Fields(next.Text)) > maxLongParagraphWords
 }
 
 func inItem(items []Span, l Line) bool {

@@ -111,6 +111,8 @@ headings:
   - {text: "bonus points", kind: nice_to_have}
   - {text: "bonus", kind: nice_to_have}
   - {text: "desirable", kind: nice_to_have}
+  - {text: "desired", kind: nice_to_have}
+  - {text: "advantages", kind: nice_to_have}
   - {text: "it's a plus", kind: nice_to_have}
   - {text: "ideally", kind: nice_to_have}
   - {text: "even better if", kind: nice_to_have}
@@ -196,6 +198,14 @@ contains:
   - {text: "experience that helps", kind: nice_to_have}
   - {text: "nice to have", kind: nice_to_have}
   - {text: "nice-to-have", kind: nice_to_have}
+  - {text: "good-to-have", kind: nice_to_have}
+  - {text: "good-to-have qualifications", kind: nice_to_have}
+  - {text: "preferred qualifications", kind: nice_to_have}
+  - {text: "highly desirable", kind: nice_to_have}
+  - {text: "desirable qualifications", kind: nice_to_have}
+  - {text: "bonus if", kind: nice_to_have}
+  - {text: "bonus experience", kind: nice_to_have}
+  - {text: "strong advantages", kind: nice_to_have}
   - {text: "preferred", kind: nice_to_have}
   - {text: "bonus point", kind: nice_to_have}
   - {text: "a plus", kind: nice_to_have}
@@ -217,6 +227,8 @@ contains:
   - {text: "a fit for", kind: requirements}
   - {text: "you should apply if", kind: requirements}
   - {text: "succeed", kind: requirements}
+  - {text: "essential requirements", kind: requirements}
+  - {text: "required qualifications", kind: requirements}
   - {text: "requirements", kind: requirements}
   - {text: "qualifications", kind: requirements}
   - {text: "looking for", kind: requirements}
