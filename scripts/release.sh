@@ -62,14 +62,14 @@ package_store() {
 }
 
 news() { git log --diff-filter=A --format= --name-only HEAD -- changes | awk 'NF && !s[$0]++' | while read -r f; do git show "HEAD:$f" 2>/dev/null && echo || true; done; }
-entries() { news | grep -c '^- ' || true; }
+features() { news | grep -c '^- New: ' || true; }
 
 next_version() {
   local last a b c
   last=$(git tag --list 'v[0-9]*' | sort -V | tail -n 1)
   [ -n "$last" ] || { echo 0.1.0; return; }
   IFS=. read -r a b c <<<"${last#v}"
-  if [ "$(entries)" -gt 0 ]; then echo "$a.$((b+1)).0"; else echo "$a.$b.$((c+1))"; fi
+  if [ "$(features)" -gt 0 ]; then echo "$a.$((b+1)).0"; else echo "$a.$b.$((c+1))"; fi
 }
 
 release() {
