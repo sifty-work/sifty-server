@@ -1,0 +1,1 @@
+- Other requirements no longer lists the benefits after a "Compensation & Perks" heading, a data-protection notice to applicants, a job board's anti-spam note or a notice about how hiring decisions are made.

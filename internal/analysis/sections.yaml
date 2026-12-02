@@ -151,6 +151,7 @@ headings:
   - {text: "benefits for full-time employees", kind: offer}
   - {text: "internship benefits", kind: offer}
   - {text: "compensation and benefits", kind: offer}
+  - {text: "compensation and perks", kind: offer}
   - {text: "benefits overview", kind: offer}
   - {text: "additional perks", kind: offer}
   - {text: "about the team", kind: company}
