@@ -1,2 +1,0 @@
-- The answers under a requirement are in black; only their ✓ and ✕ are in colour.
-- While an answer is revised, the user's message shows above Sifty's line, Sifty's question fades in, and the typed text stays in the box when the call fails.
