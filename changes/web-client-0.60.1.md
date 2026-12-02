@@ -1,0 +1,2 @@
+- Web client 0.60.1.
+- When the browser extension cannot fill a page, Sifty shows the reason Chrome gave; when the extension folder was updated without pressing ⟳ on the extensions page, Sifty asks to reload the extension; Settings › Browser extension shows the extension's version and state.
