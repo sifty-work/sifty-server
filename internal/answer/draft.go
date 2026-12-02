@@ -129,7 +129,7 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answ
 			wanted[i] = Value{Text: s}
 		}
 		if picked, ok := pick(fl.Kind, fl.Options, wanted); ok {
-			return Answer{Values: picked, Source: SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
+			return Answer{Values: picked, Source: formread.SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
 		}
 		return Answer{Note: noteBadChoice}, true
 	}
@@ -140,7 +140,7 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answ
 		}
 		return Answer{Note: note}, true
 	}
-	return Answer{Values: []string{joined}, Source: SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
+	return Answer{Values: []string{joined}, Source: formread.SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
 }
 
 func usable(k Known) string {

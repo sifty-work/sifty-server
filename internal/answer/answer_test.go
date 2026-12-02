@@ -24,7 +24,7 @@ func (r *countingRest) Complete(_ context.Context, _ answer.Vacancy, _ answer.Kn
 	out := answer.Answers{}
 	for _, fl := range f.Fields {
 		r.fields = append(r.fields, fl.ID)
-		out[fl.ID] = answer.Answer{Values: []string{"drafted"}, Source: answer.SourceDrafted}
+		out[fl.ID] = answer.Answer{Values: []string{"drafted"}, Source: formread.SourceDrafted}
 	}
 	return out, nil
 }
@@ -121,9 +121,9 @@ func TestGenderIsAnsweredOnlyWhenTheUserFilledIt(t *testing.T) {
 }
 
 func TestAnswerEditedByUserComesBackUnchanged(t *testing.T) {
-	edited := answer.Answer{Values: []string{"rowan.work@example.test"}, Source: answer.SourceUser}
+	edited := answer.Answer{Values: []string{"rowan.work@example.test"}, Source: formread.SourceUser}
 	out, _ := run(t, person(), []formread.Field{{ID: "e", Label: "Email", Kind: "short_text"}}, answer.Answers{"e": edited})
-	if got := out["e"]; got.Source != answer.SourceUser || len(got.Values) != 1 || got.Values[0] != "rowan.work@example.test" {
+	if got := out["e"]; got.Source != formread.SourceUser || len(got.Values) != 1 || got.Values[0] != "rowan.work@example.test" {
 		t.Errorf("edited answer = %+v, want it unchanged", got)
 	}
 }

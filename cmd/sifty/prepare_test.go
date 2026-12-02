@@ -184,6 +184,12 @@ func TestShortlistedAshbyVacancyGetsItsFormReadWithRequiredMarksAndOptions(t *te
 	if got := fieldLines(view); !reflect.DeepEqual(got, want) {
 		t.Errorf("fields = %q\nwant     %q", got, want)
 	}
+	merged := f
+	merged.vacancy += 1000
+	f.d.Exec(`INSERT INTO vacancy_alias (old_id, new_id) VALUES (?, ?)`, merged.vacancy, f.vacancy)
+	if got := fieldLines(merged.application(t)); !reflect.DeepEqual(got, want) {
+		t.Errorf("fields under the id the vacancy had before a merge = %q\nwant     %q", got, want)
+	}
 }
 
 const leverPage = "https://jobs.lever.co/stackworks/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"

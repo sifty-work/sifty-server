@@ -15,10 +15,8 @@ type Vacancy struct {
 type Source string
 
 const (
-	SourceMyData  Source = "my_data"
-	SourceQA      Source = "qa"
-	SourceDrafted Source = "drafted"
-	SourceUser    Source = "user"
+	SourceMyData Source = "my_data"
+	SourceQA     Source = "qa"
 )
 
 type Answer struct {

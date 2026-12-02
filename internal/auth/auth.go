@@ -155,11 +155,7 @@ func (s *Store) SignIn(ctx context.Context, login, password, address string) (st
 			delete(s.failed, k)
 		}
 		s.mu.Unlock()
-		raw := make([]byte, 32)
-		rand.Read(raw)
-		token := base64.RawURLEncoding.EncodeToString(raw)
-		_, err := s.db.ExecContext(ctx, `INSERT INTO session (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)`, tokenHash(token), id, stamp(now), stamp(now))
-		return token, err
+		return s.open(ctx, id, now)
 	}
 	s.fail(keys, now)
 	return "", s.refusal(ctx, wrongText)

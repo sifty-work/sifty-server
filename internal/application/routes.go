@@ -137,8 +137,8 @@ func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) 
 
 func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, source func(kind, class string, vacancy ...int64) models.Model, now func() time.Time, logger *slog.Logger, vacancy int64, key string, body reviseBody) (reviseView, error) {
 	a, err := load(ctx, database, profiles, vacancy)
-	if err == nil {
-		err = requirePrepared(a.form)
+	if err == nil && len(a.form) == 0 {
+		err = apperr.NotFound{Message: "This role has no application form yet."}
 	}
 	if err != nil {
 		return reviseView{}, err
@@ -206,20 +206,24 @@ func kept(ctx context.Context, database *db.DB, profiles Profiles, now func() ti
 	return a.view, nil
 }
 
-func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, now func() time.Time) {
-	vacancyOf := func(r *http.Request) (int64, error) {
+func onVacancy[Req, Resp any](cat Catalogue, do func(*http.Request, int64, Req) (Resp, error)) func(*http.Request, Req) (Resp, error) {
+	return func(r *http.Request, body Req) (Resp, error) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
-			return 0, apperr.NotFound{Message: "Role not found."}
+			return *new(Resp), apperr.NotFound{Message: "Role not found."}
 		}
-		return cat.ResolveVacancy(r.Context(), id)
+		vacancy, err := cat.ResolveVacancy(r.Context(), id)
+		if err != nil {
+			return *new(Resp), err
+		}
+		return do(r, vacancy, body)
 	}
-	server.Handle(mux, "GET /api/vacancies/{id}/application", logger, func(r *http.Request, _ struct{}) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		account, stale := server.Account(r.Context()), false
-		if err == nil {
-			stale, err = formread.Stale(r.Context(), database, account, vacancy, now())
-		}
+}
+
+func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, now func() time.Time) {
+	server.Handle(mux, "GET /api/vacancies/{id}/application", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
+		account := server.Account(r.Context())
+		stale, err := formread.Stale(r.Context(), database, account, vacancy, now())
 		if err == nil && stale {
 			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy), Params: json.RawMessage(recheck)})
 		}
@@ -227,22 +231,15 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 			return formread.ApplicationView{}, err
 		}
 		return view(r.Context(), database, profiles, vacancy)
-	})
-	server.Handle(mux, "PATCH /api/vacancies/{id}/application/fields/{field}", logger, func(r *http.Request, body fieldEdit) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		if err == nil {
-			err = formread.Edit(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser, formread.Basis{})
-		}
-		if err != nil {
+	}))
+	server.Handle(mux, "PATCH /api/vacancies/{id}/application/fields/{field}", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body fieldEdit) (formread.ApplicationView, error) {
+		if err := formread.Edit(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser, formread.Basis{}); err != nil {
 			return formread.ApplicationView{}, err
 		}
 		return kept(r.Context(), database, profiles, now, vacancy, r.PathValue("field"), body.Values)
-	})
-	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, func(r *http.Request, body emailEdit) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		if err == nil {
-			err = keepEmail(r.Context(), database, now, vacancy, body.Address)
-		}
+	}))
+	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body emailEdit) (formread.ApplicationView, error) {
+		err := keepEmail(r.Context(), database, now, vacancy, body.Address)
 		if err == nil {
 			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(server.Account(r.Context()), vacancy)})
 		}
@@ -250,12 +247,8 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 			return formread.ApplicationView{}, err
 		}
 		return view(r.Context(), database, profiles, vacancy)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/version", logger, func(r *http.Request, body versionPick) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		if err != nil {
-			return formread.ApplicationView{}, err
-		}
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/version", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body versionPick) (formread.ApplicationView, error) {
 		picked, err := formread.SwitchVersion(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Version, body.Revision)
 		if err != nil {
 			return formread.ApplicationView{}, err
@@ -264,49 +257,29 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 			return view(r.Context(), database, profiles, vacancy)
 		}
 		return kept(r.Context(), database, profiles, now, vacancy, r.PathValue("field"), picked.Values)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/ready", logger, func(r *http.Request, body readyMark) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		if err == nil {
-			err = formread.SetReady(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Ready, body.Revision)
-		}
-		if err != nil {
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/ready", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body readyMark) (formread.ApplicationView, error) {
+		if err := formread.SetReady(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Ready, body.Revision); err != nil {
 			return formread.ApplicationView{}, err
 		}
 		return view(r.Context(), database, profiles, vacancy)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/revise", logger, func(r *http.Request, body reviseBody) (reviseView, error) {
-		vacancy, err := vacancyOf(r)
-		if err != nil {
-			return reviseView{}, err
-		}
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/revise", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body reviseBody) (reviseView, error) {
 		return revise(r.Context(), database, profiles, cat, source, now, logger, vacancy, r.PathValue("field"), body)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/paste", logger, func(r *http.Request, body pasteBody) ([]formread.Field, error) {
-		vacancy, err := vacancyOf(r)
-		if err != nil {
-			return nil, err
-		}
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/paste", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body pasteBody) ([]formread.Field, error) {
 		if err := formread.Pasteable(r.Context(), database, server.Account(r.Context()), vacancy); err != nil {
 			return nil, err
 		}
 		return findQuestions(r.Context(), logger, source, vacancy, body)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/questions", logger, func(r *http.Request, body []formread.Field) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		if err != nil {
-			return formread.ApplicationView{}, err
-		}
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/questions", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body []formread.Field) (formread.ApplicationView, error) {
 		return storeQuestions(r.Context(), database, profiles, enqueue, now, vacancy, body)
-	})
-	server.Handle(mux, "POST /api/vacancies/{id}/application/retry", logger, func(r *http.Request, _ struct{}) (formread.ApplicationView, error) {
-		vacancy, err := vacancyOf(r)
-		if err != nil {
-			return formread.ApplicationView{}, err
-		}
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/retry", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
 		if err := queueRetry(r.Context(), database, enqueue, vacancy); err != nil {
 			return formread.ApplicationView{}, err
 		}
 		return view(r.Context(), database, profiles, vacancy)
-	})
+	}))
 }

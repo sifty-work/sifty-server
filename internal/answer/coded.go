@@ -33,12 +33,12 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 	out := Answers{}
 	var left []formread.Field
 	for _, fl := range f.Fields {
-		if h, ok := have[fl.ID]; ok && h.Source == SourceUser {
+		if h, ok := have[fl.ID]; ok && h.Source == formread.SourceUser {
 			out[fl.ID] = h
 			continue
 		}
 		a, toRest, _ := answerField(fl, known, picked)
-		if h, ok := have[fl.ID]; toRest && ok && len(h.Values) > 0 && (h.Source == SourceDrafted || h.Source == SourceMyData) {
+		if h, ok := have[fl.ID]; toRest && ok && len(h.Values) > 0 && (h.Source == formread.SourceDrafted || h.Source == SourceMyData) {
 			a, toRest = h, false
 		}
 		out[fl.ID] = a
@@ -128,7 +128,7 @@ func maskCompany(s, written, company string) string {
 }
 
 func Listed(fl formread.Field, known Known, company string) bool {
-	if fl.Source == string(SourceMyData) || fl.Source == string(SourceUser) {
+	if fl.Source == string(SourceMyData) || fl.Source == formread.SourceUser {
 		return true
 	}
 	_, _, open := answerField(fl, known, savedQA(known, company))

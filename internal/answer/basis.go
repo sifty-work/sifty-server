@@ -34,7 +34,7 @@ func Long(f formread.Field) bool {
 }
 
 func ToConfirm(f formread.Field) bool {
-	return f.Source == string(SourceDrafted) && !f.Ready && !Long(f)
+	return f.Source == formread.SourceDrafted && !f.Ready && !Long(f)
 }
 
 func Generic(values []string) []string {

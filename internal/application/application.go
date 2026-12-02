@@ -106,13 +106,6 @@ func view(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64
 
 const recheck = `"recheck"`
 
-func requirePrepared(fields []formread.Field) error {
-	if len(fields) == 0 {
-		return apperr.NotFound{Message: "This role has no application form yet."}
-	}
-	return nil
-}
-
 func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
 	account, vacancy, err := formread.ParseJobSubject(j.Subject)
 	if err != nil {
