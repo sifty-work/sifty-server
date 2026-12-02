@@ -3,6 +3,23 @@ Description=Sifty backup
 
 [Service]
 Type=oneshot
-User=ubuntu
-UMask=0077
+User=sifty
+Group=sifty
+UMask=0027
+NoNewPrivileges=yes
 ExecStart=/bin/sh -c 'mkdir -p {{dir}}/backups && f=sifty-$$(date -u +%%Y%%m%%dT%%H%%M%%SZ).tar.gz && {{dir}}/current/sifty backup --data-dir {{dir}}/data --out {{dir}}/backups/$$f && ln -sfn $$f {{dir}}/backups/latest.tar.gz && find {{dir}}/backups -maxdepth 1 -name "sifty-*.tar.gz" -mmin +20160 -delete'
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths={{dir}}/data {{dir}}/backups
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+MemoryMax=2G

@@ -3,11 +3,29 @@ Description=Sifty
 After=network.target
 
 [Service]
-User=ubuntu
+User=sifty
+Group=sifty
+UMask=0077
+NoNewPrivileges=yes
 ExecStart={{dir}}/current/sifty serve --data-dir {{dir}}/data --port {{port}} --site {{site}}
 Restart=on-failure
 RestartSec=5
 ImportCredential=sifty.*
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths={{dir}}/data
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+MemoryMax=2G
 
 [Install]
 WantedBy=multi-user.target

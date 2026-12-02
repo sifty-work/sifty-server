@@ -1,98 +1,176 @@
 # Putting Sifty on the server machine
 
-The values below come from `deploy.local` (copy `deploy.local.example`; git ignores it): `host` (the ssh alias of the VPS), `dir` (the folder of Sifty on the VPS), `port`, `site` (the www name), `key` (the path of the tunnel key on the Mac Mini), `pub` (the tunnel's public key line), `backup_key` (the path of the backup key on the Mac Mini), `backup_pub` (the backup key's public line) and `pull_dir` (the folder on the Mac Mini that keeps the pulled archives, outside any repository). `<bare>` is `site` without its `www.`. Commands marked "repository" run in the main checkout of sifty-server; the others run where they say. Render a template with `bash scripts/deploy.sh render deploy/<file>`.
+The values below come from `deploy.local` (copy `deploy.local.example`; git ignores it): `host` (the ssh alias of the VPS), `dir` (the folder of Sifty on the VPS), `port`, `site` (the www name), `backup_key` (the path of the backup key on the Mac Mini), `backup_pub` (the backup key's public line) and `pull_dir` (the folder on the Mac Mini that keeps the pulled archives, outside any repository). `<bare>` is `site` without its `www.`. Commands marked "repository" run in the main checkout of sifty-server; the others run where they say. Render a template with `bash scripts/deploy.sh render deploy/<file>`.
 
 ## The owner's steps
 
-1. The backup archive. On the Mac Mini, with the application running or stopped:
-   `sifty backup --data-dir <data folder> --out ~/sifty-backup.tar.gz`
-   The archive holds no key: the keys live in the server's credential store, outside the data folder, and `sifty.yaml` refuses plain keys. Check it before sending, the command prints nothing when the archive is clean:
-   `tar -tzf ~/sifty-backup.tar.gz | grep -iE 'secrets|\.env|\.pem|id_'`
-   Send it to the VPS:
-   `scp ~/sifty-backup.tar.gz <host>:~/`
-2. The tunnel key, on the Mac Mini. The command writes the key to a file and prints only the fingerprint; no one reads the private key, and no agent session is given the file:
-   `ssh-keygen -q -t ed25519 -N '' -C sifty-tunnel -f ~/.ssh/sifty-tunnel && chmod 600 ~/.ssh/sifty-tunnel`
-   Put the one line of `~/.ssh/sifty-tunnel.pub` into `deploy.local` as `pub=` and the absolute path `~/.ssh/sifty-tunnel` as `key=`. Send only the public line to the coordinator.
-3. Allow the key on the VPS, restricted to the one forward (repository):
-   `bash scripts/deploy.sh render deploy/authorized_keys.line | ssh <host> 'cat >> ~/.ssh/authorized_keys'`
-4. The tunnel agent on the Mac Mini (repository). Ollama listens on `127.0.0.1:11434` there:
-   `bash scripts/deploy.sh render deploy/tunnel.plist > ~/Library/LaunchAgents/local.sifty.tunnel.plist`
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sifty.tunnel.plist`
-   Check from the Mac Mini that the VPS sees Ollama: `ssh <host> curl -s http://127.0.0.1:11434/api/tags`
-5. The account, before the release that requires sign-in. On the Mac Mini, for the instance on 8080, and on the VPS for the site (the command asks for the password twice, at least 12 characters):
-   `sifty account add --data-dir <data folder> <login>`
-   `ssh -t <host> '<dir>/current/sifty account add --data-dir <dir>/data <login>'`
-   Run the second one after the first install below; until the release with sign-in exists the command does not exist.
-6. The backup key and the agent that pulls the archive, on the Mac Mini. The command writes the key to a file and prints only the fingerprint; no one reads the private key, and no agent session is given the file:
+1. The backup key and the agent that pulls the archive, on the Mac Mini. The command writes the key to a file and prints only the fingerprint; no one reads the private key, and no agent session is given the file:
    `ssh-keygen -q -t ed25519 -N '' -C sifty-backup -f ~/.ssh/sifty-backup && chmod 600 ~/.ssh/sifty-backup`
    Put the one line of `~/.ssh/sifty-backup.pub` into `deploy.local` as `backup_pub=`, the absolute path `~/.ssh/sifty-backup` as `backup_key=` and the absolute path of the folder for the archives as `pull_dir=`. Send only the public line to the coordinator.
-   Allow the key on the VPS; it can only read the newest archive (repository):
-   `bash scripts/deploy.sh render deploy/backup-key.line | ssh <host> 'cat >> ~/.ssh/authorized_keys'`
-   Install the agent, which pulls at 09:00 every day (repository):
-   `bash scripts/deploy.sh render deploy/backup-pull.plist > ~/Library/LaunchAgents/local.sifty.backup.plist`
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sifty.backup.plist`
    After the coordinator has run the first backup on the VPS, pull once and check that an archive lists the database:
    `launchctl kickstart gui/$(id -u)/local.sifty.backup`
    `tar -tzf "$(ls -1 <pull_dir>/sifty-*.tar.gz | sort | tail -n 1)" | grep -x sifty.db`
-7. Sign-in with Google and GitHub (after the release that has it). Google: in Google Cloud Console make a project, configure the OAuth consent screen (external, the scopes `openid` and `email` only, the app's name Sifty), then Publish app so it is In production (a new app starts in Testing, where only listed test users can sign in; with only these two scopes no Google verification is needed), and create an OAuth client of type Web application with the authorised redirect URI `https://<site>/api/oauth/google/callback`. GitHub: Settings › Developer settings › OAuth Apps › New OAuth App, homepage `https://<site>`, callback `https://<site>/api/oauth/github/callback`, then generate a client secret. Put the four values into the server's credential store, one at a time, typing each at the prompt so it is never shown or kept in the shell's history: `systemd-ask-password -n "<NAME>:" | sudo systemd-creds encrypt --name=sifty.<NAME> - /etc/credstore.encrypted/sifty.<NAME>` for `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (the unit's `ImportCredential=sifty.*` hands them to the service, which drops the `sifty.` prefix), and restart: `ssh <host> 'sudo systemctl restart sifty'`. The sign-in page then shows the two buttons; to link your own account, sign in with your password and use Connect in the menu under your login.
+2. Sign-in with Google and GitHub (after the release that has it). Google: in Google Cloud Console make a project, configure the OAuth consent screen (external, the scopes `openid` and `email` only, the app's name Sifty), then Publish app so it is In production (a new app starts in Testing, where only listed test users can sign in; with only these two scopes no Google verification is needed), and create an OAuth client of type Web application with the authorised redirect URI `https://<site>/api/oauth/google/callback`. GitHub: Settings › Developer settings › OAuth Apps › New OAuth App, homepage `https://<site>`, callback `https://<site>/api/oauth/github/callback`, then generate a client secret. Put the four values into the server's credential store, one at a time, typing each at the prompt so it is never shown or kept in the shell's history: `systemd-ask-password -n "<NAME>:" | sudo systemd-creds encrypt --name=sifty.<NAME> - /etc/credstore.encrypted/sifty.<NAME>` for `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (the unit's `ImportCredential=sifty.*` hands them to the service, which drops the `sifty.` prefix), and restart: `ssh -t <host> 'sudo systemctl restart sifty'`. The sign-in page then shows the two buttons; to link your own account, sign in with your password and use Connect in the menu under your login.
+3. The account, before the release that requires sign-in. After the first install below; until the release with sign-in exists the command does not exist (the command asks for the password twice, at least 12 characters):
+   `ssh -t <host> 'sudo -u sifty <dir>/current/sifty account add --data-dir <dir>/data <login>'`
 
 ## The coordinator's first install on the VPS
 
-Before the first step: `ssh <host> 'sudo -n true'` must succeed (`make deploy` stops and starts the service through `sudo` without a terminal), and the release to deploy must be one whose `sifty serve` knows `--site` (the service file passes it; an older build would fail at start and be restarted every five seconds).
+This first install makes an empty instance. To move an existing one, unpack its archive into `<dir>/data` as described in "How to restore" before the first deploy, leaving secrets.env out. The archive brings its own sifty.yaml; after unpacking, check it for local-model references: `ssh <host> 'sudo -u sifty grep -nE "cli-claude|cli-opencode|127.0.0.1:11434" <dir>/data/sifty.yaml'` must print nothing. If it prints anything, replace that providers/work block with the one written in step 2.
 
-1. Both names in DNS point to the VPS. One certificate for both names; no package is installed and no other site's file is changed (certbot and its nginx plugin answer the challenge themselves):
-   `ssh <host> 'sudo certbot certonly --nginx -d <bare> -d <site>'`
-2. The folders and the data from the archive:
-   `ssh <host> 'mkdir -p <dir>/releases <dir>/data && tar -xzf ~/sifty-backup.tar.gz -C <dir>/data'`
-3. The settings of the VPS. Edit `<dir>/data/sifty.yaml` on the VPS: remove every provider of type `cli-claude` or `cli-opencode`, and set one local Ollama provider for every kind of work (take the model name from the Mac Mini's file):
+Before the first step: `ssh <host> true` must succeed. Ubuntu's sudo asks for a password throughout; each `ssh -t` command prompts for it once. The release to deploy must be one whose `sifty serve` knows `--site`.
+
+1. The certificate. Once both names in DNS point to the VPS (skip if /etc/letsencrypt already holds the certificate from an old box):
+   `ssh -t <host> 'sudo certbot certonly --nginx -d <bare> -d <site>'`
+
+2. Render all configuration files locally, write the install script, and copy everything to the VPS (repository). The scp does not need a terminal:
    ```
+   mkdir -p /tmp/sifty-install
+   bash scripts/deploy.sh render deploy/sifty.service        > /tmp/sifty-install/sifty.service
+   bash scripts/deploy.sh render deploy/sifty-backup.service > /tmp/sifty-install/sifty-backup.service
+   bash scripts/deploy.sh render deploy/sifty-backup.timer   > /tmp/sifty-install/sifty-backup.timer
+   bash scripts/deploy.sh render deploy/sudoers-sifty        > /tmp/sifty-install/sudoers-sifty
+   visudo -cf /tmp/sifty-install/sudoers-sifty
+   bash scripts/deploy.sh render deploy/nginx-site.conf      > /tmp/sifty-install/<bare>.conf
+   cat > /tmp/sifty-install/sifty.yaml << 'EOF'
    providers:
-     mini:
-       type: ollama
-       model: <model name>
-       endpoint: http://127.0.0.1:11434
-       cost: local
+     main:
+       type: openai
+       model: <model-name>
+       endpoint: https://api.openai.com/v1
+       cost: paid
+       key_env: <PROVIDER>_API_KEY
    work:
-     reading: mini
-     shortlist_check: mini
-     preparation: mini
-     rewriting: mini
-     facts: mini
+     reading: main
+   EOF
+   cat > /tmp/sifty-install/logrotate-sifty << 'EOF'
+   <dir>/data/logs/sifty.log {
+       daily
+       rotate 14
+       copytruncate
+       missingok
+       notifempty
+       su sifty sifty
+   }
+   EOF
+   cat > /tmp/sifty-install/journald-retention.conf << 'EOF'
+   [Journal]
+   MaxRetentionSec=14day
+   EOF
+   cat > /tmp/sifty-install/install.sh << 'EOF'
+   set -e
+   sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin sifty
+   sudo usermod -aG sifty ubuntu
+   sudo install -d -o ubuntu -g ubuntu -m 755 <dir> <dir>/releases
+   sudo install -d -o sifty -g sifty -m 700 <dir>/data
+   sudo install -d -o sifty -g sifty -m 750 <dir>/backups
+   sudo install -m 644 ~/sifty-install/sifty.service /etc/systemd/system/sifty.service
+   sudo install -m 644 ~/sifty-install/sifty-backup.service /etc/systemd/system/sifty-backup.service
+   sudo install -m 644 ~/sifty-install/sifty-backup.timer /etc/systemd/system/sifty-backup.timer
+   sudo install -m 644 ~/sifty-install/<bare>.conf /etc/nginx/sites-available/<bare>.conf
+   sudo systemd-analyze verify /etc/systemd/system/sifty-backup.service /etc/systemd/system/sifty-backup.timer
+   sudo systemctl daemon-reload
+   sudo systemctl enable sifty
+   sudo install -m 0440 -o root -g root ~/sifty-install/sudoers-sifty /etc/sudoers.d/sifty-deploy
+   sudo -u sifty tee <dir>/data/sifty.yaml < ~/sifty-install/sifty.yaml
+   sudo install -m 644 ~/sifty-install/logrotate-sifty /etc/logrotate.d/sifty
+   sudo mkdir -p /etc/systemd/journald.conf.d
+   sudo install -m 644 ~/sifty-install/journald-retention.conf /etc/systemd/journald.conf.d/retention.conf
+   sudo systemctl restart systemd-journald
+   rm -rf ~/sifty-install
+   EOF
+   ssh <host> 'mkdir -p ~/sifty-install'
+   scp /tmp/sifty-install/* <host>:~/sifty-install/
+   rm -rf /tmp/sifty-install
    ```
-   Check: `ssh <host> "grep -nE 'cli-claude|cli-opencode' <dir>/data/sifty.yaml"` prints nothing.
-4. The unit (repository):
-   `bash scripts/deploy.sh render deploy/sifty.service | ssh <host> 'sudo tee /etc/systemd/system/sifty.service >/dev/null'`
-   `ssh <host> 'sudo systemd-analyze verify /etc/systemd/system/sifty.service'` (it may name the missing binary until the first deploy)
-   `ssh <host> 'sudo systemctl daemon-reload && sudo systemctl enable sifty'`
-5. The first deploy of the latest release (repository, on main at its tag):
+   The administrator turns on paid bulk work and sets a daily model limit in Settings when wanted.
+
+3. The keys into the credential store. Keep one `ssh -t` per key so each has its own terminal:
+   ```
+   ssh -t <host> 'systemd-ask-password -n "GOOGLE_CLIENT_ID:" | sudo systemd-creds encrypt --name=sifty.GOOGLE_CLIENT_ID - /etc/credstore.encrypted/sifty.GOOGLE_CLIENT_ID'
+   ssh -t <host> 'systemd-ask-password -n "GOOGLE_CLIENT_SECRET:" | sudo systemd-creds encrypt --name=sifty.GOOGLE_CLIENT_SECRET - /etc/credstore.encrypted/sifty.GOOGLE_CLIENT_SECRET'
+   ssh -t <host> 'systemd-ask-password -n "GITHUB_CLIENT_ID:" | sudo systemd-creds encrypt --name=sifty.GITHUB_CLIENT_ID - /etc/credstore.encrypted/sifty.GITHUB_CLIENT_ID'
+   ssh -t <host> 'systemd-ask-password -n "GITHUB_CLIENT_SECRET:" | sudo systemd-creds encrypt --name=sifty.GITHUB_CLIENT_SECRET - /etc/credstore.encrypted/sifty.GITHUB_CLIENT_SECRET'
+   ```
+   If a paid provider serves shared model work, add its key the same way:
+   `ssh -t <host> 'systemd-ask-password -n "<PROVIDER>_API_KEY:" | sudo systemd-creds encrypt --name=sifty.<PROVIDER>_API_KEY - /etc/credstore.encrypted/sifty.<PROVIDER>_API_KEY'`
+
+4. The install session. Substitute `<dir>` and `<bare>` with their actual values in `install.sh` before it was copied in step 2:
+   `ssh -t <host> 'bash ~/sifty-install/install.sh'`
+   sudo prompts for the ubuntu password once; the script removes `~/sifty-install` on its last line. Log out and back in so ubuntu picks up the sifty group, then confirm: `ssh <host> 'id'` shows `sifty` in the groups. Check that no key reached the settings file: `ssh <host> 'sudo -u sifty grep -i key <dir>/data/sifty.yaml'` prints nothing.
+
+5. The first deploy (repository, on main at its tag):
    `make deploy`
-   It prints the builds kept and that the release runs. Note the state of the database:
-   `ssh <host> "python3 -c 'import sqlite3; c=sqlite3.connect(\"file:<dir>/data/sifty.db?mode=ro\", uri=True); print(c.execute(\"select count(*) from vacancy\").fetchone()[0], c.execute(\"pragma user_version\").fetchone()[0])'"`
-6. One deliberate failed deploy, before the site is enabled. A tag that stays on this machine and a `make` that replaces the build by `exit 1` (repository):
-   `git tag v9.9.9`
-   `mkdir -p /tmp/sifty-break && printf '#!/bin/bash\n/usr/bin/make "$@"; rc=$?\nfor a in "$@"; do case "$a" in BINARY=*) printf "#!/bin/sh\\nexit 1\\n" > "${a#BINARY=}";; esac; done\nexit $rc\n' > /tmp/sifty-break/make && chmod +x /tmp/sifty-break/make`
-   `PATH=/tmp/sifty-break:$PATH make deploy`
-   Expected: "Deploy 9.9.9 failed: the new build did not answer; the previous build <version> runs again." Then check that the previous build answers and the database is as before step 5:
-   `ssh <host> 'curl -s http://127.0.0.1:<port>/api/version'`
-   `ssh <host> "python3 -c 'import sqlite3; c=sqlite3.connect(\"file:<dir>/data/sifty.db?mode=ro\", uri=True); print(c.execute(\"select count(*) from vacancy\").fetchone()[0], c.execute(\"pragma user_version\").fetchone()[0])'"`
-   Clean up: `git tag -d v9.9.9 && rm -rf /tmp/sifty-break`
-7. The site file, tested before nginx reloads, and taken out again when the test fails (repository):
-   `bash scripts/deploy.sh render deploy/nginx-site.conf | ssh <host> 'sudo tee /etc/nginx/sites-available/<bare>.conf >/dev/null'`
-   `ssh <host> 'sudo ln -s /etc/nginx/sites-available/<bare>.conf /etc/nginx/sites-enabled/<bare>.conf && (sudo nginx -t || (sudo rm /etc/nginx/sites-enabled/<bare>.conf; false)) && sudo systemctl reload nginx'`
-8. Check the site from outside: `curl -sI https://<site>/api/version` answers 200 with `Strict-Transport-Security`, `curl -sI http://<bare>/` and `curl -sI https://<bare>/` answer 301 to `https://<site>/`; after `ssh <host> 'sudo systemctl stop sifty'` the site answers "Sifty is not reachable right now. Try again in a minute."; start it again with `sudo systemctl start sifty`.
-9. The daily backup, once the site runs (repository). Render the two units, check them, enable the timer and run the service once:
-   `bash scripts/deploy.sh render deploy/sifty-backup.service | ssh <host> 'sudo tee /etc/systemd/system/sifty-backup.service >/dev/null'`
-   `bash scripts/deploy.sh render deploy/sifty-backup.timer | ssh <host> 'sudo tee /etc/systemd/system/sifty-backup.timer >/dev/null'`
-   `ssh <host> 'sudo systemd-analyze verify /etc/systemd/system/sifty-backup.service /etc/systemd/system/sifty-backup.timer'`
-   `ssh <host> 'sudo systemctl daemon-reload && sudo systemctl enable --now sifty-backup.timer && sudo systemctl start sifty-backup.service'`
-   Check: `ssh <host> 'ls -l <dir>/backups && tar -tzf <dir>/backups/latest.tar.gz | grep -x sifty.db'` shows an archive, `latest.tar.gz` pointing at it, and the database in it; `ssh <host> 'systemctl list-timers sifty-backup.timer'` shows the next run at 03:30 UTC. The key line from the owner's step 6 must be in `authorized_keys` before the agent's first pull.
+   It prints the builds kept and that the release runs. Then verify the unit with its binary in place (expected to print nothing):
+   `ssh -t <host> 'sudo systemd-analyze verify /etc/systemd/system/sifty.service'`
+
+6. One deliberate failed deploy, before the site is enabled. Build a wrapper make that replaces the binary with a script that makes a database copy, adds a table and exits 1 (repository; substitute `<dir>` throughout with the actual path before pasting):
+   ```
+   git tag v9.9.9
+   mkdir -p /tmp/sifty-break
+   cat > /tmp/sifty-break/make << 'WRAPPER'
+   #!/bin/bash
+   /usr/bin/make "$@"
+   rc=$?
+   for a in "$@"; do
+     case "$a" in
+       BINARY=*)
+         b="${a#BINARY=}"
+         cat > "$b" << 'PROBE'
+   #!/bin/bash
+   mkdir -p <dir>/data/backups
+   cp -n <dir>/data/sifty.db <dir>/data/backups/sifty-20000101T000000Z-v0.db
+   python3 -c "import sqlite3; c=sqlite3.connect('<dir>/data/sifty.db'); c.execute('CREATE TABLE IF NOT EXISTS restore_probe (id INTEGER PRIMARY KEY)'); c.commit()"
+   exit 1
+   PROBE
+         chmod +x "$b"
+         ;;
+     esac
+   done
+   exit $rc
+   WRAPPER
+   chmod +x /tmp/sifty-break/make
+   PATH=/tmp/sifty-break:$PATH make deploy
+   ```
+   Expected output includes "Restored the database copy <dir>/data/backups/sifty-20000101T000000Z-v0.db, made at 2000-01-01 00:00:00 UTC." and ends with "Deploy 9.9.9 failed: the new build did not answer; the previous build <version> runs again."
+   Then check that the previous build answers and the restore_probe table is gone (read as sifty through sudo -u sifty):
+   ```
+   ssh <host> 'curl -s http://127.0.0.1:<port>/api/version'
+   ssh <host> "sudo -u sifty python3 -c 'import sqlite3; c=sqlite3.connect(\"file:<dir>/data/sifty.db?mode=ro\", uri=True); print(c.execute(\"select count(*) from sqlite_master where name=?\", (\"restore_probe\",)).fetchone()[0])'"
+   ```
+   The second command prints 0. Clean up: `git tag -d v9.9.9 && rm -rf /tmp/sifty-break`
+
+7. The nginx site, using the file installed in step 4. Test before enabling and remove the symlink if the test fails:
+   `ssh -t <host> 'sudo ln -s /etc/nginx/sites-available/<bare>.conf /etc/nginx/sites-enabled/<bare>.conf && { sudo nginx -t || { sudo rm /etc/nginx/sites-enabled/<bare>.conf; exit 1; }; } && sudo systemctl reload nginx'`
+
+8. Check the site from outside:
+   - `curl -sI https://<site>/api/version` answers 200 with `Strict-Transport-Security`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`
+   - `curl -sI http://<bare>/` and `curl -sI https://<bare>/` answer 301 to `https://<site>/`
+   - After `ssh -t <host> 'sudo systemctl stop sifty'` the site answers "Sifty is not reachable right now. Try again in a minute."; start it again with `ssh -t <host> 'sudo systemctl start sifty'`
+
+9. The daily backup, once the site runs. The units are already installed; enable the timer and run the service once:
+   `ssh -t <host> 'sudo systemctl enable --now sifty-backup.timer && sudo systemctl start sifty-backup.service'`
+   Check: `ssh <host> 'ls -l <dir>/backups && tar -tzf <dir>/backups/latest.tar.gz | grep -x sifty.db'` shows an archive owned by sifty:sifty with mode 0640, `latest.tar.gz` pointing at it, and the database in it; `ssh <host> 'systemctl list-timers sifty-backup.timer'` shows the next run at 03:30 UTC. Allow the backup key on the VPS; it can only read the newest archive (repository):
+   `bash scripts/deploy.sh render deploy/backup-key.line | ssh <host> 'cat >> ~/.ssh/authorized_keys'`
+   Install the agent, which pulls at 09:00 every day (repository):
+   ```
+   bash scripts/deploy.sh render deploy/backup-pull.plist > ~/Library/LaunchAgents/local.sifty.backup.plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sifty.backup.plist
+   ```
+   The backup key line must be in `authorized_keys` before the agent's first pull.
+
+10. On the Mac Mini: `fdesetup status` says "FileVault is On." — FileVault protects the pulled archives at rest.
 
 ## How to restore
 
-The archives are in `<dir>/backups` on the VPS (the newest as `latest.tar.gz`, 14 days kept) and in `pull_dir` on the Mac Mini (30 kept). The `backups` folder inside the data folder holds copies of the settings and the database made by Sifty itself; it is not the archive folder. The archive has no `secrets.env`; enter the keys again if the restored instance needs them.
+The archives are in `<dir>/backups` on the VPS (the newest as `latest.tar.gz`, 14 days kept) and in `pull_dir` on the Mac Mini (30 kept). The `backups` folder inside the data folder holds copies of the settings and the database made by Sifty itself; it is not the archive folder. The archive has no key; enter the keys again if the restored instance needs them.
 
-1. Stop the service: `ssh <host> 'sudo systemctl stop sifty'`
-2. Move the data folder aside: `ssh <host> 'mv <dir>/data <dir>/data.old && mkdir <dir>/data'`
-3. Unpack the archive into the empty folder: `ssh <host> 'tar -xzf <dir>/backups/latest.tar.gz -C <dir>/data'`. To restore from the Mac Mini's copy instead, `scp <pull_dir>/<archive> <host>:~/restore.tar.gz` and unpack that file.
-4. Start the service and check the version: `ssh <host> 'sudo systemctl start sifty && curl -s http://127.0.0.1:<port>/api/version'`
-5. When the site works as before, remove the old folder: `ssh <host> 'rm -rf <dir>/data.old'`
+1. Stop the service: `ssh -t <host> 'sudo systemctl stop sifty'`
+2. Move the data folder aside and make a fresh one:
+   ```
+   ssh -t <host> 'sudo mv <dir>/data <dir>/data.old'
+   ssh -t <host> 'sudo install -d -o sifty -g sifty -m 700 <dir>/data'
+   ```
+3. Unpack the archive into the empty folder: `ssh <host> 'sudo -u sifty tar -xzf <dir>/backups/latest.tar.gz -C <dir>/data'`. To restore from the Mac Mini's copy instead, `scp <pull_dir>/<archive> <host>:~/restore.tar.gz` and unpack that file: `ssh <host> 'sudo -u sifty tar -xzf - -C <dir>/data < ~/restore.tar.gz'`.
+4. Start the service and check the version: `ssh -t <host> 'sudo systemctl start sifty' && ssh <host> 'curl -s http://127.0.0.1:<port>/api/version'`
+5. When the site works as before, remove the old folder: `ssh -t <host> 'sudo rm -rf <dir>/data.old'`

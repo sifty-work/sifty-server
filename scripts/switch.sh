@@ -42,7 +42,9 @@ start() {
   launch
 }
 
-snapshot() { run "ls '$data'/backups/sifty-*.db 2>/dev/null || true"; }
+snapshot() {
+  run "cd / && sudo -u sifty find '$data' -maxdepth 2 -path '$data/backups/sifty-*.db'" | sort
+}
 
 new_backup() { comm -13 <(printf '%s\n' "$before") <(snapshot) | tail -n 1; }
 
@@ -53,7 +55,8 @@ made_at() {
 }
 
 restore() {
-  run "rm -f '$data/sifty.db-wal' '$data/sifty.db-shm' && cp '$1' '$data/sifty.db'"
+  run "sudo -u sifty rm -f '$data/sifty.db-wal' '$data/sifty.db-shm'" || die "restore: failed to remove wal/shm files"
+  run "sudo -u sifty cp '$1' '$data/sifty.db'" || die "restore: failed to copy $1 to $data/sifty.db"
   echo "Restored the database copy $1, made at $(made_at "$1")."
 }
 
