@@ -9,6 +9,7 @@ headings:
   - {text: "responsibilities", kind: role}
   - {text: "key responsibilities", kind: role}
   - {text: "your responsibilities", kind: role}
+  - {text: "essential functions", kind: role}
   - {text: "what you'll do", kind: role}
   - {text: "what you will do", kind: role}
   - {text: "your role", kind: role}
@@ -91,6 +92,7 @@ headings:
   - {text: "key experience", kind: requirements}
   - {text: "key qualifications", kind: requirements}
   - {text: "key skills", kind: requirements}
+  - {text: "professional skills", kind: requirements}
   - {text: "key requirements", kind: requirements}
   - {text: "nice to have", kind: nice_to_have}
   - {text: "nice to haves", kind: nice_to_have}
@@ -100,6 +102,7 @@ headings:
   - {text: "preferred requirements", kind: nice_to_have}
   - {text: "preferred experience", kind: nice_to_have}
   - {text: "preferred skills", kind: nice_to_have}
+  - {text: "useful experience", kind: nice_to_have}
   - {text: "nice to have experience", kind: nice_to_have}
   - {text: "nice-to-have experience", kind: nice_to_have}
   - {text: "strong candidates may have", kind: nice_to_have}
@@ -163,6 +166,8 @@ headings:
   - {text: "who we are", kind: company}
   - {text: "our mission", kind: company}
   - {text: "our values", kind: company}
+  - {text: "company description", kind: company}
+  - {text: "where you belong", kind: company}
   - {text: "culture", kind: company}
   - {text: "diversity", kind: company}
   - {text: "about the company", kind: company}
@@ -261,3 +266,6 @@ contains:
   - {text: "equal opportunity", kind: company}
   - {text: "we look for", kind: requirements}
   - {text: "set you apart", kind: nice_to_have}
+  - {text: "you ideally have", kind: nice_to_have}
+  - {text: "core values", kind: company}
+  - {text: "impact you'll create", kind: role}

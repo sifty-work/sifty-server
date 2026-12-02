@@ -1,0 +1,1 @@
+- More section headings are known: "Company Description", "Core Values" and "Where You Belong" end a requirements section, so company text under them is no longer shown as requirements; "Essential Functions" and "The impact you'll create" are duties; "Professional Skills" opens requirements; "Useful experience" and "You ideally have" open Nice to have.
