@@ -14,6 +14,8 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 - **The position** counts the undecided vacancies of the list as it is filtered, searched and sorted, and changes after each decision. Tapping it does nothing.
 - **Tabs** at the bottom of every screen: "Inbox", "Shortlist", "Archive", "Profile", with the counts of Inbox and Shortlist small at the top right of their icons. A list tab opens its list; tapping the active tab on a vacancy returns to its list, and on the list scrolls it to the top. "Profile" opens the Profile sheet over the screen. While Settings is open no tab is lit, and any tab leaves Settings. The tabs hide only while the keyboard is open.
 - **Back.** No back buttons on the lists and on a vacancy: the tabs lead back. The phone's back gesture goes from a vacancy to its list, from a page inside Settings to Settings, from Settings to where the user came from, and from a page opened from Profile back to the screen under the sheet.
+- **Toasts** stand above the tabs; while a sheet is open, at the top under the top bar across the width, so they cover no row of the sheet.
+- **Text fields** are 16 px, so the phone's browser does not zoom the page when one is focused.
 
 ## Status of background work
 
@@ -46,7 +48,7 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 | Archive › Applied | nothing | nothing |
 
 - A swipe starts only when the finger moves mostly sideways (under about 30° from the horizontal) and started at least 20 px from the screen's edge; otherwise it is a scroll, or the phone's own back gesture.
-- While dragging, the page follows the finger without tilt or shadow. The uncovered side is light grey and shows the decision centred on it: "✕ Dismiss" or "✕ Not for me" with the ✕ in red, "✓ Select" or "✓ Restore to Inbox" with the ✓ in green, the words in black, fading in until a third of the screen's width.
+- While dragging, the page follows the finger without tilt or shadow. The uncovered side is light grey and shows the decision centred on it: "✕ Dismiss" or "✕ Not for me" with the ✕ in red, "✓ Select" or "✓ Restore" with the ✓ in green, the words in black, fading in until a third of the screen's width.
 - Released past a third of the width, or flicked in that direction at 0.5 px/ms or faster, the decision is made: the page leaves the screen in 180 ms, then the next undecided vacancy below it is drawn (the one above when it was the last). Released before, the page springs back in 200 ms and nothing happens. With reduced motion nothing slides: the decision is made and the next vacancy appears at once.
 - After a decision a dark toast above the tabs says "Dismissed · <company>", "Selected · <company>", "Not for me · <company>" or "Restored · <company>" with "Undo", for 5 seconds or until the next decision replaces it. Undo reverts that decision and brings its vacancy back on screen; the toast offers Undo for the last decision only.
 - As on the computer, a vacancy decided in this session stays in the Inbox list, marked, until the list is loaded again. Opened from the list, it shows the computer's line "Moved to Shortlist" or "Dismissed" with its Undo; a swipe does nothing on it, and the position and the arrows pass it by.
@@ -58,7 +60,7 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 
 - "Profile" opens a sheet from the bottom over the screen, which dims. Dragging it down, tapping outside or tapping "Profile" again closes it.
 - From the top: the photo or initials, the display name and the active profile's headline; the caption "Search profile" with one row per profile (its name; the active one with "✓" and a light fill): tapping a row makes it the active profile, closes the sheet and reloads the lists; a gear at the right of a row opens that profile's page; "+ New profile"; the caption "Shared by all profiles" with "Files" (at the right the number of CVs, "1 CV") and "Facts and answers" (at the right the facts and answers, "28 · 3").
-- The profile's page, Files and Facts and answers open as full pages with "‹ Profile" at the top left, holding the computer's forms at the phone's width, without its "Close" and its Files / Profile / Facts switch; the legal name is changed in the name's editor. Renaming and deleting a search profile stay on the computer.
+- The profile's page, Files and Facts and answers open as full pages with "‹ Profile" at the top left, holding the computer's forms at the phone's width, without its "Close" and its Files / Profile / Facts switch; the legal name is changed in the name's editor. The profile's page names its profile at its top, above the goals, "Search profile: <name>", with "· active" for the active one, and its goals say "Tap a row to change it". In Files, "Analyze again" stands in line with the row's other buttons. Renaming and deleting a search profile stay on the computer.
 - No counts beside the profiles' names; no Settings and no Sign out in the sheet.
 
 ## Settings
