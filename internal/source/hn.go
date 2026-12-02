@@ -74,7 +74,7 @@ var (
 	hnSchedRe = regexp.MustCompile(`(?i)\bdays?\b`)
 	hnURLRe   = regexp.MustCompile(`https?://\S*`)
 	hnDomain  = regexp.MustCompile(`^[^\s.]+(?:\.[^\s.]+)+/?$`)
-	hnHiring  = strings.Fields("engineering sales role roles position positions opening openings job jobs pm pms")
+	hnHiring  = strings.Fields("engineering sales role roles position positions opening openings job jobs")
 )
 
 func hnNamesRole(s string) bool {

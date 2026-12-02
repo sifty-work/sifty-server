@@ -1,0 +1,1 @@
+- Fit reads "PM" as a role word in every title part ("Technical PM, ML Engineer" now matches a "PM" target role), and the role suggestions in Profile › Search offer PM titles the same way.
