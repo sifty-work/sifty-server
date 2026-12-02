@@ -24,14 +24,14 @@ const (
 	maxLongParagraphWords = 25
 )
 
-const aPlus = `\ban? (?:big |huge |strong |great |major |definite )?plus\b`
+const aPlus = `(?:\ban? (?:big |huge |strong |great |major |definite |added )?(?:plus\b|asset(?:\W*$|[.;:,)]))|\b(?:is|are|be|also|highly|strongly|very|especially|particularly|extremely) (?:valuable|desired)\W*$)`
 
 const preferredMarkers = `preferred|bonus|plus|ideally|nice to have|nice-to-have|desirable|advantage|beneficial|even better|von vorteil|wünschenswert|willkommen`
 
 var (
 	preferredRe      = regexp.MustCompile(`(?i)\b(?:` + preferredMarkers + `|not (?:strictly )?(?:required|essential|necessary))\b`)
-	openingMarkerRe  = regexp.MustCompile(`(?i)^\W*(?:(?:preferred|bonus(?: points?)?|ideally|nice[- ]to[- ]have|desirable|even better|idealerweise|von vorteil)\b|plus\s*:)`)
-	closingMarkerRe  = regexp.MustCompile(`(?i)\b(?:` + preferredMarkers + `|would be nice)\W*$`)
+	openingMarkerRe  = regexp.MustCompile(`(?i)^\W*(?:(?:preferred|bonus(?: points?)?|ideally|nice[- ]to[- ]have|desirable|even better|idealerweise|von vorteil|we would value)\b|plus\s*:)`)
+	closingMarkerRe  = regexp.MustCompile(`(?i)\b(?:` + preferredMarkers + `|would be nice|` + aPlus + `)\W*$`)
 	markerNoteRe     = regexp.MustCompile(`(?i)\(\s*(?:an?\s+)?(?:` + preferredMarkers + `|would be nice)\s*\)\W*$`)
 	trailingNoteRe   = regexp.MustCompile(`\s*\([^()]*\)\W*$`)
 	requiredRe       = regexp.MustCompile(`(?i)\b(?:must|required|mandatory|essential|you(?:'ll| will) need)\b`)
@@ -62,7 +62,7 @@ type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(20) }
+func (requirements) Version() int { return derivedVersion(21) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 

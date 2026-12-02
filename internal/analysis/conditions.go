@@ -137,7 +137,7 @@ type conditions struct{}
 
 func (conditions) Name() string { return "conditions" }
 
-func (conditions) Version() int { return derivedVersion(28) }
+func (conditions) Version() int { return derivedVersion(29) }
 
 func (conditions) Produces() []facts.Kind {
 	return []facts.Kind{facts.Money, facts.WorkMode, facts.Engagement, facts.Place, facts.TimeZone, facts.Hours, facts.Language}
@@ -675,8 +675,8 @@ func languagesIn(line Line, section string) []facts.Fact {
 		if !submit && !listed && !proficiencyRe.MatchString(line.Text) {
 			continue
 		}
-		flag := facts.Required
-		if section == SectionNiceToHave || preferredRe.MatchString(clauseAround(languageClauseRe, line.Text, loc[0], loc[1])) {
+		flag, clause := facts.Required, clauseAround(languageClauseRe, line.Text, loc[0], loc[1])
+		if section == SectionNiceToHave || preferredRe.MatchString(clause) || aPlusRe.MatchString(clause) && aPlusRe.MatchString(clauseAround(clauseEndRe, line.Text, loc[0]+1, loc[1])) {
 			flag = facts.Preferred
 		}
 		out = append(out, vocabFact(facts.Language, languageName[line.Text[loc[0]:loc[1]]], flag, line.Start+loc[0], line.Start+loc[1]))
