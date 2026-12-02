@@ -1,1 +1,0 @@
-- Pay lines ("Salary: $…", "Compensation: …", pay and equity grades, the hiring range and where you land in it), "Flexible time off" and the closing duty disclaimer are no longer shown as requirements.

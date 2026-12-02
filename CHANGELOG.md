@@ -2,6 +2,15 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.43.2
+
+- Web client 0.60.2.
+- On the phone, toasts no longer cover an open sheet, text fields no longer make the browser zoom in, long links wrap, the swipe back to Inbox says "Restore", and a search profile's page names its profile at the top.
+- A requirement that ends in "is an asset", "is valuable" or "is (highly) desired", or a list item that starts with "We would value", is Nice to have; in a longer line only that sentence moves, and the rest stays Required ("Fluency in English. French is an asset."). A language named in such a sentence is preferred, and the other languages of the line stay required.
+- New skills in the skills vocabulary: InfiniBand, RoCE, Dynatrace (an observability tool), Power Apps, Power Automate, WebLogic, Appium (a test framework), BrowserStack and Apex (only beside other skills or technology words; Apex Clearing is not Apex); HTML5 and CSS3 read as HTML and CSS.
+- Pay lines ("Salary: $…", "Compensation: …", pay and equity grades, the hiring range and where you land in it), "Flexible time off" and the closing duty disclaimer are no longer shown as requirements.
+- More section headings are known: "Company Description", "Core Values" and "Where You Belong" end a requirements section, so company text under them is no longer shown as requirements; "Essential Functions" and "The impact you'll create" are duties; "Professional Skills" opens requirements; "Useful experience" and "You ideally have" open Nice to have.
+
 ## 0.43.1
 
 - Web client 0.60.1.

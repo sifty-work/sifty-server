@@ -1,2 +1,0 @@
-- Web client 0.60.2.
-- On the phone, toasts no longer cover an open sheet, text fields no longer make the browser zoom in, long links wrap, the swipe back to Inbox says "Restore", and a search profile's page names its profile at the top.

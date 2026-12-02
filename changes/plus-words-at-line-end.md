@@ -1,1 +1,0 @@
-- A requirement that ends in "is an asset", "is valuable" or "is (highly) desired", or a list item that starts with "We would value", is Nice to have; in a longer line only that sentence moves, and the rest stays Required ("Fluency in English. French is an asset."). A language named in such a sentence is preferred, and the other languages of the line stay required.
