@@ -2,6 +2,14 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.40.0
+
+- When asked to revise an answer, Sifty carries out an instruction about the text instead of asking a question back.
+- A fact the profile holds roughly, such as "20+ years", is used as written.
+- Facts about the user written in Russian in the first person ("Я", "Мой", "Мне", "У меня") are kept in the revised answer.
+- A reply to Sifty's question is sent together with the request it answers.
+- Other requirements no longer lists the benefits after a "Compensation & Perks" heading, a data-protection notice to applicants, a job board's anti-spam note or a notice about how hiring decisions are made.
+
 ## 0.39.0
 
 - The answers under a requirement are in black; only their ✓ and ✕ are in colour.
