@@ -6,8 +6,20 @@ const OPEN_TIMEOUT_MS = 30000;
 const RUN_LIMIT_MS = 600000;
 
 const inject = async (tabId, mode) => {
+  if (await broken()) throw new Error('The extension needs a reload: press the reload arrow on its card in chrome://extensions.');
   await chrome.scripting.executeScript({ target: { tabId }, func: (m) => { window.siftyMode = m; }, args: [mode] });
   return chrome.scripting.executeScript({ target: { tabId }, files: PAGE_SCRIPTS });
+};
+
+const refused = (e) => ({ error: 'inject', message: String((e && e.message) || e || '').slice(0, 300) });
+
+const readable = (file) => fetch(chrome.runtime.getURL(file)).then((res) => (res.ok ? res : null), () => null);
+
+const broken = async () => {
+  const disk = await readable('manifest.json');
+  const folder = disk && (await disk.json().catch(() => null));
+  const scripts = await Promise.all(PAGE_SCRIPTS.map(readable));
+  return !(folder && folder.version === chrome.runtime.getManifest().version && scripts.every(Boolean));
 };
 
 chrome.action.onClicked.addListener((tab) => {
@@ -75,7 +87,7 @@ const openAndInject = (u, from, mode, remember) => new Promise((resolve) => {
     if (handled || id !== tabId || change.status !== 'complete') return;
     handled = true;
     if (!formPage(now && now.url)) return end({ error: 'moved' });
-    inject(id, mode).then(() => end({ opened: true }), () => end({ error: 'inject' }));
+    inject(id, mode).then(() => end({ opened: true }), (e) => end(refused(e)));
   };
   const onUpdated = (...event) => (tabId === null ? early.push(event) : settle(...event));
   const timer = setTimeout(() => end({ error: 'timeout' }), OPEN_TIMEOUT_MS);
@@ -107,7 +119,7 @@ const submit = async (u, repeat, from, origin) => {
       await claim(known);
       await rememberOrigin(known, origin);
       await chrome.tabs.update(known, { active: true });
-      answer = await inject(known, 'submit').then(() => ({ opened: true }), () => ({ error: 'inject' }));
+      answer = await inject(known, 'submit').then(() => ({ opened: true }), refused);
     } else {
       answer = await openAndInject(u, from, 'submit', (id) => Promise.all([claim(id), rememberTab(address, id, origin)]));
     }
@@ -125,7 +137,7 @@ const external = async (msg, sender) => {
     return msg.kind === 'ping' && siftyOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
   }
   if (msg.kind === 'ping') {
-    return { version: chrome.runtime.getManifest().version, hosts: formHosts() };
+    return { version: chrome.runtime.getManifest().version, hosts: formHosts(), ...((await broken()) ? { broken: true } : {}) };
   }
   if (msg.kind === 'fill' && typeof msg.url === 'string') {
     const u = formPage(msg.url);

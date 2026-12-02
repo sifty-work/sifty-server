@@ -148,6 +148,8 @@ const storageArea = (initial) => {
   };
 };
 
+const OWN = 'chrome-extension://sifty-test/';
+
 const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const calls = { created: [], injected: [], removed: 0, tabs: {} };
   const external = [];
@@ -156,12 +158,13 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const modes = {};
   let nextTab = 7;
   const chrome = {
-    runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest },
+    runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
     storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}) },
     scripting: {
       executeScript: async (o) => {
         calls.injected.push(o);
+        if (hooks.refuse) throw new Error(hooks.refuse);
         if (o.func) modes[o.target.tabId] = o.args[0];
         if (o.files && hooks.page) hooks.page(o.target.tabId, modes[o.target.tabId]);
       },
@@ -174,7 +177,14 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
       onUpdated: { addListener: (f) => updated.push(f), removeListener: (f) => { calls.removed++; updated.splice(updated.indexOf(f), 1); } },
     },
   };
-  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: hooks.fetch, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
+  const fetchOwn = async (url, init) => {
+    if (!url.startsWith(OWN)) return hooks.fetch(url, init);
+    const file = url.slice(OWN.length);
+    const body = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file), 'utf8');
+    if (body === null) throw new TypeError('Failed to fetch');
+    return { ok: true, status: 200, json: async () => JSON.parse(body) };
+  };
+  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
   const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
@@ -704,4 +714,37 @@ test('a Sifty page on any listed address is answered from that address, an unlis
   assert.deepEqual(await submitted, { started: true });
   await w.fromPage({ kind: 'cv' }, 8);
   assert.deepEqual(fetched, [second + '/api/extension/cv']);
+});
+
+test("an injection Chrome refuses is reported with Chrome's own text, for fill and for submit", async () => {
+  const origin = 'http://localhost:5173';
+  const board = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
+  const reason = 'Cannot access contents of the page. Invented reason.';
+  const w = startWorker(origin, { refuse: reason });
+  const filled = w.send({ kind: 'fill', url: board }, origin);
+  await w.settle();
+  await w.loaded(board + '/apply');
+  assert.deepEqual(await filled, { error: 'inject', message: reason });
+  const created = w.calls.created.length;
+  const first = await w.send({ kind: 'submit', url: board }, origin);
+  const again = await w.send({ kind: 'submit', url: board }, origin);
+  assert.deepEqual([first, again], [{ error: 'inject', message: reason }, { error: 'inject', message: reason }]);
+  assert.equal(w.calls.created.length, created);
+  assert.deepEqual(await w.send({ kind: 'status', url: board }, origin), {});
+});
+
+test('ping says the extension is broken when its folder holds another version or misses a page script, and a fill then injects nothing', async () => {
+  const origin = 'http://localhost:5173';
+  const board = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
+  const ping = (folder) => startWorker(origin, { folder }).send({ kind: 'ping' }, origin);
+  const whole = await ping({});
+  assert.deepEqual([whole.version, whole.broken], [manifest.version, undefined]);
+  assert.equal((await ping({ 'manifest.json': JSON.stringify({ ...manifest, version: '9.9.9' }) })).broken, true);
+  assert.equal((await ping({ 'fill.js': null })).broken, true);
+  const w = startWorker(origin, { folder: { 'fill.js': null } });
+  const filled = w.send({ kind: 'fill', url: board }, origin);
+  await w.settle();
+  await w.loaded(board + '/apply');
+  assert.deepEqual(await filled, { error: 'inject', message: 'The extension needs a reload: press the reload arrow on its card in chrome://extensions.' });
+  assert.equal(w.calls.injected.length, 0);
 });
