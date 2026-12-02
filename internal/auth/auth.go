@@ -211,7 +211,10 @@ func (s *Store) SignOut(ctx context.Context, token string) error {
 }
 
 func Purge(ctx context.Context, database *db.DB, now time.Time) error {
-	_, err := database.ExecContext(ctx, `DELETE FROM session WHERE last_used_at <= ?`, stamp(now.Add(-sessionLife)))
+	if _, err := database.ExecContext(ctx, `DELETE FROM session WHERE last_used_at <= ?`, stamp(now.Add(-sessionLife))); err != nil {
+		return err
+	}
+	_, err := database.ExecContext(ctx, `UPDATE waitlist SET address = '', network = '' WHERE joined_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour)))
 	return err
 }
 

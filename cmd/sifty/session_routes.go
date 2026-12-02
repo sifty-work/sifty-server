@@ -118,6 +118,9 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 	server.Handle(mux, "POST /api/access-requests", logger, func(r *http.Request, req auth.AccessRequest) (struct{}, error) {
 		return struct{}{}, accounts.Request(r.Context(), req, clientAddress(r, site))
 	})
+	server.Handle(mux, "POST /api/waitlist", logger, func(r *http.Request, req auth.JoinRequest) (struct{}, error) {
+		return struct{}{}, accounts.Join(r.Context(), req, clientAddress(r, site))
+	})
 	server.Handle(mux, "DELETE /api/session", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
 		server.SetCookie(r, sessionCookieFor(r, site, "", -time.Second))
 		return struct{}{}, accounts.SignOut(r.Context(), tokenOf(r))
@@ -186,6 +189,10 @@ type accountList struct {
 	Accounts []auth.Account `json:"accounts"`
 }
 
+type waitlistResp struct {
+	Waitlist []auth.WaitlistEntry `json:"waitlist"`
+}
+
 type approveReq struct {
 	Models bool `json:"models"`
 }
@@ -207,6 +214,13 @@ func registerAdmin(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store
 	}))
 	server.HandleAdmin(mux, "POST /api/admin/requests/{id}/decline", logger, onAccount(func(ctx context.Context, id int64, _ struct{}) (struct{}, error) {
 		return struct{}{}, accounts.Decline(ctx, id)
+	}))
+	server.HandleAdmin(mux, "GET /api/admin/waitlist", logger, func(r *http.Request, _ struct{}) (waitlistResp, error) {
+		list, err := accounts.Waitlist(r.Context())
+		return waitlistResp{list}, err
+	})
+	server.HandleAdmin(mux, "DELETE /api/admin/waitlist/{id}", logger, onAccount(func(ctx context.Context, id int64, _ struct{}) (struct{}, error) {
+		return struct{}{}, accounts.DeleteWaitlist(ctx, id)
 	}))
 	server.HandleAdmin(mux, "GET /api/admin/accounts", logger, func(r *http.Request, _ struct{}) (accountList, error) {
 		list, err := accounts.List(r.Context(), false, server.Account(r.Context()))

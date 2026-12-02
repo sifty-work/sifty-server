@@ -1,0 +1,1 @@
+- New: on the sign-in page of the site, "Join the waitlist" takes an e-mail address for the paid plan without making an account; administrators see and delete the addresses in Settings › Administration › Waitlist.

@@ -449,7 +449,7 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 		return fmt.Errorf("retention: model_call: %w", err)
 	}
 	if err := auth.Purge(ctx, database, now); err != nil {
-		return fmt.Errorf("retention: sessions: %w", err)
+		return fmt.Errorf("retention: auth: %w", err)
 	}
 	return nil
 }

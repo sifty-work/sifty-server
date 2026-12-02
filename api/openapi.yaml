@@ -927,6 +927,22 @@ components:
                 - profileId
                 - profileName
             type: object
+        JoinRequest:
+            properties:
+                challenge:
+                    type: string
+                email:
+                    type: string
+                nonce:
+                    type: string
+                website:
+                    type: string
+            required:
+                - email
+                - website
+                - challenge
+                - nonce
+            type: object
         Language:
             properties:
                 level:
@@ -2273,6 +2289,20 @@ components:
                 - collecting
                 - signIn
             type: object
+        WaitlistEntry:
+            properties:
+                email:
+                    type: string
+                id:
+                    format: int64
+                    type: integer
+                joinedAt:
+                    type: string
+            required:
+                - id
+                - email
+                - joinedAt
+            type: object
         WorkAuthorization:
             properties:
                 country:
@@ -2708,6 +2738,15 @@ components:
                 - version
                 - revision
             type: object
+        waitlistResp:
+            properties:
+                waitlist:
+                    items:
+                        $ref: '#/components/schemas/WaitlistEntry'
+                    type: array
+            required:
+                - waitlist
+            type: object
         webSearchPatch:
             properties:
                 provider:
@@ -3003,6 +3042,26 @@ paths:
     /api/admin/requests/{id}/decline:
         post:
             operationId: postApiAdminRequestsIdDecline
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+    /api/admin/waitlist:
+        get:
+            operationId: getApiAdminWaitlist
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/waitlistResp'
+                    description: OK
+    /api/admin/waitlist/{id}:
+        delete:
+            operationId: deleteApiAdminWaitlistId
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'
@@ -4248,6 +4307,20 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/VersionResp'
                     description: OK
+    /api/waitlist:
+        post:
+            operationId: postApiWaitlist
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/JoinRequest'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/web-search:
         get:
             operationId: getApiWeb-search

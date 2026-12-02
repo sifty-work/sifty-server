@@ -44,7 +44,7 @@ var pathParam = regexp.MustCompile(`\{(id|form)\}`)
 
 var withoutPersonalID = strings.Fields(`DELETE_/api/me/photo DELETE_/api/secrets/{name} DELETE_/api/session DELETE_/api/session/identities/{provider} DELETE_/api/sources PATCH_/api/me PATCH_/api/models
 	PATCH_/api/sources PATCH_/api/vacancy-page PATCH_/api/web-search POST_/api/access-requests POST_/api/collection/start POST_/api/documents POST_/api/extension/fill POST_/api/facts/classify
-	POST_/api/me/skills POST_/api/profiles POST_/api/providers/{name}/check POST_/api/qa POST_/api/session POST_/api/sources PUT_/api/me/photo PUT_/api/secrets/{name} PUT_/api/session/password
+	POST_/api/me/skills POST_/api/profiles POST_/api/providers/{name}/check POST_/api/qa POST_/api/session POST_/api/sources POST_/api/waitlist PUT_/api/me/photo PUT_/api/secrets/{name} PUT_/api/session/password
 	PUT_/api/settings/file PUT_/api/sources/schedule`)
 
 func TestNoRouteReachesAnotherAccountsData(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +215,27 @@ func TestRetentionRemovesUndecidedVacanciesOlderThanCollectionAgeLimit(t *testin
 				}
 			}
 		})
+	}
+}
+
+func TestTheDailyRunClearsTheNetworkAddressOfWaitlistRowsOlderThanADay(t *testing.T) {
+	d := openTestDB(t)
+	now := retentionBase
+	at := func(ago time.Duration) string { return now.Add(-ago).Format(time.RFC3339) }
+	d.Exec(`INSERT INTO waitlist (email, joined_at, address, network) VALUES ('old@example.com', ?, '203.0.113.7', '203.0.113.0/24')`, at(25*time.Hour))
+	d.Exec(`INSERT INTO waitlist (email, joined_at, address, network) VALUES ('new@example.com', ?, '203.0.113.8', '203.0.113.0/24')`, at(time.Hour))
+
+	runRetentionJob(t, d, catalog.New(d, func() time.Time { return now }), now)
+
+	var rows []string
+	r, _ := d.Query(`SELECT email || '|' || address || '|' || network FROM waitlist ORDER BY email`)
+	defer r.Close()
+	for r.Next() {
+		var row string
+		r.Scan(&row)
+		rows = append(rows, row)
+	}
+	if got := strings.Join(rows, " "); got != "new@example.com|203.0.113.8|203.0.113.0/24 old@example.com||" {
+		t.Errorf("waitlist after the daily run = %q, want the new row whole and the old row without address and network", got)
 	}
 }

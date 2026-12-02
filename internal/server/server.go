@@ -153,7 +153,7 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 	return chain(mux, opts)
 }
 
-var openRoutes = map[string]bool{"GET /api/version": true, "GET /api/access/challenge": true, "POST /api/access-requests": true}
+var openRoutes = map[string]bool{"GET /api/version": true, "GET /api/access/challenge": true, "POST /api/access-requests": true, "POST /api/waitlist": true}
 
 var oauthRoute = regexp.MustCompile(`^GET /api/oauth/[a-z]+/(start|callback)$`)
 

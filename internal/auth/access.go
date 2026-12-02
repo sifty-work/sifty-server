@@ -23,6 +23,8 @@ const (
 	refreshText  = "Refresh the page and try again."
 	closedText   = "Requests are closed for now. Try again later."
 	limitText    = "Too many requests from your network. Try again tomorrow."
+	fullText     = "The list is full for now."
+	waitlistCap  = 1000
 )
 
 var ChallengeBits = 18
@@ -90,34 +92,46 @@ func networkOf(address string) (string, string) {
 	return prefix, prefix
 }
 
-func (s *Store) Request(ctx context.Context, in AccessRequest, address string) error {
+func (s *Store) check(email, website, challenge, nonce string) (string, time.Time, error) {
 	now := s.now()
-	issued, genuine := s.issued(in.Challenge)
-	if in.Website != "" || genuine && now.Sub(issued) < challengeMin {
-		return nil
+	issued, genuine := s.issued(challenge)
+	if website != "" || genuine && now.Sub(issued) < challengeMin {
+		return "", issued, nil
 	}
-	if !genuine || now.Sub(issued) > challengeMax || !solved(in.Challenge, in.Nonce, ChallengeBits) || !s.spend(in.Challenge, issued, now, false) {
-		return apperr.Invalid{Message: refreshText}
+	if !genuine || now.Sub(issued) > challengeMax || !solved(challenge, nonce, ChallengeBits) || !s.spend(challenge, issued, now, false) {
+		return "", issued, apperr.Invalid{Message: refreshText}
 	}
-	email := strings.TrimSpace(in.Email)
+	email = strings.TrimSpace(email)
 	parsed, err := mail.ParseAddress(email)
-	switch {
-	case !loginPattern.MatchString(in.Login):
+	if err != nil || parsed.Address != email || len(email) > 254 {
+		return "", issued, apperr.Invalid{Message: "Enter one e-mail address."}
+	}
+	return parsed.Address, issued, nil
+}
+
+func (s *Store) Request(ctx context.Context, in AccessRequest, address string) error {
+	email, issued, err := s.check(in.Email, in.Website, in.Challenge, in.Nonce)
+	if err != nil || email == "" {
+		return err
+	}
+	if !loginPattern.MatchString(in.Login) {
 		return apperr.Invalid{Message: "The login needs 3 to 40 letters, digits, dots, underscores or dashes."}
-	case err != nil || parsed.Address != email || len(email) > 254:
-		return apperr.Invalid{Message: "Enter one e-mail address."}
 	}
 	hash, err := newHash(in.Password)
 	if err != nil {
 		return err
 	}
-	return s.enrol(ctx, in.Login, hash, parsed.Address, address, false, func(*sql.Tx, int64) error {
-		if !s.spend(in.Challenge, issued, now, true) {
+	return s.enrol(ctx, in.Login, hash, email, address, false, func(*sql.Tx, int64) error {
+		if !s.spend(in.Challenge, issued, s.now(), true) {
 			return apperr.Invalid{Message: refreshText}
 		}
 		return nil
 	})
 }
+
+var overLimit = apperr.TooManyRequests{Message: limitText, RetryAfter: 24 * 3600}
+
+func limited(fromAddress, fromNetwork int) bool { return fromAddress >= 3 || fromNetwork >= 10 }
 
 func (s *Store) enrol(ctx context.Context, login, hash, email, address string, unique bool, after func(*sql.Tx, int64) error) error {
 	now := s.now()
@@ -145,8 +159,8 @@ func (s *Store) enrol(ctx context.Context, login, hash, email, address string, u
 		return err
 	case waiting >= 20:
 		return apperr.Busy{Message: closedText}
-	case fromAddress >= 3 || fromNetwork >= 10:
-		return apperr.TooManyRequests{Message: limitText, RetryAfter: 24 * 3600}
+	case limited(fromAddress, fromNetwork):
+		return overLimit
 	case taken:
 		return apperr.Conflict{Message: "This login is taken."}
 	}
