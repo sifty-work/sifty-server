@@ -1,0 +1,4 @@
+- When asked to revise an answer, Sifty carries out an instruction about the text instead of asking a question back.
+- A fact the profile holds roughly, such as "20+ years", is used as written.
+- Facts about the user written in Russian in the first person ("Я", "Мой", "Мне", "У меня") are kept in the revised answer.
+- A reply to Sifty's question is sent together with the request it answers.
