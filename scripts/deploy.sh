@@ -37,6 +37,7 @@ deploy() {
   tag=$(git describe --exact-match --tags --match 'v[0-9]*' HEAD 2>/dev/null || true)
   [ -n "$tag" ] || die "Deploy refused: HEAD is not at a release tag v<version>; run make release first."
   ver=${tag#v}
+  run true || die "Deploy refused: $host did not accept the ssh connection (see the error above); nothing was changed there."
   if answers "\"version\":\"$ver\""; then
     echo "Version $ver already runs on $host; nothing to do."
     return 0
