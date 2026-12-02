@@ -712,6 +712,7 @@ func TestHN_header_shapes(t *testing.T) {
 		{"a role named only by a noun of the shared list, in the plural", "India | Remote | Staff Accountants", "India", "Staff Accountants", "", "Remote", ""},
 		{"a header that names openings, not a role noun, is still the role", "Juliet | Multiple Roles", "Juliet", "Multiple Roles", "", "", ""},
 		{"a slogan naming whom the product is for is not the role", "Kilo | Berlin | AI for lawyers | Senior Engineer", "Kilo", "Senior Engineer", "Berlin", "", ""},
+		{"only the first line is the header", "Lima | Berlin | Hybrid\nFormerly CTO at an invented company.", "Lima", "Open roles", "Berlin", "Hybrid", ""},
 	}
 	var children []string
 	for i, tc := range cases {

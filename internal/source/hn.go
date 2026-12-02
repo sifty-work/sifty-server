@@ -99,7 +99,7 @@ func hnPlaceText(s string) string {
 
 func hnCommentToPosting(c *hnComment) (listing.Posting, bool) {
 	firstLine, _, _ := strings.Cut(c.Text, "<p>")
-	firstLine = listing.PlainText(firstLine)
+	firstLine, _, _ = strings.Cut(listing.PlainText(firstLine), "\n")
 	parts := strings.Split(firstLine, "|")
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
