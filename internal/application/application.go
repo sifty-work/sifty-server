@@ -41,6 +41,7 @@ type Profiles interface {
 type Catalogue interface {
 	ResolveVacancy(ctx context.Context, id int64) (int64, error)
 	VacancyText(ctx context.Context, id int64) (answer.Vacancy, error)
+	Company(ctx context.Context, id int64) (string, error)
 	PlainText(html string) string
 }
 
@@ -73,7 +74,7 @@ type loaded struct {
 	company string
 }
 
-func load(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64) (loaded, error) {
+func load(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, vacancy int64) (loaded, error) {
 	state, _, err := runner.Latest(ctx, database, locate.Kind, strconv.FormatInt(vacancy, 10))
 	if err != nil {
 		return loaded{}, err
@@ -89,18 +90,16 @@ func load(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64
 	if a.known, err = profiles.Known(ctx); err != nil {
 		return loaded{}, err
 	}
-	subject, err := formread.SubjectOf(ctx, database, vacancy)
-	if err != nil {
+	if a.company, err = cat.Company(ctx, vacancy); err != nil {
 		return loaded{}, err
 	}
-	a.company = subject.Company
 	a.view.Fields = slices.DeleteFunc(slices.Clone(v.Fields), func(f formread.Field) bool { return !answer.Listed(f, a.known, a.company) })
 	answer.Annotate(a.view.Fields)
 	return a, nil
 }
 
-func view(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64) (formread.ApplicationView, error) {
-	a, err := load(ctx, database, profiles, vacancy)
+func view(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, vacancy int64) (formread.ApplicationView, error) {
+	a, err := load(ctx, database, profiles, cat, vacancy)
 	return a.view, err
 }
 

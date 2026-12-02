@@ -101,7 +101,7 @@ func findQuestions(ctx context.Context, logger *slog.Logger, source func(kind, c
 	return found, nil
 }
 
-func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, enqueue func(runner.Spec) (int64, error), now func() time.Time, vacancy int64, body []formread.Field) (formread.ApplicationView, error) {
+func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, enqueue func(runner.Spec) (int64, error), now func() time.Time, vacancy int64, body []formread.Field) (formread.ApplicationView, error) {
 	fields, err := formread.Pasted(body)
 	if err == nil {
 		err = formread.Pasteable(ctx, database, server.Account(ctx), vacancy)
@@ -119,7 +119,7 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, enq
 	if _, err := enqueue(runner.Spec{Kind: formread.AnswerKind, Subject: formread.JobSubject(server.Account(ctx), vacancy)}); err != nil {
 		return formread.ApplicationView{}, err
 	}
-	return view(ctx, database, profiles, vacancy)
+	return view(ctx, database, profiles, cat, vacancy)
 }
 
 func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), vacancy int64) error {
@@ -136,7 +136,7 @@ func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) 
 }
 
 func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, source func(kind, class string, vacancy ...int64) models.Model, now func() time.Time, logger *slog.Logger, vacancy int64, key string, body reviseBody) (reviseView, error) {
-	a, err := load(ctx, database, profiles, vacancy)
+	a, err := load(ctx, database, profiles, cat, vacancy)
 	if err == nil && len(a.form) == 0 {
 		err = apperr.NotFound{Message: "This role has no application form yet."}
 	}
@@ -182,7 +182,7 @@ func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalog
 		out.Facts = append(out.Facts, saved)
 	}
 	if written {
-		stored, err := load(ctx, database, profiles, vacancy)
+		stored, err := load(ctx, database, profiles, cat, vacancy)
 		if err != nil {
 			return reviseView{}, err
 		}
@@ -193,8 +193,8 @@ func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalog
 	return out, nil
 }
 
-func kept(ctx context.Context, database *db.DB, profiles Profiles, now func() time.Time, vacancy int64, key string, values []string) (formread.ApplicationView, error) {
-	a, err := load(ctx, database, profiles, vacancy)
+func kept(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, now func() time.Time, vacancy int64, key string, values []string) (formread.ApplicationView, error) {
+	a, err := load(ctx, database, profiles, cat, vacancy)
 	if err != nil || a.view.System == formread.SystemEmail {
 		return a.view, err
 	}
@@ -230,13 +230,13 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}
-		return view(r.Context(), database, profiles, vacancy)
+		return view(r.Context(), database, profiles, cat, vacancy)
 	}))
 	server.Handle(mux, "PATCH /api/vacancies/{id}/application/fields/{field}", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body fieldEdit) (formread.ApplicationView, error) {
 		if err := formread.Edit(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser, formread.Basis{}); err != nil {
 			return formread.ApplicationView{}, err
 		}
-		return kept(r.Context(), database, profiles, now, vacancy, r.PathValue("field"), body.Values)
+		return kept(r.Context(), database, profiles, cat, now, vacancy, r.PathValue("field"), body.Values)
 	}))
 	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body emailEdit) (formread.ApplicationView, error) {
 		err := keepEmail(r.Context(), database, now, vacancy, body.Address)
@@ -246,7 +246,7 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}
-		return view(r.Context(), database, profiles, vacancy)
+		return view(r.Context(), database, profiles, cat, vacancy)
 	}))
 	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/version", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body versionPick) (formread.ApplicationView, error) {
 		picked, err := formread.SwitchVersion(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Version, body.Revision)
@@ -254,15 +254,15 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 			return formread.ApplicationView{}, err
 		}
 		if picked.Source != formread.SourceUser {
-			return view(r.Context(), database, profiles, vacancy)
+			return view(r.Context(), database, profiles, cat, vacancy)
 		}
-		return kept(r.Context(), database, profiles, now, vacancy, r.PathValue("field"), picked.Values)
+		return kept(r.Context(), database, profiles, cat, now, vacancy, r.PathValue("field"), picked.Values)
 	}))
 	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/ready", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body readyMark) (formread.ApplicationView, error) {
 		if err := formread.SetReady(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Ready, body.Revision); err != nil {
 			return formread.ApplicationView{}, err
 		}
-		return view(r.Context(), database, profiles, vacancy)
+		return view(r.Context(), database, profiles, cat, vacancy)
 	}))
 	server.Handle(mux, "POST /api/vacancies/{id}/application/fields/{field}/revise", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body reviseBody) (reviseView, error) {
 		return revise(r.Context(), database, profiles, cat, source, now, logger, vacancy, r.PathValue("field"), body)
@@ -274,12 +274,12 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		return findQuestions(r.Context(), logger, source, vacancy, body)
 	}))
 	server.Handle(mux, "POST /api/vacancies/{id}/application/questions", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body []formread.Field) (formread.ApplicationView, error) {
-		return storeQuestions(r.Context(), database, profiles, enqueue, now, vacancy, body)
+		return storeQuestions(r.Context(), database, profiles, cat, enqueue, now, vacancy, body)
 	}))
 	server.Handle(mux, "POST /api/vacancies/{id}/application/retry", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
 		if err := queueRetry(r.Context(), database, enqueue, vacancy); err != nil {
 			return formread.ApplicationView{}, err
 		}
-		return view(r.Context(), database, profiles, vacancy)
+		return view(r.Context(), database, profiles, cat, vacancy)
 	}))
 }

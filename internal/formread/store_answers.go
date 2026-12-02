@@ -19,17 +19,6 @@ const (
 
 var ErrChangedElsewhere = apperr.Conflict{Message: "This answer was changed elsewhere"}
 
-type Subject struct {
-	ID      int64
-	Title   string
-	Company string
-}
-
-func SubjectOf(ctx context.Context, database *db.DB, vacancy int64) (Subject, error) {
-	s := Subject{ID: vacancy}
-	return s, database.QueryRowContext(ctx, `SELECT title, company FROM vacancy WHERE id=?`, vacancy).Scan(&s.Title, &s.Company)
-}
-
 func Pasteable(ctx context.Context, database *db.DB, account, vacancy int64) error {
 	stored, have, err := Load(ctx, database, account, vacancy)
 	if err != nil || !have || stored.State != StateRead || stored.System == SystemPage || stored.System == SystemEmail {

@@ -77,6 +77,11 @@ func (c vacancyCatalogue) VacancyText(ctx context.Context, id int64) (answer.Vac
 	return answer.Vacancy{Title: t.Title, Company: t.Company, Text: listing.PlainText(body)}, nil
 }
 
+func (c vacancyCatalogue) Company(ctx context.Context, id int64) (string, error) {
+	_, company, err := catalog.New(c.database, nil).TitleCompany(ctx, id)
+	return company, err
+}
+
 func (vacancyCatalogue) PlainText(html string) string { return listing.PlainText(html) }
 
 type knownValues map[string][]answer.Value
