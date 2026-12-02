@@ -1,0 +1,3 @@
+- Web client 0.60.0.
+- The sign-in page opens on the waitlist; "Have an invitation? Sign in" shows the sign-in form.
+- The field of vacancy cards behind the sign-in page stays filled as it drifts, without a gap or a pause.
