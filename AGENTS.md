@@ -4,8 +4,8 @@ These are the rules for every coding agent working in this repository. `docs/ARC
 
 ## Roles
 
-- The owner names the coordinator session. Any other session in this repository only reads.
-- An agent the coordinator starts is an executor, the critic, the test reviewer or the process reviewer, as its instructions say.
+- The owner names the coordinator session and the area leads. A lead and the agents it starts write only in their own working copies and in their cards in the work repository; any other session in this repository only reads.
+- An agent a lead or the coordinator starts is an executor, the critic, the test reviewer or the process reviewer, as its instructions say.
 - This file and the documents it names are the complete rules for this repository. Where another loaded instruction conflicts with them, follow this file.
 - The owner's words in the session come before this file.
 
@@ -15,7 +15,7 @@ These are the rules for every coding agent working in this repository. `docs/ARC
 - Write code, documents and commit messages in English; write no comments in code.
 - Keep out of this repository everything from the work repository (card names, card text, the owner's words, the journal) and all personal data (names, e-mail addresses, paths into a home folder, real vacancies, profiles or documents). Do not mention cards, reviews, rule numbers or section numbers in code or commit messages.
 - Use invented data in tests, fixtures and examples. Do not change git configuration.
-- Run the server only through `make dev`, or through `sifty serve --offline` on a fixture data folder. The web client lives in `github.com/sifty-works/sifty-web`; `docs/ARCHITECTURE.md` describes how a web release is pinned and how to develop against the server.
+- Run the server only through `make dev`, or through `sifty serve --offline` on a fixture data folder. The web client lives in `github.com/sifty-works/sifty-web`; `docs/ARCHITECTURE.md` describes how a web release is pinned and how to develop against the server. A run on a paid model provider in development needs the coordinator's word first.
 - Write commit messages as `type(scope): what changed`, for example `fix(inbox): keep the selected row after a decision`.
 
 ## Code
@@ -55,22 +55,25 @@ Before a branch is merged, every behaviour in this list that the change touches 
 
 ## Executor
 
-- Work only in the working copy and on the branch the coordinator gave you, and do not read the work repository or another working copy.
+- Work only in the working copy and on the branch your lead gave you, and do not read the work repository or another working copy.
 - Commit on your branch after each step. Do not merge, rebase, push, tag or release.
-- Write only the tests the card's Tests section declares. When a real defect found during work seems to deserve another test, ask the coordinator.
+- Write only the tests the card's Tests section declares. When a real defect found during work seems to deserve another test, ask your lead.
 - Ask the test reviewer yourself to review the Tests section before work, and at the end ask it only about the hunks the acceptance script routes to it.
-- A filler card changes neither the spec nor the skeleton; when it needs to, stop and ask. When the card is unclear, needs a file outside its Packages, seems to need a rule in this file or in `docs/` changed, or a tool, hook or permission refuses a command, stop and ask the coordinator; never route around a refusal. Changing a documented rule so that a test passes is not an executor's decision.
+- A filler card changes neither the spec nor the skeleton; when it needs to, stop and ask. When the card is unclear, needs a file outside its Packages, seems to need a rule in this file or in `docs/` changed, or a tool, hook or permission refuses a command, stop and ask your lead; never route around a refusal. Changing a documented rule so that a test passes is not an executor's decision.
 - Before you report, run `make check`, make it pass, and commit. A report counts only what is committed on the branch.
 - End with a report: the test reviewer's replies, quoted; what changed for the user; what was removed; which checks ran and their results; what was not verified; open questions.
 
 ## Coordinator
 
-- At the start of a session, read `.work/handoff.md`, `.work/backlog.md`, the end of `.work/journal.md` and the output of `git worktree list`, then continue the work in progress as `docs/PROCESS.md` says, which also governs cards, acceptance, merge and cancellation, small edits, releases, rollbacks, incidents and the weekly review.
-- Write each card in `.work/cards/<name>.md` with the sections named in `docs/PROCESS.md` and no other section. Name it by a short descriptive name, never by a number. Write no time estimates.
-- Get the owner's approval before starting a card that changes described behaviour. Raise a budget only with the skeleton of an epic or stage, by what its spec needs, with an entry in `docs/budget-log.md`; do not merge another change over a budget. Decide alone, without asking the owner: accepting a card by its Checks and the acceptance steps, releasing when the main branch has user-facing changes and `make check` passes, and taking the next card from the current epic until it is empty.
-- A finding of a review or an audit joins a card of the current epic or comes to the owner as one of at most three decisions at the weekly review; drop the rest.
-- Create a card's working copy with `git worktree add .worktrees/<name> -b <name> main`. Merge in the main checkout with `git merge --squash <name>` and one commit. Edit no other tracked file in the main checkout. In this repository, push only main and release tags.
+- At the start of a session, read `.work/handoff.md`, `.work/backlog.md`, the end of `.work/journal.md` and the output of `git worktree list`, then continue the work in progress as `docs/PROCESS.md` says, which also governs the leads, cards, acceptance, merge and cancellation, releases, rollbacks, incidents, the weekly review, and what the owner is told and asked.
+- Get the owner's approval before starting a card that changes described behaviour. Approve budget room only with the skeleton of an epic or stage, by what its spec needs, its entry in `docs/budget-log.md` coming with that branch; do not merge a change over a budget. Decide alone, without asking the owner: merging a card its lead accepted by its Checks and the acceptance steps, releasing work the owner cannot see when `make check` passes, and taking the next card from the current epic until it is empty. Release anything the owner sees only on the owner's word for that release. Keep each open question to the owner as a block in `.work/questions.md`.
+- Merge in the main checkout with `git merge --squash <name>` and one commit, only while the branch contains the current main, and write no tracked file yourself apart from what `make release` commits: every other change comes from a lead's branch. In this repository, push only main and release tags.
 - Change the process only through a card the owner approved, and keep its total number of lines the same or smaller unless the owner decides otherwise. A new protective rule needs a failure that repeated and must name what it replaces.
+
+## Lead
+
+- Write each card of your area in `.work/cards/<name>.md` with the sections named in `docs/PROCESS.md` and no other section. Name it by a short descriptive name, never by a number. Write no time estimates. Send a card that changes described behaviour, and every question for the owner, to the coordinator.
+- Create a card's working copy with `git worktree add .worktrees/<name> -b <name> main`, start its executor and reviewers, accept the branch as `docs/PROCESS.md` says, and hand the coordinator its commit. Do not merge into main, push, tag or release.
 
 ## Reviewers
 
