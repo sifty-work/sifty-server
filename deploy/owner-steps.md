@@ -106,7 +106,7 @@ Before the first step: `ssh <host> true` must succeed. Ubuntu's sudo asks for a 
 
 6. One deliberate failed deploy, before the site is enabled. Build a wrapper make that replaces the binary with a script that makes a database copy, adds a table and exits 1 (repository; substitute `<dir>` throughout with the actual path before pasting):
    ```
-   git tag v9.9.9
+   git tag -a v9.9.9 -m probe
    mkdir -p /tmp/sifty-break
    cat > /tmp/sifty-break/make << 'WRAPPER'
    #!/bin/bash
