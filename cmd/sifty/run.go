@@ -35,6 +35,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return cmdBackup(rest, stdout, stderr)
 	case "gen-api":
 		return cmdGenAPI(rest, stdout, stderr)
+	case "mail":
+		return cmdMail(ctx, rest, stdout, stderr)
 	default:
 		fmt.Fprintln(stderr, usage())
 		return fmt.Errorf("unknown command: %s", cmd)
@@ -107,6 +109,7 @@ Commands:
   backup         Write the database, settings and documents to one archive
   config         Manage configuration
   gen-api        Generate api/openapi.yaml from the route registry
+  mail           Send a test mail (mail test <address>)
   version        Print the version
 
 Run 'sifty serve --help' for serve options.`

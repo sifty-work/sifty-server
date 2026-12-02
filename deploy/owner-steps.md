@@ -25,7 +25,26 @@ The values below come from `deploy.local` (copy `deploy.local.example`; git igno
    `age -d -i <backup_age_key> "$(ls -1 <pull_dir>/sifty-*.tar.gz.age | sort | tail -n 1)" | tar -tzf - | grep -x sifty.db`
    Then check the second copy of the age key: put it in a temporary file, run the same command with `-i <temporary file>` (it must print `sifty.db`), and delete the temporary file.
 2. Sign-in with Google and GitHub (after the release that has it). Google: in Google Cloud Console make a project, configure the OAuth consent screen (external, the scopes `openid` and `email` only, the app's name Sifty), then Publish app so it is In production (a new app starts in Testing, where only listed test users can sign in; with only these two scopes no Google verification is needed), and create an OAuth client of type Web application with the authorised redirect URI `https://<site>/api/oauth/google/callback`. GitHub: Settings › Developer settings › OAuth Apps › New OAuth App, homepage `https://<site>`, callback `https://<site>/api/oauth/github/callback`, then generate a client secret. Put the four values into the server's credential store, one at a time, typing each at the prompt so it is never shown or kept in the shell's history: `systemd-ask-password -n "<NAME>:" | sudo systemd-creds encrypt --name=sifty.<NAME> - /etc/credstore.encrypted/sifty.<NAME>` for `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (the unit's `ImportCredential=sifty.*` hands them to the service, which drops the `sifty.` prefix), and restart: `ssh -t <host> 'sudo systemctl restart sifty'`. The sign-in page then shows the two buttons; to link your own account, sign in with your password and use Connect in the menu under your login.
-3. The account, before the release that requires sign-in. After the first install below; until the release with sign-in exists the command does not exist (the command asks for the password twice, at least 12 characters):
+3. Mail, after the release that has `sifty mail test`. The credential stays in the server's credential store and is never shown. Steps:
+
+   **a. The provider account.** Create an account with a transactional mail provider. Add `<site>` as a sending domain and follow the provider's steps to verify it.
+
+   **b. The DNS records.** At the domain registrar, keeping the existing MX record unchanged:
+   - **SPF:** edit the existing TXT record at `@` to add the provider's `include:` before `-all`, for example `v=spf1 mx include:<provider-spf-value> ra=postmaster -all`. There must be one SPF record, not two.
+   - **DKIM:** add the TXT record the provider shows, with its selector as host (without `.<site>` at the end if the registrar adds it automatically) and the long value pasted whole.
+   - **DMARC:** unchanged.
+
+   **c. MAIL_URL into the credential store** (one terminal per step; nothing is shown, nothing stays in history):
+   `ssh -t <host> 'systemd-ask-password -n "MAIL_URL:" | sudo systemd-creds encrypt --name=sifty.MAIL_URL - /etc/credstore.encrypted/sifty.MAIL_URL'`
+   At the prompt, paste: `smtps://<user>:<password>@<smtp-host>:465?from=<sender-address>`
+   If `<user>` or `<password>` contains `/`, `?`, `#`, or `%`, percent-encode that character (`%2F`, `%3F`, `%23`, `%25`).
+   Then restart: `ssh -t <host> 'sudo systemctl restart sifty'`
+
+   **d. The test:**
+   `ssh -t <host> 'sudo systemd-run --pipe --wait --quiet --uid=sifty -p ImportCredential=sifty.MAIL_URL <dir>/current/sifty mail test <address>'`
+   It prints "Mail sent." or the error with the password masked. In Gmail, "Show original" should show SPF, DKIM and DMARC as PASS.
+
+4. The account, before the release that requires sign-in. After the first install below; until the release with sign-in exists the command does not exist (the command asks for the password twice, at least 12 characters):
    `ssh -t <host> 'sudo -u sifty <dir>/current/sifty account add --data-dir <dir>/data <login>'`
 
 ## The coordinator's first install on the VPS
