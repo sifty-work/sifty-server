@@ -81,7 +81,7 @@ func TestSettingsFileWithPlainTextKeyIsRefusedAndNotWritten(t *testing.T) {
 
 	body, status := f.call(t, "PUT", "/api/settings/file", map[string]string{"text": text})
 
-	want := "A key is never kept in the settings file. The provider called cloud must take its key from an environment variable, or the key goes in the secrets file."
+	want := "A key is never kept in the settings file. The provider called cloud must take its key from an environment variable or from the server's credential store."
 	if status != http.StatusUnprocessableEntity || !strings.Contains(body, want) {
 		t.Errorf("PUT: status %d, body %s, want 422 with the key sentence", status, body)
 	}

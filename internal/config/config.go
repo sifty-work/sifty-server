@@ -305,7 +305,7 @@ func parse(data []byte) (Config, []string, error) {
 			}
 		case "web_search":
 			if v.Kind == yaml.MappingNode {
-				return c, nil, errors.New("A key is never kept in the settings file. Web search must take its key from an environment variable, or the key goes in the secrets file.")
+				return c, nil, errors.New("A key is never kept in the settings file. Web search must take its key from an environment variable or from the server's credential store.")
 			}
 		case "work":
 			if v.Kind == yaml.MappingNode {
@@ -340,7 +340,7 @@ func parse(data []byte) (Config, []string, error) {
 				for n := 0; n+1 < len(pn.Content); n += 2 {
 					switch pk := pn.Content[n].Value; {
 					case pk == "api_key":
-						return c, nil, fmt.Errorf("A key is never kept in the settings file. The provider called %s must take its key from an environment variable, or the key goes in the secrets file.", name)
+						return c, nil, fmt.Errorf("A key is never kept in the settings file. The provider called %s must take its key from an environment variable or from the server's credential store.", name)
 					case pk == "timeout" && !validDurationNode(pn.Content[n+1]):
 						return c, nil, fmt.Errorf("The timeout of the provider called %s is a number with a unit, such as 30s or 2m.", name)
 					case !knownProvider[pk]:
