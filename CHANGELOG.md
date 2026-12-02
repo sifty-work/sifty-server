@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.43.3
+
+- Duties listed under a second requirements heading (for example "Requirements" after "Qualifications") that open with "Maintain", "Own", "Coordinate", "Partner with", "Serve as", "Work with" and similar verbs no longer show as Required, when duties fill most of that section.
+
 ## 0.43.2
 
 - Web client 0.60.2.
