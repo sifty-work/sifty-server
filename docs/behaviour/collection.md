@@ -37,7 +37,7 @@ The company of a Greenhouse vacancy is the company name the API gives, not the b
 
 ## Politeness and safety of requests
 
-- Only public http(s) addresses are requested. Private, loopback, link-local, multicast and unspecified addresses are refused before every request and on each of at most 6 redirects. Addresses with credentials are refused. A response body is limited to 8 MB. Every request has a timeout of 30 seconds. The User-Agent is `Sifty/1.0 (personal read-only job discovery)`.
+- Only public http(s) addresses are requested. Private, loopback, link-local, multicast, unspecified, reserved and translated addresses are refused before every request and on each of at most 6 redirects. Addresses with credentials are refused. A response body is limited to 8 MB. Every request has a timeout of 30 seconds. The User-Agent is `Sifty/1.0 (personal read-only job discovery)`.
 - Requests to one domain are spaced by 3 seconds plus a random pause of up to 3 seconds. Sources on different domains are collected at the same time.
 - After errors a domain is retried with an exponential pause from 30 seconds to 1 hour. A domain that answered a list, a feed or a board with a block (403, or a captcha or Cloudflare page), or answered any other request with a captcha or Cloudflare page, is not requested again for 24 hours; this pause survives the end of the run and a restart. A plain 403 on any other page (a vacancy's own page, the data of its application form, a page the user links, an employer page found by the search) blocks only that page.
 - A 404 or 5xx answer is an error, never content: its body never becomes a description.

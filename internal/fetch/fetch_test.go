@@ -93,6 +93,8 @@ func TestPublicOnly(t *testing.T) {
 		{"0.0.0.0", false}, {"::", false},
 		{"::ffff:127.0.0.1", false}, {"::ffff:192.168.1.1", false},
 		{"1.1.1.1", true}, {"8.8.8.8", true}, {"2001:db8::1", true},
+		{"100.64.0.1", false}, {"198.18.0.1", false}, {"255.255.255.255", false},
+		{"64:ff9b::a00:1", false}, {"64:ff9b:1::a00:1", false}, {"2002:c0a8:101::1", false},
 	}
 	for _, tc := range cases {
 		ip := net.ParseIP(tc.addr)

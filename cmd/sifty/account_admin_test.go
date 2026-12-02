@@ -172,7 +172,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 	}
 }
 
-func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsThisSession(t *testing.T) {
+func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsOnlyThisSession(t *testing.T) {
 	clock := clockedServe(t)
 	port, cancel := startServer(t, t.TempDir(), true)
 	defer cancel()
@@ -191,6 +191,10 @@ func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsThisSession(t *t
 	temporary, status, text := signInAs(t, base, "tempest", reset.Password)
 	if status != 200 {
 		t.Fatalf("signing in with the temporary password = %d %s, want 200", status, text)
+	}
+	extra, extraStatus, _ := signInAs(t, base, "tempest", reset.Password)
+	if extraStatus != 200 || extra == nil {
+		t.Fatalf("opening a second session for the account = %d, want 200 with a cookie", extraStatus)
 	}
 	for _, path := range []string{"/api/profiles", "/api/status", "/api/me"} {
 		if text, status := callAs(t, base, temporary, "GET", path, nil); status != 403 || !strings.Contains(text, "Change your temporary password first.") {
@@ -216,6 +220,12 @@ func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsThisSession(t *t
 	}
 	if _, status := callAs(t, base, resp.Cookies()[0], "GET", "/api/profiles", nil); status != 200 {
 		t.Errorf("the new session after the change = %d, want 200", status)
+	}
+	if _, status := callAs(t, base, extra, "GET", "/api/profiles", nil); status != 401 {
+		t.Errorf("the second session of the account after the change = %d, want 401", status)
+	}
+	if _, status := callAs(t, base, admin, "GET", "/api/session", nil); status != 200 {
+		t.Errorf("the administrator's session after the change = %d, want 200", status)
 	}
 	if _, status, _ := signInAs(t, base, "tempest", reset.Password); status != 401 {
 		t.Errorf("signing in with the old temporary password after the change = %d, want 401", status)
