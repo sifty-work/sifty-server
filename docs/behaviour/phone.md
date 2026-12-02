@@ -58,13 +58,13 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 
 - "Profile" opens a sheet from the bottom over the screen, which dims. Dragging it down, tapping outside or tapping "Profile" again closes it.
 - From the top: the photo or initials, the display name and the active profile's headline; the caption "Search profile" with one row per profile (its name; the active one with "✓" and a light fill): tapping a row makes it the active profile, closes the sheet and reloads the lists; a gear at the right of a row opens that profile's page; "+ New profile"; the caption "Shared by all profiles" with "Files" (at the right the number of CVs, "1 CV") and "Facts and answers" (at the right the facts and answers, "28 · 3").
-- The profile's page, Files and Facts and answers open as full pages with "‹ Profile" at the top left, holding the computer's forms at the phone's width.
+- The profile's page, Files and Facts and answers open as full pages with "‹ Profile" at the top left, holding the computer's forms at the phone's width, without its "Close" and its Files / Profile / Facts switch; the legal name is changed in the name's editor. Renaming and deleting a search profile stay on the computer.
 - No counts beside the profiles' names; no Settings and no Sign out in the sheet.
 
 ## Settings
 
-- One flat list, without group captions: "Sources" (at the right the number of sites), "Exclusions" (the number of entries), "Models", "API keys" (the number of keys set), "Vacancy page". Then, after a gap, the account's login, not tappable, and "Sign out" in red, which asks "Sign out of Sifty?" with "Sign out" and "Cancel".
-- A member sees "Exclusions", the login and "Sign out" only, as on the computer.
+- One flat list, without group captions: "Sources" (at the right the number of sites), "Exclusions" (the number of entries), "Models", "API keys" (the number of keys set), "Vacancy page". Then, after a gap, "Change password" when the account has a password (the computer's dialog), "Connect <provider>" or "Disconnect <provider>" for each sign-in provider as in the computer's account menu, the account's login, not tappable, and "Sign out" in red, which asks "Sign out of Sifty?" with "Sign out" and "Cancel". The bar has no account menu.
+- A member sees "Exclusions" and the account's rows only, as on the computer.
 - **Sources:** each source with its on/off switch; adding and changing sources, the collection's interval and its age limit stay on the computer.
 - **Models:** which model does what: "Reading", "Shortlist check", "Preparation", "Rewriting" and "Facts", each with a menu of models. A provider without its key shows in the menu as unavailable with "Add key", which opens API keys.
 - **API keys:** every key in one place, the model providers' and the web search's: per provider its state ("Works", "Not checked" or "Invalid"), "Check" and "Replace". The computer keeps its keys under Models and Web search.

@@ -1,0 +1,1 @@
+- On a phone, Profile opens a sheet: switch the search profile, open its page, create a new one, or open Files and Facts and answers.
