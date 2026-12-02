@@ -2523,6 +2523,8 @@ components:
             properties:
                 asked:
                     type: string
+                askedAbout:
+                    type: string
                 message:
                     type: string
                 revision:
@@ -2535,6 +2537,7 @@ components:
             required:
                 - message
                 - asked
+                - askedAbout
                 - values
                 - revision
             type: object

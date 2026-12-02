@@ -198,9 +198,26 @@ func TestReviseRewritesInPlaceAsSiftysVersionReturnsThePreviousAnswerAndSavesOnl
 		t.Errorf("a question reply = %v, changed the answer from %v to %v", out, before, after)
 	}
 	m.say(plainRevision)
-	f.reviseField(t, f.vacancy, "story", "Eight people.", "Which carrier do you mean?", valuesOf(after), after["revision"])
-	if prompt := m.lastRevise(); !strings.Contains(prompt, "You asked: Which carrier do you mean?\nThe candidate answers: Eight people.") {
-		t.Errorf("the question the model asked did not reach the next prompt: %q", prompt)
+	apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/application/fields/story/revise", f.vacancy), map[string]any{"message": "Eight people.", "asked": "Which carrier do you mean?", "askedAbout": "Add what I did at the carrier.", "values": valuesOf(after), "revision": after["revision"]})
+	if prompt := m.lastRevise(); !strings.Contains(prompt, "The candidate wrote: Add what I did at the carrier.\nYou asked: Which carrier do you mean?\nThe candidate answers: Eight people.") {
+		t.Errorf("the question the model asked and the message it was about did not reach the next prompt: %q", prompt)
+	}
+
+	out = f.revise(t, m, f.vacancy, "Shorter, and add the team size.", `{"values":["I led payments at a carrier."],"note":"Shortened.","question":"How many people were on the team?","facts":[]}`)
+	if got := valuesOf(f.storyOf(t, f.vacancy)); out["question"] != "How many people were on the team?" || len(got) != 1 || got[0] != "I led payments at a carrier." {
+		t.Errorf("a rewrite with a question = %v, stored %v, want the rewrite applied and the question returned", out, got)
+	}
+
+	f.saveAnswer(t, f.vacancy, "story", []string{"My own words."})
+	own := f.storyOf(t, f.vacancy)
+	out = f.revise(t, m, f.vacancy, "Do not mention their mission.", `{"values":["My own words."],"note":"It does not mention their mission.","question":"","facts":[]}`)
+	if now := f.storyOf(t, f.vacancy); out["note"] != "It does not mention their mission." || now["source"] != "user" || now["revision"] != own["revision"] {
+		t.Errorf("a reply that changed nothing = %v, left %v, want its note and the user's own answer untouched", out, now)
+	}
+
+	m.say(`{"values":["  "],"note":"Shortened.","question":"","facts":[]}`)
+	if out, status := f.reviseField(t, f.vacancy, "story", "Shorter.", "", []string{"My own words."}, own["revision"]); status != http.StatusUnprocessableEntity {
+		t.Errorf("a reply whose text was discarded = %d %v, want 422 and no note", status, out)
 	}
 }
 
@@ -350,13 +367,17 @@ func TestAnAnswerMarkedReadyIsRefusedOnAStaleRevisionAndClearedByEveryNewAnswer(
 	}
 }
 
-func TestReviseKeepsOnlyFirstPersonEnglishFactsFromTheReply(t *testing.T) {
+func TestReviseKeepsOnlyFirstPersonEnglishAndRussianFactsFromTheReply(t *testing.T) {
 	f, m := speakingFix(t)
 
-	f.revise(t, m, f.vacancy, "Make it shorter and mention the ledger work. Ich habe ein Ledger gebaut.", factsReply("Make it shorter and mention X", "Ich habe ein Ledger gebaut.", "I led the ledger migration."))
+	f.revise(t, m, f.vacancy, "Make it shorter and mention the ledger work. Ich habe ein Ledger gebaut.", factsReply("Make it shorter and mention X", "Ich habe ein Ledger gebaut.", "I led the ledger migration.", "У меня была команда из восьми человек.", "Мы построили биллинг."))
 
 	kept := f.said(t)
-	if len(kept) != 1 || kept[0]["text"] != "I led the ledger migration." {
-		t.Errorf("kept words = %v, want only the first-person English fact", kept)
+	texts := map[any]bool{}
+	for _, k := range kept {
+		texts[k["text"]] = true
+	}
+	if len(kept) != 2 || !texts["I led the ledger migration."] || !texts["У меня была команда из восьми человек."] {
+		t.Errorf("kept words = %v, want only the first-person English and Russian facts", kept)
 	}
 }

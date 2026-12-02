@@ -51,10 +51,11 @@ type readyMark struct {
 }
 
 type reviseBody struct {
-	Message  string   `json:"message"`
-	Asked    string   `json:"asked"`
-	Values   []string `json:"values"`
-	Revision int64    `json:"revision"`
+	Message    string   `json:"message"`
+	Asked      string   `json:"asked"`
+	AskedAbout string   `json:"askedAbout"`
+	Values     []string `json:"values"`
+	Revision   int64    `json:"revision"`
 }
 
 type reviseView struct {
@@ -158,14 +159,15 @@ func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalog
 		return reviseView{}, err
 	}
 	reviser := answer.Reviser{Model: source(models.NamedTask("rewrite_answer").Work, "user", vacancy)}
-	revision, err := reviser.Revise(ctx, subject, a.known, field, body.Values, body.Asked, text)
+	revision, err := reviser.Revise(ctx, subject, a.known, field, body.Values, body.Asked, body.AskedAbout, text)
 	if err != nil {
 		return reviseView{}, refused(logger, "answer revise", vacancy, reviseFailure, err)
 	}
-	if len(revision.Values) == 0 && revision.Question == "" && len(revision.Facts) == 0 {
+	if len(revision.Values) == 0 && revision.Question == "" && len(revision.Facts) == 0 && revision.Note == "" {
 		return reviseView{}, apperr.Invalid{Message: reviseNothing}
 	}
-	if len(revision.Values) > 0 {
+	written := len(revision.Values) > 0 && !slices.Equal(revision.Values, field.Values)
+	if written {
 		if err := formread.Edit(ctx, database, server.Account(ctx), vacancy, key, revision.Values, body.Revision, formread.SourceDrafted, revision.Basis); err != nil {
 			return reviseView{}, err
 		}
@@ -178,7 +180,7 @@ func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalog
 		}
 		out.Facts = append(out.Facts, saved)
 	}
-	if len(revision.Values) > 0 {
+	if written {
 		stored, err := load(ctx, database, profiles, vacancy)
 		if err != nil {
 			return reviseView{}, err
