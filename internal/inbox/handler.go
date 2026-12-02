@@ -232,11 +232,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return VacancyView{}, err
 		}
-		id, err := parseID(r)
-		if err != nil {
-			return VacancyView{}, err
-		}
-		vacancyID, err := ResolveVacancy(r.Context(), database, id)
+		vacancyID, err := vacancyOf(r, database)
 		if err != nil {
 			return VacancyView{}, err
 		}
@@ -288,11 +284,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 	})
 
 	server.Handle(mux, "POST /api/vacancies/{id}/seen", logger, func(r *http.Request, _ struct{}) (struct{}, error) {
-		id, err := parseID(r)
-		if err != nil {
-			return struct{}{}, err
-		}
-		vacancyID, err := ResolveVacancy(r.Context(), database, id)
+		vacancyID, err := vacancyOf(r, database)
 		if err != nil {
 			return struct{}{}, err
 		}
@@ -404,12 +396,12 @@ func parseWindow(r *http.Request, req ListReq) (int, int, error) {
 	return int(limit), int(req.Offset), nil
 }
 
-func parseID(req *http.Request) (int64, error) {
+func vacancyOf(req *http.Request, database *db.DB) (int64, error) {
 	id, err := strconv.ParseInt(req.PathValue("id"), 10, 64)
 	if err != nil {
 		return 0, apperr.NotFound{Message: "Role not found."}
 	}
-	return id, nil
+	return ResolveVacancy(req.Context(), database, id)
 }
 
 func parseProfileQuery(req *http.Request) (int64, error) {
@@ -438,11 +430,7 @@ func splitComma(s string) []string {
 }
 
 func resolveRequestIDs(req *http.Request, database *db.DB, profileID int64) (int64, int64, error) {
-	id, err := parseID(req)
-	if err != nil {
-		return 0, 0, err
-	}
-	vacancyID, err := ResolveVacancy(req.Context(), database, id)
+	vacancyID, err := vacancyOf(req, database)
 	if err != nil {
 		return 0, 0, err
 	}
