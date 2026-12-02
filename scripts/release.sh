@@ -7,6 +7,7 @@ cfg="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/release.local"
 load() {
   [ -f "$cfg" ] || die "release.local is missing; copy release.local.example to release.local and fill it in."
   rel=$(setting releases_dir)
+  ext="$HOME/Library/Application Support/Sifty Extension"
   repo=$(setting repo_dir)
   git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "repo_dir $repo is not a git checkout."
   mkdir -p "$rel"
@@ -91,7 +92,7 @@ release() {
 finish() {
   publish "$1" || die "Release $1 is built, but publishing it failed; repeat with: bash scripts/release.sh publish $1"
   bash scripts/deploy.sh || die "Release $1 is published, but the deploy failed; repeat with: bash scripts/release.sh publish $1"
-  mkdir -p "$rel/extension" && rsync -a --delete "$rel/$1/extension/" "$rel/extension/" || die "Release $1 is deployed, but $rel/extension was not refreshed; copy $rel/$1/extension into it."
+  mkdir -p "$ext" && rsync -a --delete "$rel/$1/extension/" "$ext/" || die "Release $1 is deployed, but $ext was not refreshed; copy $rel/$1/extension into it."
 }
 
 publish() {
