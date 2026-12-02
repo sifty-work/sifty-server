@@ -2,6 +2,13 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.38.0
+
+- On a phone Sifty opens in its own layout: tabs at the bottom, swipes between vacancies, Settings as a list and Profile in a sheet.
+- On a phone, Profile opens a sheet: switch the search profile, open its page, create a new one, or open Files and Facts and answers.
+- On a phone, Settings is one list that ends with your account: Change password, your sign-in providers and Sign out.
+- A requirement answered from your data shows the quote above "✓ I have it" and "✕ I don’t", which are now green and red, the one that agrees with the answer brighter.
+
 ## 0.37.0
 
 - On a phone, Undo after a "Not for me" swipe puts the vacancy back in Shortlist.

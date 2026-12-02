@@ -1,1 +1,0 @@
-- A requirement answered from your data shows the quote above "✓ I have it" and "✕ I don’t", which are now green and red, the one that agrees with the answer brighter.

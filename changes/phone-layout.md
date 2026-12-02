@@ -1,1 +1,0 @@
-- On a phone Sifty opens in its own layout: tabs at the bottom, swipes between vacancies, Settings as a list and Profile in a sheet.

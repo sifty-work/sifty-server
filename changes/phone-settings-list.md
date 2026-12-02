@@ -1,1 +1,0 @@
-- On a phone, Settings is one list that ends with your account: Change password, your sign-in providers and Sign out.
