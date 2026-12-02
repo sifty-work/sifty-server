@@ -93,18 +93,18 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 | Stage | Actions |
 |---|---|
 | Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"). "Open employer site ↗" is on the Application page, where "I applied outside Sifty" in step 3's "Not yet ▾" menu moves the vacancy to Applied, as does a Submit the extension reports pressed (see `application.md`). |
-| Applied | "Applied <date>", Undo (back to Shortlist) |
+| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"). "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" move the vacancy to Applied at the press, as do "I applied outside Sifty" in step 3's "Not yet ▾" menu and a Submit the extension reports pressed (see `application.md`). |
+| Applied | "Applied <date>", Undo (back to Shortlist); while the move was made by a fill press and no Submit press has been reported, also "Apply →" (opens the Application page) |
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
 
 "Block company" is a link in the company block of the vacancy page, in every stage that has a company. The page has no Delete role.
 
 **Open employer site** opens the employer's page when the search found one, else the apply address, or the original address when there is none, in a window beside the current one; only http(s) addresses without credentials are opened. It shows where it leads: "via employer site", "search for employer site" or "searching…" (see `application.md`). It moves nothing and asks nothing. Messages:
 
-- no address: "No valid employer or original listing URL is available. The role stays in Shortlist.";
-- window blocked: "The application page was blocked. Allow popups and try Open employer site again. The role stays in Shortlist."
+- no address: "No valid employer or original listing URL is available. The role does not move.";
+- window blocked: "The application page was blocked. Allow popups and try again."
 
-**The application is a separate fact.** Moving a vacancy to Applied records that the user applied, on which date and from which profile. Undo in Applied moves the vacancy back to Shortlist and keeps this fact. Every profile shows "Applied <date> from <profile>" on the row and on the vacancy page.
+**The application is a separate fact.** Moving a vacancy to Applied records that the user applied, on which date and from which profile. Undo in Applied moves the vacancy back to Shortlist and keeps this fact, except when the move to Applied came from pressing fill on the Application page and no Submit was reported since: then Undo erases that one application, so "Applied <date> from <profile>" goes from every profile and the daily retention sees the vacancy without an application again; an earlier application of the same vacancy stays. Every profile shows "Applied <date> from <profile>" on the row and on the vacancy page.
 
 **Rules the server keeps:**
 
@@ -168,7 +168,7 @@ Opening a vacancy never makes a network request.
 - The "By section" and "Original" switch of the listing text.
 - The automatic refetch of a vacancy when it is opened.
 - The text "Applications are permanently deleted 30 days after…", which was never true.
-- Erasing the application date when Applied is undone.
+- Erasing the application date when Applied is undone, except for an application made by a fill press and not confirmed by a reported Submit.
 - The Web3 mark and the Web3 / blockchain filter.
 - The "AI assessment" filter.
 - The full history of stage changes, which the interface never showed.

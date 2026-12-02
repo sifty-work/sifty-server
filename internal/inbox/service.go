@@ -396,7 +396,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 }
 
 func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
+	vacancyID, profileID int64, from, to, reason string, fill, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
 	var currentStage string
 	var unlisted bool
@@ -421,10 +421,13 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	}
 
 	if from == to {
+		if _, err := database.ExecContext(ctx, `UPDATE application SET on_fill=0 WHERE vacancy=? AND profile=? AND ?`, vacancyID, profileID, to == "applied" && !fill); err != nil {
+			return Row{}, Counts{}, fmt.Errorf("inbox: decision: confirm: %w", err)
+		}
 		return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 	}
 
-	if err := validateMove(from, to, reason); err != nil {
+	if err := validateMove(from, to, reason, fill); err != nil {
 		return Row{}, Counts{}, err
 	}
 	if _, err := fit.LoadProfile(ctx, database, profileID, r); err != nil {
@@ -450,10 +453,13 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 			profileID, vacancyID, to, reason, nowStr); err != nil {
 			return Row{}, Counts{}, fmt.Errorf("inbox: decision: upsert: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM application WHERE vacancy=? AND profile=? AND on_fill=1 AND ?`, vacancyID, profileID, from == "applied"); err != nil {
+			return Row{}, Counts{}, fmt.Errorf("inbox: decision: erase fill: %w", err)
+		}
 		if to == "applied" {
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO application (vacancy, applied_at, profile, profile_name) SELECT ?,?,id,json_extract(data,'$.name') FROM profile WHERE id=?`,
-				vacancyID, nowStr, profileID); err != nil {
+				`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) SELECT ?,?,id,json_extract(data,'$.name'),? FROM profile WHERE id=?`,
+				vacancyID, nowStr, fill, profileID); err != nil {
 				return Row{}, Counts{}, fmt.Errorf("inbox: decision: application: %w", err)
 			}
 		}
@@ -471,9 +477,9 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 }
 
-func validateMove(from, to, reason string) error {
+func validateMove(from, to, reason string, fill bool) error {
 	inv := apperr.Invalid{Message: "the role is no longer awaiting an application decision; reload and try again"}
-	if reason != "" && !(from == "shortlist" && to == "dismissed") {
+	if reason != "" && !(from == "shortlist" && to == "dismissed") || fill && to != "applied" {
 		return inv
 	}
 	if len([]rune(reason)) > 200 {
@@ -621,6 +627,7 @@ type VacancyView struct {
 	Listing  ListingView       `json:"listing"`
 	Band     Band              `json:"band"`
 	Check    *CheckView        `json:"check"`
+	OnFill   bool              `json:"appliedOnFill"`
 }
 
 func listingState(textState string) string {
@@ -653,21 +660,14 @@ func toVacancySource(src string, names map[string]string) VacancySource {
 	return VacancySource{Name: name, URL: srcURL}
 }
 
-func statusText(stage, reason, appliedAt string, t time.Time) string {
-	if stage == "dismissed" {
-		if reason != "" {
-			return "Dismissed — " + reason
-		}
-		return "Dismissed"
-	}
-	if stage != "applied" || appliedAt == "" {
+func statusText(stage, reason string) string {
+	switch {
+	case stage != "dismissed":
 		return ""
+	case reason != "":
+		return "Dismissed — " + reason
 	}
-	at, err := time.Parse(time.RFC3339, appliedAt)
-	if err != nil {
-		return ""
-	}
-	return "Applied " + at.In(t.Location()).Format("2 Jan 2006")
+	return "Dismissed"
 }
 
 func validApplyURL(raw string) bool {
@@ -712,10 +712,11 @@ func stageActions(stage string, vd viewData, company string, unlisted bool) []Ac
 		}
 		return append(out, Action{Key: "delete", Label: "Delete role…", Confirm: ConfirmDelete})
 	case "applied":
-		return []Action{
-			{Key: "undo", Label: "Undo", To: StageShortlist},
-			{Key: "delete", Label: "Delete role…", Confirm: ConfirmDelete},
+		out := []Action{{Key: "undo", Label: "Undo", To: StageShortlist}}
+		if vd.onFill {
+			out = append(out, buildApplyAction(vd))
 		}
+		return append(out, Action{Key: "delete", Label: "Delete role…", Confirm: ConfirmDelete})
 	case "dismissed":
 		return []Action{
 			{Key: "restore", Label: "Restore to Inbox", To: StageInbox},
@@ -742,7 +743,7 @@ func buildApplyAction(vd viewData) Action {
 			return a
 		}
 	}
-	a.Message = "No valid employer or original listing URL is available. The role stays in Shortlist."
+	a.Message = "No valid employer or original listing URL is available. The role does not move."
 	return a
 }
 
@@ -835,11 +836,12 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		History:  history,
 		Sources:  sources,
 		Original: vd.url,
-		Status:   statusText(stage, row.reason, row.appliedAt, t),
+		Status:   statusText(stage, row.reason),
 		Actions:  actions,
 		Listing:  lv,
 		Band:     band,
 		Check:    cs.view(f.Open(), queue, t),
+		OnFill:   vd.onFill,
 	}, nil
 }
 

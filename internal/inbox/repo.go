@@ -384,6 +384,7 @@ type viewData struct {
 	employer  string
 	note      string
 	searching bool
+	onFill    bool
 	textState string
 	body      []byte
 	sources   []string
@@ -400,6 +401,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		       (SELECT profile_name `+ownApplication+`),
 		       v.expires_at, `+unlistedSQL+`,
 		       v.url, v.apply_url, v.text_state, v.body,
+		       COALESCE(d.stage='applied', 0) AND EXISTS (SELECT 1 FROM application WHERE vacancy=v.id AND profile=d.profile AND on_fill=1),
 		       `+fit.Columns+`
 		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
 		WHERE v.id=? AND `+notExcludedFor,
@@ -409,7 +411,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		&unread, &row.reason,
 		&appliedAt, &appliedName,
 		&row.expiresAt, &row.unlisted,
-		&vd.url, &vd.applyURL, &vd.textState, &vd.body}, row.fit.Dest()...)...)
+		&vd.url, &vd.applyURL, &vd.textState, &vd.body, &vd.onFill}, row.fit.Dest()...)...)
 	if err == sql.ErrNoRows {
 		return "", repoRow{}, viewData{}, apperr.NotFound{Message: "Role not found."}
 	}

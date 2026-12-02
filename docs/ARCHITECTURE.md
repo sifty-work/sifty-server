@@ -188,7 +188,7 @@ type Response struct { Text string; InTokens, OutTokens int }
 | `shortlist_check` | profile, vacancy, digest of inputs, result, date |
 | `employer_page` | vacancy, address, system, way (`listing`, `board`, `web` or `email`), date searched, e-mail (an application address found instead of a page), quota (the provider's refusal text), manual (the user asked for the next search), typed (the e-mail address was typed by the user and a search keeps it): a row with an address is the employer's page found for the vacancy and is never replaced; a row without one records that the search found nothing; the state "searching" is not stored but read from the active `locate` jobs; rows go with their vacancy; owned by `locate`, which alone reads and writes it for the vacancy view (`Page`, `RequestSearch`) and hands those two functions to `inbox` through `cmd/sifty` |
 | `decision` | profile, vacancy, stage, reason, date; no row means Inbox |
-| `application` | vacancy, date applied, profile and its name at the time |
+| `application` | vacancy, date applied, profile and its name at the time, and whether a fill press made it and nothing confirmed it since (`on_fill`): Undo in Applied deletes such a row, a reported Submit clears the mark |
 | `me`, `profile` | My data of an account and each of its profiles as JSON; a new account gets one empty profile, Default |
 | `document`, `proposal`, `qa` | an account's documents (files of new documents under `<data>/files/<account id>/`, earlier ones where they were), proposed facts, saved answers; a `qa` row is one answer to one question on one vacancy: `group_name` is the model's short name for the kind of question, empty until sorted; `company` is the company it was saved for, kept so code does not paste an answer that names it into another company's form, and `vacancy` references the vacancy with `ON DELETE SET NULL`, so a row outlives its vacancy and shows its title only while the vacancy exists (read through a join, not stored); an answer added by hand has no vacancy; `candidate` owns the table, `candidate.SaveQA` (found by folded question and vacancy) is the one writer for application, and `candidate.LatestAnswers` (the newest non-empty answer to each folded question) is the one reader for drafting and the form fill |
 | `application_form`, `application_field` | an account's last reading of a vacancy's form (keyed by account and vacancy), its fields with values and their source |
@@ -265,7 +265,7 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 27,030 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
+| Backend code | at most 27,105 lines, without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
 | Frontend code | at most 9,508 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |

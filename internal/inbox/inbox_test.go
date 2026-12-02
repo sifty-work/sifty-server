@@ -688,24 +688,36 @@ func TestDecision_Refusals(t *testing.T) {
 	check("unknown profile", http.StatusNotFound, map[string]any{"profile": 999, "from": "inbox", "to": "shortlist"})
 }
 
-func TestDecision_AppliedWritesApplication_UndoKeepsIt(t *testing.T) {
+func TestUndoErasesOnlyTheApplicationAnUnconfirmedFillPressWrote(t *testing.T) {
 	d := openTestDB(t)
 	id := add(t, newCat(d), post("https://example.com/jobs/app1", "Role", "Co"))
 	ts := newTestServer(t, d)
-	decide(t, d, id, "shortlist", "")
+	d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (2, 'grace', 'x', '2026-01-01T00:00:00Z')`)
+	d.Exec(`INSERT INTO profile (id, account, data) VALUES (20, 2, '{"name":"Other"}')`)
+	d.Exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 20, 'Other', 1)`, id)
 	path := fmt.Sprintf("/api/vacancies/%d/decision", id)
-	appCount := func() int {
+	move := func(from, to string, fill bool, want int) {
+		t.Helper()
+		_, status := apiJSON(t, ts, http.MethodPost, path, map[string]any{"profile": 1, "from": from, "to": to, "fill": fill})
 		var n int
-		d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=?`, id).Scan(&n)
-		return n
+		d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=? AND profile=1`, id).Scan(&n)
+		if status != http.StatusOK || n != want {
+			t.Fatalf("%s → %s fill=%v: status %d, applications %d, want %d", from, to, fill, status, n, want)
+		}
 	}
-	_, status := apiJSON(t, ts, http.MethodPost, path, map[string]any{"profile": 1, "from": "shortlist", "to": "applied"})
-	if status != http.StatusOK || appCount() != 1 {
-		t.Fatalf("apply: status %d, appCount %d", status, appCount())
-	}
-	_, status = apiJSON(t, ts, http.MethodPost, path, map[string]any{"profile": 1, "from": "applied", "to": "shortlist"})
-	if status != http.StatusOK || appCount() != 1 {
-		t.Errorf("undo: status %d, appCount %d (want 1 — application stays)", status, appCount())
+	decide(t, d, id, "shortlist", "")
+	move("shortlist", "applied", false, 1)
+	move("applied", "shortlist", false, 1)
+	d.Exec(`DELETE FROM application WHERE profile=1`)
+	move("shortlist", "applied", true, 1)
+	move("applied", "shortlist", false, 0)
+	move("shortlist", "applied", true, 1)
+	move("applied", "applied", false, 1)
+	move("applied", "shortlist", false, 1)
+	var other int
+	d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=? AND profile=20 AND on_fill=1`, id).Scan(&other)
+	if other != 1 {
+		t.Errorf("another account's unconfirmed application: %d rows left, want 1 untouched", other)
 	}
 }
 
@@ -818,7 +830,7 @@ func TestVacancyView_StageActionsAndStatus(t *testing.T) {
 		{noCoID, "dismiss,select", ""},
 		{shortID, "dismiss,apply,applied,block,delete", ""},
 		{shortNoCoID, "dismiss,apply,applied,delete", ""},
-		{applID, "undo,delete", "Applied 1 Nov 2026"},
+		{applID, "undo,delete", ""},
 		{dismID, "restore,delete", "Dismissed — not a fit"},
 	} {
 		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", tc.id))

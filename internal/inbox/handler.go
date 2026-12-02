@@ -57,6 +57,7 @@ type DecisionReq struct {
 	To              Stage  `json:"to"`
 	Reason          string `json:"reason"`
 	IncludeUnlisted bool   `json:"includeUnlisted,omitempty"`
+	Fill            bool   `json:"fill,omitempty"`
 }
 
 type DecisionResp struct {
@@ -279,7 +280,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DecisionResp{}, err
 		}
-		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), req.Reason, req.IncludeUnlisted, rules())
+		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), req.Reason, req.Fill, req.IncludeUnlisted, rules())
 		if err != nil {
 			return DecisionResp{}, err
 		}
