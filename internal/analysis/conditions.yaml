@@ -100,10 +100,6 @@ engagement:
     - 'physical office'
     - 'criminal histor(?:y|ies)'
     - 'personal information'
-    - 'your personal data'
-    - 'data protection officer'
-    - 'data portability'
-    - 'lodge a complaint'
     - 'avoid spam applicants'
     - 'read the job post'
     - 'applicants that read this'
@@ -136,6 +132,7 @@ place:
   not_places: [location, locations, na, n/a, none, "null", undefined, tbd, tba, various, multiple, other, unknown, "-", "--", ".", "?"]
   bare_worldwide: [anywhere, remote, global, international, earth, distributed]
   soft_zone: [overlap, try to, ideally, prefer, preferred, preferably, some working hours, flexible]
+  notice_words: [your personal data, your personal information, data protection officer, data portability, lodge a complaint, "collects, uses"]
   other_parties: [customers, clients, users, developers, partners, stakeholders, vendors, suppliers, merchants, sellers, buyers, patients, students, teachers, contributors, communities, community]
   willing_cues: [willing to work from, willing to work in, willing to work at, willing to commute to, willing to relocate to, able to work from, able to work in, prepared to work from, prepared to work in]
 mode:

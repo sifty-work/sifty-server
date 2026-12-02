@@ -79,6 +79,7 @@ var (
 	typeHeaderRe                                                                                    = regexp.MustCompile(`(?i)^(?:` + alt(vocab.Engagement["type_headers"]) + `)$`)
 	typeCellRe                                                                                      = regexp.MustCompile(`(?i)^(?:` + alt(vocab.Engagement["type_cells"]) + `)$`)
 	eeoRe                                                                                           = regexp.MustCompile(`(?i)(?:` + alt(vocab.Engagement["eeo_cues"]) + `)`)
+	noticeRe                                                                                        = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["notice_words"]) + `)\b`)
 	partyRe                                                                                         = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["other_parties"]) + `)\b[^.;!?]{0,50}$`)
 	perkRe                                                                                          = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Mode["perk_words"]) + `)\b[^.;]{0,40}$`)
 	shareRemoteRe                                                                                   = regexp.MustCompile(`(?i)(\d{1,3})\s?%\s+(?:of\s+(?:the\s+)?time\s+)?(?:telecommut\w*|remote\w*|work(?:ing)?\s+from\s+home|wfh)`)
@@ -641,7 +642,7 @@ func cuePlaces(line Line, res ...*regexp.Regexp) []facts.Fact {
 	var out []facts.Fact
 	for _, re := range res {
 		for _, m := range re.FindAllStringSubmatchIndex(line.Text, -1) {
-			if !partyRe.MatchString(line.Text[sentenceStart(line.Text, m[0]):m[0]]) {
+			if !partyRe.MatchString(line.Text[sentenceStart(line.Text, m[0]):m[0]]) && !noticeRe.MatchString(sentenceAround(line.Text, m[0])) {
 				out = append(out, placeFacts(line, line.Text[m[2]:m[3]], m[2])...)
 			}
 		}

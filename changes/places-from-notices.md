@@ -1,0 +1,1 @@
+- A data-protection notice to applicants ("your personal data will be stored by a provider located in …") no longer gives the vacancy a place.

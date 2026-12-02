@@ -48,7 +48,7 @@ var (
 	eligibleLineRe   = regexp.MustCompile(`(?i)\b(?:` + alt(append(slices.Clone(vocab.Engagement["authorization_words"]), vocab.Place["eligibility_cues"]...)) + `)\b`)
 	fallbackRe       = regexp.MustCompile(`(?i)\b(?:experience|knowledge|proficien\w*|familiar\w*|years|degree|bachelor|master|skilled|understanding|ability to|fluen\w*|expertise)\b`)
 	offerWordRe      = regexp.MustCompile(`(?i)\b(?:salary|benefits|equity|vacation|insurance|perks|we offer|stipend)\b`)
-	nonRequirementRe = regexp.MustCompile(`(?i)\b(?:` + altRe(vocab.Engagement["non_requirement"]) + `)\b`)
+	nonRequirementRe = regexp.MustCompile(`(?i)\b(?:` + altRe(append(slices.Clone(vocab.Engagement["non_requirement"]), vocab.Place["notice_words"]...)) + `)\b`)
 	inlineBulletRe   = regexp.MustCompile(`(?:^|\s)[•·▪●◦]\s*`)
 	inlineDashRe     = regexp.MustCompile(`(?:^|\s)-\s+`)
 	hashtagRe        = regexp.MustCompile(`^(?:#[\p{L}\p{N}_-]+\s*)+$`)
