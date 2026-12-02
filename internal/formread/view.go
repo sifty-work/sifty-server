@@ -37,10 +37,14 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 		}
 	}
 	switch {
+	case (job == "queued" || job == "running") && stored.FromSite():
+		v.State, v.Text = "checking", "Checking the form for changes…"
 	case job == "queued" || job == "running":
 		v.State, v.Text = "reading", "Reading the application form…"
 	case job == "failed" || job == "interrupted":
 		v.State, v.Text, v.Action = "failed", cmp.Or(failure, "Reading the form was interrupted."), "Retry preparation"
+	case stored.FromSite() && stored.Reason != "":
+		v.State, v.Text = "unchecked", "Could not check the form for changes: "+stored.Reason
 	case have && stored.State == StateRead && stored.System == SystemEmail:
 		v.State = "email"
 	case have && stored.State == StateRead:

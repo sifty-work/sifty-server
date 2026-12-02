@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -33,6 +34,35 @@ type Stored struct {
 	ID     int64
 	State  string
 	Reason string
+}
+
+func (s Stored) FromSite() bool {
+	return s.State == StateRead && s.System != SystemPage && s.System != SystemEmail
+}
+
+func Unchecked(ctx context.Context, database *db.DB, account, vacancy int64, reason string) error {
+	_, err := database.ExecContext(ctx, `UPDATE application_form SET reason=? WHERE account=? AND vacancy=?`, reason, account, vacancy)
+	return err
+}
+
+func Stale(ctx context.Context, database *db.DB, account, vacancy int64, now time.Time) (bool, error) {
+	day, stale := now.Add(-24*time.Hour).UTC().Format(time.RFC3339), false
+	err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM application_form WHERE account=?1 AND vacancy=?2 AND state=? AND system NOT IN (?, ?)
+		AND NOT EXISTS (SELECT 1 FROM application a JOIN profile p ON p.id=a.profile WHERE a.vacancy=?2 AND p.account=?1 AND a.on_fill=0)
+		AND COALESCE((SELECT state='done' AND updated<? FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1), 1))`,
+		account, vacancy, StateRead, SystemPage, SystemEmail, day, Kind, JobSubject(account, vacancy)).Scan(&stale)
+	return stale, err
+}
+
+func Grew(before, after []Field) bool {
+	sig := func(f Field) string {
+		return fmt.Sprintf("%q %q %q %v %q", f.ID, f.Label, f.Kind, f.Required, f.Options)
+	}
+	seen := map[string]bool{}
+	for _, f := range before {
+		seen[sig(f)] = true
+	}
+	return slices.ContainsFunc(after, func(f Field) bool { return !f.Removed && !seen[sig(f)] })
 }
 
 type rowQuerier interface {

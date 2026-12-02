@@ -140,7 +140,7 @@ func (f formFix) settled(t *testing.T) map[string]any {
 	var view map[string]any
 	waitFor(t, 5*time.Second, func() bool {
 		view = f.application(t)
-		return view["state"] != "reading" && view["state"] != "unread"
+		return view["state"] != "reading" && view["state"] != "checking" && view["state"] != "unread"
 	})
 	return view
 }

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -215,6 +216,13 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 	}
 	server.Handle(mux, "GET /api/vacancies/{id}/application", logger, func(r *http.Request, _ struct{}) (formread.ApplicationView, error) {
 		vacancy, err := vacancyOf(r)
+		account, stale := server.Account(r.Context()), false
+		if err == nil {
+			stale, err = formread.Stale(r.Context(), database, account, vacancy, now())
+		}
+		if err == nil && stale {
+			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy), Params: json.RawMessage(recheck)})
+		}
 		if err != nil {
 			return formread.ApplicationView{}, err
 		}

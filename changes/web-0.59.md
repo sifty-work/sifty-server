@@ -1,0 +1,2 @@
+- Pressing "Continue & fill form" or "Fill the form" on the Application page moves the vacancy to Applied at once; "I haven't applied yet" takes such a mark back and erases its application date, unless a Submit was reported.
+- A form read from an applicant tracking system more than a day ago is read again when its Application page is opened; the answers already given stay, a question that was added gets a draft, and a failed check says why and keeps the stored form.

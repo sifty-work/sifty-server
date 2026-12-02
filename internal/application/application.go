@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -103,6 +104,8 @@ func view(ctx context.Context, database *db.DB, profiles Profiles, vacancy int64
 	return a.view, err
 }
 
+const recheck = `"recheck"`
+
 func requirePrepared(fields []formread.Field) error {
 	if len(fields) == 0 {
 		return apperr.NotFound{Message: "This role has no application form yet."}
@@ -122,27 +125,33 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 	if err != nil {
 		return err
 	}
+	stored, have, err := formread.Load(ctx, database, account, vacancy)
+	if err != nil {
+		return err
+	}
 	rel, err := j.Lane(ctx, "net")
 	if err != nil {
 		return err
 	}
 	defer rel()
 	draft := func(form formread.Form) error {
+		if stored.FromSite() && len(form.Fields) == 0 {
+			return formread.Unchecked(ctx, database, account, vacancy, "the form had no questions")
+		}
 		if err := formread.Save(ctx, database, account, vacancy, form, formread.StateRead, "", now()); err != nil {
 			return err
 		}
-		stored, _, err := formread.Load(ctx, database, account, vacancy)
-		if err != nil {
+		after, _, err := formread.Load(ctx, database, account, vacancy)
+		if err != nil || string(j.Params) == recheck && !formread.Grew(stored.Fields, after.Fields) {
 			return err
 		}
-		return answerStored(ctx, j, database, cat, answerer, vacancy, stored)
+		return answerStored(ctx, j, database, cat, answerer, vacancy, after)
 	}
 	unread := func(form formread.Form, state, reason string) error {
-		email, err := locate.Email(ctx, database, vacancy)
-		if err != nil {
-			return err
+		if stored.FromSite() {
+			return formread.Unchecked(ctx, database, account, vacancy, cmp.Or(reason, "this site's form can't be read here"))
 		}
-		stored, have, err := formread.Load(ctx, database, account, vacancy)
+		email, err := locate.Email(ctx, database, vacancy)
 		if err != nil {
 			return err
 		}
@@ -162,6 +171,8 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 			return formread.Save(ctx, database, account, vacancy, formread.Form{URL: page, System: closed.System}, formread.StateClosed, "", now())
 		case errors.As(err, &unreadable):
 			return unread(formread.Form{URL: page, System: unreadable.System}, formread.StateUnreadable, unreadable.Reason)
+		case err != nil && stored.FromSite() && !errors.Is(err, fetch.ErrOffline) && fetch.UserText(err) != "Error":
+			return formread.Unchecked(ctx, database, account, vacancy, fetch.UserText(err))
 		case err != nil:
 			if errors.Is(err, fetch.ErrOffline) {
 				return runner.Permanent(err)
