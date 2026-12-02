@@ -86,6 +86,8 @@ func TestEachCriterionMatchesMismatchesOrCannotBeCompared(t *testing.T) {
 		{"role disjoint", "role", goals(candidate.GoalsView{TargetRoles: []string{"Designer"}}), vacancy{Title: "Go Engineer"}, 0},
 		{"role needs the head word of the title", "role", goals(candidate.GoalsView{TargetRoles: []string{"Senior", "Blockchain", "Engineer", "Principal", "Staff"}}), vacancy{Title: "Principal Product Designer"}, 0},
 		{"role skips alternatives without a job noun", "role", goals(candidate.GoalsView{TargetRoles: []string{"Senior", "Blockchain", "Engineer", "Principal", "Staff"}}), vacancy{Title: "Senior/Staff Product Manager"}, 0},
+		{"role reads a later part of the title that ends in a job noun", "role", goals(candidate.GoalsView{TargetRoles: []string{"Engineer"}}), vacancy{Title: "Technical Writer, Backend Engineer"}, 0.5},
+		{"a later part whose job noun is not its last word is no role", "role", goals(candidate.GoalsView{TargetRoles: []string{"Developer"}}), vacancy{Title: "Engineering Manager - Developer Tooling"}, 0},
 		{"role without targets", "role", goals(candidate.GoalsView{WorkMode: preferred("remote")}), vacancy{Title: "Go Engineer"}, -1},
 		{"money range above minimum", "money", goals(candidate.GoalsView{Compensation: eur}), vacancy{Text: "Salary: €95,000 - €110,000 per year"}, 1},
 		{"money top below minimum", "money", goals(candidate.GoalsView{Compensation: eur}), vacancy{Text: "Salary: EUR 60k - 72k per year"}, 0.8},

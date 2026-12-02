@@ -20,7 +20,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/text"
 )
 
-const ScoringVersion = 22
+const ScoringVersion = 23
 
 var wordListsSum = sha256.Sum256(append(commonWordsBytes[:len(commonWordsBytes):len(commonWordsBytes)], text.JobNouns...))
 

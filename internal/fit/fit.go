@@ -398,7 +398,13 @@ func TitleAlternatives(title string) []string {
 		return nil
 	}
 	i := max(0, slices.IndexFunc(parts, func(p string) bool { return slices.ContainsFunc(Tokens(p), text.IsJobNoun) }))
-	return altRe.Split(strings.TrimSpace(parts[i]), -1)
+	alts := altRe.Split(strings.TrimSpace(parts[i]), -1)
+	for _, p := range parts[i+1:] {
+		if t := Tokens(p); len(t) > 0 && text.IsJobNoun(t[len(t)-1]) {
+			alts = append(alts, altRe.Split(strings.TrimSpace(p), -1)...)
+		}
+	}
+	return alts
 }
 
 func role(targets []string, title string) float64 {
