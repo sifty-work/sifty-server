@@ -33,9 +33,8 @@ func TestPastedQuestionsAreAnsweredWhileTheFormIsStillBeingRead(t *testing.T) {
 	if n := jobs("prepare", "running"); n != 1 {
 		t.Fatalf("running reading jobs = %d, want 1 while the page is held", n)
 	}
-	stored, _ := apiGet(t, f.base, fmt.Sprintf("/api/extension/fill/%d", f.vacancy))
-	if answers, _ := stored["answers"].([]any); len(answers) != 1 || answers[0].(map[string]any)["value"] != "Rowan Quill" {
-		t.Fatalf("answers before the page was read = %v, want the pasted question answered", stored["answers"])
+	if fields, _ := f.application(t)["fields"].([]any); len(fields) != 1 || fmt.Sprint(fields[0].(map[string]any)["values"]) != "[Rowan Quill]" {
+		t.Fatalf("answers before the page was read = %v, want the pasted question answered", fields)
 	}
 
 	release()

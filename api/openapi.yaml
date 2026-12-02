@@ -843,10 +843,6 @@ components:
                     items:
                         $ref: '#/components/schemas/FillLeft'
                     type: array
-                open:
-                    type: string
-                state:
-                    type: string
                 vacancy:
                     oneOf:
                         - $ref: '#/components/schemas/FillVacancy'
@@ -854,10 +850,8 @@ components:
             required:
                 - form
                 - vacancy
-                - state
                 - answers
                 - left
-                - open
             type: object
         FillVacancy:
             properties:
@@ -3294,18 +3288,6 @@ paths:
                         schema:
                             $ref: '#/components/schemas/FillRequest'
                 required: true
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/FillResponse'
-                    description: OK
-    /api/extension/fill/{form}:
-        get:
-            operationId: getApiExtensionFillForm
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'

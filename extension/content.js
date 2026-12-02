@@ -112,37 +112,22 @@
     show();
   };
 
-  const started = Date.now();
-  let res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, ...f }) => f) } });
-
-  while (!closed) {
-    if (res.error) {
-      if (signedOut(res)) model.open = new URL('/', res.address).href;
-      await halt(failure(res), signedOut(res) ? 'sign in to Sifty' : 'Sifty could not be reached');
-      return;
-    }
-    const data = res.data;
-    model.vacancy = data.vacancy;
-    model.open = data.open ? new URL(data.open, res.address).href : '';
-    await absorb(data);
-    const pending = model.entries.filter((e) => e.action === 'pending').length;
-    if (data.state !== 'drafting') {
-      model.entries = model.entries.map((e) => (e.action === 'pending' ? { ...e, action: 'left', reason: 'No answer' } : e));
-      model.status = '';
-      show();
-      if (submitting) await submit(data);
-      return;
-    }
-    if (Date.now() - started > 300000) {
-      await halt('Sifty did not finish the answers', 'Sifty could not be reached', 'warn');
-      return;
-    }
-    model.tone = 'busy';
-    model.status = pending ? 'Drafting ' + pending + (pending === 1 ? ' answer…' : ' answers…') : 'Drafting answers…';
-    show();
-    await sleep(2000);
-    if (closed) break;
-    res = await ask({ kind: 'poll', form: data.form });
+  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, ...f }) => f) } });
+  if (closed) {
+    if (submitting) await report({ pressed: false, reason: 'you closed the panel' });
+    return;
   }
-  if (submitting) await report({ pressed: false, reason: 'you closed the panel' });
+  if (res.error) {
+    if (signedOut(res)) model.open = new URL('/', res.address).href;
+    await halt(failure(res), signedOut(res) ? 'sign in to Sifty' : 'Sifty could not be reached');
+    return;
+  }
+  const data = res.data;
+  model.vacancy = data.vacancy;
+  model.open = new URL('/', res.address).href;
+  await absorb(data);
+  model.entries = model.entries.map((e) => (e.action === 'pending' ? { ...e, action: 'left', reason: 'No answer' } : e));
+  model.status = '';
+  show();
+  if (submitting) await submit(data);
 })();

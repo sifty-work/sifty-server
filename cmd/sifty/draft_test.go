@@ -109,16 +109,8 @@ func TestDraftingPromptHoldsEvidenceAnswersAndVacancyButNoContacts(t *testing.T)
 			t.Errorf("prompt lacks %q", want)
 		}
 	}
-	stored, _ := apiGet(t, f.base, fmt.Sprintf("/api/extension/fill/%d", f.vacancy))
-	var mailbox map[string]any
-	for _, raw := range stored["answers"].([]any) {
-		if a := raw.(map[string]any); a["key"] == "mailbox" {
-			mailbox = a
-		}
-	}
-	listed := f.field(t, "mailbox")
-	if mailbox["value"] != "rowan@example.test" || mailbox["source"] != "my_data" || listed == nil || fmt.Sprint(listed["values"]) != "[rowan@example.test]" {
-		t.Errorf("a field the model named as the email = %v (listed: %v), want the My data value, listed with it", mailbox, listed)
+	if listed := f.field(t, "mailbox"); listed == nil || listed["source"] != "my_data" || fmt.Sprint(listed["values"]) != "[rowan@example.test]" {
+		t.Errorf("a field the model named as the email = %v, want the My data value, listed with it", listed)
 	}
 	name := f.field(t, "_systemfield_name")
 	if name == nil || fmt.Sprint(name["values"]) != "[Rowan Quill]" {
@@ -196,13 +188,7 @@ func TestSponsorshipQuestionAboutTheCountryOfResidenceUsesTheLocationInMyData(t 
 			})
 			f.shortlist(t)
 			f.settled(t)
-			var vals []any
-			stored, _ := apiGet(t, f.base, fmt.Sprintf("/api/extension/fill/%d", f.vacancy))
-			for _, raw := range stored["answers"].([]any) {
-				if a := raw.(map[string]any); a["key"] == "sponsor" {
-					vals = a["values"].([]any)
-				}
-			}
+			vals, _ := f.field(t, "sponsor")["values"].([]any)
 			if c.want == "No" && (len(vals) != 1 || vals[0] != "No") {
 				t.Errorf("living in %s: answer = %v, want No", c.residence, vals)
 			}

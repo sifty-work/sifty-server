@@ -38,10 +38,17 @@ func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 		}
 	}
 
+	var posted []map[string]any
+	for _, fl := range form.Fields {
+		posted = append(posted, fillField(fl.ID, fl.Label, fl.Kind, fl.Options...))
+	}
 	check := func(stage string, wantLong, wantConfirm map[string]bool) {
 		t.Helper()
+		fill := fillAt(t, f.base, ashbyPage, posted...)
+		if fill["form"] != float64(f.vacancy) {
+			t.Fatalf("%s: fill of the vacancy's page answered form %v, want %d", stage, fill["form"], f.vacancy)
+		}
 		view, _ := f.application(t)["fields"].([]any)
-		fill, _ := apiGet(t, f.base, fmt.Sprintf("/api/extension/fill/%d", f.vacancy))
 		inFill := map[string]bool{}
 		for _, raw := range fill["answers"].([]any) {
 			a := raw.(map[string]any)

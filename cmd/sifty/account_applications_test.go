@@ -254,7 +254,7 @@ func TestTwoAccountsDraftingOneVacancyKeepTheirOwnJobsAndAnswers(t *testing.T) {
 		t.Errorf("reading jobs = %s, want one for each account: %s", got, want)
 	}
 	for who, names := range map[*http.Cookie][2]string{ada: {"Ada Example", "Grace Example"}, grace: {"Grace Example", "Ada Example"}} {
-		if text, _ := callAs(t, f.base, who, "GET", fmt.Sprintf("/api/extension/fill/%d", f.vacancy), nil); !strings.Contains(text, names[0]) || strings.Contains(text, names[1]) {
+		if text, _ := callAs(t, f.base, who, "GET", fmt.Sprintf("/api/vacancies/%d/application", f.vacancy), nil); !strings.Contains(text, names[0]) || strings.Contains(text, names[1]) {
 			t.Errorf("answers of %s = %s, want its own name only", names[0], text)
 		}
 	}

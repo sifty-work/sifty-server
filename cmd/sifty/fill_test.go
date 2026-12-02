@@ -70,7 +70,7 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 	}
 
 	got := fillAt(t, base, "https://www.boards.example.test/acme/jobs/4001/?utm_source=feed&gh_src=x", fields...)
-	if v := got["vacancy"].(map[string]any); int64(v["id"].(float64)) != vacancy || got["form"] != float64(vacancy) || got["state"] != "done" {
+	if v := got["vacancy"].(map[string]any); int64(v["id"].(float64)) != vacancy || got["form"] != float64(vacancy) {
 		t.Fatalf("reply = %v, want the form of vacancy %d", got, vacancy)
 	}
 	if v, s := answerOf(t, got, "email"); v != "rowan@example.test" || s != "my_data" {
@@ -82,11 +82,6 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 	if reason := leftKeys(got)["story"]; reason != "Sifty has no answer for this yet" {
 		t.Errorf("story left with %q", reason)
 	}
-	again, status := apiGet(t, base, fmt.Sprintf("/api/extension/fill/%d", vacancy))
-	if status != http.StatusOK || !reflect.DeepEqual(again, got) {
-		t.Errorf("GET fill/%d = %v (status %d), want the reply of the fill %v", vacancy, again, status, got)
-	}
-
 	app, _ := apiGet(t, base, fmt.Sprintf("/api/vacancies/%d/application", vacancy))
 	var story map[string]any
 	for _, raw := range app["fields"].([]any) {
@@ -111,11 +106,15 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 			t.Errorf("fill from %s: story = %q from %q, want the saved answer of Questions & Answers and never the vacancy's own edit", page, v, s)
 		}
 	}
-	if kept, _ := apiGet(t, base, fmt.Sprintf("/api/extension/fill/%d", vacancy)); !reflect.DeepEqual(kept["answers"], append(got["answers"].([]any)[:2:2], map[string]any{"key": "story", "value": "Mine", "values": []any{"Mine"}, "source": "user", "note": ""})) {
-		t.Errorf("stored answers of vacancy %d changed: %v", vacancy, kept["answers"])
+	stored, _ := apiGet(t, base, fmt.Sprintf("/api/vacancies/%d/application", vacancy))
+	kept := map[string]string{}
+	for _, raw := range stored["fields"].([]any) {
+		fl := raw.(map[string]any)
+		kept[fl["key"].(string)] = fmt.Sprint(fl["values"], " ", fl["source"])
 	}
-	if out, status := apiGet(t, base, "/api/extension/fill/0"); status != http.StatusNotFound || out["error"] != "Nothing stored for this page." {
-		t.Errorf("GET fill/0 = %v (status %d)", out, status)
+	_, authSource := answerOf(t, got, "auth")
+	if want := map[string]string{"email": "[rowan@example.test] my_data", "auth": "[Yes] " + authSource, "story": "[Mine] user"}; !reflect.DeepEqual(kept, want) {
+		t.Errorf("stored answers of vacancy %d = %v, want %v", vacancy, kept, want)
 	}
 	if err := formread.Save(context.Background(), d, harnessID, vacancy, formread.Form{}, formread.StateUnsupported, "", time.Now()); err != nil {
 		t.Fatalf("a preparation that finds no template: %v", err)

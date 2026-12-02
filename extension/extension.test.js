@@ -679,8 +679,7 @@ test('a Sifty page on any listed address is answered from that address, an unlis
   await w.loaded(board + '/apply', 7);
   assert.deepEqual(await filled, { opened: true });
   await w.fromPage({ kind: 'ask', body: {} }, 7);
-  await w.fromPage({ kind: 'poll', form: 4 }, 7);
-  assert.deepEqual(fetched, [second + '/api/extension/fill', second + '/api/extension/fill/4']);
+  assert.deepEqual(fetched, [second + '/api/extension/fill']);
 
   fetched.length = 0;
   w.calls.click({ id: 3 });

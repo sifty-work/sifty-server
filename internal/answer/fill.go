@@ -5,7 +5,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -61,10 +60,8 @@ type FillLeft struct {
 type FillResponse struct {
 	Form    int64        `json:"form"`
 	Vacancy *FillVacancy `json:"vacancy"`
-	State   string       `json:"state"`
 	Answers []FillAnswer `json:"answers"`
 	Left    []FillLeft   `json:"left"`
-	Open    string       `json:"open"`
 }
 
 func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy int64, f formread.Form) (int, []formread.Field, error) {
@@ -97,15 +94,6 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error)) {
 	server.Handle(mux, "POST /api/extension/fill", logger, func(r *http.Request, req FillRequest) (FillResponse, error) {
 		return fill(r.Context(), database, a, canonical, req)
-	})
-	server.Handle(mux, "GET /api/extension/fill/{form}", logger, func(r *http.Request, _ struct{}) (FillResponse, error) {
-		id, _ := strconv.ParseInt(r.PathValue("form"), 10, 64)
-		stored, ok, err := formread.Load(r.Context(), database, server.Account(r.Context()), id)
-		if err != nil || !ok {
-			return FillResponse{}, cmp.Or(err, error(apperr.NotFound{Message: "Nothing stored for this page."}))
-		}
-		subject, err := formread.SubjectOf(r.Context(), database, id)
-		return reply(subject, stored.Fields), err
 	})
 }
 
@@ -156,7 +144,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 }
 
 func reply(subject formread.Subject, fields []formread.Field) FillResponse {
-	out := FillResponse{Form: subject.ID, State: "done", Answers: []FillAnswer{}, Left: []FillLeft{}, Open: "/"}
+	out := FillResponse{Form: subject.ID, Answers: []FillAnswer{}, Left: []FillLeft{}}
 	if subject.ID > 0 {
 		out.Vacancy = &FillVacancy{ID: subject.ID, Title: subject.Title, Company: subject.Company}
 	}

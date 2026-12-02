@@ -160,18 +160,11 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, respond) => {
   return true;
 });
 
-const route = (msg) => {
-  if (msg.kind === 'ask') return ['POST', '/api/extension/fill', JSON.stringify(msg.body)];
-  if (msg.kind === 'poll' && Number.isInteger(msg.form)) return ['GET', '/api/extension/fill/' + msg.form, undefined];
-  return null;
-};
-
 const call = async (msg, sender) => {
-  const r = route(msg);
-  if (!r) return { error: 'refused' };
+  if (msg.kind !== 'ask') return { error: 'refused' };
   const address = await originOfTab(sender.tab);
   try {
-    const res = await fetch(address + r[1], { method: r[0], headers: r[2] ? { 'Content-Type': 'application/json' } : {}, body: r[2], credentials: 'include' });
+    const res = await fetch(address + '/api/extension/fill', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg.body), credentials: 'include' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: 'http', status: res.status, message: data.error || '', address };
     return { data, address };
