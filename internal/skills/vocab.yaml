@@ -48,6 +48,11 @@ other_names:
   - Site Reliability Engineering Lead
   - Site Reliability Engineering Team
   - Six Sigma
+  - Apex Clearing
+  - Apex Ascend
+  - Apex Fintech
+  - Apex Group
+  - Apex Systems
   - Copilot Studio
 
 company_words:
@@ -334,6 +339,8 @@ groups:
     ambiguous_terms:
       - Copilot
   - name: CSS
+    terms:
+      - CSS3
   - name: NIST
     terms:
       - NIST SP
@@ -355,6 +362,8 @@ groups:
       - ETL/ELT
   - name: ERP
   - name: HTML
+    terms:
+      - HTML5
   - name: UI design
   - name: QA
   - name: MATLAB
@@ -374,6 +383,8 @@ groups:
   - name: Ansible
   - name: DNS
   - name: Oracle
+    terms:
+      - Oracle APEX
     ambiguous_terms:
       - Oracle
   - name: Data Science
@@ -866,6 +877,21 @@ groups:
   - name: KNIME
   - name: Daml
   - name: Bitbucket
+  - name: InfiniBand
+  - name: RoCE
+    terms:
+      - RoCEv2
+  - name: Dynatrace
+  - name: Power Apps
+    terms:
+      - PowerApps
+  - name: Power Automate
+  - name: WebLogic
+  - name: Appium
+  - name: BrowserStack
+  - name: Apex
+    ambiguous_terms:
+      - Apex
 families:
   Clouds: [AWS, GCP, Azure]
   Relational databases: [PostgreSQL, MySQL, SQL Server, Oracle, SQLite]
@@ -875,12 +901,12 @@ families:
   Message brokers: [Kafka, RabbitMQ, Redpanda]
   Infrastructure as code: [Terraform, Pulumi, AWS CDK, AWS CloudFormation, Ansible]
   CI/CD tools: [GitHub Actions, GitLab CI, Jenkins, Argo CD, CircleCI]
-  Observability tools: [Prometheus, Grafana, Datadog, Splunk, OpenTelemetry, Sentry, New Relic, Amazon CloudWatch]
+  Observability tools: [Prometheus, Grafana, Datadog, Splunk, OpenTelemetry, Sentry, New Relic, Amazon CloudWatch, Dynatrace]
   AI coding tools: [Cursor, GitHub Copilot, Claude Code, Codex]
   LLM APIs: [OpenAI API, Claude, Gemini, Amazon Bedrock, ChatGPT]
   Vector stores: [Vector databases, pgvector, Qdrant, ChromaDB]
   BI tools: [Tableau, Power BI, Looker, Qlik, Sigma Computing]
-  Test frameworks: [pytest, JUnit, Jest, Cypress, Playwright, Selenium]
+  Test frameworks: [pytest, JUnit, Jest, Cypress, Playwright, Selenium, Appium]
   Workflow orchestrators: [Airflow, Dagster, Prefect, Temporal]
   CRM tools: [Salesforce, HubSpot, Microsoft Dynamics]
   Blockchains: [Ethereum, Solana, Aptos]

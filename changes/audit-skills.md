@@ -1,0 +1,1 @@
+- New skills in the skills vocabulary: InfiniBand, RoCE, Dynatrace (an observability tool), Power Apps, Power Automate, WebLogic, Appium (a test framework), BrowserStack and Apex (only beside other skills or technology words; Apex Clearing is not Apex); HTML5 and CSS3 read as HTML and CSS.
