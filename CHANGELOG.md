@@ -2,6 +2,10 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.41.0
+
+- A data-protection notice to applicants ("your personal data will be stored by a provider located in …") no longer gives the vacancy a place.
+
 ## 0.40.0
 
 - When asked to revise an answer, Sifty carries out an instruction about the text instead of asking a question back.
