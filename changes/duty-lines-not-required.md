@@ -1,1 +1,0 @@
-- A requirements section that lists the role's duties ("Design and build …", "Lead …", "Support …") no longer shows those duties under Required; requirement lines and a capability among them stay.

@@ -2,6 +2,18 @@
 
 Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.43.0
+
+- Web client 0.60.0.
+- The sign-in page opens on the waitlist; "Have an invitation? Sign in" shows the sign-in form.
+- The field of vacancy cards behind the sign-in page stays filled as it drifts, without a gap or a pause.
+- Fit reads "PM" as a role word in every title part ("Technical PM, ML Engineer" now matches a "PM" target role), and the role suggestions in Profile › Search offer PM titles the same way.
+- New: on the sign-in page of the site, "Join the waitlist" takes an e-mail address for the paid plan without making an account; administrators see and delete the addresses in Settings › Administration › Waitlist.
+- Requirement lines that name certifications (PMP, CISSP, CISM, Security+, CEH, ITIL), Adobe tools (Photoshop, Illustrator, InDesign, After Effects, Premiere Pro, shown as Adobe Creative Suite), Canva, Cinema 4D, accounting tools (QuickBooks, Xero), CAD tools (AutoCAD, SolidWorks, Revit, LabVIEW), marketing tools (Braze, Webflow, Zapier, GA4 as Google Analytics, SharePoint), SOX, ISO 9001, Unreal Engine, AI and machine-learning skills (Prompt engineering, Computer vision, NLP, Reinforcement learning, Hugging Face, CUDA, Keras, SageMaker, Vertex AI), Design systems, observability and delivery tools (CloudWatch, New Relic, PagerDuty, LaunchDarkly, CircleCI, Bitbucket, Puppet), product analytics (Mixpanel, Amplitude), data tools (Hadoop, Cassandra, Power Query, Alteryx, KNIME), Flutter, Perl or Daml now show these skills and count them in Fit.
+- A sub-heading between two lists ("Security Clearance", "Physical Demands", "Company Description") is no longer shown as a Required requirement, and lines under plus headings such as "Highly Desirable", "Good-to-Have Qualifications", "Desired" or "Advantages" are shown as Nice to have.
+- A title that names several roles ("SWE, Tech Lead, ML Engineer, Product Manager") now matches a one-word target role in any of its roles, not only in the first one.
+- A requirements section that lists the role's duties ("Design and build …", "Lead …", "Support …") no longer shows those duties under Required; requirement lines and a capability among them stay.
+
 ## 0.42.0
 
 - Pressing "Continue & fill form" or "Fill the form" on the Application page moves the vacancy to Applied at once; "I haven't applied yet" takes such a mark back and erases its application date, unless a Submit was reported.
