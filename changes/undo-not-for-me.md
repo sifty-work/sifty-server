@@ -1,0 +1,1 @@
+- On a phone, Undo after a "Not for me" swipe puts the vacancy back in Shortlist.

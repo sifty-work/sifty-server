@@ -475,7 +475,7 @@ func validateMove(from, to, reason string) error {
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
 		"shortlist→inbox", "shortlist→dismissed",
-		"shortlist→applied", "applied→shortlist", "dismissed→inbox":
+		"shortlist→applied", "applied→shortlist", "dismissed→inbox", "dismissed→shortlist":
 		return nil
 	}
 	return inv

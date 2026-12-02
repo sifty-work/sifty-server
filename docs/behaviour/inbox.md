@@ -111,6 +111,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - moving to the same stage does nothing;
 - a reason is accepted only for Dismissed and only from Shortlist; otherwise "the role is no longer awaiting an application decision; reload and try again";
 - Applied is reached only from Shortlist;
+- Dismissed goes back to Inbox ("Restore to Inbox") or to Shortlist (Undo of "Not for me"), and the reason is cleared;
 - a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again".
 
 **Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).

@@ -650,6 +650,7 @@ func TestDecision_AllowedMoves(t *testing.T) {
 		{"shortlist", "applied", ""},
 		{"applied", "shortlist", ""},
 		{"dismissed", "inbox", ""},
+		{"dismissed", "shortlist", ""},
 	} {
 		t.Run(tc.from+"→"+tc.to, func(t *testing.T) {
 			d := openTestDB(t)
