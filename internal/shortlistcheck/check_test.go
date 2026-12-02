@@ -70,14 +70,14 @@ func TestOnlyRequirementsCodeLeftUndecidedAreAskedAndLocatedAnswersKept(t *testi
 
 func TestAnswerIsDroppedWhenItsExcerptIsNotInTheEvidence(t *testing.T) {
 	fm := &models.FakeModel{}
-	for range 2 {
-		fm.AddReply(reply(answer("Fluent German", "met", "Native German speaker since birth")))
-	}
-	if got := run(t, fm); len(got.Answers) != 0 {
-		t.Errorf("answer with an invented excerpt was kept: %+v", got.Answers)
-	}
+	fm.AddReply(reply(answer("Fluent German", "met", "Native German speaker since birth")))
+	fm.AddReply(reply(answer("Fluent German", "met", "German (C1)")))
+	got := run(t, fm)
 	if n := len(fm.Calls()); n != 2 {
 		t.Errorf("a reply whose every answer failed validation was not asked again: calls = %d", n)
+	}
+	if len(got.Answers) != 1 || got.Answers[0].Excerpt != "German (C1)" {
+		t.Errorf("the answer to the second call was not kept: %+v", got.Answers)
 	}
 }
 
@@ -147,26 +147,13 @@ func TestExcerptIsShownWithoutTheListMarkerAndOnOneLine(t *testing.T) {
 	}
 }
 
-func TestAReplyThatDecidesNothingIsAskedOnceMoreAndASecondOneIsKept(t *testing.T) {
+func TestAReplyThatDecidesNothingIsTheAnswerAndNothingIsAskedAgain(t *testing.T) {
 	fm := &models.FakeModel{}
 	fm.AddReply(reply())
 	fm.AddReply(reply(answer("Fluent German", "met", "German (C1)")))
 	got := run(t, fm)
-	if n := len(fm.Calls()); n != 2 {
-		t.Fatalf("model calls = %d, want 2", n)
-	}
-	if len(got.Answers) != 1 || got.Answers[0].Requirement != "Fluent German" {
-		t.Errorf("answers = %+v", got.Answers)
-	}
-}
-
-func TestASecondReplyThatDecidesNothingIsTheAnswerAndNothingIsAskedAgain(t *testing.T) {
-	fm := &models.FakeModel{}
-	fm.AddReply(reply())
-	fm.AddReply(reply())
-	got := run(t, fm)
-	if n := len(fm.Calls()); n != 2 {
-		t.Errorf("model calls = %d, want 2", n)
+	if n := len(fm.Calls()); n != 1 {
+		t.Errorf("model calls = %d, want 1", n)
 	}
 	if len(got.Answers) != 0 {
 		t.Errorf("answers = %+v", got.Answers)

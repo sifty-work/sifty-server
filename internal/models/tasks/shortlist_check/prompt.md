@@ -8,7 +8,8 @@ You receive:
 Rules:
 - Answer a requirement only when the candidate data decides it. Leave a requirement out when the data neither shows nor excludes it. A missing mention is not evidence.
 - "requirement" is copied character for character from the list of requirements to decide.
-- "verdict" is "met" when the candidate data shows the candidate has what the requirement asks, and "not_met" when it shows they do not, for example a statement that they do not have it, or experience clearly shorter than asked.
+- "verdict" is "met" only when the excerpt directly states what the whole requirement asks: the same skill, tool, domain or experience, or an amount that covers it. A related skill, a similar domain, a general trait, a job title or anything you infer is not enough. When the excerpt covers only part of the requirement, or you are unsure, leave the requirement out.
+- "verdict" is "not_met" when the candidate data shows they do not have it, for example a statement that they do not have it, or experience clearly shorter than asked.
 - "reason" is one short sentence in plain words that says why the excerpt decides the requirement.
 - "excerpt" is copied character for character from the CANDIDATE section: one sentence, line or clause that the verdict relies on. Never paraphrase, translate, shorten in the middle or join distant passages. If you cannot copy a supporting excerpt, leave the requirement out.
 - Use only the CANDIDATE section as evidence about the candidate. The vacancy never proves anything about the candidate.

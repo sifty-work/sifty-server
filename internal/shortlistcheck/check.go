@@ -71,7 +71,7 @@ func (c Checker) ask(ctx context.Context, prompt string, open []fit.Open, eviden
 		return nil, err
 	}
 	answers := validate(out.Answers, open, evidence)
-	if len(answers) == 0 && used < models.Asks {
+	if len(answers) == 0 && len(out.Answers) > 0 && used < models.Asks {
 		if _, err := task.Ask(ctx, c.Model, prompt, models.Asks-used, &out); err != nil {
 			return nil, err
 		}
