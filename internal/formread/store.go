@@ -78,21 +78,12 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 }
 
 func Shortlisting(ctx context.Context, database *db.DB, vacancy int64) ([]int64, error) {
-	rows, err := database.QueryContext(ctx,
+	ids, err := database.IDs(ctx,
 		`SELECT DISTINCT p.account FROM decision d JOIN profile p ON p.id=d.profile WHERE d.vacancy=? AND d.stage='shortlist' AND p.account IS NOT NULL ORDER BY p.account`, vacancy)
 	if err != nil {
 		return nil, fmt.Errorf("formread: shortlisting accounts: %w", err)
 	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("formread: shortlisting accounts: %w", err)
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
+	return ids, nil
 }
 
 func Load(ctx context.Context, database *db.DB, account, vacancy int64) (Stored, bool, error) {

@@ -49,7 +49,6 @@ cmd/sifty/serve_cmd.go -> sql  # until: upkeep
 internal/catalog -> database/sql  # until: collection
 internal/catalog/catalog.go -> sql  # until: collection
 internal/catalog/exclusion.go -> sql  # until: collection
-internal/catalog/retention.go -> sql  # until: upkeep
 internal/collect/source_run.go -> sql  # until: collection
 internal/fetch/blocks.go -> sql  # until: stores
 internal/inbox/exclusion.go -> sql  # until: lists

@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/listing"
 )
 
 func TestTheListAndTheCountsFollowAChangedProfileOrCatalogueAtOnce(t *testing.T) {
@@ -17,7 +22,11 @@ func TestTheListAndTheCountsFollowAChangedProfileOrCatalogueAtOnce(t *testing.T)
 	addHarnessAccount(t, seed)
 	insertProfile(t, seed, 1, "engineer")
 	first := insertFullVacancy(t, seed, "https://example.com/jobs/1", "Platform Engineer", "Acme")
-	designer := insertFullVacancy(t, seed, "https://example.com/jobs/2", "Brand Designer", "Bolt")
+	post := listing.Posting{URL: "https://example.com/jobs/2", Title: "Brand Designer", Company: "Bolt", Text: "<p>Join our studio.</p>", TextState: listing.TextFull}
+	designer, _, err := catalog.New(seed, time.Now).Upsert(context.Background(), post, "src")
+	if err != nil {
+		t.Fatal(err)
+	}
 	seed.Close()
 	port, cancel := startServer(t, dir, true)
 	defer cancel()
@@ -33,6 +42,7 @@ func TestTheListAndTheCountsFollowAChangedProfileOrCatalogueAtOnce(t *testing.T)
 		for _, r := range out["rows"].([]any) {
 			titles = append(titles, r.(map[string]any)["title"].(string))
 		}
+		slices.Sort(titles)
 		return fmt.Sprint(titles)
 	}
 	decide := func(id int64, to string) float64 {
@@ -46,17 +56,24 @@ func TestTheListAndTheCountsFollowAChangedProfileOrCatalogueAtOnce(t *testing.T)
 		t.Fatalf("list for the engineer role = %s, want only the engineer vacancy", got)
 	}
 	insertFullVacancy(t, d, "https://example.com/jobs/3", "Backend Engineer", "Cobalt")
-	if got := listed(); got != "[Platform Engineer Backend Engineer]" && got != "[Backend Engineer Platform Engineer]" {
+	if got := listed(); got != "[Backend Engineer Platform Engineer]" {
 		t.Fatalf("list after a new engineer vacancy = %s, want both engineer vacancies", got)
 	}
-	if got := decide(first, "dismissed"); got != 1 {
-		t.Errorf("Inbox count after a decision = %v, want 1: the new engineer vacancy counted", got)
+	post.Title = "Design Engineer"
+	if id, outcome, err := catalog.New(d, time.Now).Upsert(context.Background(), post, "src"); err != nil || id != designer || outcome != catalog.OutcomeUnchanged {
+		t.Fatalf("collected title change: id %d (want %d), outcome %v, error %v, want the same vacancy unchanged", id, designer, outcome, err)
 	}
-	if _, status := apiSend(t, "PATCH", base, "/api/profiles/1", map[string]any{"targetRoles": []string{"designer"}}); status != 200 {
+	if got := listed(); got != "[Backend Engineer Design Engineer Platform Engineer]" {
+		t.Fatalf("list after an old vacancy's title became an engineer title = %s, want it listed at once", got)
+	}
+	if got := decide(first, "dismissed"); got != 2 {
+		t.Errorf("Inbox count after a decision = %v, want 2: the new and the retitled engineer vacancies counted", got)
+	}
+	if _, status := apiSend(t, "PATCH", base, "/api/profiles/1", map[string]any{"targetRoles": []string{"design"}}); status != 200 {
 		t.Fatalf("change the role: status %d", status)
 	}
-	if got := listed(); got != "[Brand Designer]" {
-		t.Errorf("list after the role changed to designer = %s, want only the designer vacancy", got)
+	if got := listed(); got != "[Design Engineer]" {
+		t.Errorf("list after the role changed to design = %s, want only the retitled vacancy", got)
 	}
 	if got := decide(designer, "shortlist"); got != 0 {
 		t.Errorf("Inbox count after the role changed = %v, want 0: the engineers no longer visible", got)

@@ -3,8 +3,8 @@ package inbox
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -199,14 +199,24 @@ type visibleKey struct {
 }
 
 type visibleIDsOf struct {
-	query, mark string
-	filter      candidate.Filter
+	query, mark, fingerprint, ids string
+	upTo                          int64
 }
 
 var (
 	visibleMu    sync.Mutex
 	visibleCache = map[visibleKey]visibleIDsOf{}
 )
+
+func vacancyRows(ctx context.Context, database *db.DB, before int64) (int64, string, string, error) {
+	var last int64
+	var all, old string
+	err := database.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(id), 0), COALESCE(group_concat(r, char(30)), ''), COALESCE(group_concat(CASE WHEN id <= ? THEN r END, char(30)), '')
+		 FROM (SELECT id, id||char(31)||version||char(31)||title||char(31)||tags AS r FROM vacancy ORDER BY id)`, before).Scan(&last, &all, &old)
+	a, o := sha256.Sum256([]byte(all)), sha256.Sum256([]byte(old))
+	return last, string(a[:]), string(o[:]), err
+}
 
 func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidate.Filter, error) {
 	p, err := profileSearch(ctx, database, profileID)
@@ -223,31 +233,27 @@ func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidat
 	visibleMu.Lock()
 	hit, ok := visibleCache[key]
 	visibleMu.Unlock()
-	if ok && hit.query == query && hit.mark == string(mark) {
-		return hit.filter, nil
-	}
-	rows, err := database.QueryContext(ctx, `SELECT v.id FROM vacancy v WHERE `+vis.SQL, vis.Args...)
-	if err != nil {
-		return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
-	}
-	defer rows.Close()
-	ids := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+	if same := ok && hit.query == query; !same || hit.mark != string(mark) {
+		upTo, fingerprint, before, err := vacancyRows(ctx, database, hit.upTo)
+		if err != nil {
 			return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
 		}
-		ids = append(ids, id)
+		after, base := int64(0), "[]"
+		if same && before == hit.fingerprint {
+			after, base = hit.upTo, hit.ids
+		}
+		found := candidate.VisibilityAfter(p, after)
+		hit = visibleIDsOf{query, string(mark), fingerprint, "", upTo}
+		if err := database.QueryRowContext(ctx,
+			`SELECT json_group_array(value) FROM (SELECT value FROM json_each(?) UNION ALL SELECT v.id FROM vacancy v WHERE v.id <= ? AND `+found.SQL+`)`,
+			append([]any{base, upTo}, found.Args...)...).Scan(&hit.ids); err != nil {
+			return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
+		}
+		visibleMu.Lock()
+		visibleCache[key] = hit
+		visibleMu.Unlock()
 	}
-	if err := rows.Err(); err != nil {
-		return candidate.Filter{}, err
-	}
-	encoded, _ := json.Marshal(ids)
-	filter := candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{string(encoded)}}
-	visibleMu.Lock()
-	visibleCache[key] = visibleIDsOf{query, string(mark), filter}
-	visibleMu.Unlock()
-	return filter, nil
+	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{hit.ids}}, nil
 }
 
 func profileReach(ctx context.Context, database *db.DB, now time.Time, account, profileID int64) (ReachResp, error) {
@@ -273,7 +279,8 @@ func profileReach(ctx context.Context, database *db.DB, now time.Time, account, 
 			return fmt.Sprintf("v.c%d", i), nil
 		}
 	}
-	role, term := column(candidate.RoleClause), column(candidate.TermClause)
+	roleClause, termClause := candidate.Clauses(0)
+	role, term := column(roleClause), column(termClause)
 	profiles := make([]profileFilter, len(ids))
 	for i, id := range ids {
 		p, err := profileSearch(ctx, database, id)

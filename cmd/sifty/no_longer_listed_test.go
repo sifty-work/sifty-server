@@ -177,4 +177,18 @@ func TestAnUnlistedVacancyIsHiddenOutsideTheArchiveAndCannotBeSelected(t *testin
 	if status != 200 || stage != "shortlist" || jobsAfter != jobs || decided != 0 {
 		t.Errorf("undoing an application of an unlisted vacancy: %d, stage %q, jobs %d to %d, then %d more after its page and the start-up search, want 200 into Shortlist with nothing queued", status, stage, jobs, jobsAfter, decided)
 	}
+	u5 := insertFullVacancy(t, d, "https://example.com/jobs/6", "Backend Engineer", "Soylent")
+	d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, u5)
+	var searches int
+	var subject string
+	locateJobs := func() {
+		d.QueryRow(`SELECT COUNT(*), COALESCE(MAX(subject), '') FROM job WHERE kind='locate'`).Scan(&searches, &subject)
+	}
+	if locateJobs(); searches != 0 {
+		t.Fatalf("employer page searches before the start-up search = %d, want none", searches)
+	}
+	queueUnsearched(t.Context(), d, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if locateJobs(); searches != 1 || subject != fmt.Sprint(u5) {
+		t.Errorf("employer page searches after the start-up search = %d for %q, want one for the listed Shortlist vacancy %d and none for the unlisted ones", searches, subject, u5)
+	}
 }

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -103,6 +104,23 @@ func Open(path string, migrations fs.FS) (*DB, error) {
 	}
 
 	return pooled(sqldb, version), nil
+}
+
+func (d *DB) IDs(ctx context.Context, query string, args ...any) ([]int64, error) {
+	rows, err := d.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func pooled(sqldb *sql.DB, version int) *DB {

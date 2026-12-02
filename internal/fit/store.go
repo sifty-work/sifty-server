@@ -131,20 +131,11 @@ func LoadProfile(ctx context.Context, database *db.DB, id int64, r Rules) (Profi
 }
 
 func ProfileIDs(ctx context.Context, database *db.DB) ([]int64, error) {
-	rows, err := database.QueryContext(ctx, `SELECT id FROM profile ORDER BY id`)
+	ids, err := database.IDs(ctx, `SELECT id FROM profile ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("fit: profiles: %w", err)
 	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("fit: profiles: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return ids, nil
 }
 
 func LoadProfiles(ctx context.Context, database *db.DB, r Rules) ([]Profile, error) {

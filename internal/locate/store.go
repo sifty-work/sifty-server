@@ -65,7 +65,7 @@ func SetEmail(ctx context.Context, database *db.DB, vacancy int64, address strin
 }
 
 func Unsearched(ctx context.Context, database *db.DB) ([]int64, error) {
-	rows, err := database.QueryContext(ctx,
+	ids, err := database.IDs(ctx,
 		`SELECT DISTINCT d.vacancy FROM decision d
 		 WHERE d.stage='shortlist'
 		   AND NOT EXISTS (SELECT 1 FROM employer_page e WHERE e.vacancy=d.vacancy)
@@ -74,16 +74,7 @@ func Unsearched(ctx context.Context, database *db.DB) ([]int64, error) {
 	if err != nil {
 		return nil, fmt.Errorf("locate: unsearched: %w", err)
 	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("locate: unsearched: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return ids, nil
 }
 
 func Notice(ctx context.Context, database *db.DB) (quota string, err error) {

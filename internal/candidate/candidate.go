@@ -108,7 +108,12 @@ type Filter struct {
 }
 
 func Visibility(p Profile) Filter {
-	return VisibilityWith(p, RoleClause, TermClause)
+	return VisibilityAfter(p, 0)
+}
+
+func VisibilityAfter(p Profile, after int64) Filter {
+	role, term := Clauses(after)
+	return VisibilityWith(p, role, term)
 }
 
 func VisibilityWith(p Profile, role, term func(string) (string, []any)) Filter {
@@ -247,15 +252,12 @@ func normalizeDemographics(d *Demographics) *Demographics {
 	return d
 }
 
-func RoleClause(role string) (string, []any) {
-	return formsClause("title", role)
+func Clauses(after int64) (role, term func(string) (string, []any)) {
+	return func(r string) (string, []any) { return formsClause("title", r, after) },
+		func(t string) (string, []any) { return formsClause("{title tags text}", t, after) }
 }
 
-func TermClause(term string) (string, []any) {
-	return formsClause("{title tags text}", term)
-}
-
-func formsClause(columns, term string) (string, []any) {
+func formsClause(columns, term string, after int64) (string, []any) {
 	words := strings.Fields(listing.FTSNorm(term))
 	if len(words) == 0 {
 		return "1=0", nil
@@ -274,7 +276,7 @@ func formsClause(columns, term string) (string, []any) {
 		phrases[i] = `" ` + head + form + ` "`
 	}
 	matchArg := columns + ": (" + strings.Join(phrases, " OR ") + ")"
-	return `v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?)`, []any{matchArg}
+	return `v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ? AND rowid > ?)`, []any{matchArg, after}
 }
 
 func takesForms(term string) bool {
