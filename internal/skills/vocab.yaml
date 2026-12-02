@@ -490,6 +490,12 @@ groups:
     terms:
       - Adobe
       - Creative Suite
+      - Photoshop
+      - InDesign
+      - After Effects
+      - Premiere Pro
+    ambiguous_terms:
+      - Illustrator
   - name: PowerPoint
   - name: Active Directory
   - name: n8n
@@ -582,6 +588,8 @@ groups:
   - name: Webhooks
   - name: FT3
   - name: Google Analytics
+    terms:
+      - GA4
   - name: Google Ads
   - name: Zero Trust
   - name: WordPress
@@ -798,6 +806,66 @@ groups:
     terms:
       - Intune
 
+  - name: PMP
+  - name: CISSP
+  - name: CISM
+  - name: CompTIA Security+
+    terms:
+      - Security+
+  - name: CEH
+  - name: ITIL
+  - name: SharePoint
+  - name: Canva
+  - name: Zapier
+  - name: QuickBooks
+  - name: Xero
+  - name: AutoCAD
+  - name: SolidWorks
+  - name: Revit
+  - name: LabVIEW
+  - name: SOX
+  - name: ISO 9001
+  - name: Braze
+    ambiguous_terms:
+      - Braze
+  - name: Webflow
+  - name: Unreal Engine
+    ambiguous_terms:
+      - Unreal
+  - name: Cinema 4D
+  - name: Prompt engineering
+  - name: Computer vision
+  - name: Reinforcement learning
+  - name: NLP
+  - name: Design systems
+  - name: Amazon CloudWatch
+    terms:
+      - CloudWatch
+  - name: PagerDuty
+  - name: New Relic
+  - name: Mixpanel
+  - name: Amplitude
+    ambiguous_terms:
+      - Amplitude
+  - name: LaunchDarkly
+  - name: CUDA
+  - name: Power Query
+  - name: Puppet
+  - name: Hadoop
+  - name: Flutter
+  - name: Hugging Face
+  - name: Perl
+  - name: Amazon SageMaker
+    terms:
+      - SageMaker
+  - name: Vertex AI
+  - name: CircleCI
+  - name: Keras
+  - name: Cassandra
+  - name: Alteryx
+  - name: KNIME
+  - name: Daml
+  - name: Bitbucket
 families:
   Clouds: [AWS, GCP, Azure]
   Relational databases: [PostgreSQL, MySQL, SQL Server, Oracle, SQLite]
@@ -806,8 +874,8 @@ families:
   Backend frameworks: [Django, Flask, FastAPI, Spring, Rails, NestJS, Express.js, Laravel, .NET]
   Message brokers: [Kafka, RabbitMQ, Redpanda]
   Infrastructure as code: [Terraform, Pulumi, AWS CDK, AWS CloudFormation, Ansible]
-  CI/CD tools: [GitHub Actions, GitLab CI, Jenkins, Argo CD]
-  Observability tools: [Prometheus, Grafana, Datadog, Splunk, OpenTelemetry, Sentry]
+  CI/CD tools: [GitHub Actions, GitLab CI, Jenkins, Argo CD, CircleCI]
+  Observability tools: [Prometheus, Grafana, Datadog, Splunk, OpenTelemetry, Sentry, New Relic, Amazon CloudWatch]
   AI coding tools: [Cursor, GitHub Copilot, Claude Code, Codex]
   LLM APIs: [OpenAI API, Claude, Gemini, Amazon Bedrock, ChatGPT]
   Vector stores: [Vector databases, pgvector, Qdrant, ChromaDB]
