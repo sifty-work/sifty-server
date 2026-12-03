@@ -150,7 +150,7 @@ func TestAnAccountOverrideTurnsAFlagOnForThatAccountOnly(t *testing.T) {
 		t.Error("an override turned the flag on for a request without a session")
 	}
 	text, status := callAs(t, base, cookieOf(base), "GET", "/api/admin/flags", nil)
-	var states struct{ Flags []features.State }
+	var states struct{ Flags []features.FlagState }
 	json.NewDecoder(strings.NewReader(text)).Decode(&states)
 	if status != 200 || len(states.Flags) != 1 || !slices.Equal(states.Flags[0].Accounts, []int64{ids[0]}) || states.Flags[0].Global {
 		t.Errorf("GET /api/admin/flags = %d %s, want the one override and a closed global value", status, text)
@@ -178,7 +178,7 @@ func TestAFlagSetInTheConfigIsLockedAndCannotBeChanged(t *testing.T) {
 		t.Errorf("the refusal %q does not say the settings file holds the flag", msg)
 	}
 	text, status := callAs(t, base, cookieOf(base), "GET", "/api/admin/flags", nil)
-	var states struct{ Flags []features.State }
+	var states struct{ Flags []features.FlagState }
 	json.NewDecoder(strings.NewReader(text)).Decode(&states)
 	if status != 200 || len(states.Flags) != 1 || !states.Flags[0].Locked || !states.Flags[0].Global {
 		t.Errorf("GET /api/admin/flags = %d %s, want signup locked and on", status, text)

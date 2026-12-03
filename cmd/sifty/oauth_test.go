@@ -58,6 +58,11 @@ func newFakeProvider(t *testing.T, who map[string]map[string]any) *fakeProvider 
 
 func providerServer(t *testing.T, who map[string]map[string]any) (fake *fakeProvider, dir string, port int, stop func()) {
 	t.Helper()
+	return providerServerWith(t, who, "features:\n  signup: true\n")
+}
+
+func providerServerWith(t *testing.T, who map[string]map[string]any, settings string) (fake *fakeProvider, dir string, port int, stop func()) {
+	t.Helper()
 	fake = newFakeProvider(t, who)
 	dir = t.TempDir()
 	credDir := t.TempDir()
@@ -72,7 +77,7 @@ func providerServer(t *testing.T, who map[string]map[string]any) (fake *fakeProv
 		}
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
-	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte("features:\n  signup: true\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	port, stop = startServer(t, dir, true, "--site", testSite)
@@ -307,5 +312,40 @@ func TestLinkingAttachesTheIdentityOnlyToTheAccountTheStateWasStartedFor(t *test
 	}
 	if text, status := callAs(t, base, a, "DELETE", "/api/session/identities/google", nil); status != 204 || owner("sub-mine") != 0 {
 		t.Errorf("disconnecting with a password = %d %s, want 204 and the link removed", status, text)
+	}
+}
+
+func TestProviderSignInMakesNoNewAccountWhileSignUpIsClosed(t *testing.T) {
+	_, dir, port, stop := providerServerWith(t, map[string]map[string]any{
+		"known": {"sub": "sub-known", "email": "kim@example.com", "email_verified": true},
+		"fresh": {"sub": "sub-fresh", "email": "new.person@example.com", "email_verified": true},
+	}, "features:\n  signup: false\n")
+	defer stop()
+	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.Exec(`INSERT INTO account (login, password, created_at, role, state) VALUES ('login-known', '!', 'then', 'member', 'active')`)
+	d.Exec(`INSERT INTO account_identity (account, provider, subject, email, linked_at) VALUES ((SELECT id FROM account WHERE login = 'login-known'), 'google', 'sub-known', '', 'then')`)
+
+	signIn := func(code string) (string, *http.Cookie) {
+		start := oauthGet(t, port, testSite, "/api/oauth/google/start")
+		loc, err := start.Location()
+		if err != nil {
+			t.Fatalf("starting google: %v", err)
+		}
+		resp := oauthGet(t, port, testSite, "/api/oauth/google/callback?code="+code+"&state="+url.QueryEscape(loc.Query().Get("state")), cookieNamed(start, "sifty_oauth"))
+		return resp.Header.Get("Location"), cookieNamed(resp, sessionCookie)
+	}
+
+	to, session := signIn("fresh")
+	var made int
+	d.QueryRow(`SELECT count(*) FROM account WHERE login = 'new.person@example.com'`).Scan(&made)
+	if to != "/?signin=closed" || session != nil || made != 0 {
+		t.Errorf("an unknown identity while sign-up is closed = %s with session %v and %d accounts, want /?signin=closed, no session and no account", to, session != nil, made)
+	}
+	if to, session = signIn("known"); to != "/" || session == nil {
+		t.Errorf("a known identity while sign-up is closed = %s with session %v, want / with a session", to, session != nil)
 	}
 }

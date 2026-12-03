@@ -14,7 +14,7 @@ type flagsResp struct {
 }
 
 type flagStates struct {
-	Flags []features.State `json:"flags"`
+	Flags []features.FlagState `json:"flags"`
 }
 
 func registerFlags(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, flags *features.Flags) {
@@ -30,7 +30,7 @@ func registerFlags(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store
 		states, err := flags.States(r.Context())
 		return flagStates{states}, err
 	})
-	server.HandleAdmin(mux, "PATCH /api/admin/flags/{name}", logger, func(r *http.Request, change features.Change) (struct{}, error) {
+	server.HandleAdmin(mux, "PATCH /api/admin/flags/{name}", logger, func(r *http.Request, change features.FlagChange) (struct{}, error) {
 		return struct{}{}, flags.Set(r.Context(), r.PathValue("name"), change)
 	})
 }

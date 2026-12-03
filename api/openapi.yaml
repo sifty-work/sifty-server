@@ -878,6 +878,51 @@ components:
                 - requirementsText
                 - brokenMust
             type: object
+        FlagChange:
+            properties:
+                accounts:
+                    oneOf:
+                        - items:
+                            format: int64
+                            type: integer
+                          type: array
+                        - type: "null"
+                global:
+                    oneOf:
+                        - type: boolean
+                        - type: "null"
+            required:
+                - global
+                - accounts
+            type: object
+        FlagState:
+            properties:
+                accounts:
+                    items:
+                        format: int64
+                        type: integer
+                    type: array
+                default:
+                    type: boolean
+                description:
+                    type: string
+                expires:
+                    type: string
+                global:
+                    type: boolean
+                locked:
+                    type: boolean
+                name:
+                    type: string
+            required:
+                - name
+                - description
+                - expires
+                - default
+                - global
+                - accounts
+                - locked
+            type: object
         Hours:
             properties:
                 weekly:
@@ -2038,34 +2083,6 @@ components:
                 - interval
                 - max_age_months
             type: object
-        State:
-            properties:
-                accounts:
-                    items:
-                        format: int64
-                        type: integer
-                    type: array
-                default:
-                    type: boolean
-                description:
-                    type: string
-                expires:
-                    type: string
-                global:
-                    type: boolean
-                locked:
-                    type: boolean
-                name:
-                    type: string
-            required:
-                - name
-                - description
-                - expires
-                - default
-                - global
-                - accounts
-                - locked
-            type: object
         StatusExtra:
             properties:
                 attention:
@@ -2417,7 +2434,7 @@ components:
             properties:
                 flags:
                     items:
-                        $ref: '#/components/schemas/State'
+                        $ref: '#/components/schemas/FlagState'
                     type: array
             required:
                 - flags
@@ -3044,7 +3061,7 @@ paths:
                 content:
                     application/json:
                         schema:
-                            $ref: '#/components/schemas/Change'
+                            $ref: '#/components/schemas/FlagChange'
                 required: true
             responses:
                 4XX:

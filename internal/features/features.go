@@ -24,7 +24,7 @@ var Registry = []Flag{
 	{Name: SignUp, Description: "Open sign-up by e-mail and providers", Expires: "2027-03-31", Default: false, Public: true},
 }
 
-type State struct {
+type FlagState struct {
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
 	Expires     string  `json:"expires"`
@@ -34,7 +34,7 @@ type State struct {
 	Locked      bool    `json:"locked"`
 }
 
-type Change struct {
+type FlagChange struct {
 	Global   *bool    `json:"global"`
 	Accounts *[]int64 `json:"accounts"`
 }
@@ -140,7 +140,7 @@ func (f *Flags) For(ctx context.Context, account int64) (map[string]bool, error)
 	return out, nil
 }
 
-func (f *Flags) States(ctx context.Context) ([]State, error) {
+func (f *Flags) States(ctx context.Context) ([]FlagState, error) {
 	global, err := f.globals(ctx)
 	if err != nil {
 		return nil, err
@@ -150,9 +150,9 @@ func (f *Flags) States(ctx context.Context) ([]State, error) {
 		return nil, err
 	}
 	fixed := f.fixed()
-	out := []State{}
+	out := []FlagState{}
 	for _, flag := range Registry {
-		s := State{Name: flag.Name, Description: flag.Description, Expires: flag.Expires, Default: flag.Default, Global: flag.Default, Accounts: []int64{}}
+		s := FlagState{Name: flag.Name, Description: flag.Description, Expires: flag.Expires, Default: flag.Default, Global: flag.Default, Accounts: []int64{}}
 		if v, ok := global[flag.Name]; ok {
 			s.Global = v
 		}
@@ -168,7 +168,7 @@ func (f *Flags) States(ctx context.Context) ([]State, error) {
 	return out, nil
 }
 
-func (f *Flags) Set(ctx context.Context, name string, c Change) error {
+func (f *Flags) Set(ctx context.Context, name string, c FlagChange) error {
 	if _, ok := find(name); !ok {
 		return apperr.NotFound{Message: "There is no feature called " + name + "."}
 	}

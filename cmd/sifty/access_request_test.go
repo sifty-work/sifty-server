@@ -65,7 +65,7 @@ func newSignupServer(t *testing.T, sender *mockSender) (port int, d *db.DB) {
 	d = openTestDB(t)
 	flags := features.New(d, nil)
 	open := true
-	if err := flags.Set(context.Background(), features.SignUp, features.Change{Global: &open}); err != nil {
+	if err := flags.Set(context.Background(), features.SignUp, features.FlagChange{Global: &open}); err != nil {
 		t.Fatalf("open sign-up: %v", err)
 	}
 	return newSignupServerOn(t, d, sender, flags), d
