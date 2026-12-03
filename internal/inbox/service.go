@@ -621,6 +621,11 @@ type CompanyDecision struct {
 	Date     string `json:"date"`
 }
 
+type Warning struct {
+	Kind  string `json:"kind"`
+	Quote string `json:"quote"`
+}
+
 type VacancyView struct {
 	Row
 	AlsoOpen []CompanyRole     `json:"also_open"`
@@ -629,6 +634,7 @@ type VacancyView struct {
 	Original string            `json:"original"`
 	Status   string            `json:"status,omitempty"`
 	Actions  []Action          `json:"actions"`
+	Warnings []Warning         `json:"warnings,omitempty"`
 	Listing  ListingView       `json:"listing"`
 	Band     Band              `json:"band"`
 	Check    *CheckView        `json:"check"`
@@ -798,6 +804,11 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		lv.Empty = "A full description has not been retrieved. Open the original listing; missing text is not an empty job."
 	}
 
+	warnings, err := loadWarnings(ctx, database, vacancyID, listing.PlainText(html))
+	if err != nil {
+		return VacancyView{}, err
+	}
+
 	inputs, err := fitInputs(ctx, database, profileID, r)
 	if err != nil {
 		return VacancyView{}, err
@@ -860,6 +871,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		Original: vd.url,
 		Status:   statusText(stage, row.reason),
 		Actions:  actions,
+		Warnings: warnings,
 		Listing:  lv,
 		Band:     band,
 		Check:    cs.view(f.Open(), queue, t),

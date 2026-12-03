@@ -2275,6 +2275,10 @@ components:
                     type: boolean
                 unread:
                     type: boolean
+                warnings:
+                    items:
+                        $ref: '#/components/schemas/Warning'
+                    type: array
             required:
                 - id
                 - company
@@ -2350,6 +2354,16 @@ components:
                 - id
                 - email
                 - joinedAt
+            type: object
+        Warning:
+            properties:
+                kind:
+                    type: string
+                quote:
+                    type: string
+            required:
+                - kind
+                - quote
             type: object
         WorkAuthorization:
             properties:
