@@ -518,6 +518,8 @@ func titleCounts(ctx context.Context, database *db.DB, now time.Time, word strin
 	return out, err
 }
 
+const maxWarningQuote = 300
+
 func loadWarnings(ctx context.Context, database *db.DB, vacancyID int64, plain string) ([]Warning, error) {
 	rows, err := database.QueryContext(ctx,
 		`SELECT f.value, f.quote_start, f.quote_end FROM fact f JOIN vacancy v ON v.id=f.vacancy AND v.version=f.version
@@ -526,9 +528,9 @@ func loadWarnings(ctx context.Context, database *db.DB, vacancyID int64, plain s
 		return nil, fmt.Errorf("inbox: warnings: %w", err)
 	}
 	defer rows.Close()
-	var out []Warning
+	out := []Warning{}
 	for rows.Next() {
-		var kind string
+		var kind WarningKind
 		var start, end int
 		if err := rows.Scan(&kind, &start, &end); err != nil {
 			return nil, fmt.Errorf("inbox: warnings: scan: %w", err)
@@ -536,7 +538,11 @@ func loadWarnings(ctx context.Context, database *db.DB, vacancyID int64, plain s
 		if start < 0 || start >= end || end > len(plain) {
 			continue
 		}
-		out = append(out, Warning{Kind: kind, Quote: plain[start:end]})
+		quote := []rune(plain[start:end])
+		if len(quote) > maxWarningQuote {
+			quote = append(quote[:maxWarningQuote-1], '…')
+		}
+		out = append(out, Warning{Kind: kind, Quote: string(quote)})
 	}
 	return out, rows.Err()
 }

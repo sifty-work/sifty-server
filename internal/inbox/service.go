@@ -621,9 +621,11 @@ type CompanyDecision struct {
 	Date     string `json:"date"`
 }
 
+type WarningKind string
+
 type Warning struct {
-	Kind  string `json:"kind"`
-	Quote string `json:"quote"`
+	Kind  WarningKind `json:"kind"`
+	Quote string      `json:"quote"`
 }
 
 type VacancyView struct {
@@ -634,7 +636,7 @@ type VacancyView struct {
 	Original string            `json:"original"`
 	Status   string            `json:"status,omitempty"`
 	Actions  []Action          `json:"actions"`
-	Warnings []Warning         `json:"warnings,omitempty"`
+	Warnings []Warning         `json:"warnings"`
 	Listing  ListingView       `json:"listing"`
 	Band     Band              `json:"band"`
 	Check    *CheckView        `json:"check"`

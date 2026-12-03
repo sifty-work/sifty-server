@@ -2293,6 +2293,7 @@ components:
                 - sources
                 - original
                 - actions
+                - warnings
                 - listing
                 - band
                 - check
@@ -2358,6 +2359,10 @@ components:
         Warning:
             properties:
                 kind:
+                    enum:
+                        - scam
+                        - fee
+                        - complaint
                     type: string
                 quote:
                     type: string
