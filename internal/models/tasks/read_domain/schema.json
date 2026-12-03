@@ -13,6 +13,19 @@
         "required": ["domain", "quote"],
         "additionalProperties": false
       }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind":  {"type": "string", "enum": ["scam", "fee", "complaint"]},
+          "quote": {"type": "string"}
+        },
+        "required": ["kind", "quote"],
+        "additionalProperties": false
+      }
     }
   },
   "required": ["domains"],

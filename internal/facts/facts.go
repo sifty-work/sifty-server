@@ -20,6 +20,7 @@ const (
 	Relocation   Kind = "relocation"
 	Visa         Kind = "visa"
 	Domain       Kind = "domain"
+	Warning      Kind = "warning"
 	Analysed     Kind = "analysed"
 )
 
