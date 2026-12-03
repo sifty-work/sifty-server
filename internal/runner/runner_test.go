@@ -749,7 +749,7 @@ func TestFollowUpEnqueuedAfterSuccess(t *testing.T) {
 			r.Enqueue(runner.Spec{Kind: "first"})
 			defer startRunner(t, r)()
 
-			j := waitJobWhere(t, r, "first", func(j runner.Job) bool { return j.State != "queued" || j.Error != "" })
+			j := waitJobWhere(t, r, "first", func(j runner.Job) bool { return (j.State != "queued" && j.State != "running") || j.Error != "" })
 			if tc.wantFirstWait && (j.State != "queued" || !strings.HasPrefix(j.Error, "Attempt 1 of 3 failed")) {
 				t.Errorf("first job = %s %q, want queued with the attempt sentence", j.State, j.Error)
 			}
