@@ -30,4 +30,8 @@ A script that misses a key stops before it changes anything and names the key an
 - `bash scripts/release.sh notes <version>` prints the notes the next release would have, without changing anything.
 - After a release, `ssh <host> curl -fs http://127.0.0.1:<port>/api/version` shows the version that runs.
 
-Feature flags and a staging copy of the live data are described here by the changes that bring them.
+## Feature flags
+
+A feature the user can see ships behind a flag that is off by default. Each flag's default and expiry date are in the code. The value for everyone and the accounts it is also on for are kept in the database and changed in Settings › Administration › Features. A `features:` map in `sifty.yaml` on the server wins over both and locks the switch there.
+
+A staging copy of the live data is described here by the change that brings it.
