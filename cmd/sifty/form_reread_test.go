@@ -88,8 +88,14 @@ func TestAFormReadMoreThanADayAgoIsReadAgainOnOpeningAndKeepsAFilledFieldItLost(
 		f.aged(t)
 		f.application(t)
 	}
-	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ?, 'applied', '', '2026-01-02T00:00:00Z') ON CONFLICT DO UPDATE SET stage='applied'`, f.vacancy)
-	f.d.Exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 1, 'Me', 1)`, f.vacancy)
+	for _, q := range []string{
+		`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ?, 'applied', '', '2026-01-02T00:00:00Z') ON CONFLICT DO UPDATE SET stage='applied'`,
+		`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 1, 'Me', 1)`,
+	} {
+		if _, err := f.d.Exec(q, f.vacancy); err != nil {
+			t.Fatalf("seeding an earlier fill mark: %v", err)
+		}
+	}
 	f.aged(t)
 	if f.application(t); readings() != 4 {
 		t.Errorf("opening the application of a vacancy marked applied only by an earlier fill press queued no reading")
