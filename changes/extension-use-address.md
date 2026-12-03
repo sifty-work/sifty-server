@@ -1,0 +1,1 @@
+- The extension can take this Sifty's address in one click.

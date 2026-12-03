@@ -3,7 +3,16 @@ const input = document.getElementById('addresses');
 const status = document.getElementById('status');
 
 const show = async () => { input.value = (await siftyAddresses()).join('\n'); };
-show();
+
+const offered = siftyOrigin(new URLSearchParams(location.search).get('address'));
+
+show().then(async () => {
+  const list = await siftyAddresses();
+  if (offered && !list.includes(offered)) {
+    input.value = [offered, ...list].join('\n');
+    status.textContent = 'Press Save to use ' + offered + '.';
+  }
+});
 
 document.getElementById('save').addEventListener('click', async () => {
   const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);

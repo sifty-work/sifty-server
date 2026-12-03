@@ -190,7 +190,8 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
-  return { calls, send, fromPage, loaded, settle };
+  const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
+  return { calls, send, fromPage, loaded, settle, stored };
 };
 
 const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
@@ -203,6 +204,30 @@ test('a message from any page other than the configured Sifty address opens noth
     assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: origin && origin.startsWith('http://') ? 'address' : 'refused' }, String(origin));
   }
   assert.equal(w.calls.created.length, 0);
+});
+
+test('use-address from the Sifty site makes it the extension\'s address', async () => {
+  const local = 'http://localhost:5173';
+  const w = startWorker(local);
+  assert.deepEqual(await w.send({ kind: 'use-address' }, 'https://www.sifty.work'), { ok: true });
+  assert.deepEqual(await w.stored(), ['https://www.sifty.work', local]);
+});
+
+test('use-address from a local address only opens the options for the user to save', async () => {
+  const w = startWorker('https://www.sifty.work');
+  for (const origin of ['http://localhost:5173', 'http://127.0.0.1:7300']) {
+    assert.deepEqual(await w.send({ kind: 'use-address' }, origin), { error: 'confirm' }, origin);
+  }
+  assert.deepEqual(await w.stored(), ['https://www.sifty.work']);
+  assert.deepEqual(w.calls.created.map((c) => c.url.split('/').pop()), ['options.html?address=http%3A%2F%2Flocalhost%3A5173', 'options.html?address=http%3A%2F%2F127.0.0.1%3A7300']);
+});
+
+test('use-address from any other origin changes nothing', async () => {
+  const w = startWorker('http://localhost:5173');
+  for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'https://www.sifty.work.evil.example', 'http://www.sifty.work', 'https://localhost:5173', 'not an origin', undefined]) {
+    assert.deepEqual(await w.send({ kind: 'use-address' }, origin), { error: 'refused' }, String(origin));
+  }
+  assert.deepEqual(await w.stored(), ['http://localhost:5173']);
 });
 
 const loadAddresses = (stored) => {
