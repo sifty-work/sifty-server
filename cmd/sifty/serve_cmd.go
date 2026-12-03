@@ -153,7 +153,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	offline := flags.offline
 
 	dbPath := filepath.Join(dataDir, dbFileName)
-	database, err := db.Open(dbPath, db.Migrations)
+	database, err := db.OpenCurrent(dbPath, db.Migrations)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return err

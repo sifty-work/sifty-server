@@ -27,6 +27,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return cmdVersion(stdout)
 	case "serve":
 		return cmdServe(ctx, rest, stdout, stderr)
+	case "migrate":
+		return cmdMigrate(rest, stdout, stderr)
 	case "account":
 		return cmdAccount(ctx, rest, stdout, stderr)
 	case "config":
@@ -109,6 +111,7 @@ Commands:
   backup         Write the database, settings and documents to one archive
   config         Manage configuration
   gen-api        Generate api/openapi.yaml from the route registry
+  migrate        Update the database to this version (backs it up first)
   mail           Send a test mail (mail test <address>)
   version        Print the version
 
