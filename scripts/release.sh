@@ -61,7 +61,13 @@ package_store() {
   check_package "$zip" "$ver"
 }
 
-last_tag() { git tag --list 'v[0-9]*' --merged "${1:-HEAD}" | sort -V | grep -vx "${2:-}" | tail -n 1; }
+last_tag() { git tag --list 'v[0-9]*' --merged "${1:-HEAD}" | sort -V | { grep -vx "${2:-}" || true; } | tail -n 1; }
+fragments() {
+  local from reused
+  from=$(last_tag HEAD)
+  reused=$(git diff --diff-filter=MDR --name-only ${from:+"$from"} HEAD -- changes)
+  [ -z "$reused" ] || die "These files in changes/ existed at $from and were changed, renamed or removed; give each new entry a file of its own: $reused"
+}
 news() {
   local to=${1:-HEAD} from
   from=$(last_tag "$to" "${2:-}")
@@ -83,6 +89,7 @@ release() {
   [ -z "$(git status --porcelain)" ] || die "Release refused: the checkout has changes that are not committed."
   [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "Release refused: the checkout is not on the main branch."
   git fetch -q origin main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "Release refused: the checkout is not at origin/main; pull first."
+  fragments
   ! grep -q '^## Unreleased' CHANGELOG.md || die "Release refused: CHANGELOG.md has an Unreleased section; move its lines into files in changes/."
   ver=$(next_version)
   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/sifty || die "Release refused: the build for the server machine failed."
@@ -111,6 +118,7 @@ publish() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
+    fragments) fragments ;;
     notes) notes "${2:?usage: release.sh notes <version>}" ;;
     publish) load; cd "$repo"; finish "${2:?usage: release.sh publish <version>}" ;;
     *) release ;;

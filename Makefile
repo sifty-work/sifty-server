@@ -82,6 +82,8 @@ check: build
 	go test ./...
 	@echo "--- extension tests ---"
 	@if command -v node >/dev/null 2>&1; then node --test 'extension/*.test.js'; else echo "node is not installed; extension tests skipped"; fi
+	@echo "--- changes ---"
+	@bash scripts/release.sh fragments
 	@echo "--- openapi ---"
 	@tmp=$$(mktemp); \
 	 $(BINARY) gen-api --out "$$tmp"; \
