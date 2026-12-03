@@ -646,7 +646,7 @@ func TestDecision_AllowedMoves(t *testing.T) {
 		{"inbox", "shortlist", ""},
 		{"inbox", "dismissed", ""},
 		{"shortlist", "inbox", ""},
-		{"shortlist", "dismissed", "not a fit"},
+		{"shortlist", "dismissed", "closed"},
 		{"shortlist", "applied", ""},
 		{"applied", "shortlist", ""},
 		{"dismissed", "inbox", ""},
@@ -682,7 +682,7 @@ func TestDecision_Refusals(t *testing.T) {
 	}
 	check("stale from", http.StatusConflict, map[string]any{"profile": 1, "from": "shortlist", "to": "inbox"})
 	check("invalid pair", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "applied"})
-	check("reason on inbox→dismissed", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reason": "not a fit"})
+	check("reason on inbox→dismissed", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reason": "closed"})
 
 	decide(t, d, id, "shortlist", "")
 	check("unknown profile", http.StatusNotFound, map[string]any{"profile": 999, "from": "inbox", "to": "shortlist"})

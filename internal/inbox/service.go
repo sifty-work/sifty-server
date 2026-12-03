@@ -482,8 +482,10 @@ func validateMove(from, to, reason string, fill bool) error {
 	if reason != "" && !(from == "shortlist" && to == "dismissed") || fill && to != "applied" {
 		return inv
 	}
-	if len([]rune(reason)) > 200 {
-		return apperr.Invalid{Message: "Reason must be at most 200 characters."}
+	switch DismissReason(reason) {
+	case "", ReasonNotInterested, ReasonNotQualified, ReasonClosed:
+	default:
+		return apperr.Invalid{Message: "Reason must be one of: not_interested, not_qualified, closed."}
 	}
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
@@ -570,9 +572,12 @@ func emptyText(rowCount int, stage string, hasFilters, admin bool) string {
 	return "Inbox zero. Collect more jobs in Settings → Sources."
 }
 
+type DismissReason string
+
 type ReasonChoice struct {
-	Label  string `json:"label"`
-	Reason string `json:"reason"`
+	Label  string        `json:"label"`
+	Reason DismissReason `json:"reason,omitempty"`
+	To     Stage         `json:"to,omitempty"`
 }
 
 type Action struct {
@@ -664,6 +669,9 @@ func statusText(stage, reason string) string {
 	case stage != "dismissed":
 		return ""
 	case reason != "":
+		if label, ok := reasonLabels[DismissReason(reason)]; ok {
+			return "Dismissed — " + label
+		}
 		return "Dismissed — " + reason
 	}
 	return "Dismissed"
@@ -680,10 +688,25 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
+const (
+	ReasonNotInterested DismissReason = "not_interested"
+	ReasonNotQualified  DismissReason = "not_qualified"
+	ReasonClosed        DismissReason = "closed"
+	reasonNotSuitable   DismissReason = "not_suitable"
+)
+
+var reasonLabels = map[DismissReason]string{
+	ReasonNotInterested: "Not interested",
+	ReasonNotQualified:  "I don't qualify",
+	ReasonClosed:        "Closed or outdated",
+	reasonNotSuitable:   "Not suitable",
+}
+
 var dismissReasons = []ReasonChoice{
-	{Label: "Not suitable", Reason: "not suitable"},
-	{Label: "Vacancy is closed", Reason: "vacancy is closed"},
-	{Label: "Vacancy is stale", Reason: "vacancy is stale"},
+	{Label: reasonLabels[ReasonNotInterested], Reason: ReasonNotInterested},
+	{Label: reasonLabels[ReasonNotQualified], Reason: ReasonNotQualified},
+	{Label: reasonLabels[ReasonClosed], Reason: ReasonClosed},
+	{Label: "Already applied", To: StageApplied},
 }
 
 const notSelectable = "This role is no longer on the site, so it cannot be selected."

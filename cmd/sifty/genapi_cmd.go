@@ -20,6 +20,7 @@ var typeEnums = map[string][]string{
 	"Stage":         {"inbox", "shortlist", "applied", "dismissed"},
 	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
+	"DismissReason": {"not_interested", "not_qualified", "closed"},
 }
 
 func cmdGenAPI(args []string, stdout, stderr io.Writer) error {
