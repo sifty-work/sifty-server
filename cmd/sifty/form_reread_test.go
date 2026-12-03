@@ -83,16 +83,25 @@ func TestAFormReadMoreThanADayAgoIsReadAgainOnOpeningAndKeepsAFilledFieldItLost(
 	if story := f.field(t, "story"); view["state"] != "ready" || story["removed"] != true || fmt.Sprint(story["values"]) != "[My own words.]" || f.application(t) == nil || readings() != 3 {
 		t.Errorf("after the reading: %v, story %v, readings %d; want ready, the user's answer kept and marked removed, and no reading on the next opening", view["state"], story, readings())
 	}
-	decide := func(from string, fill bool) {
-		f.send(t, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", f.vacancy), map[string]any{"profile": 1, "from": from, "to": "applied", "fill": fill})
+	decide := func(from string) {
+		f.send(t, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", f.vacancy), map[string]any{"profile": 1, "from": from, "to": "applied"})
 		f.aged(t)
 		f.application(t)
 	}
-	if decide("shortlist", true); readings() != 4 {
-		t.Errorf("opening the application of a vacancy marked applied only by a fill press queued no reading")
+	for _, q := range []string{
+		`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ?, 'applied', '', '2026-01-02T00:00:00Z') ON CONFLICT DO UPDATE SET stage='applied'`,
+		`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 1, 'Me', 1)`,
+	} {
+		if _, err := f.d.Exec(q, f.vacancy); err != nil {
+			t.Fatalf("seeding an earlier fill mark: %v", err)
+		}
+	}
+	f.aged(t)
+	if f.application(t); readings() != 4 {
+		t.Errorf("opening the application of a vacancy marked applied only by an earlier fill press queued no reading")
 	}
 	f.settled(t)
-	if decide("applied", false); readings() != 4 {
+	if decide("applied"); readings() != 4 {
 		t.Errorf("opening the application of a vacancy applied to queued a reading")
 	}
 }

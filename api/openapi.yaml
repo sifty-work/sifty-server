@@ -467,8 +467,6 @@ components:
             type: object
         DecisionReq:
             properties:
-                fill:
-                    type: boolean
                 from:
                     enum:
                         - inbox
