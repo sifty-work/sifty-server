@@ -24,7 +24,7 @@ Filling names, e-mail addresses and links is not the point: the browser already 
 
 ```
 make build          # download the pinned web client, then go build
-make dev            # server on port 7300 (offline, with a fixture data folder)
+make dev            # migrate, then server on port 7300 (offline, with a fixture data folder)
 ```
 
 ## Releasing and rolling back

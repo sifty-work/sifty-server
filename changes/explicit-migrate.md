@@ -1,0 +1,1 @@
+- The server no longer updates its database by itself at start; a release runs sifty migrate, which backs it up first.

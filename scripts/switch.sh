@@ -61,18 +61,18 @@ restore() {
 }
 
 revert() {
-  local made
-  stop || die "$verb $ver failed: the new build did not answer and still holds the data folder. Nothing was restored and nothing was started: the database is untouched and the application is down."
+  local made why=${1:-the new build did not answer}
+  stop || die "$verb $ver failed: $why, and the new build still holds the data folder. Nothing was restored and nothing was started: the database is untouched and the application is down."
   made=$(new_backup)
   [ -z "$made" ] || restore "$made"
   run "rm -rf '$rel/$ver'"
   if [ -z "$prev" ]; then
     run "rm -f '$link'"
-    die "$verb $ver failed: the new build did not answer, and no previous build is known; start the application by hand."
+    die "$verb $ver failed: $why, and no previous build is known; start the application by hand."
   fi
   start "$prev"
-  wait_for answers "\"version\":\"$prev\"" || die "$verb $ver failed: the new build did not answer, and the previous build $prev does not answer either."
-  die "$verb $ver failed: the new build did not answer; the previous build $prev runs again."
+  wait_for answers "\"version\":\"$prev\"" || die "$verb $ver failed: $why, and the previous build $prev does not answer either."
+  die "$verb $ver failed: $why; the previous build $prev runs again."
 }
 
 switch() {
@@ -83,6 +83,7 @@ switch() {
   wait_idle
   before=$(snapshot)
   stop || { run "rm -rf '$rel/$ver'"; die "$verb stopped: the running application did not exit."; }
+  run "cd / && sudo -u sifty '$rel/$ver/sifty' migrate --data-dir '$data'" || revert "the new build could not update the database"
   start "$ver"
   wait_for answers "\"version\":\"$ver\",\"api\":\"$sha\"" || revert
   made=$(new_backup)

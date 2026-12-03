@@ -37,9 +37,19 @@ func init() {
 type DB struct {
 	*sql.DB
 	Version int
+	Applied []int
+	Backup  string
 }
 
 func Open(path string, migrations fs.FS) (*DB, error) {
+	return open(path, migrations, true)
+}
+
+func OpenCurrent(path string, migrations fs.FS) (*DB, error) {
+	return open(path, migrations, false)
+}
+
+func open(path string, migrations fs.FS, migrate bool) (*DB, error) {
 	all, err := listMigrations(migrations)
 	if err != nil {
 		return nil, fmt.Errorf("db: listing migrations: %w", err)
@@ -79,6 +89,12 @@ func Open(path string, migrations fs.FS) (*DB, error) {
 	}
 
 	isNew := version == 0 && dbIsEmpty(sqldb)
+	if !isNew && !migrate {
+		sqldb.Close()
+		dir := filepath.Dir(path)
+		return nil, fmt.Errorf("The database in %s needs updating: run \"sifty migrate --data-dir %s\".", dir, dir)
+	}
+	var backupPath string
 	if !isNew {
 		backupsDir := filepath.Join(filepath.Dir(path), "backups")
 		if err := os.MkdirAll(backupsDir, 0700); err != nil {
@@ -86,7 +102,7 @@ func Open(path string, migrations fs.FS) (*DB, error) {
 			return nil, fmt.Errorf("db: creating backups dir: %w", err)
 		}
 		ts := time.Now().UTC().Format("20060102T150405Z")
-		backupPath := filepath.Join(backupsDir,
+		backupPath = filepath.Join(backupsDir,
 			fmt.Sprintf("sifty-%s-v%d.db", ts, version))
 		if err := vacuumInto(sqldb, backupPath); err != nil {
 			sqldb.Close()
@@ -95,15 +111,19 @@ func Open(path string, migrations fs.FS) (*DB, error) {
 		PruneBackups(backupsDir, ".db", 5)
 	}
 
+	var applied []int
 	for _, m := range pending {
 		if err := runMigration(sqldb, m, migrations); err != nil {
 			sqldb.Close()
 			return nil, fmt.Errorf("db: migration %d: %w", m.version, err)
 		}
 		version = m.version
+		applied = append(applied, m.version)
 	}
 
-	return pooled(sqldb, version), nil
+	d := pooled(sqldb, version)
+	d.Applied, d.Backup = applied, backupPath
+	return d, nil
 }
 
 func (d *DB) IDs(ctx context.Context, query string, args ...any) ([]int64, error) {

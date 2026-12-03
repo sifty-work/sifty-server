@@ -73,6 +73,7 @@ staging() {
   run "cd / && sudo -u sifty '$dir/current/sifty' backup --data-dir '$dir/data' --out '$data/live.tar.gz' >/dev/null" || { wipe; die "The backup of the live data failed; the staging stand stays stopped and empty."; }
   run "cd / && sudo -u sifty tar -xzf '$data/live.tar.gz' -C '$data' && sudo -u sifty rm -f '$data/live.tar.gz'" || { wipe; die "Unpacking the backup failed; the staging stand stays stopped and empty."; }
   echo "Copied the live data into $data."
+  run "cd / && sudo -u sifty '$stage/sifty' migrate --data-dir '$data'" || { wipe; die "Updating the staging copy of the data failed; the staging stand stays stopped and empty."; }
   run "sudo systemctl start sifty-staging"
   wait_for answers "\"version\":\"$ver\"" || { run "sudo systemctl stop sifty-staging"; die "$ver did not answer on port $port; the staging stand is stopped and its copy of the data removed. See journalctl -u sifty-staging on $host."; }
   echo "Staging $ver runs on $host:$port. It stops by itself after 24 hours, and stopping removes its copy of the data."

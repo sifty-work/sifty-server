@@ -42,7 +42,7 @@ func cmdAccount(ctx context.Context, args []string, stdout, stderr io.Writer) (e
 	if err != nil {
 		return err
 	}
-	database, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	database, err := db.OpenCurrent(filepath.Join(dir, dbFileName), db.Migrations)
 	if err != nil {
 		return err
 	}
