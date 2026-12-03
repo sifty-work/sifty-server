@@ -67,13 +67,13 @@ Before a branch is merged, every behaviour in this list that the change touches 
 
 - At the start of a session, read `.work/handoff.md`, `.work/backlog.md`, the end of `.work/journal.md` and the output of `git worktree list`, then continue the work in progress as `docs/PROCESS.md` says, which also governs the leads, cards, acceptance, merge and cancellation, releases, rollbacks, incidents, the weekly review, and what the owner is told and asked.
 - Get the owner's approval before starting a card that changes described behaviour. Approve budget room only with the skeleton of an epic or stage, by what its spec needs, its entry in `docs/budget-log.md` coming with that branch; do not merge a change over a budget. Decide alone, without asking the owner: merging a card its lead accepted by its Checks and the acceptance steps, releasing work the owner cannot see when `make check` passes, and taking the next card from the current epic until it is empty. Release anything the owner sees only on the owner's word for that release. Keep each open question to the owner as a block in `.work/questions.md`.
-- Merge in the main checkout with `git merge --squash <name>` and one commit, only while the branch contains the current main, and write no tracked file yourself apart from what `make release` commits: every other change comes from a lead's branch. In this repository, push only main and release tags.
+- Merge a card only through its pull request with `gh pr merge --squash --delete-branch`, only while the branch contains the current main and its checks pass, and write no tracked file yourself apart from what `make release` commits: every other change comes from a lead's branch. Push nothing to main yourself except the release commit and tag.
 - Change the process only through a card the owner approved, and keep its total number of lines the same or smaller unless the owner decides otherwise. A new protective rule needs a failure that repeated and must name what it replaces.
 
 ## Lead
 
 - Write each card of your area in `.work/cards/<name>.md` with the sections named in `docs/PROCESS.md` and no other section. Name it by a short descriptive name, never by a number. Write no time estimates. Send a card that changes described behaviour, and every question for the owner, to the coordinator.
-- Create a card's working copy with `git worktree add .worktrees/<name> -b <name> main`, start its executor and reviewers, accept the branch as `docs/PROCESS.md` says, and hand the coordinator its commit. Do not merge into main, push, tag or release.
+- Create a card's working copy with `git worktree add .worktrees/<name> -b <name> main`, start its executor and reviewers, accept the branch as `docs/PROCESS.md` says, push it, open one pull request for the card titled by the card, and hand it to the coordinator. Do not merge into main, tag or release.
 
 ## Reviewers
 
