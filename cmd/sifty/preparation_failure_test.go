@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/sifty-works/sifty-server/internal/fetch"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -63,5 +64,25 @@ func TestAFailedRecheckKeepsThePreparedAnswers(t *testing.T) {
 	}
 	if vals, _ := f.field(t, "story")["values"].([]any); len(vals) != 1 {
 		t.Errorf("story after a failed re-check = %v, want the prepared answer kept", f.field(t, "story"))
+	}
+}
+
+func TestAReCheckThatCannotReachTheSiteOfflineSaysWhy(t *testing.T) {
+	m := &failingAfter{inner: &drafting{team: "Platform"}}
+	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
+	f.site.answer(200, ashbyForm)
+	f.shortlist(t)
+	if view := f.settled(t); view["state"] != "ready" {
+		t.Fatalf("first preparation = %v, want ready", view)
+	}
+	f.site.mu.Lock()
+	f.site.err = fetch.ErrOffline
+	f.site.mu.Unlock()
+	f.aged(t)
+	f.application(t)
+	view := f.settled(t)
+	text, _ := view["text"].(string)
+	if view["state"] != "unchecked" || text != "Could not check the form for changes: This server runs offline (offline mode), so it cannot open the employer's page." {
+		t.Errorf("view = %v %q, want the prepared form kept with the offline reason", view["state"], text)
 	}
 }
