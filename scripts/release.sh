@@ -61,7 +61,12 @@ package_store() {
   check_package "$zip" "$ver"
 }
 
-news() { git log --diff-filter=A --format= --name-only HEAD -- changes | awk 'NF && !s[$0]++' | while read -r f; do git show "HEAD:$f" 2>/dev/null && echo || true; done; }
+last_tag() { git tag --list 'v[0-9]*' --merged "${1:-HEAD}" | sort -V | grep -vx "${2:-}" | tail -n 1; }
+news() {
+  local to=${1:-HEAD} from
+  from=$(last_tag "$to" "${2:-}")
+  git diff --diff-filter=A --name-only ${from:+"$from"} "$to" -- changes | while read -r f; do git show "$to:$f" 2>/dev/null; done
+}
 features() { news | grep -c '^- New: ' || true; }
 
 next_version() {
@@ -77,6 +82,7 @@ release() {
   cd "$repo"
   [ -z "$(git status --porcelain)" ] || die "Release refused: the checkout has changes that are not committed."
   [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "Release refused: the checkout is not on the main branch."
+  git fetch -q origin main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "Release refused: the checkout is not at origin/main; pull first."
   ! grep -q '^## Unreleased' CHANGELOG.md || die "Release refused: CHANGELOG.md has an Unreleased section; move its lines into files in changes/."
   ver=$(next_version)
   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/sifty || die "Release refused: the build for the server machine failed."
@@ -95,19 +101,17 @@ finish() {
   mkdir -p "$ext" && rsync -a --delete "$rel/$1/extension/" "$ext/" || die "Release $1 is deployed, but $ext was not refreshed; copy $rel/$1/extension into it."
 }
 
+notes() { news "v$1" "v$1" | grep . || echo 'No notable changes'; }
+
 publish() {
-  if ! git grep -q -e "^## $1\$" HEAD -- CHANGELOG.md; then
-    B="## $1"$'\n\n'"$(news | grep . || echo 'No notable changes')"$'\n' && export B
-    git show HEAD:CHANGELOG.md | awk '!d && /^## /{print ENVIRON["B"]; d=1} {print}' > CHANGELOG.md
-    git rm -rq --ignore-unmatch changes
-    git add CHANGELOG.md && git commit -qm "chore(release): $1"
-  fi
   git rev-parse -q --verify "refs/tags/v$1" >/dev/null || git tag "v$1"
-  git push -q origin main "v$1"
+  git push -q origin "v$1"
+  gh release view "v$1" >/dev/null 2>&1 || gh release create "v$1" --title "$1" --notes "$(notes "$1")" >/dev/null
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
+    notes) notes "${2:?usage: release.sh notes <version>}" ;;
     publish) load; cd "$repo"; finish "${2:?usage: release.sh publish <version>}" ;;
     *) release ;;
   esac
