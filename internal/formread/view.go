@@ -8,6 +8,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
+const Recheck = `"recheck"`
+
 type ApplicationView struct {
 	State  string  `json:"state"`
 	Text   string  `json:"text"`
@@ -29,6 +31,10 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 	if job == "" && searching {
 		job = "running"
 	}
+	params, err := runner.LatestParams(ctx, database, Kind, JobSubject(account, vacancy))
+	if err != nil {
+		return ApplicationView{}, err
+	}
 	v := ApplicationView{System: stored.System, Fields: []Field{}}
 	if stored.State == StateRead {
 		v.Fields = stored.Fields
@@ -41,6 +47,8 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 		v.State, v.Text = "checking", "Checking the form for changes…"
 	case job == "queued" || job == "running":
 		v.State, v.Text = "reading", "Reading the application form…"
+	case job == "failed" && params == Recheck && stored.FromSite():
+		v.State, v.Text, v.Action = "unchecked", "Could not check the form for changes: "+failure, "Retry preparation"
 	case job == "failed" || job == "interrupted":
 		v.State, v.Text, v.Action = "failed", cmp.Or(failure, "Reading the form was interrupted."), "Retry preparation"
 	case stored.FromSite() && stored.Reason != "":

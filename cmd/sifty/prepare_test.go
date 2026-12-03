@@ -33,6 +33,7 @@ type formSite struct {
 	paged  int
 	hold   chan struct{}
 	asked  chan struct{}
+	err    error
 }
 
 func (s *formSite) holdData() (release func(), asked <-chan struct{}) {
@@ -65,6 +66,9 @@ func (s *formSite) Get(ctx context.Context, url string, _ fetch.Opt) (fetch.Resp
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.err != nil {
+		return fetch.Response{}, s.err
+	}
 	if url == s.page && s.paged == 403 {
 		return fetch.Response{}, fetch.ErrBlocked
 	}

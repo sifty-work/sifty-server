@@ -57,6 +57,8 @@ func (u unreadableAnswer) Unwrap() error { return u.error }
 
 func (unreadableAnswer) Final() bool { return true }
 
+func (unreadableAnswer) Sentence() string { return "The model's answer could not be read." }
+
 func mustLoadTasks() map[string]Task {
 	loaded, err := loadTasks(taskFiles)
 	if err != nil {

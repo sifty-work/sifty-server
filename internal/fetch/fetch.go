@@ -28,14 +28,22 @@ type Response struct {
 }
 
 var (
-	ErrBlocked      = errors.New("blocked by site")
-	ErrStillBlocked = fmt.Errorf("%w: domain already blocked", ErrBlocked)
-	ErrNotFound     = errors.New("not found")
-	ErrTransient    = errors.New("transient error")
-	ErrTimeout      = fmt.Errorf("%w: request timed out", ErrTransient)
-	ErrRefused      = errors.New("refused: private or disallowed address")
-	ErrOffline      = errors.New("offline")
+	ErrBlocked            = errors.New("blocked by site")
+	ErrStillBlocked       = fmt.Errorf("%w: domain already blocked", ErrBlocked)
+	ErrNotFound           = errors.New("not found")
+	ErrTransient          = errors.New("transient error")
+	ErrTimeout            = fmt.Errorf("%w: request timed out", ErrTransient)
+	ErrRefused            = errors.New("refused: private or disallowed address")
+	ErrOffline      error = offline{}
 )
+
+type offline struct{}
+
+func (offline) Error() string { return "offline" }
+
+func (offline) Sentence() string {
+	return "This server runs offline (offline mode), so it cannot open the employer's page."
+}
 
 func wrapErr(sentinel error, format string, args ...any) error {
 	return fmt.Errorf("%w: %s", sentinel, fmt.Sprintf(format, args...))
