@@ -291,6 +291,10 @@ func staticHandler(fsys fs.FS) http.Handler {
 			return
 		}
 
+		if strings.HasPrefix(path, "assets/") {
+			http.NotFound(w, r)
+			return
+		}
 		idx, err := fsys.Open("index.html")
 		if err != nil {
 			http.Error(w, "The frontend was not built. Run make build.", http.StatusOK)

@@ -280,6 +280,25 @@ func TestTheClientPageIsRevalidatedAndHashedAssetsAreCachedForAYear(t *testing.T
 	}
 }
 
+func TestAMissingAssetIsNotFoundRatherThanThePage(t *testing.T) {
+	static := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte(`<html>app</html>`)}}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/assets/index-old1.js", nil)
+	req.Host = "127.0.0.1:9999"
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 404 || strings.Contains(string(body), "<html>") {
+		t.Errorf("a missing asset = %d %q, want 404 without the page", resp.StatusCode, body)
+	}
+}
+
 func TestErrorTypesMapToCorrectStatusCodes(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
