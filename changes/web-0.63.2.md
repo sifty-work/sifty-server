@@ -1,0 +1,2 @@
+- The sign-in page shows the waitlist message as a notice, not an error.
+- Web client 0.63.2.
