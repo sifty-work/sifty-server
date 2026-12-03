@@ -23,6 +23,7 @@ These are the rules for every coding agent working in this repository. `docs/ARC
 - Follow the design rules in `docs/ARCHITECTURE.md` and the layer rules in `make check`. Remove the code, tables, settings and text that a change replaces, in the same change.
 - Do not add a package, table, dependency, configuration key or kind of background work that the card does not name.
 - When a change alters what the user sees, change its behaviour document in the same change.
+- A new feature the user can see ships behind a flag in the registry, off by default, with an expiry date; remove the flag and its branches before that date.
 
 ## Tests
 
