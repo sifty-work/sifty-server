@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`.
+Notable changes of Sifty, newest first. Versions follow `MAJOR.MINOR.PATCH`. From 0.44.2 on, the notes of each release are on its GitHub release, made from its tag; this file keeps the earlier ones.
 
 ## 0.44.1
 
