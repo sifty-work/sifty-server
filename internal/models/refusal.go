@@ -37,7 +37,7 @@ func (r *refusal) words(work, item string) string {
 var (
 	ErrOffline = &refusal{
 		text:  "model calls are not available in offline mode",
-		say:   "Model calls are unavailable in offline mode. Open Settings.",
+		say:   "Models are off on this server (offline mode).",
 		final: true,
 	}
 	ErrBulkOnPaid = &refusal{
