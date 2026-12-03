@@ -18,16 +18,15 @@ const (
 )
 
 type Account struct {
-	ID          int64  `json:"id"`
-	Login       string `json:"login"`
-	Email       string `json:"email"`
-	Admin       bool   `json:"admin"`
-	Disabled    bool   `json:"disabled"`
-	Models      bool   `json:"models"`
-	CreatedAt   string `json:"createdAt"`
-	LastSignIn  string `json:"lastSignIn"`
-	You         bool   `json:"you"`
-	RequestedAt string `json:"requestedAt,omitempty"`
+	ID         int64  `json:"id"`
+	Login      string `json:"login"`
+	Email      string `json:"email"`
+	Admin      bool   `json:"admin"`
+	Disabled   bool   `json:"disabled"`
+	Models     bool   `json:"models"`
+	CreatedAt  string `json:"createdAt"`
+	LastSignIn string `json:"lastSignIn"`
+	You        bool   `json:"you"`
 }
 
 type Change struct {
@@ -35,8 +34,8 @@ type Change struct {
 	Models   *bool `json:"models"`
 }
 
-func (s *Store) List(ctx context.Context, pending bool, you int64) ([]Account, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, login, email, role = 'administrator', state = 'disabled', models, created_at, last_sign_in, requested_at FROM account WHERE (state = 'pending') = ? ORDER BY requested_at, id`, pending)
+func (s *Store) List(ctx context.Context, you int64) ([]Account, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, login, email, role = 'administrator', state = 'disabled', models, created_at, last_sign_in FROM account ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +43,7 @@ func (s *Store) List(ctx context.Context, pending bool, you int64) ([]Account, e
 	out := []Account{}
 	for rows.Next() {
 		var a Account
-		if err = rows.Scan(&a.ID, &a.Login, &a.Email, &a.Admin, &a.Disabled, &a.Models, &a.CreatedAt, &a.LastSignIn, &a.RequestedAt); err != nil {
+		if err = rows.Scan(&a.ID, &a.Login, &a.Email, &a.Admin, &a.Disabled, &a.Models, &a.CreatedAt, &a.LastSignIn); err != nil {
 			return nil, err
 		}
 		a.You = a.ID == you
@@ -66,21 +65,11 @@ func missing(id int64) apperr.NotFound {
 	return apperr.NotFound{Message: "No account has id " + strconv.FormatInt(id, 10) + "."}
 }
 
-func (s *Store) Approve(ctx context.Context, id int64, models bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE account SET state = 'active', models = ? WHERE id = ? AND state = 'pending'`, models, id)
-	return changed(res, err, missing(id))
-}
-
-func (s *Store) Decline(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM account WHERE id = ? AND state = 'pending'`, id)
-	return changed(res, err, missing(id))
-}
-
 func (s *Store) Update(ctx context.Context, actor, id int64, c Change) error {
 	if c.Disabled != nil && *c.Disabled && id == actor {
 		return apperr.Conflict{Message: ownText}
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE account SET state = CASE WHEN ?1 IS NULL THEN state WHEN ?1 THEN 'disabled' ELSE 'active' END, models = COALESCE(?2, models) WHERE id = ?3 AND state != 'pending'`, c.Disabled, c.Models, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE account SET state = CASE WHEN ?1 IS NULL THEN state WHEN ?1 THEN 'disabled' ELSE 'active' END, models = COALESCE(?2, models) WHERE id = ?3`, c.Disabled, c.Models, id)
 	if err = changed(res, err, missing(id)); err == nil && c.Disabled != nil && *c.Disabled {
 		_, err = s.db.ExecContext(ctx, `DELETE FROM session WHERE account_id = ?`, id)
 	}
@@ -97,7 +86,7 @@ func (s *Store) ResetPassword(ctx context.Context, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE account SET password = ?, temporary = 1 WHERE id = ? AND state != 'pending'`, hash, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE account SET password = ?, temporary = 1 WHERE id = ?`, hash, id)
 	return string(password), changed(res, err, missing(id))
 }
 
@@ -126,7 +115,7 @@ func (s *Store) Delete(ctx context.Context, actor, id int64, remove func(id int6
 	}
 	defer tx.Rollback()
 	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM account WHERE id = ? AND state != 'pending')`, id).Scan(&exists); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM account WHERE id = ?)`, id).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {

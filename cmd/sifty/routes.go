@@ -18,6 +18,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/locate"
+	"github.com/sifty-works/sifty-server/internal/mail"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -72,6 +73,7 @@ func registerAllRoutes(
 	search *websearch.Client,
 	accounts *auth.Store,
 	site string,
+	sender mail.Sender,
 ) {
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
@@ -154,7 +156,7 @@ func registerAllRoutes(
 	})
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
-	registerSession(mux, logger, accounts, site)
+	registerSession(mux, logger, accounts, site, sender)
 	registerOAuth(mux, logger, accounts, site)
 	registerAdmin(mux, logger, accounts, filesDir)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)

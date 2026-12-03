@@ -8,6 +8,10 @@ type NotFound struct{ Message string }
 
 func (e NotFound) Error() string { return e.Message }
 
+type Gone struct{ Message string }
+
+func (e Gone) Error() string { return e.Message }
+
 type Conflict struct{ Message string }
 
 func (e Conflict) Error() string { return e.Message }
@@ -37,3 +41,14 @@ func (e Forbidden) Error() string { return e.Message }
 func (e Forbidden) Sentence() string { return e.Message }
 
 func (e Forbidden) Final() bool { return true }
+
+type ServiceUnavailable struct{ Message string }
+
+func (e ServiceUnavailable) Error() string { return e.Message }
+
+type BadGateway struct {
+	Message string
+	Err     error
+}
+
+func (e BadGateway) Error() string { return e.Message }

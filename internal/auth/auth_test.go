@@ -23,11 +23,11 @@ func TestSessionEndsThirtyDaysAfterItsLastUse(t *testing.T) {
 	if _, err := store.Add(ctx, "ada", "correct horse battery"); err != nil {
 		t.Fatal(err)
 	}
-	used, err := store.SignIn(ctx, "ada", "correct horse battery", "10.0.0.1")
+	used, _, err := store.SignIn(ctx, "ada", "correct horse battery", "10.0.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	idle, err := store.SignIn(ctx, "ada", "correct horse battery", "10.0.0.1")
+	idle, _, err := store.SignIn(ctx, "ada", "correct horse battery", "10.0.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}

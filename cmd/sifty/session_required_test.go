@@ -37,7 +37,7 @@ func TestEveryAPIRouteRefusesARequestWithoutASession(t *testing.T) {
 		path := routeParam.ReplaceAllString(pattern, "1")
 		switch {
 		case strings.HasPrefix(path, "/api/session"):
-		case route.Pattern == "GET /api/access/challenge" || route.Pattern == "POST /api/access-requests" || route.Pattern == "POST /api/waitlist":
+		case route.Pattern == "GET /api/access/challenge" || route.Pattern == "POST /api/access-requests" || route.Pattern == "POST /api/access-requests/confirm" || route.Pattern == "POST /api/waitlist":
 			if status, body := send(method, path); status == 401 {
 				t.Errorf("%s without a session = %d %s, want an answer", route.Pattern, status, body)
 			}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -48,56 +47,41 @@ func signInAs(t *testing.T, base, login, password string) (*http.Cookie, int, st
 	return nil, resp.StatusCode, text
 }
 
-func makeMember(t *testing.T, base string, clock *testClock, admin *http.Cookie, login string, models bool) (int64, *http.Cookie) {
+func makeMember(t *testing.T, base, dir, login string, withModels bool) (int64, *http.Cookie) {
 	t.Helper()
-	text, _ := callAs(t, base, nil, "GET", "/api/access/challenge", nil)
-	var issued struct{ Challenge string }
-	json.Unmarshal([]byte(text), &issued)
-	nonce := 0
-	for sum := sha256.Sum256([]byte(issued.Challenge + ":0")); sum[0] != 0; sum = sha256.Sum256([]byte(issued.Challenge + ":" + strconv.Itoa(nonce))) {
-		nonce++
+	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	if err != nil {
+		t.Fatalf("open db for makeMember: %v", err)
 	}
-	clock.Advance(4 * time.Second)
-	body := map[string]any{"login": login, "password": testPassword, "email": login + "@example.com", "website": "", "challenge": issued.Challenge, "nonce": strconv.Itoa(nonce)}
-	if text, status := callAs(t, base, nil, "POST", "/api/access-requests", body); status != 204 {
-		t.Fatalf("the request of %s = %d %s, want 204", login, status, text)
+	defer d.Close()
+	id, err := auth.New(d, time.Now).Add(context.Background(), login, testPassword)
+	if err != nil {
+		t.Fatalf("add %s: %v", login, err)
 	}
-	text, _ = callAs(t, base, admin, "GET", "/api/admin/requests", nil)
-	var list struct {
-		Accounts []struct {
-			ID    int64
-			Login string
-		}
+	modelVal := 0
+	if withModels {
+		modelVal = 1
 	}
-	json.Unmarshal([]byte(text), &list)
-	waiting := list.Accounts
-	at := slices.IndexFunc(waiting, func(w struct {
-		ID    int64
-		Login string
-	}) bool {
-		return w.Login == login
-	})
-	if at < 0 {
-		t.Fatalf("the request of %s is not in %s", login, text)
+	if _, err := d.Exec(`UPDATE account SET role = 'member', state = 'active', email = ?, models = ? WHERE id = ?`, login+"@example.com", modelVal, id); err != nil {
+		t.Fatalf("update %s: %v", login, err)
 	}
-	if text, status := callAs(t, base, admin, "POST", fmt.Sprintf("/api/admin/requests/%d/approve", waiting[at].ID), map[string]any{"models": models}); status != 204 {
-		t.Fatalf("approving %s = %d %s, want 204", login, status, text)
+	if _, err := d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Default"}')`, id); err != nil {
+		t.Fatalf("insert profile for %s: %v", login, err)
 	}
 	cookie, status, text := signInAs(t, base, login, testPassword)
 	if status != 200 {
-		t.Fatalf("%s signing in after approval = %d %s, want 200", login, status, text)
+		t.Fatalf("%s signing in after creation = %d %s, want 200", login, status, text)
 	}
-	return waiting[at].ID, cookie
+	return id, cookie
 }
 
 func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
-	clock := clockedServe(t)
 	dir := t.TempDir()
 	port, cancel := startServer(t, dir, true)
 	defer cancel()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	admin := cookieOf(base)
-	_, member := makeMember(t, base, clock, admin, "mallory", false)
+	_, member := makeMember(t, base, dir, "mallory", false)
 	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +133,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 			t.Errorf("%s by a member = %d %s, want 403", route.Pattern, status, text)
 		}
 	}
-	if guarded < 25 {
+	if guarded < 22 {
 		t.Errorf("only %d routes of the settings sections were found", guarded)
 	}
 	for _, path := range []string{"/api/sources", "/api/reference", "/api/facts/sources", "/api/exclusions", "/api/work", "/api/status"} {
@@ -173,12 +157,12 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 }
 
 func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsOnlyThisSession(t *testing.T) {
-	clock := clockedServe(t)
-	port, cancel := startServer(t, t.TempDir(), true)
+	dir := t.TempDir()
+	port, cancel := startServer(t, dir, true)
 	defer cancel()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	admin := cookieOf(base)
-	id, earlier := makeMember(t, base, clock, admin, "tempest", true)
+	id, earlier := makeMember(t, base, dir, "tempest", true)
 	text, status := callAs(t, base, admin, "POST", fmt.Sprintf("/api/admin/accounts/%d/reset-password", id), map[string]any{})
 	var reset struct{ Password string }
 	json.Unmarshal([]byte(text), &reset)
@@ -236,13 +220,12 @@ func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsOnlyThisSession(
 }
 
 func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testing.T) {
-	clock := clockedServe(t)
 	dir := t.TempDir()
 	port, cancel := startServer(t, dir, true)
 	defer cancel()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	admin := cookieOf(base)
-	id, member := makeMember(t, base, clock, admin, "doomed", true)
+	id, member := makeMember(t, base, dir, "doomed", true)
 	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
 	if err != nil {
 		t.Fatal(err)
@@ -313,14 +296,6 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 		t.Errorf("the member's rows after disabling and enabling = %q, want them kept", got)
 	}
 
-	for _, route := range []string{"decline", "approve"} {
-		if text, status := callAs(t, base, admin, "POST", fmt.Sprintf("/api/admin/requests/%d/%s", id, route), map[string]any{"models": true}); status != 404 {
-			t.Errorf("%s of an account that is not pending = %d %s, want 404", route, status, text)
-		}
-	}
-	if one(`SELECT state FROM account WHERE id=?`, id) != "active" {
-		t.Errorf("the active account after decline and approve of its id: %q, want it intact", one(`SELECT state FROM account WHERE id=?`, id))
-	}
 	if _, status := callAs(t, base, admin, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", adminID), map[string]any{"disabled": true}); status != 409 {
 		t.Errorf("an administrator disabling itself = %d, want 409", status)
 	}
@@ -371,7 +346,7 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	doc, _ := res.LastInsertId()
 	f.d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, id)
 	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, profile, f.vacancy)
-	token, _ := accounts.SignIn(t.Context(), "grace", testPassword, "127.0.0.1")
+	token, _, _ := accounts.SignIn(t.Context(), "grace", testPassword, "127.0.0.1")
 	grace, admin := &http.Cookie{Name: sessionCookie, Value: token}, cookieOf(f.base)
 	jobs := func(kind string) int {
 		var n int

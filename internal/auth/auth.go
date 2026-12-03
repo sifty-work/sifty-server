@@ -28,7 +28,6 @@ const (
 	sessionLife   = 30 * 24 * time.Hour
 	maxWait       = 5 * time.Minute
 	wrongText     = "Wrong login or password"
-	pendingText   = "Your request is waiting for approval."
 	noAccountText = "No account yet. Make one on the machine that holds the data: sifty account add <login>"
 	unknownHash   = "pbkdf2-sha256$600000$c2lmdHktdW5rbm93bg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
@@ -129,43 +128,54 @@ func (s *Store) refusal(ctx context.Context, text string) error {
 	return apperr.Unauthorized{Message: text}
 }
 
-func (s *Store) SignIn(ctx context.Context, login, password, address string) (string, error) {
-	now, keys := s.now(), []string{"login:" + login, "address:" + address}
-	if wait := s.wait(keys, now); wait > 0 {
-		return "", tooMany(wait)
+func (s *Store) SignIn(ctx context.Context, login, password, address string) (string, string, error) {
+	lower := strings.ToLower(login)
+	noAccountKeys := []string{"login:" + lower, "address:" + address}
+	now := s.now()
+	if wait := s.wait(noAccountKeys, now); wait > 0 {
+		return "", "", tooMany(wait)
 	}
 	var id int64
-	var stored, state string
-	err := s.db.QueryRowContext(ctx, `SELECT id, password, state FROM account WHERE login = ?`, login).Scan(&id, &stored, &state)
+	var stored, state, actualLogin string
+	err := s.db.QueryRowContext(ctx, `SELECT id, password, state, login FROM account WHERE login = ? COLLATE NOCASE`, login).Scan(&id, &stored, &state, &actualLogin)
 	if errors.Is(err, sql.ErrNoRows) {
-		stored = unknownHash
+		err = s.db.QueryRowContext(ctx, `SELECT id, password, state, login FROM account WHERE email = ? COLLATE NOCASE AND password != ? AND (SELECT count(*) FROM account WHERE email = ? COLLATE NOCASE AND password != ?) = 1`, login, noPassword, login, noPassword).Scan(&id, &stored, &state, &actualLogin)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		stored, id = unknownHash, 0
 	} else if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if stored == noPassword {
 		stored, id = unknownHash, 0
 	}
-	correct := checkPassword(stored, password) && id != 0
-	if correct && state == "pending" {
-		return "", apperr.Unauthorized{Message: pendingText}
+	keys := noAccountKeys
+	if id != 0 {
+		keys = []string{"account:" + strconv.FormatInt(id, 10), "address:" + address}
+		if wait := s.wait(keys, now); wait > 0 {
+			return "", "", tooMany(wait)
+		}
 	}
-	if correct && state == "active" {
+	if checkPassword(stored, password) && id != 0 && state == "active" {
 		s.mu.Lock()
 		for _, k := range keys {
 			delete(s.failed, k)
 		}
 		s.mu.Unlock()
-		return s.open(ctx, id, now)
+		token, err := openSession(ctx, s.db, id, now)
+		return token, actualLogin, err
 	}
 	s.fail(keys, now)
-	return "", s.refusal(ctx, wrongText)
+	return "", "", s.refusal(ctx, wrongText)
 }
 
-func (s *Store) open(ctx context.Context, id int64, now time.Time) (string, error) {
+func openSession(ctx context.Context, ex interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, id int64, now time.Time) (string, error) {
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token := base64.RawURLEncoding.EncodeToString(raw)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO session (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)`, tokenHash(token), id, stamp(now), stamp(now))
+	_, err := ex.ExecContext(ctx, `INSERT INTO session (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)`, tokenHash(token), id, stamp(now), stamp(now))
 	return token, err
 }
 
@@ -187,7 +197,7 @@ func (s *Store) ChangePassword(ctx context.Context, id int64, current, next, add
 	if err := s.db.QueryRowContext(ctx, `SELECT login, password FROM account WHERE id = ?`, id).Scan(&login, &stored); err != nil {
 		return "", err
 	}
-	now, keys := s.now(), []string{"login:" + login, "address:" + address}
+	now, keys := s.now(), []string{"account:" + strconv.FormatInt(id, 10), "address:" + address}
 	if wait := s.wait(keys, now); wait > 0 {
 		return "", tooMany(wait)
 	}
@@ -198,7 +208,7 @@ func (s *Store) ChangePassword(ctx context.Context, id int64, current, next, add
 	if err := s.SetPassword(ctx, login, next); err != nil {
 		return "", err
 	}
-	return s.open(ctx, id, now)
+	return openSession(ctx, s.db, id, now)
 }
 
 func (s *Store) SignOut(ctx context.Context, token string) error {
@@ -213,7 +223,7 @@ func Purge(ctx context.Context, database *db.DB, now time.Time) error {
 	if _, err := database.ExecContext(ctx, `UPDATE waitlist SET address = '', network = '' WHERE joined_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour))); err != nil {
 		return err
 	}
-	if _, err := database.ExecContext(ctx, `UPDATE account SET address = '', network = '' WHERE requested_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour))); err != nil {
+	if _, err := database.ExecContext(ctx, `UPDATE account SET address = '', network = '' WHERE created_at <= ? AND address != ''`, stamp(now.Add(-24*time.Hour))); err != nil {
 		return err
 	}
 	_, err := database.ExecContext(ctx, `DELETE FROM waitlist WHERE joined_at <= ?`, stamp(now.AddDate(-1, 0, 0)))

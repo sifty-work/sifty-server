@@ -235,7 +235,7 @@ func makeRetentionMember(t *testing.T, d *db.DB, login string, clockTime time.Ti
 	}
 	d.Exec(`UPDATE account SET role = 'member', state = 'active' WHERE id = ?`, id)
 	d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Default"}')`, id)
-	if _, err := accounts.SignIn(context.Background(), login, "password-secure!", "127.0.0.1"); err != nil {
+	if _, _, err := accounts.SignIn(context.Background(), login, "password-secure!", "127.0.0.1"); err != nil {
 		t.Fatalf("sign in %s: %v", login, err)
 	}
 	return id
@@ -259,7 +259,7 @@ func TestTheDailyRunDeletesOnlyAMemberAccountUnusedForTwelveMonths(t *testing.T)
 	os.MkdirAll(aDir, 0700)
 
 	idB := makeRetentionMember(t, d, "member-renewed", thirteenMonthsAgo)
-	tokenB, _ := auth.New(d, func() time.Time { return now.Add(-48 * time.Hour) }).SignIn(ctx, "member-renewed", "password-secure!", "127.0.0.1")
+	tokenB, _, _ := auth.New(d, func() time.Time { return now.Add(-48 * time.Hour) }).SignIn(ctx, "member-renewed", "password-secure!", "127.0.0.1")
 	d.Exec(`UPDATE account SET last_sign_in = '', last_seen = '' WHERE id = ?`, idB)
 	auth.New(d, func() time.Time { return yesterday }).Session(ctx, tokenB)
 	bDir := filepath.Join(filesDir, strconv.FormatInt(idB, 10))
@@ -271,8 +271,6 @@ func TestTheDailyRunDeletesOnlyAMemberAccountUnusedForTwelveMonths(t *testing.T)
 	accountsOld := auth.New(d, func() time.Time { return thirteenMonthsAgo })
 	idE, _ := accountsOld.Add(ctx, "admin-old", "password-secure!")
 	accountsOld.SignIn(ctx, "admin-old", "password-secure!", "127.0.0.1")
-	idF, _ := accountsOld.Add(ctx, "member-pending", "password-secure!")
-	d.Exec(`UPDATE account SET role = 'member', state = 'pending' WHERE id = ?`, idF)
 	idG := makeRetentionMember(t, d, "member-disabled", thirteenMonthsAgo)
 	d.Exec(`UPDATE account SET state = 'disabled' WHERE id = ?`, idG)
 
@@ -286,9 +284,8 @@ func TestTheDailyRunDeletesOnlyAMemberAccountUnusedForTwelveMonths(t *testing.T)
 		{idA, "member with 13-month-old last_seen", false},
 		{idB, "member renewed yesterday", true},
 		{idC, "member last seen 11 months ago", true},
-		{idD, "member approved yesterday, never signed in", true},
+		{idD, "member created yesterday, never signed in", true},
 		{idE, "administrator with 13-month-old session", true},
-		{idF, "pending request 13 months old", false},
 		{idG, "disabled member last seen 13 months ago", false},
 	} {
 		var cnt int
@@ -319,7 +316,6 @@ func TestTheDailyRunDeletesOnlyAMemberAccountUnusedForTwelveMonths(t *testing.T)
 
 func TestTheDailyRunClearsAddressesAfterADayAndWaitlistEmailsAfterAYear(t *testing.T) {
 	d := openTestDB(t)
-	ctx := context.Background()
 	now := retentionBase
 	cat := catalog.New(d, func() time.Time { return now })
 	at := func(ago time.Duration) string { return now.Add(-ago).UTC().Format(time.RFC3339) }
@@ -328,21 +324,29 @@ func TestTheDailyRunClearsAddressesAfterADayAndWaitlistEmailsAfterAYear(t *testi
 	d.Exec(`INSERT INTO waitlist (email,joined_at,address,network) VALUES ('w1h@example.com',?,'203.0.113.2','203.0.113.0/24')`, at(time.Hour))
 	d.Exec(`INSERT INTO waitlist (email,joined_at,address,network) VALUES ('w13m@example.com',?,'203.0.113.3','203.0.113.0/24')`, now.AddDate(-1, -1, 0).UTC().Format(time.RFC3339))
 
-	idReq25, _ := auth.New(d, func() time.Time { return now.Add(-25 * time.Hour) }).Add(ctx, "req-25h", "password-secure!")
-	d.Exec(`UPDATE account SET role='member', state='pending', email='r25@example.com', requested_at=?, address='10.0.0.1', network='10.0.0.0/24' WHERE id=?`, at(25*time.Hour), idReq25)
-	idReq1, _ := auth.New(d, func() time.Time { return now.Add(-time.Hour) }).Add(ctx, "req-1h", "password-secure!")
-	d.Exec(`UPDATE account SET role='member', state='pending', email='r1@example.com', requested_at=?, address='10.0.0.2', network='10.0.0.0/24' WHERE id=?`, at(time.Hour), idReq1)
+	d.Exec(`INSERT INTO signup (email, token_hash, created_at, address, network) VALUES ('s25h@example.com', 'h1', ?, '10.0.0.1', '10.0.0.0/24')`, at(25*time.Hour))
+	d.Exec(`INSERT INTO signup (email, token_hash, created_at, address, network) VALUES ('s1h@example.com', 'h2', ?, '10.0.0.2', '10.0.0.0/24')`, at(time.Hour))
+
+	d.Exec(`INSERT INTO account (login, password, created_at, role, state, email, address, network, models) VALUES ('a25h', '!', ?, 'member', 'active', 'a25h@example.com', '192.0.2.1', '192.0.2.0/24', 0)`, at(25*time.Hour))
+	d.Exec(`INSERT INTO account (login, password, created_at, role, state, email, address, network, models) VALUES ('a1h', '!', ?, 'member', 'active', 'a1h@example.com', '192.0.2.2', '192.0.2.0/24', 0)`, at(time.Hour))
 
 	runRetentionJob(t, d, cat, now)
+
+	acct := func(email string) string {
+		var addr, network string
+		d.QueryRow(`SELECT COALESCE(address,''), COALESCE(network,'') FROM account WHERE email=?`, email).Scan(&addr, &network)
+		return addr + "|" + network
+	}
+	if got := acct("a25h@example.com"); got != "|" {
+		t.Errorf("account a25h: address|network = %q, want cleared", got)
+	}
+	if got := acct("a1h@example.com"); got != "192.0.2.2|192.0.2.0/24" {
+		t.Errorf("account a1h: address|network = %q, want kept", got)
+	}
 
 	wl := func(email string) string {
 		var addr, network string
 		d.QueryRow(`SELECT COALESCE(address,''), COALESCE(network,'') FROM waitlist WHERE email=?`, email).Scan(&addr, &network)
-		return addr + "|" + network
-	}
-	accAddr := func(id int64) string {
-		var addr, network string
-		d.QueryRow(`SELECT address, network FROM account WHERE id = ?`, id).Scan(&addr, &network)
 		return addr + "|" + network
 	}
 
@@ -357,15 +361,12 @@ func TestTheDailyRunClearsAddressesAfterADayAndWaitlistEmailsAfterAYear(t *testi
 	if cnt != 0 {
 		t.Error("waitlist row joined 13 months ago should be deleted")
 	}
-	if got := accAddr(idReq25); got != "|" {
-		t.Errorf("access request 25h: address|network = %q, want cleared", got)
+	d.QueryRow(`SELECT count(*) FROM signup WHERE email = 's25h@example.com'`).Scan(&cnt)
+	if cnt != 0 {
+		t.Error("signup row older than 24 hours should be deleted")
 	}
-	var state string
-	d.QueryRow(`SELECT state FROM account WHERE id = ?`, idReq25).Scan(&state)
-	if state != "pending" {
-		t.Errorf("access request 25h: account should still exist as pending, got %q", state)
-	}
-	if got := accAddr(idReq1); got != "10.0.0.2|10.0.0.0/24" {
-		t.Errorf("access request 1h: address|network = %q, want kept", got)
+	d.QueryRow(`SELECT count(*) FROM signup WHERE email = 's1h@example.com'`).Scan(&cnt)
+	if cnt != 1 {
+		t.Error("signup row under 24 hours old should be kept")
 	}
 }

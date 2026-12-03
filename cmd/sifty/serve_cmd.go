@@ -32,6 +32,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/locate"
+	imail "github.com/sifty-works/sifty-server/internal/mail"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -85,7 +86,20 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	cfg := store.Get()
 
 	secrets, secretsErr := models.OpenCredentials(os.Getenv("CREDENTIALS_DIRECTORY"))
-	keys := heldKeys(store, secrets)
+	var mailAddr imail.Address
+	var mailAddrOK bool
+	if rawURL := secrets.Get("MAIL_URL"); rawURL != "" {
+		if a, parseErr := imail.ParseURL(rawURL); parseErr == nil {
+			mailAddr, mailAddrOK = a, true
+		}
+	}
+	mailPassword := func() string {
+		if mailAddrOK {
+			return mailAddr.Password()
+		}
+		return ""
+	}()
+	keys := heldKeys(store, secrets, mailPassword)
 	scrubErr := scrubLogs(filepath.Join(dataDir, logDir), keys())
 
 	logger, setLogKeys, logClose, err := openLog(dataDir, stderr)
@@ -214,6 +228,13 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 
+	var mailSender imail.Sender
+	if secrets.Get("MAIL_URL") != "" && !mailAddrOK {
+		logger.Warn("MAIL_URL is invalid, sign-up disabled")
+	} else if mailAddrOK && !offline && flags.site != "" {
+		mailSender = newMailSender(mailAddr)
+	}
+
 	accounts := auth.New(database, serveClock)
 	accounts.Offer(flags.site, offered(flags.site, secrets))
 	handler := server.New(server.Options{
@@ -230,10 +251,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		ExtensionOrigin:   extensionOrigin,
 		Site:              flags.site,
 		Session:           hasSession(accounts),
-		Pending: func(ctx context.Context) (int, error) {
-			waiting, err := accounts.List(ctx, true, 0)
-			return len(waiting), err
-		},
 	}, func(mux *http.ServeMux) {
 		sourceNames := func() map[string]string {
 			cfg := store.Get()
@@ -245,7 +262,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search, accounts, flags.site)
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search, accounts, flags.site, mailSender)
 	})
 
 	srv := &http.Server{
@@ -400,6 +417,9 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 
 	if err := auth.Purge(ctx, database, now); err != nil {
 		return fmt.Errorf("retention: auth: %w", err)
+	}
+	if err := auth.PurgeSignups(ctx, database, now); err != nil {
+		return fmt.Errorf("retention: signups: %w", err)
 	}
 
 	purged, err := auth.PurgeUnused(ctx, database, now, func(id int64) error {

@@ -62,8 +62,7 @@ type StatusResp struct {
 	Models     *models.ModelsStatus `json:"models,omitempty"`
 	Recovered  []RecoveredFile      `json:"recovered"`
 
-	PendingRequests int    `json:"pendingRequests"`
-	ExtensionID     string `json:"extension_id"`
+	ExtensionID string `json:"extension_id"`
 }
 
 const (
@@ -92,7 +91,6 @@ type Options struct {
 	ExtensionOrigin   string
 	Site              string
 	Session           func(*http.Request) (Who, error)
-	Pending           func(context.Context) (int, error)
 }
 
 type Who struct {
@@ -132,11 +130,7 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 		if opts.ModelsStatus != nil {
 			resp.Models = opts.ModelsStatus()
 		}
-		var err error
-		if opts.Pending != nil && Admin(r.Context()) {
-			resp.PendingRequests, err = opts.Pending(r.Context())
-		}
-		return resp, err
+		return resp, nil
 	})
 
 	if routes != nil {
@@ -153,7 +147,7 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 	return chain(mux, opts)
 }
 
-var openRoutes = map[string]bool{"GET /api/version": true, "GET /api/access/challenge": true, "POST /api/access-requests": true, "POST /api/waitlist": true}
+var openRoutes = map[string]bool{"GET /api/version": true, "GET /api/access/challenge": true, "POST /api/access-requests": true, "POST /api/access-requests/confirm": true, "POST /api/waitlist": true}
 
 var oauthRoute = regexp.MustCompile(`^GET /api/oauth/[a-z]+/(start|callback)$`)
 
@@ -325,6 +319,8 @@ func MapError(w http.ResponseWriter, err error, logger *slog.Logger) bool {
 		writeError(w, http.StatusUnprocessableEntity, e.Message)
 	case apperr.NotFound:
 		writeError(w, http.StatusNotFound, e.Message)
+	case apperr.Gone:
+		writeError(w, http.StatusGone, e.Message)
 	case apperr.Conflict:
 		writeError(w, http.StatusConflict, e.Message)
 	case apperr.Forbidden:
@@ -339,6 +335,13 @@ func MapError(w http.ResponseWriter, err error, logger *slog.Logger) bool {
 		writeJSON(w, http.StatusUnauthorized, body)
 	case apperr.TooManyRequests:
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": e.Message, "retryAfter": e.RetryAfter})
+	case apperr.ServiceUnavailable:
+		writeError(w, http.StatusServiceUnavailable, e.Message)
+	case apperr.BadGateway:
+		if e.Err != nil {
+			logger.Warn("upstream error", "err", e.Err)
+		}
+		writeError(w, http.StatusBadGateway, e.Message)
 	default:
 		id := counter.Add(1)
 		logger.Error("internal error", "id", id, "error", err)

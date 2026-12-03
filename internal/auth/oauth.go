@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,20 +25,15 @@ const (
 	stateLife  = 10 * time.Minute
 )
 
-var (
-	loginStrip = regexp.MustCompile(`[^A-Za-z0-9._-]`)
-	Messages   = map[string]string{
-		"waiting":   pendingText,
-		"wrong":     wrongText,
-		"requested": "Request sent. You can sign in once the administrator approves it.",
-		"closed":    closedText,
-		"limit":     limitText,
-		"taken":     "This Google or GitHub account is linked to another Sifty account.",
-		"email":     "Your Google or GitHub account has no verified e-mail.",
-		"state":     "Start again.",
-		"cancelled": "Sign-in was cancelled.",
-	}
-)
+var Messages = map[string]string{
+	"wrong":     wrongText,
+	"limit":     limitText,
+	"exists":    takenText,
+	"taken":     "This Google or GitHub account is linked to another Sifty account.",
+	"email":     "Your Google or GitHub account has no verified e-mail.",
+	"state":     "Start again.",
+	"cancelled": "Sign-in was cancelled.",
+}
 
 type Provider struct {
 	Name, ID, Secret, Auth, Token, User, Emails string
@@ -191,28 +185,39 @@ func (s *Store) Finish(ctx context.Context, provider, state, nonce, code string,
 		err = link(s.db.ExecContext, account)
 		return "", to + provider, err
 	case found && status == "active":
-		token, err = s.open(ctx, owner, s.now())
+		token, err = openSession(ctx, s.db, owner, s.now())
 		return token, "/", err
-	case found && status == "pending":
-		return "", to + "waiting", nil
 	case found:
 		return "", to + "wrong", nil
 	case email == "":
 		return "", to + "email", nil
 	}
-	local, _, _ := strings.Cut(email, "@")
-	login := loginStrip.ReplaceAllString(local, "")
-	if len(login) < 3 {
-		login += "user"
+	login := strings.ToLower(email)
+	var taken bool
+	taken, err = emailTaken(ctx, s.db, email)
+	if err != nil {
+		return "", "", err
 	}
-	err = s.enrol(ctx, login[:min(len(login), 36)], noPassword, email, address, true, func(tx *sql.Tx, id int64) error { return link(tx.ExecContext, id) })
+	if taken {
+		return "", to + "exists", nil
+	}
+	var sessionToken string
+	err = s.enrol(ctx, login, noPassword, email, address, func(tx *sql.Tx, id int64) error {
+		if err := link(tx.ExecContext, id); err != nil {
+			return err
+		}
+		var e error
+		sessionToken, e = openSession(ctx, tx, id, s.now())
+		return e
+	})
 	switch err.(type) {
-	case apperr.Busy:
-		return "", to + "closed", nil
-	case apperr.TooManyRequests:
+	case apperr.TooManyRequests, apperr.ServiceUnavailable:
 		return "", to + "limit", nil
 	}
-	return "", to + "requested", err
+	if err != nil {
+		return "", "", err
+	}
+	return sessionToken, "/", nil
 }
 
 func (s *Store) Identities(ctx context.Context, id int64) (list []string, hasPassword bool, err error) {

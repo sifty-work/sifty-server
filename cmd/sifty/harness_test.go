@@ -81,7 +81,7 @@ func addHarnessAccount(t *testing.T, d *db.DB) *auth.Store {
 
 func signInHarness(t *testing.T, host string, accounts *auth.Store) {
 	t.Helper()
-	token, err := accounts.SignIn(context.Background(), "harness", harnessPassword, "127.0.0.1")
+	token, _, err := accounts.SignIn(context.Background(), "harness", harnessPassword, "127.0.0.1")
 	if err != nil {
 		t.Fatalf("sign the harness in: %v", err)
 	}
@@ -224,7 +224,7 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		BinaryUploadPaths: []string{"/api/documents"},
 		Session:           hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, filepath.Join(t.TempDir(), logFileName), nil, rd, source, nil, accounts, "")
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, filepath.Join(t.TempDir(), logFileName), nil, rd, source, nil, accounts, "", nil)
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

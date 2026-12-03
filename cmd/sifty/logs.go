@@ -45,7 +45,7 @@ type logsResp struct {
 	Entries []logEntry   `json:"entries"`
 }
 
-func heldKeys(store *config.Store, secrets *models.Secrets) func() []string {
+func heldKeys(store *config.Store, secrets *models.Secrets, mailPassword string) func() []string {
 	return func() []string {
 		keys := secrets.Values()
 		for _, pc := range store.Get().Providers {
@@ -56,6 +56,9 @@ func heldKeys(store *config.Store, secrets *models.Secrets) func() []string {
 		}
 		for _, p := range providerAddresses {
 			keys = append(keys, os.Getenv(clientVar(p.Name, "ID")), os.Getenv(clientVar(p.Name, "SECRET")))
+		}
+		if mailPassword != "" {
+			keys = append(keys, mailPassword)
 		}
 		return keys
 	}

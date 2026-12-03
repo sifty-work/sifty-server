@@ -15,6 +15,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
+	"github.com/sifty-works/sifty-server/internal/mail"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
@@ -86,14 +87,14 @@ func tokenOf(r *http.Request) string {
 	return ""
 }
 
-func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, site string) {
+func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, site string, sender mail.Sender) {
 	server.Handle(mux, "POST /api/session", logger, func(r *http.Request, req signInReq) (signedIn, error) {
-		token, err := accounts.SignIn(r.Context(), req.Login, req.Password, clientAddress(r, site))
+		token, login, err := accounts.SignIn(r.Context(), req.Login, req.Password, clientAddress(r, site))
 		if err != nil {
 			return signedIn{}, err
 		}
 		server.SetCookie(r, sessionCookieFor(r, site, token, cookieLife))
-		return signedIn{Login: req.Login, HasPassword: true}, nil
+		return signedIn{Login: login, HasPassword: true}, nil
 	})
 	server.Handle(mux, "GET /api/session", logger, func(r *http.Request, _ struct{}) (signedIn, error) {
 		who, login, err := accounts.Session(r.Context(), tokenOf(r))
@@ -116,8 +117,19 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 	server.Handle(mux, "GET /api/access/challenge", logger, func(*http.Request, struct{}) (challengeResp, error) {
 		return challengeResp{Challenge: accounts.Challenge(), Bits: auth.ChallengeBits}, nil
 	})
-	server.Handle(mux, "POST /api/access-requests", logger, func(r *http.Request, req auth.AccessRequest) (struct{}, error) {
-		return struct{}{}, accounts.Request(r.Context(), req, clientAddress(r, site))
+	server.Handle(mux, "POST /api/access-requests", logger, func(r *http.Request, req auth.SignUpRequest) (struct{}, error) {
+		if sender == nil {
+			return struct{}{}, apperr.ServiceUnavailable{Message: "Sign-up by e-mail is not set up on this server."}
+		}
+		return struct{}{}, accounts.SignUp(r.Context(), req, clientAddress(r, site), sender, site)
+	})
+	server.Handle(mux, "POST /api/access-requests/confirm", logger, func(r *http.Request, req auth.ConfirmRequest) (signedIn, error) {
+		sessionToken, login, err := accounts.Confirm(r.Context(), req.Token, req.Password)
+		if err != nil {
+			return signedIn{}, err
+		}
+		server.SetCookie(r, sessionCookieFor(r, site, sessionToken, cookieLife))
+		return signedIn{Login: login, HasPassword: true, Identities: []string{}}, nil
 	})
 	server.Handle(mux, "POST /api/waitlist", logger, func(r *http.Request, req auth.JoinRequest) (struct{}, error) {
 		return struct{}{}, accounts.Join(r.Context(), req, clientAddress(r, site))
@@ -199,10 +211,6 @@ type waitlistResp struct {
 	Waitlist []auth.WaitlistEntry `json:"waitlist"`
 }
 
-type approveReq struct {
-	Models bool `json:"models"`
-}
-
 func onAccount[Req, Resp any](do func(context.Context, int64, Req) (Resp, error)) func(*http.Request, Req) (Resp, error) {
 	return func(r *http.Request, req Req) (Resp, error) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -211,16 +219,6 @@ func onAccount[Req, Resp any](do func(context.Context, int64, Req) (Resp, error)
 }
 
 func registerAdmin(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, filesDir string) {
-	server.HandleAdmin(mux, "GET /api/admin/requests", logger, func(r *http.Request, _ struct{}) (accountList, error) {
-		list, err := accounts.List(r.Context(), true, 0)
-		return accountList{list}, err
-	})
-	server.HandleAdmin(mux, "POST /api/admin/requests/{id}/approve", logger, onAccount(func(ctx context.Context, id int64, req approveReq) (struct{}, error) {
-		return struct{}{}, accounts.Approve(ctx, id, req.Models)
-	}))
-	server.HandleAdmin(mux, "POST /api/admin/requests/{id}/decline", logger, onAccount(func(ctx context.Context, id int64, _ struct{}) (struct{}, error) {
-		return struct{}{}, accounts.Decline(ctx, id)
-	}))
 	server.HandleAdmin(mux, "GET /api/admin/waitlist", logger, func(r *http.Request, _ struct{}) (waitlistResp, error) {
 		list, err := accounts.Waitlist(r.Context())
 		return waitlistResp{list}, err
@@ -229,7 +227,7 @@ func registerAdmin(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store
 		return struct{}{}, accounts.DeleteWaitlist(ctx, id)
 	}))
 	server.HandleAdmin(mux, "GET /api/admin/accounts", logger, func(r *http.Request, _ struct{}) (accountList, error) {
-		list, err := accounts.List(r.Context(), false, server.Account(r.Context()))
+		list, err := accounts.List(r.Context(), server.Account(r.Context()))
 		return accountList{list}, err
 	})
 	server.HandleAdmin(mux, "PATCH /api/admin/accounts/{id}", logger, onAccount(func(ctx context.Context, id int64, change auth.Change) (struct{}, error) {

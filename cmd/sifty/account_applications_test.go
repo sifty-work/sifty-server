@@ -43,7 +43,7 @@ func cookieOf(base string) *http.Cookie {
 var pathParam = regexp.MustCompile(`\{(id|form)\}`)
 
 var withoutPersonalID = strings.Fields(`DELETE_/api/me/photo DELETE_/api/session DELETE_/api/session/identities/{provider} DELETE_/api/sources PATCH_/api/me PATCH_/api/models
-	PATCH_/api/sources PATCH_/api/vacancy-page PATCH_/api/web-search POST_/api/access-requests POST_/api/collection/start POST_/api/documents POST_/api/extension/fill POST_/api/facts/classify
+	PATCH_/api/sources PATCH_/api/vacancy-page PATCH_/api/web-search POST_/api/access-requests POST_/api/access-requests/confirm POST_/api/collection/start POST_/api/documents POST_/api/extension/fill POST_/api/facts/classify
 	POST_/api/me/skills POST_/api/profiles POST_/api/providers/{name}/check POST_/api/qa POST_/api/session POST_/api/sources POST_/api/waitlist PUT_/api/me/photo PUT_/api/session/password
 	PUT_/api/settings/file PUT_/api/sources/schedule`)
 
@@ -217,7 +217,7 @@ func TestTwoAccountsDraftingOneVacancyKeepTheirOwnJobsAndAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _ := accounts.SignIn(context.Background(), "grace", testPassword, "127.0.0.1")
+	token, _, _ := accounts.SignIn(context.Background(), "grace", testPassword, "127.0.0.1")
 	ada, grace := cookieOf(f.base), &http.Cookie{Name: sessionCookie, Value: token}
 	res, _ := f.d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Grace"}')`, id)
 	graceProfile, _ := res.LastInsertId()

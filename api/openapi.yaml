@@ -23,28 +23,6 @@ components:
             required:
                 - name
             type: object
-        AccessRequest:
-            properties:
-                challenge:
-                    type: string
-                email:
-                    type: string
-                login:
-                    type: string
-                nonce:
-                    type: string
-                password:
-                    type: string
-                website:
-                    type: string
-            required:
-                - login
-                - password
-                - email
-                - website
-                - challenge
-                - nonce
-            type: object
         Account:
             properties:
                 admin:
@@ -64,8 +42,6 @@ components:
                     type: string
                 models:
                     type: boolean
-                requestedAt:
-                    type: string
                 you:
                     type: boolean
             required:
@@ -409,6 +385,16 @@ components:
                 - cashMin
                 - cashTarget
                 - equityOnTop
+            type: object
+        ConfirmRequest:
+            properties:
+                password:
+                    type: string
+                token:
+                    type: string
+            required:
+                - token
+                - password
             type: object
         ConfirmedFact:
             properties:
@@ -1902,6 +1888,22 @@ components:
             required:
                 - id
             type: object
+        SignUpRequest:
+            properties:
+                challenge:
+                    type: string
+                email:
+                    type: string
+                nonce:
+                    type: string
+                website:
+                    type: string
+            required:
+                - email
+                - website
+                - challenge
+                - nonce
+            type: object
         Skill:
             properties:
                 level:
@@ -2095,9 +2097,6 @@ components:
                         - type: "null"
                 offline:
                     type: boolean
-                pendingRequests:
-                    format: int64
-                    type: integer
                 recovered:
                     items:
                         $ref: '#/components/schemas/RecoveredFile'
@@ -2114,7 +2113,6 @@ components:
                 - catalogue
                 - attention
                 - recovered
-                - pendingRequests
                 - extension_id
             type: object
         TermCount:
@@ -2324,13 +2322,6 @@ components:
             required:
                 - name
                 - url
-            type: object
-        approveReq:
-            properties:
-                models:
-                    type: boolean
-            required:
-                - models
             type: object
         challengeResp:
             properties:
@@ -2886,13 +2877,31 @@ paths:
                 content:
                     application/json:
                         schema:
-                            $ref: '#/components/schemas/AccessRequest'
+                            $ref: '#/components/schemas/SignUpRequest'
                 required: true
             responses:
                 4XX:
                     $ref: '#/components/responses/Error'
                 "204":
                     description: No Content
+    /api/access-requests/confirm:
+        post:
+            operationId: postApiAccess-requestsConfirm
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ConfirmRequest'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/signedIn'
+                    description: OK
     /api/access/challenge:
         get:
             operationId: getApiAccessChallenge
@@ -2970,40 +2979,6 @@ paths:
                                     type: string
                                 type: object
                     description: OK
-    /api/admin/requests:
-        get:
-            operationId: getApiAdminRequests
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "200":
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/accountList'
-                    description: OK
-    /api/admin/requests/{id}/approve:
-        post:
-            operationId: postApiAdminRequestsIdApprove
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/approveReq'
-                required: true
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "204":
-                    description: No Content
-    /api/admin/requests/{id}/decline:
-        post:
-            operationId: postApiAdminRequestsIdDecline
-            responses:
-                4XX:
-                    $ref: '#/components/responses/Error'
-                "204":
-                    description: No Content
     /api/admin/waitlist:
         get:
             operationId: getApiAdminWaitlist

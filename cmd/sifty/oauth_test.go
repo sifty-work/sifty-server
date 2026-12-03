@@ -138,8 +138,8 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 		SignInMessages map[string]string
 	}
 	json.NewDecoder(resp.Body).Decode(&version)
-	if !slices.Equal(version.SignIn, []string{"google", "github"}) || version.SignInMessages["requested"] == "" || version.SignInMessages["waiting"] != "Your request is waiting for approval." {
-		t.Errorf("the version answer = %+v, want both providers and the texts of the reasons", version)
+	if !slices.Equal(version.SignIn, []string{"google", "github"}) || version.SignInMessages["wrong"] == "" || version.SignInMessages["exists"] == "" {
+		t.Errorf("the version answer = %+v, want both providers and the texts of the sign-in reasons", version)
 	}
 
 	start := func(provider, host string) (*url.URL, *http.Cookie) {
@@ -194,7 +194,7 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 	to, resp = finish("google", loc, "active", keptAfter(resp, jar))
 	expect("the same callback again", to, "/?signin=state", resp)
 
-	for code, reason := range map[string]string{"pending": "waiting", "disabled": "wrong", "unverified": "email"} {
+	for code, reason := range map[string]string{"pending": "wrong", "disabled": "wrong", "unverified": "email"} {
 		loc, jar = start("google", testSite)
 		to, resp = finish("google", loc, code, jar)
 		expect("a callback of "+code, to, "/?signin="+reason, resp)
@@ -204,17 +204,23 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 	}
 	loc, jar = start("google", testSite)
 	to, resp = finish("google", loc, "fresh", jar)
-	expect("a callback of an unknown identity", to, "/?signin=requested", resp)
+	freshSession := cookieNamed(resp, sessionCookie)
+	if to != "/" || freshSession == nil || !freshSession.HttpOnly || freshSession.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("a callback of an unknown identity = %s with session %+v, want / and a Strict session", to, freshSession)
+	}
 	var state, email string
-	d.QueryRow(`SELECT state, email FROM account WHERE login = 'Fresh.User' AND password = '!' AND id IN (SELECT account FROM account_identity WHERE subject = 'sub-fresh')`).Scan(&state, &email)
-	if state != "pending" || email == "" {
-		t.Errorf("the account made for an unknown identity = %q %q, want a pending one with the e-mail", state, email)
+	d.QueryRow(`SELECT state, email FROM account WHERE login = 'fresh.user@example.com' AND password = '!' AND id IN (SELECT account FROM account_identity WHERE subject = 'sub-fresh')`).Scan(&state, &email)
+	if state != "active" || email == "" {
+		t.Errorf("the account made for an unknown identity = %q %q, want an active one with the e-mail", state, email)
 	}
 	loc, jar = start("github", testSite)
 	to, resp = finish("github", loc, "any", jar)
-	expect("a github callback of an unknown identity", to, "/?signin=requested", resp)
+	githubSession := cookieNamed(resp, sessionCookie)
+	if to != "/" || githubSession == nil {
+		t.Errorf("a github callback of an unknown identity = %s with session %v, want / with a session", to, githubSession)
+	}
 	var subject string
-	d.QueryRow(`SELECT subject FROM account_identity WHERE account = (SELECT id FROM account WHERE login = 'Octo.Cat')`).Scan(&subject)
+	d.QueryRow(`SELECT subject FROM account_identity WHERE account = (SELECT id FROM account WHERE login = 'octo.cat@example.com')`).Scan(&subject)
 	if subject != "4242" {
 		t.Errorf("the github identity = %q, want its numeric id", subject)
 	}
