@@ -1,0 +1,2 @@
+- The free-until line on the plans page is green.
+- Web client 0.66.1.
