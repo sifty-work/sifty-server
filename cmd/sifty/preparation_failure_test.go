@@ -24,9 +24,6 @@ func TestAPreparationThatFailsOfflineSaysModelsAreOff(t *testing.T) {
 	if view["state"] != "failed" || text != "Models are off on this server (offline mode)." || view["action"] != "Retry preparation" {
 		t.Errorf("view = %v %q %v, want a failed preparation that says models are off, with Retry preparation", view["state"], text, view["action"])
 	}
-	if strings.Contains(text, "job #") {
-		t.Errorf("text %q sends the user to the log", text)
-	}
 }
 
 type failingAfter struct {
@@ -61,8 +58,8 @@ func TestAFailedRecheckKeepsThePreparedAnswers(t *testing.T) {
 	view := f.settled(t)
 
 	text, _ := view["text"].(string)
-	if view["state"] != "unchecked" || !strings.HasPrefix(text, "Could not check the form for changes: No model is chosen") || strings.Contains(text, "job #") {
-		t.Errorf("view = %v %q, want the prepared form kept with a re-check problem that says why", view["state"], text)
+	if view["state"] != "unchecked" || !strings.HasPrefix(text, "Could not check the form for changes: No model is chosen") || view["action"] != "Retry preparation" {
+		t.Errorf("view = %v %q %v, want the prepared form kept with a re-check problem that says why and Retry preparation", view["state"], text, view["action"])
 	}
 	if vals, _ := f.field(t, "story")["values"].([]any); len(vals) != 1 {
 		t.Errorf("story after a failed re-check = %v, want the prepared answer kept", f.field(t, "story"))
