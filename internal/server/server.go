@@ -282,6 +282,11 @@ func staticHandler(fsys fs.FS) http.Handler {
 		f, err := fsys.Open(path)
 		if err == nil {
 			f.Close()
+			if strings.HasPrefix(path, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			http.FileServerFS(fsys).ServeHTTP(w, r)
 			return
 		}
@@ -294,6 +299,7 @@ func staticHandler(fsys fs.FS) http.Handler {
 		defer idx.Close()
 		content, _ := io.ReadAll(idx)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(http.StatusOK)
 		w.Write(content)
 	})
