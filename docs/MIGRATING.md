@@ -16,4 +16,4 @@ This is for a machine that released or deployed Sifty with its own private proce
    - `release.local`: `releases_dir`, the folder that keeps the release builds and extensions; `repo_dir`, this checkout.
    - `deploy.local`: `host`, the ssh alias of the server machine; `dir`, the folder of Sifty there; `port`; `site`, the www name. The `backup_*` and `pull_dir` keys are needed only to render the files in `deploy/`, as `deploy/owner-steps.md` says.
 3. Log in with `gh auth login`, so the release can push the tag and make the GitHub release.
-4. Check the setup without changing anything: a script that misses a key stops and names it and its `.example` file.
+A script that misses a key stops before it changes anything and names the key and its `.example` file.
