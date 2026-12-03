@@ -282,10 +282,19 @@ func staticHandler(fsys fs.FS) http.Handler {
 		f, err := fsys.Open(path)
 		if err == nil {
 			f.Close()
+			if strings.HasPrefix(path, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			http.FileServerFS(fsys).ServeHTTP(w, r)
 			return
 		}
 
+		if strings.HasPrefix(path, "assets/") {
+			http.NotFound(w, r)
+			return
+		}
 		idx, err := fsys.Open("index.html")
 		if err != nil {
 			http.Error(w, "The frontend was not built. Run make build.", http.StatusOK)
@@ -294,6 +303,7 @@ func staticHandler(fsys fs.FS) http.Handler {
 		defer idx.Close()
 		content, _ := io.ReadAll(idx)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(http.StatusOK)
 		w.Write(content)
 	})

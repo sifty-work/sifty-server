@@ -1,0 +1,1 @@
+- After an update the browser loads the new web client at once instead of a stale copy.

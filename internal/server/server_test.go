@@ -253,6 +253,52 @@ func TestFrontendServesEmbeddedFiles(t *testing.T) {
 	}
 }
 
+func TestTheClientPageIsRevalidatedAndHashedAssetsAreCachedForAYear(t *testing.T) {
+	static := fstest.MapFS{
+		"index.html":           &fstest.MapFile{Data: []byte(`<html>app</html>`)},
+		"assets/index-ab12.js": &fstest.MapFile{Data: []byte(`console.log("hi")`)},
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	for path, want := range map[string]string{
+		"/":                     "no-cache",
+		"/some/deep/route":      "no-cache",
+		"/assets/index-ab12.js": "public, max-age=31536000, immutable",
+	} {
+		req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)
+		req.Host = "127.0.0.1:9999"
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("Cache-Control"); resp.StatusCode != 200 || got != want {
+			t.Errorf("%s = %d with Cache-Control %q, want 200 with %q", path, resp.StatusCode, got, want)
+		}
+	}
+}
+
+func TestAMissingAssetIsNotFoundRatherThanThePage(t *testing.T) {
+	static := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte(`<html>app</html>`)}}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/assets/index-old1.js", nil)
+	req.Host = "127.0.0.1:9999"
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 404 || strings.Contains(string(body), "<html>") {
+		t.Errorf("a missing asset = %d %q, want 404 without the page", resp.StatusCode, body)
+	}
+}
+
 func TestErrorTypesMapToCorrectStatusCodes(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
