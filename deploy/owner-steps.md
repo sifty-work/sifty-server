@@ -214,3 +214,22 @@ The archives are age-encrypted files in `<dir>/backups` on the VPS (the newest a
    `ssh <host> 'cat <dir>/backups/latest.tar.gz.age' | age -d -i <backup_age_key> | ssh <host> 'sudo -u sifty tar -xzf - -C <dir>/data'`
 4. Start the service and check the version: `ssh -t <host> 'sudo systemctl start sifty' && ssh <host> 'curl -s http://127.0.0.1:<port>/api/version'`
 5. When the site works as before, remove the old folder: `ssh -t <host> 'sudo rm -rf <dir>/data.old'`
+
+## The staging stand, once
+
+`make staging` runs a build of main on a fresh copy of the live data, next to the live service and never touching it: its own unit `sifty-staging`, folder `<dir>/staging`, port `staging_port` and name `staging_site` (both in `deploy.local`). It runs offline and with no credentials, so it collects nothing, calls no model, sends no mail and offers no Google or GitHub sign-in. It stops by itself after 24 hours; every stop, by itself or by `make staging-stop`, removes its copy of the data. `make staging` lists whatever of the steps below is missing.
+
+1. DNS: an A (and AAAA) record of `staging_site` to the VPS.
+2. The files, rendered locally and copied (repository):
+   `for f in sifty-staging.service nginx-staging.conf sudoers-sifty; do bash scripts/deploy.sh render deploy/$f > /tmp/$f; done && scp /tmp/sifty-staging.service /tmp/nginx-staging.conf /tmp/sudoers-sifty <host>:/tmp/`
+3. On the VPS (`ssh -t <host>`), substituting `<dir>` and `<staging_site>`:
+   ```
+   sudo install -d -o ubuntu -g sifty -m 0750 <dir>/staging
+   sudo install -d -o sifty -g sifty -m 0700 <dir>/staging/data
+   sudo install -m 0644 /tmp/sifty-staging.service /etc/systemd/system/sifty-staging.service && sudo systemctl daemon-reload
+   sudo visudo -cf /tmp/sudoers-sifty && sudo install -m 0440 /tmp/sudoers-sifty /etc/sudoers.d/sifty
+   sudo certbot certonly --nginx -d <staging_site>
+   sudo htpasswd -c /etc/nginx/sifty-staging.htpasswd <a name of your choice>
+   sudo install -m 0644 /tmp/nginx-staging.conf /etc/nginx/sites-available/sifty-staging && sudo ln -sf ../sites-available/sifty-staging /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+   ```
+   The unit is not enabled: it starts only through `make staging`.

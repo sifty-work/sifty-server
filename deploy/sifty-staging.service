@@ -1,0 +1,28 @@
+[Unit]
+Description=Sifty staging
+After=network.target
+
+[Service]
+User=sifty
+Group=sifty
+UMask=0077
+NoNewPrivileges=yes
+ExecStart={{dir}}/staging/sifty serve --offline --data-dir {{dir}}/staging/data --port {{staging_port}} --site {{staging_site}}
+Restart=no
+RuntimeMaxSec=24h
+ExecStopPost=/usr/bin/find {{dir}}/staging/data -mindepth 1 -delete
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths={{dir}}/staging/data
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+MemoryMax=1G
