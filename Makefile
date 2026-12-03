@@ -38,6 +38,7 @@ build: web
 dev:
 	@echo "Starting server on http://127.0.0.1:7300"
 	@echo "To run the web client: npm run dev  (in a sifty-web checkout)"
+	$(BINARY) migrate --data-dir .dev/data
 	$(BINARY) serve --offline $$([ -n "$${SIFTY_REPLAY_DIR:-}" ] && echo "--replay $$SIFTY_REPLAY_DIR") --data-dir .dev/data --port 7300
 
 dev-reset:

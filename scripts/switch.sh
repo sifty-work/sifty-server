@@ -83,6 +83,7 @@ switch() {
   wait_idle
   before=$(snapshot)
   stop || { run "rm -rf '$rel/$ver'"; die "$verb stopped: the running application did not exit."; }
+  run "cd / && sudo -u sifty '$rel/$ver/sifty' migrate --data-dir '$data'" || revert
   start "$ver"
   wait_for answers "\"version\":\"$ver\",\"api\":\"$sha\"" || revert
   made=$(new_backup)
