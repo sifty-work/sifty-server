@@ -93,7 +93,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 | Stage | Actions |
 |---|---|
 | Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not suitable", "Vacancy is closed" or "Vacancy is stale"). "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" move the vacancy to Applied at the press, as do "I applied outside Sifty" in step 3's "Not yet ▾" menu and a Submit the extension reports pressed (see `application.md`). |
+| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not interested", "I don't qualify" or "Closed or outdated", stored as the codes `not_interested`, `not_qualified` and `closed`; or "Already applied", which is no reason but the move to Applied; a reason of any other text is refused, and an earlier free-text reason is shown as it was written, while the earlier "Vacancy is closed" and "Vacancy is stale" now read "Closed or outdated" and "Not suitable" stays shown as "Not suitable"). "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" move the vacancy to Applied at the press, as do "I applied outside Sifty" in step 3's "Not yet ▾" menu and a Submit the extension reports pressed (see `application.md`). |
 | Applied | "Applied <date>", Undo (back to Shortlist); while the move was made by a fill press and no Submit press has been reported, also "Apply →" (opens the Application page) |
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
 

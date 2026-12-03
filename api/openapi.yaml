@@ -482,6 +482,10 @@ components:
                     format: int64
                     type: integer
                 reason:
+                    enum:
+                        - not_interested
+                        - not_qualified
+                        - closed
                     type: string
                 to:
                     enum:
@@ -494,7 +498,6 @@ components:
                 - profile
                 - from
                 - to
-                - reason
             type: object
         DecisionResp:
             properties:
@@ -1592,10 +1595,20 @@ components:
                 label:
                     type: string
                 reason:
+                    enum:
+                        - not_interested
+                        - not_qualified
+                        - closed
+                    type: string
+                to:
+                    enum:
+                        - inbox
+                        - shortlist
+                        - applied
+                        - dismissed
                     type: string
             required:
                 - label
-                - reason
             type: object
         RecoveredFile:
             properties:

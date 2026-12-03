@@ -1,0 +1,1 @@
+- "Not for me" asks: Not interested, I don't qualify, Closed or outdated, or Already applied, which moves the role to Applied.
