@@ -396,7 +396,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 }
 
 func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, fill, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
+	vacancyID, profileID int64, from, to, reason string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
 	var currentStage string
 	var unlisted bool
@@ -421,13 +421,13 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	}
 
 	if from == to {
-		if _, err := database.ExecContext(ctx, `UPDATE application SET on_fill=0 WHERE vacancy=? AND profile=? AND ?`, vacancyID, profileID, to == "applied" && !fill); err != nil {
+		if _, err := database.ExecContext(ctx, `UPDATE application SET on_fill=0 WHERE vacancy=? AND profile=? AND ?`, vacancyID, profileID, to == "applied"); err != nil {
 			return Row{}, Counts{}, fmt.Errorf("inbox: decision: confirm: %w", err)
 		}
 		return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 	}
 
-	if err := validateMove(from, to, reason, fill); err != nil {
+	if err := validateMove(from, to, reason); err != nil {
 		return Row{}, Counts{}, err
 	}
 	if _, err := fit.LoadProfile(ctx, database, profileID, r); err != nil {
@@ -458,8 +458,8 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 		}
 		if to == "applied" {
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) SELECT ?,?,id,json_extract(data,'$.name'),? FROM profile WHERE id=?`,
-				vacancyID, nowStr, fill, profileID); err != nil {
+				`INSERT INTO application (vacancy, applied_at, profile, profile_name) SELECT ?,?,id,json_extract(data,'$.name') FROM profile WHERE id=?`,
+				vacancyID, nowStr, profileID); err != nil {
 				return Row{}, Counts{}, fmt.Errorf("inbox: decision: application: %w", err)
 			}
 		}
@@ -477,13 +477,15 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 }
 
-func validateMove(from, to, reason string, fill bool) error {
+func validateMove(from, to, reason string) error {
 	inv := apperr.Invalid{Message: "the role is no longer awaiting an application decision; reload and try again"}
-	if reason != "" && !(from == "shortlist" && to == "dismissed") || fill && to != "applied" {
+	if reason != "" && !(from == "shortlist" && to == "dismissed") {
 		return inv
 	}
-	if len([]rune(reason)) > 200 {
-		return apperr.Invalid{Message: "Reason must be at most 200 characters."}
+	switch DismissReason(reason) {
+	case "", ReasonNotInterested, ReasonNotQualified, ReasonClosed:
+	default:
+		return apperr.Invalid{Message: "Reason must be one of: not_interested, not_qualified, closed."}
 	}
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
@@ -570,9 +572,12 @@ func emptyText(rowCount int, stage string, hasFilters, admin bool) string {
 	return "Inbox zero. Collect more jobs in Settings → Sources."
 }
 
+type DismissReason string
+
 type ReasonChoice struct {
-	Label  string `json:"label"`
-	Reason string `json:"reason"`
+	Label  string        `json:"label"`
+	Reason DismissReason `json:"reason,omitempty"`
+	To     Stage         `json:"to,omitempty"`
 }
 
 type Action struct {
@@ -664,6 +669,9 @@ func statusText(stage, reason string) string {
 	case stage != "dismissed":
 		return ""
 	case reason != "":
+		if label, ok := reasonLabels[DismissReason(reason)]; ok {
+			return "Dismissed — " + label
+		}
 		return "Dismissed — " + reason
 	}
 	return "Dismissed"
@@ -680,10 +688,25 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
+const (
+	ReasonNotInterested DismissReason = "not_interested"
+	ReasonNotQualified  DismissReason = "not_qualified"
+	ReasonClosed        DismissReason = "closed"
+	reasonNotSuitable   DismissReason = "not_suitable"
+)
+
+var reasonLabels = map[DismissReason]string{
+	ReasonNotInterested: "Not interested",
+	ReasonNotQualified:  "I don't qualify",
+	ReasonClosed:        "Closed or outdated",
+	reasonNotSuitable:   "Not suitable",
+}
+
 var dismissReasons = []ReasonChoice{
-	{Label: "Not suitable", Reason: "not suitable"},
-	{Label: "Vacancy is closed", Reason: "vacancy is closed"},
-	{Label: "Vacancy is stale", Reason: "vacancy is stale"},
+	{Label: reasonLabels[ReasonNotInterested], Reason: ReasonNotInterested},
+	{Label: reasonLabels[ReasonNotQualified], Reason: ReasonNotQualified},
+	{Label: reasonLabels[ReasonClosed], Reason: ReasonClosed},
+	{Label: "Already applied", To: StageApplied},
 }
 
 const notSelectable = "This role is no longer on the site, so it cannot be selected."

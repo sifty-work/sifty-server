@@ -646,7 +646,7 @@ func TestDecision_AllowedMoves(t *testing.T) {
 		{"inbox", "shortlist", ""},
 		{"inbox", "dismissed", ""},
 		{"shortlist", "inbox", ""},
-		{"shortlist", "dismissed", "not a fit"},
+		{"shortlist", "dismissed", "closed"},
 		{"shortlist", "applied", ""},
 		{"applied", "shortlist", ""},
 		{"dismissed", "inbox", ""},
@@ -682,38 +682,64 @@ func TestDecision_Refusals(t *testing.T) {
 	}
 	check("stale from", http.StatusConflict, map[string]any{"profile": 1, "from": "shortlist", "to": "inbox"})
 	check("invalid pair", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "applied"})
-	check("reason on inbox→dismissed", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reason": "not a fit"})
+	check("reason on inbox→dismissed", http.StatusUnprocessableEntity, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reason": "closed"})
 
 	decide(t, d, id, "shortlist", "")
 	check("unknown profile", http.StatusNotFound, map[string]any{"profile": 999, "from": "inbox", "to": "shortlist"})
 }
 
-func TestUndoErasesOnlyTheApplicationAnUnconfirmedFillPressWrote(t *testing.T) {
+func TestAMoveToAppliedIsAnApplicationAndUndoErasesOnlyAnEarlierFillMark(t *testing.T) {
 	d := openTestDB(t)
 	id := add(t, newCat(d), post("https://example.com/jobs/app1", "Role", "Co"))
 	ts := newTestServer(t, d)
-	d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (2, 'grace', 'x', '2026-01-01T00:00:00Z')`)
-	d.Exec(`INSERT INTO profile (id, account, data) VALUES (20, 2, '{"name":"Other"}')`)
-	d.Exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 20, 'Other', 1)`, id)
-	path := fmt.Sprintf("/api/vacancies/%d/decision", id)
-	move := func(from, to string, fill bool, want int) {
+	exec := func(q string, args ...any) {
 		t.Helper()
-		_, status := apiJSON(t, ts, http.MethodPost, path, map[string]any{"profile": 1, "from": from, "to": to, "fill": fill})
+		if _, err := d.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO account (id, login, password, created_at) VALUES (2, 'grace', 'x', '2026-01-01T00:00:00Z')`)
+	exec(`INSERT INTO profile (id, account, data) VALUES (20, 2, '{"name":"Other"}')`)
+	exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 20, 'Other', 1)`, id)
+	path := fmt.Sprintf("/api/vacancies/%d/decision", id)
+	count := func() int {
 		var n int
 		d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=? AND profile=1`, id).Scan(&n)
-		if status != http.StatusOK || n != want {
-			t.Fatalf("%s → %s fill=%v: status %d, applications %d, want %d", from, to, fill, status, n, want)
+		return n
+	}
+	send := func(body map[string]any, want int) {
+		t.Helper()
+		_, status := apiJSON(t, ts, http.MethodPost, path, body)
+		if n := count(); status != http.StatusOK || n != want {
+			t.Fatalf("%v: status %d, applications %d, want %d", body, status, n, want)
+		}
+	}
+	move := func(from, to string, want int) {
+		t.Helper()
+		send(map[string]any{"profile": 1, "from": from, "to": to}, want)
+	}
+	earlierFillMark := func() {
+		t.Helper()
+		exec(`DELETE FROM application WHERE profile=1`)
+		exec(`UPDATE decision SET stage='applied' WHERE vacancy=? AND profile=1`, id)
+		exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 1, 'Me', 1)`, id)
+		var marks int
+		d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=? AND profile=1 AND on_fill=1`, id).Scan(&marks)
+		if marks != 1 {
+			t.Fatalf("earlier fill marks before the move = %d, want 1", marks)
 		}
 	}
 	decide(t, d, id, "shortlist", "")
-	move("shortlist", "applied", false, 1)
-	move("applied", "shortlist", false, 1)
-	d.Exec(`DELETE FROM application WHERE profile=1`)
-	move("shortlist", "applied", true, 1)
-	move("applied", "shortlist", false, 0)
-	move("shortlist", "applied", true, 1)
-	move("applied", "applied", false, 1)
-	move("applied", "shortlist", false, 1)
+	move("shortlist", "applied", 1)
+	move("applied", "shortlist", 1)
+	exec(`DELETE FROM application WHERE profile=1`)
+	send(map[string]any{"profile": 1, "from": "shortlist", "to": "applied", "fill": true}, 1)
+	move("applied", "shortlist", 1)
+	earlierFillMark()
+	move("applied", "shortlist", 0)
+	earlierFillMark()
+	move("applied", "applied", 1)
+	move("applied", "shortlist", 1)
 	var other int
 	d.QueryRow(`SELECT count(*) FROM application WHERE vacancy=? AND profile=20 AND on_fill=1`, id).Scan(&other)
 	if other != 1 {

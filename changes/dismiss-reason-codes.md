@@ -1,0 +1,1 @@
+- New: "Not for me" offers Not interested, I don't qualify, Closed or outdated and Already applied, which moves the role to Applied.
