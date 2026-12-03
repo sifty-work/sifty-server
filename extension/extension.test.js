@@ -206,19 +206,25 @@ test('a message from any page other than the configured Sifty address opens noth
   assert.equal(w.calls.created.length, 0);
 });
 
-test('use-address from a Sifty origin makes it the extension\'s address', async () => {
-  const w = startWorker('https://www.sifty.work');
+test('use-address from the Sifty site makes it the extension\'s address', async () => {
   const local = 'http://localhost:5173';
-  assert.deepEqual(await w.send({ kind: 'ping' }, local), { error: 'address' });
-  assert.deepEqual(await w.send({ kind: 'use-address' }, local), { ok: true });
-  assert.deepEqual(await w.stored(), [local, 'https://www.sifty.work']);
+  const w = startWorker(local);
   assert.deepEqual(await w.send({ kind: 'use-address' }, 'https://www.sifty.work'), { ok: true });
   assert.deepEqual(await w.stored(), ['https://www.sifty.work', local]);
 });
 
+test('use-address from a local address only opens the options for the user to save', async () => {
+  const w = startWorker('https://www.sifty.work');
+  for (const origin of ['http://localhost:5173', 'http://127.0.0.1:7300']) {
+    assert.deepEqual(await w.send({ kind: 'use-address' }, origin), { error: 'confirm' }, origin);
+  }
+  assert.deepEqual(await w.stored(), ['https://www.sifty.work']);
+  assert.deepEqual(w.calls.created.map((c) => c.url.split('/').pop()), ['options.html?address=http%3A%2F%2Flocalhost%3A5173', 'options.html?address=http%3A%2F%2F127.0.0.1%3A7300']);
+});
+
 test('use-address from any other origin changes nothing', async () => {
   const w = startWorker('http://localhost:5173');
-  for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'not an origin', undefined]) {
+  for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'https://www.sifty.work.evil.example', 'http://www.sifty.work', 'https://localhost:5173', 'not an origin', undefined]) {
     assert.deepEqual(await w.send({ kind: 'use-address' }, origin), { error: 'refused' }, String(origin));
   }
   assert.deepEqual(await w.stored(), ['http://localhost:5173']);

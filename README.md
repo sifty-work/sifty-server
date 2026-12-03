@@ -39,7 +39,7 @@ Each release carries the Chrome extension in `extension/` of its release folder,
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Choose Load unpacked and select that fixed folder (Shift-Command-G opens a path in the dialog). After each release press ⟳ on its card: removing the extension instead would erase its record of the forms it submitted.
    A copy loaded earlier from `extension/` of the releases folder is no longer refreshed: before the switch note the forms it submitted and move them to Applied, then load this folder in its place.
-3. Sign in to Sifty on https://www.sifty.work in the same browser; the extension uses that session. Its default address is https://www.sifty.work; to use a local server, press "Use this Sifty" in its web client, or add `http://127.0.0.1:<port>` or `http://localhost:<port>` in the extension's options.
+3. Sign in to Sifty on https://www.sifty.work in the same browser; the extension uses that session. Its default address is https://www.sifty.work; to use a local server, press "Use this Sifty" in its web client and then Save in the options it opens, or add `http://127.0.0.1:<port>` or `http://localhost:<port>` in the extension's options.
 4. Open an application page and press the Sifty button in the toolbar.
 
 Once it is published, install the extension from the Chrome Web Store instead of steps 1 and 2. Until then, and for development, load the folder unpacked: it carries the store's key, so it has the store's id, and Sifty accepts it without any setting.
