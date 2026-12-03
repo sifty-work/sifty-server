@@ -308,3 +308,58 @@ precise_reading: true
 		t.Errorf("paid provider received %d requests, want 0", n)
 	}
 }
+
+func (f readFix) warnings(t *testing.T, id int64) []any {
+	t.Helper()
+	view, status := apiGet(t, f.base, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
+	if status != http.StatusOK {
+		t.Fatalf("GET vacancy %d: status %d", id, status)
+	}
+	warnings, _ := view["warnings"].([]any)
+	return warnings
+}
+
+func replyWithWarning(domain, domainQuote, kind, warningQuote string) models.Response {
+	return models.Response{Text: fmt.Sprintf(`{"domains":[{"domain":%q,"quote":%q}],"warnings":[{"kind":%q,"quote":%q}]}`, domain, domainQuote, kind, warningQuote)}
+}
+
+func TestAReadingWarningWithAQuoteFromTheTextIsShownOnTheVacancy(t *testing.T) {
+	f := newReadFix(t, false)
+	const stackworks = "Stackworks runs a crypto exchange for retail traders."
+	const fee = "Applicants pay a 50 EUR registration fee."
+	id := f.add(t, "Stackworks", stackworks+" "+fee, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))
+	f.fm.AddReply(replyWithWarning("exchange", stackworks, "fee", "applicants PAY a 50 EUR   registration fee."))
+
+	f.warnings(t, id)
+	f.start(t)
+	waitFor(t, 10*time.Second, func() bool { return f.read() == 1 })
+
+	warnings := f.warnings(t, id)
+	if len(warnings) != 1 {
+		t.Fatalf("warnings = %v, want one fee warning", warnings)
+	}
+	if w, _ := warnings[0].(map[string]any); w["kind"] != "fee" || w["quote"] != fee {
+		t.Errorf("warning = %v, want kind fee quoting %q", warnings[0], fee)
+	}
+	if tile := f.domainTile(t, id); tile == nil || tile["value"] != "Exchange" {
+		t.Errorf("Domain tile = %v, want Exchange beside the warning", tile)
+	}
+}
+
+func TestAReadingWarningWithAnInventedQuoteIsDropped(t *testing.T) {
+	f := newReadFix(t, false)
+	const stackworks = "Stackworks runs a crypto exchange for retail traders."
+	id := f.add(t, "Stackworks", stackworks, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))
+	f.fm.AddReply(replyWithWarning("exchange", stackworks, "scam", "Send us a deposit to secure the job."))
+
+	f.warnings(t, id)
+	f.start(t)
+	waitFor(t, 10*time.Second, func() bool { return f.read() == 1 })
+
+	if warnings := f.warnings(t, id); len(warnings) != 0 {
+		t.Errorf("warnings = %v from a quote that is not in the text, want none", warnings)
+	}
+	if n := f.count(t, `SELECT count(*) FROM fact WHERE kind='warning'`); n != 0 {
+		t.Errorf("warning facts = %d, want 0", n)
+	}
+}

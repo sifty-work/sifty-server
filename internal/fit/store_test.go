@@ -283,3 +283,31 @@ func TestLoadedProfileAssumesASkillItsExperienceNames(t *testing.T) {
 		t.Fatalf("assumed level of Solidity = %q, want Expert", got)
 	}
 }
+
+func TestWarningsDoNotChangeFit(t *testing.T) {
+	d, cat, _ := fixture(t)
+	d.Exec(`UPDATE profile SET data='` + compensationProfile + `' WHERE id=1`)
+	plain := noSalaryVacancy(t, cat)
+	warned, _, err := cat.Upsert(ctx, listing.Posting{URL: "https://jobs.example.org/11", Title: "Backend Engineer", Company: "Initech",
+		Text: "<p>Senior role. Great team.</p>", TextState: listing.TextFull}, "fixture")
+	if err != nil {
+		t.Fatalf("upsert vacancy: %v", err)
+	}
+	saveMoney(t, d, plain, 1, 80000)
+	saveMoney(t, d, warned, 1, 80000)
+	recompute(t, d, nil)
+	before := stored(t, d, 1, warned)
+
+	found := []facts.Fact{
+		{Kind: facts.Warning, Value: "fee", Start: 0, End: 6, Source: facts.Source{Way: facts.Model}},
+		{Kind: facts.Analysed, Value: "digest", Source: facts.Source{Way: facts.Model}},
+	}
+	if err := facts.Save(ctx, d, warned, 1, "read_domain", found); err != nil {
+		t.Fatalf("save facts: %v", err)
+	}
+	recompute(t, d, nil)
+
+	if after, base := stored(t, d, 1, warned), stored(t, d, 1, plain); after.score != before.score || after.score != base.score {
+		t.Errorf("Fit with a warning = %v, before it = %v, same vacancy without = %v, want all equal", after.score, before.score, base.score)
+	}
+}

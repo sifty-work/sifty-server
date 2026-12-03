@@ -161,7 +161,7 @@ func askReading(ctx context.Context, m models.Model, read string) (domainAnswer,
 func keepWarnings(in []Warning, read string) []Warning {
 	var out []Warning
 	for _, w := range in {
-		if _, _, located := text.LocateQuote(read, w.Quote); !located || !slices.Contains(warningKinds, w.Kind) || slices.Contains(out, w) {
+		if _, _, located := locateQuote(read, w.Quote); !located || !slices.Contains(warningKinds, w.Kind) || slices.Contains(out, w) {
 			continue
 		}
 		out = append(out, w)
@@ -186,7 +186,7 @@ func warningFacts(ctx context.Context, load Loader, m member, first int64, first
 	}
 	var rows []facts.Fact
 	for _, w := range warnings {
-		start, end, located := text.LocateQuote(doc.Original, w.Quote)
+		start, end, located := locateQuote(doc.Original, w.Quote)
 		if !located {
 			continue
 		}
@@ -195,13 +195,22 @@ func warningFacts(ctx context.Context, load Loader, m member, first int64, first
 	return rows, nil
 }
 
+func locateQuote(source, quote string) (int, int, bool) {
+	start, end, located := text.LocateQuote(source, quote)
+	if located {
+		return start, end, true
+	}
+	start, end, located = text.LocateQuote(strings.ToLower(source), strings.ToLower(quote))
+	if !located || end > len(source) || text.Fold(strings.ToLower(source[start:end])) != text.Fold(strings.ToLower(quote)) {
+		return 0, 0, false
+	}
+	return start, end, true
+}
+
 func keepDomains(in []Domain, read string) []Domain {
 	var out []Domain
 	for _, d := range in {
-		_, _, located := text.LocateQuote(read, d.Quote)
-		if !located {
-			_, _, located = text.LocateQuote(strings.ToLower(read), strings.ToLower(d.Quote))
-		}
+		_, _, located := locateQuote(read, d.Quote)
 		known := facts.DomainTitle(d.Domain) != ""
 		if !known || !located || slices.ContainsFunc(out, func(o Domain) bool { return o.Domain == d.Domain }) {
 			continue
