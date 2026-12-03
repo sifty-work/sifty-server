@@ -108,7 +108,11 @@ finish() {
   mkdir -p "$ext" && rsync -a --delete "$rel/$1/extension/" "$ext/" || die "Release $1 is deployed, but $ext was not refreshed; copy $rel/$1/extension into it."
 }
 
-notes() { news "v$1" "v$1" | grep . || echo 'No notable changes'; }
+notes() {
+  local at="v$1"
+  git rev-parse -q --verify "refs/tags/$at" >/dev/null || at=HEAD
+  news "$at" "v$1" | grep . || echo 'No notable changes'
+}
 
 publish() {
   git rev-parse -q --verify "refs/tags/v$1" >/dev/null || git tag "v$1"
