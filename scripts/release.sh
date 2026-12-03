@@ -106,6 +106,9 @@ release() {
 finish() {
   publish "$1" || die "Release $1 is built, but publishing it failed; repeat with: bash scripts/release.sh publish $1"
   bash scripts/deploy.sh || die "Release $1 is published, but the deploy failed; repeat with: bash scripts/release.sh publish $1"
+  if [ -d "$ext" ] && [ -n "$(ls -A "$ext")" ] && ! grep -qs '"name": *"Sifty' "$ext/manifest.json"; then
+    die "Release $1 is deployed, but $ext was not refreshed: it holds files and no Sifty extension; set extension_dir in release.local to the extension's own folder."
+  fi
   mkdir -p "$ext" && rsync -a --delete "$rel/$1/extension/" "$ext/" || die "Release $1 is deployed, but $ext was not refreshed; copy $rel/$1/extension into it."
 }
 
