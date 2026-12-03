@@ -688,7 +688,7 @@ func TestDecision_Refusals(t *testing.T) {
 	check("unknown profile", http.StatusNotFound, map[string]any{"profile": 999, "from": "inbox", "to": "shortlist"})
 }
 
-func TestUndoErasesOnlyTheApplicationAnUnconfirmedFillPressWrote(t *testing.T) {
+func TestAMoveToAppliedIsAnApplicationAndUndoErasesOnlyAnEarlierFillMark(t *testing.T) {
 	d := openTestDB(t)
 	id := add(t, newCat(d), post("https://example.com/jobs/app1", "Role", "Co"))
 	ts := newTestServer(t, d)
@@ -710,8 +710,13 @@ func TestUndoErasesOnlyTheApplicationAnUnconfirmedFillPressWrote(t *testing.T) {
 	move("applied", "shortlist", false, 1)
 	d.Exec(`DELETE FROM application WHERE profile=1`)
 	move("shortlist", "applied", true, 1)
+	move("applied", "shortlist", false, 1)
+	d.Exec(`DELETE FROM application WHERE profile=1`)
+	d.Exec(`UPDATE decision SET stage='applied' WHERE vacancy=? AND profile=1`, id)
+	d.Exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 1, 'Me', 1)`, id)
 	move("applied", "shortlist", false, 0)
-	move("shortlist", "applied", true, 1)
+	d.Exec(`UPDATE decision SET stage='applied' WHERE vacancy=? AND profile=1`, id)
+	d.Exec(`INSERT INTO application (vacancy, applied_at, profile, profile_name, on_fill) VALUES (?, '2026-01-02T00:00:00Z', 1, 'Me', 1)`, id)
 	move("applied", "applied", false, 1)
 	move("applied", "shortlist", false, 1)
 	var other int
