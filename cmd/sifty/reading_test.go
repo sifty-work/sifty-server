@@ -350,7 +350,7 @@ func TestAReadingWarningWithAnInventedQuoteIsDropped(t *testing.T) {
 	f := newReadFix(t, false)
 	const stackworks = "Stackworks runs a crypto exchange for retail traders."
 	id := f.add(t, "Stackworks", stackworks, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))
-	f.fm.AddReply(replyWithWarning("exchange", stackworks, "scam", "Send us a deposit to secure the job."))
+	f.fm.AddReply(models.Response{Text: fmt.Sprintf(`{"domains":[{"domain":"exchange","quote":%q}],"warnings":[{"kind":"scam","quote":"Send us a deposit to secure the job."},{"kind":"other","quote":%q}]}`, stackworks, stackworks)})
 
 	f.warnings(t, id)
 	f.start(t)
@@ -361,5 +361,28 @@ func TestAReadingWarningWithAnInventedQuoteIsDropped(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM fact WHERE kind='warning'`); n != 0 {
 		t.Errorf("warning facts = %d, want 0", n)
+	}
+}
+
+func TestAWarningStaysOnTheVacancyWhoseTextHoldsItsQuote(t *testing.T) {
+	f := newReadFix(t, false)
+	const stackworks = "Stackworks runs a crypto exchange for retail traders."
+	const fee = "Applicants pay a 50 EUR registration fee."
+	older := f.add(t, "Stackworks", stackworks+" We hire backend engineers.", time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))
+	newer := f.add(t, "Stackworks", stackworks+" "+fee, time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC))
+	f.fm.AddReply(replyWithWarning("exchange", stackworks, "fee", fee))
+
+	f.warnings(t, newer)
+	f.start(t)
+	waitFor(t, 10*time.Second, func() bool { return f.read() == 2 })
+
+	if warnings := f.warnings(t, newer); len(warnings) != 1 {
+		t.Errorf("warnings on the vacancy with the fee = %v, want one", warnings)
+	}
+	if warnings := f.warnings(t, older); len(warnings) != 0 {
+		t.Errorf("warnings on the other vacancy of the company = %v, want none", warnings)
+	}
+	if n := f.count(t, `SELECT count(*) FROM fact WHERE kind='warning' AND vacancy=?`, older); n != 0 {
+		t.Errorf("warning facts on the other vacancy = %d, want 0", n)
 	}
 }
