@@ -49,6 +49,7 @@ type Store struct {
 
 	site      string
 	providers []Provider
+	open      func(context.Context) (bool, error)
 }
 
 func New(database *db.DB, now func() time.Time) *Store {

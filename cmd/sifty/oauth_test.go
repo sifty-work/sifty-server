@@ -72,6 +72,9 @@ func providerServer(t *testing.T, who map[string]map[string]any) (fake *fakeProv
 		}
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
+	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte("features:\n  signup: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	port, stop = startServer(t, dir, true, "--site", testSite)
 	return
 }

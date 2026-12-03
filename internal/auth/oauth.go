@@ -31,6 +31,7 @@ var Messages = map[string]string{
 	"exists":    takenText,
 	"taken":     "This Google or GitHub account is linked to another Sifty account.",
 	"email":     "Your Google or GitHub account has no verified e-mail.",
+	"closed":    "Sign-up is closed.",
 	"state":     "Start again.",
 	"cancelled": "Sign-in was cancelled.",
 }
@@ -40,6 +41,8 @@ type Provider struct {
 	Scopes                                      []string
 	PKCE                                        bool
 }
+
+func (s *Store) AdmitNewAccounts(open func(context.Context) (bool, error)) { s.open = open }
 
 func (s *Store) Offer(site string, providers []Provider) { s.site, s.providers = site, providers }
 
@@ -191,6 +194,15 @@ func (s *Store) Finish(ctx context.Context, provider, state, nonce, code string,
 		return "", to + "wrong", nil
 	case email == "":
 		return "", to + "email", nil
+	}
+	if s.open != nil {
+		var open bool
+		if open, err = s.open(ctx); err != nil {
+			return "", "", err
+		}
+		if !open {
+			return "", to + "closed", nil
+		}
 	}
 	login := strings.ToLower(email)
 	var taken bool

@@ -2038,6 +2038,34 @@ components:
                 - interval
                 - max_age_months
             type: object
+        State:
+            properties:
+                accounts:
+                    items:
+                        format: int64
+                        type: integer
+                    type: array
+                default:
+                    type: boolean
+                description:
+                    type: string
+                expires:
+                    type: string
+                global:
+                    type: boolean
+                locked:
+                    type: boolean
+                name:
+                    type: string
+            required:
+                - name
+                - description
+                - expires
+                - default
+                - global
+                - accounts
+                - locked
+            type: object
         StatusExtra:
             properties:
                 attention:
@@ -2384,6 +2412,24 @@ components:
             required:
                 - values
                 - revision
+            type: object
+        flagStates:
+            properties:
+                flags:
+                    items:
+                        $ref: '#/components/schemas/State'
+                    type: array
+            required:
+                - flags
+            type: object
+        flagsResp:
+            properties:
+                flags:
+                    additionalProperties:
+                        type: boolean
+                    type: object
+            required:
+                - flags
             type: object
         logAttr:
             properties:
@@ -2979,6 +3025,32 @@ paths:
                                     type: string
                                 type: object
                     description: OK
+    /api/admin/flags:
+        get:
+            operationId: getApiAdminFlags
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/flagStates'
+                    description: OK
+    /api/admin/flags/{name}:
+        patch:
+            operationId: patchApiAdminFlagsName
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/Change'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/admin/waitlist:
         get:
             operationId: getApiAdminWaitlist
@@ -3260,6 +3332,18 @@ paths:
                                 additionalProperties:
                                     type: string
                                 type: object
+                    description: OK
+    /api/flags:
+        get:
+            operationId: getApiFlags
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/flagsResp'
                     description: OK
     /api/logs:
         get:
