@@ -1,0 +1,2 @@
+- The sign-in page links to GitHub, and the own-key plan is free until 31 December 2026.
+- Web client 0.63.1.
