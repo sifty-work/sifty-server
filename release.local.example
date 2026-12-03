@@ -1,2 +1,3 @@
 releases_dir=/path/to/sifty-releases
 repo_dir=/path/to/sifty-server
+extension_dir=/path/to/Sifty Extension

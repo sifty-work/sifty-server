@@ -7,7 +7,8 @@ cfg="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/release.local"
 load() {
   [ -f "$cfg" ] || die "release.local is missing; copy release.local.example to release.local and fill it in."
   rel=$(setting releases_dir)
-  ext="$HOME/Library/Application Support/Sifty Extension"
+  ext=$(grep '^extension_dir=' "$cfg" | cut -d= -f2- || true)
+  ext=${ext:-"$HOME/Library/Application Support/Sifty Extension"}
   repo=$(setting repo_dir)
   git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "repo_dir $repo is not a git checkout."
   mkdir -p "$rel"
