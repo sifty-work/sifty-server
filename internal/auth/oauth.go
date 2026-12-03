@@ -32,7 +32,7 @@ var Messages = map[string]string{
 	"taken":      "This Google or GitHub account is linked to another Sifty account.",
 	"email":      "Your Google or GitHub account has no verified e-mail.",
 	"closed":     "Sign-up is closed.",
-	"waitlisted": "Sign-up is closed, so we added the e-mail of this account to the waitlist.",
+	"waitlisted": "Sign-up is closed, so we put your e-mail on the waitlist.",
 	"state":      "Start again.",
 	"cancelled":  "Sign-in was cancelled.",
 }
