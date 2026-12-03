@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/db"
 )
@@ -67,10 +68,12 @@ func backupFiles(t *testing.T, dir string) []string {
 func TestServeRefusesADatabaseThatNeedsMigrating(t *testing.T) {
 	dir, version := olderDataFolder(t)
 
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	var stderr bytes.Buffer
-	err := run(context.Background(), []string{"serve", "--data-dir", dir, "--port", "0", "--offline"}, io.Discard, &stderr)
+	err := run(ctx, []string{"serve", "--data-dir", dir, "--port", "0", "--offline"}, io.Discard, &stderr)
 
-	if err == nil {
+	if err == nil || ctx.Err() != nil {
 		t.Fatal("serve should refuse a database that needs migrating")
 	}
 	if !strings.Contains(stderr.String(), "sifty migrate --data-dir "+dir) {
