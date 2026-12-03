@@ -21,6 +21,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
@@ -62,6 +63,16 @@ func extractConfirmToken(body string) string {
 func newSignupServer(t *testing.T, sender *mockSender) (port int, d *db.DB) {
 	t.Helper()
 	d = openTestDB(t)
+	flags := features.New(d, nil)
+	open := true
+	if err := flags.Set(context.Background(), features.SignUp, features.FlagChange{Global: &open}); err != nil {
+		t.Fatalf("open sign-up: %v", err)
+	}
+	return newSignupServerOn(t, d, sender, flags), d
+}
+
+func newSignupServerOn(t *testing.T, d *db.DB, sender *mockSender, flags *features.Flags) (port int) {
+	t.Helper()
 	accounts := auth.New(d, serveClock)
 	r := runner.New(d, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -81,13 +92,14 @@ func newSignupServer(t *testing.T, sender *mockSender) (port int, d *db.DB) {
 			candidate.Readers{},
 			collect.New(nil, nil, nil, nil, nil, false, nil, logger),
 			r, nil, filepath.Join(t.TempDir(), logFileName), nil, nil, nil, nil,
-			accounts, testSite, sender)
+			accounts, testSite, sender, flags)
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l
 	ts.Start()
 	t.Cleanup(ts.Close)
-	return port, d
+	signInHarness(t, fmt.Sprintf("127.0.0.1:%d", port), accounts)
+	return port
 }
 
 func TestSigningUpMakesAnAccountOnlyWhenTheMailedLinkIsConfirmedOnceInTime(t *testing.T) {

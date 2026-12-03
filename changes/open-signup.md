@@ -1,2 +1,1 @@
-- New: Anyone can create an account with an e-mail, confirmed by a link sent to that address where the password is set, or with Google or GitHub; sign-in takes a login or an e-mail; an account brings its own AI key in the extension, and Sifty's models stay off for it.
-- Web client 0.62.0.
+- New: With sign-up switched on, anyone can create an account with an e-mail, confirmed by a link sent to that address where the password is set, or with Google or GitHub; an account brings its own AI key in the extension, and Sifty's models stay off for it. Sign-in takes a login or an e-mail.

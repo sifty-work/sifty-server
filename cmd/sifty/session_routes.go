@@ -15,6 +15,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
+	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/mail"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -87,7 +88,7 @@ func tokenOf(r *http.Request) string {
 	return ""
 }
 
-func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, site string, sender mail.Sender) {
+func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, site string, sender mail.Sender, flags *features.Flags) {
 	server.Handle(mux, "POST /api/session", logger, func(r *http.Request, req signInReq) (signedIn, error) {
 		token, login, err := accounts.SignIn(r.Context(), req.Login, req.Password, clientAddress(r, site))
 		if err != nil {
@@ -118,12 +119,18 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 		return challengeResp{Challenge: accounts.Challenge(), Bits: auth.ChallengeBits}, nil
 	})
 	server.Handle(mux, "POST /api/access-requests", logger, func(r *http.Request, req auth.SignUpRequest) (struct{}, error) {
+		if err := signUpOpen(r.Context(), flags); err != nil {
+			return struct{}{}, err
+		}
 		if sender == nil {
 			return struct{}{}, apperr.ServiceUnavailable{Message: "Sign-up by e-mail is not set up on this server."}
 		}
 		return struct{}{}, accounts.SignUp(r.Context(), req, clientAddress(r, site), sender, site)
 	})
 	server.Handle(mux, "POST /api/access-requests/confirm", logger, func(r *http.Request, req auth.ConfirmRequest) (signedIn, error) {
+		if err := signUpOpen(r.Context(), flags); err != nil {
+			return signedIn{}, err
+		}
 		sessionToken, login, err := accounts.Confirm(r.Context(), req.Token, req.Password)
 		if err != nil {
 			return signedIn{}, err
@@ -138,6 +145,14 @@ func registerSession(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Sto
 		server.SetCookie(r, sessionCookieFor(r, site, "", -time.Second))
 		return struct{}{}, accounts.SignOut(r.Context(), tokenOf(r))
 	})
+}
+
+func signUpOpen(ctx context.Context, flags *features.Flags) error {
+	open, err := flags.Enabled(ctx, features.SignUp, 0)
+	if err == nil && !open {
+		err = apperr.ServiceUnavailable{Message: "Sign-up is closed"}
+	}
+	return err
 }
 
 var providerAddresses = []auth.Provider{
