@@ -1,1 +1,2 @@
 - Sign-up can be switched on and off in Settings › Administration › Features; it is off by default.
+- Web client 0.63.0.
