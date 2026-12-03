@@ -82,6 +82,25 @@ func TestServeRefusesADatabaseThatNeedsMigrating(t *testing.T) {
 	if got := storedVersion(t, dir); got != version {
 		t.Errorf("user_version after refused serve: got %d, want %d", got, version)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "backups")); err == nil {
+		t.Error("refused serve made a backup")
+	}
+}
+
+func TestAccountCommandsRefuseADatabaseThatNeedsMigrating(t *testing.T) {
+	dir, version := olderDataFolder(t)
+	for _, cmd := range []string{"add", "password"} {
+		err := runAccount(t, dir, "a long enough password\na long enough password\n", cmd, "ada")
+		if err == nil || !strings.Contains(err.Error(), "sifty migrate --data-dir "+dir) {
+			t.Errorf("account %s on an outdated database: %v, want a refusal naming sifty migrate", cmd, err)
+		}
+	}
+	if got := storedVersion(t, dir); got != version {
+		t.Errorf("user_version after refused account commands: got %d, want %d", got, version)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "backups")); err == nil {
+		t.Error("refused account commands made a backup")
+	}
 }
 
 func TestMigrateBacksUpThenBringsTheDatabaseUpToDate(t *testing.T) {
@@ -95,6 +114,16 @@ func TestMigrateBacksUpThenBringsTheDatabaseUpToDate(t *testing.T) {
 	backups := backupFiles(t, dir)
 	if len(backups) != 1 {
 		t.Fatalf("backups after migrate: got %v, want one", backups)
+	}
+	sqldb, err := sql.Open("sqlite", backups[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var backed int
+	err = sqldb.QueryRow("PRAGMA user_version").Scan(&backed)
+	sqldb.Close()
+	if err != nil || backed != version {
+		t.Errorf("backup user_version = %d (%v), want the version before migrating, %d", backed, err, version)
 	}
 	if !strings.Contains(stdout.String(), "backup backups/"+filepath.Base(backups[0])) {
 		t.Errorf("migrate output should name the backup, got %q", stdout.String())
