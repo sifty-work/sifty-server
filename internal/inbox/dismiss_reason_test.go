@@ -61,14 +61,17 @@ func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
 			t.Errorf("reason %q: status %d, want 422", tc, status)
 		}
 	}
-	id := add(t, cat, post("https://example.com/jobs/dr-ok", "Role", "Co"))
-	decide(t, d, id, "shortlist", "")
-	if status := move(id, "not_qualified"); status != http.StatusOK {
-		t.Fatalf("known code: status %d, want 200", status)
-	}
-	b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-	if got, _ := b["status"].(string); got != "Dismissed — I don't qualify" {
-		t.Errorf("status = %q, want the code's label", got)
+	for code, label := range map[string]string{"not_interested": "Not interested", "not_qualified": "I don't qualify", "closed": "Closed or outdated"} {
+		id := add(t, cat, post("https://example.com/jobs/dr-"+code, "Role", "Co"))
+		decide(t, d, id, "shortlist", "")
+		if status := move(id, code); status != http.StatusOK {
+			t.Errorf("code %s: status %d, want 200", code, status)
+			continue
+		}
+		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
+		if got, _ := b["status"].(string); got != "Dismissed — "+label {
+			t.Errorf("code %s: status = %q, want %q", code, got, "Dismissed — "+label)
+		}
 	}
 }
 
