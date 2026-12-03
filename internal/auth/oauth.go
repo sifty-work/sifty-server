@@ -26,14 +26,15 @@ const (
 )
 
 var Messages = map[string]string{
-	"wrong":     wrongText,
-	"limit":     limitText,
-	"exists":    takenText,
-	"taken":     "This Google or GitHub account is linked to another Sifty account.",
-	"email":     "Your Google or GitHub account has no verified e-mail.",
-	"closed":    "Sign-up is closed.",
-	"state":     "Start again.",
-	"cancelled": "Sign-in was cancelled.",
+	"wrong":      wrongText,
+	"limit":      limitText,
+	"exists":     takenText,
+	"taken":      "This Google or GitHub account is linked to another Sifty account.",
+	"email":      "Your Google or GitHub account has no verified e-mail.",
+	"closed":     "Sign-up is closed.",
+	"waitlisted": "Sign-up is closed, so we added the e-mail of this account to the waitlist.",
+	"state":      "Start again.",
+	"cancelled":  "Sign-in was cancelled.",
 }
 
 type Provider struct {
@@ -201,7 +202,7 @@ func (s *Store) Finish(ctx context.Context, provider, state, nonce, code string,
 			return "", "", err
 		}
 		if !open {
-			return "", to + "closed", nil
+			return s.waitlistFromProvider(ctx, email, address, to)
 		}
 	}
 	login := strings.ToLower(email)
@@ -246,4 +247,23 @@ func (s *Store) Identities(ctx context.Context, id int64) (list []string, hasPas
 func (s *Store) Disconnect(ctx context.Context, id int64, provider string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM account_identity WHERE account = ?1 AND provider = ?2 AND ((SELECT password FROM account WHERE id = ?1) != ?3 OR EXISTS (SELECT 1 FROM account_identity WHERE account = ?1 AND provider != ?2))`, id, provider, noPassword)
 	return changed(res, err, apperr.Conflict{Message: "This is the only way to sign in, or it is not connected."})
+}
+
+func (s *Store) waitlistFromProvider(ctx context.Context, email, address, to string) (string, string, error) {
+	taken, err := emailTaken(ctx, s.db, email)
+	if err != nil || taken {
+		return "", to + "exists", err
+	}
+	own, network := networkOf(address)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO waitlist (email, joined_at, address, network) SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM waitlist) < ? ON CONFLICT (email) DO NOTHING`, email, stamp(s.now()), own, network, waitlistCap)
+	if err != nil {
+		return "", "", err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		var listed bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM waitlist WHERE email = ?)`, email).Scan(&listed); err != nil || !listed {
+			return "", to + "closed", err
+		}
+	}
+	return "", to + "waitlisted", nil
 }

@@ -315,7 +315,7 @@ func TestLinkingAttachesTheIdentityOnlyToTheAccountTheStateWasStartedFor(t *test
 	}
 }
 
-func TestProviderSignInMakesNoNewAccountWhileSignUpIsClosed(t *testing.T) {
+func TestAProviderSignInWhileSignUpIsClosedJoinsTheWaitlistOnceWithoutAnAccount(t *testing.T) {
 	_, dir, port, stop := providerServerWith(t, map[string]map[string]any{
 		"known": {"sub": "sub-known", "email": "kim@example.com", "email_verified": true},
 		"fresh": {"sub": "sub-fresh", "email": "new.person@example.com", "email_verified": true},
@@ -339,13 +339,16 @@ func TestProviderSignInMakesNoNewAccountWhileSignUpIsClosed(t *testing.T) {
 		return resp.Header.Get("Location"), cookieNamed(resp, sessionCookie)
 	}
 
-	to, session := signIn("fresh")
-	var made int
-	d.QueryRow(`SELECT count(*) FROM account WHERE login = 'new.person@example.com'`).Scan(&made)
-	if to != "/?signin=closed" || session != nil || made != 0 {
-		t.Errorf("an unknown identity while sign-up is closed = %s with session %v and %d accounts, want /?signin=closed, no session and no account", to, session != nil, made)
+	for try := 1; try <= 2; try++ {
+		to, session := signIn("fresh")
+		var made, listed int
+		d.QueryRow(`SELECT count(*) FROM account WHERE login = 'new.person@example.com'`).Scan(&made)
+		d.QueryRow(`SELECT count(*) FROM waitlist WHERE email = 'new.person@example.com'`).Scan(&listed)
+		if to != "/?signin=waitlisted" || session != nil || made != 0 || listed != 1 {
+			t.Errorf("sign-in %d of an unknown identity while sign-up is closed = %s with session %v, %d accounts and %d waitlist rows, want /?signin=waitlisted, no session, no account and one row", try, to, session != nil, made, listed)
+		}
 	}
-	if to, session = signIn("known"); to != "/" || session == nil {
+	if to, session := signIn("known"); to != "/" || session == nil {
 		t.Errorf("a known identity while sign-up is closed = %s with session %v, want / with a session", to, session != nil)
 	}
 }

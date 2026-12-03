@@ -1,0 +1,1 @@
+- While sign-up is closed, a new person who signs in with Google or GitHub is added to the waitlist with that account's e-mail.
