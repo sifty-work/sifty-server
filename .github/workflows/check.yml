@@ -1,0 +1,38 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  api-pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make web
+      - name: Pinned web client matches api/openapi.yaml
+        run: |
+          want=$(sha256sum api/openapi.yaml | awk '{print $1}')
+          got=$(cat web/dist/api.sha256)
+          if [ "$got" != "$want" ]; then
+            echo "::error file=web/release.txt::The pinned web client was built against API $got, but api/openapi.yaml is $want. Release a web client built against this API and pin it."
+            exit 1
+          fi
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make check
