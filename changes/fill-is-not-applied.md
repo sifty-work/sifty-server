@@ -1,0 +1,1 @@
+- Filling an application form no longer moves the role to Applied; it moves when the extension reports Submit pressed, or when you say you applied.
