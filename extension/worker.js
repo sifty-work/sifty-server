@@ -133,6 +133,12 @@ const submit = async (u, repeat, from, origin) => {
 const external = async (msg, sender) => {
   const origin = sender && sender.origin;
   if (!msg || typeof origin !== 'string') return { error: 'refused' };
+  if (msg.kind === 'use-address') {
+    if (siftyOrigin(origin) !== origin) return { error: 'refused' };
+    const list = await siftyAddresses();
+    await chrome.storage.local.set({ addresses: [origin, ...list.filter((a) => a !== origin)] });
+    return { ok: true };
+  }
   if (!(await siftyAddresses()).includes(origin)) {
     return msg.kind === 'ping' && siftyOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
   }

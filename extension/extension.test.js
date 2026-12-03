@@ -190,7 +190,8 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
-  return { calls, send, fromPage, loaded, settle };
+  const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
+  return { calls, send, fromPage, loaded, settle, stored };
 };
 
 const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
@@ -203,6 +204,24 @@ test('a message from any page other than the configured Sifty address opens noth
     assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: origin && origin.startsWith('http://') ? 'address' : 'refused' }, String(origin));
   }
   assert.equal(w.calls.created.length, 0);
+});
+
+test('use-address from a Sifty origin makes it the extension\'s address', async () => {
+  const w = startWorker('https://www.sifty.work');
+  const local = 'http://localhost:5173';
+  assert.deepEqual(await w.send({ kind: 'ping' }, local), { error: 'address' });
+  assert.deepEqual(await w.send({ kind: 'use-address' }, local), { ok: true });
+  assert.deepEqual(await w.stored(), [local, 'https://www.sifty.work']);
+  assert.deepEqual(await w.send({ kind: 'use-address' }, 'https://www.sifty.work'), { ok: true });
+  assert.deepEqual(await w.stored(), ['https://www.sifty.work', local]);
+});
+
+test('use-address from any other origin changes nothing', async () => {
+  const w = startWorker('http://localhost:5173');
+  for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'not an origin', undefined]) {
+    assert.deepEqual(await w.send({ kind: 'use-address' }, origin), { error: 'refused' }, String(origin));
+  }
+  assert.deepEqual(await w.stored(), ['http://localhost:5173']);
 });
 
 const loadAddresses = (stored) => {
