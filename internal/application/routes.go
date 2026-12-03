@@ -225,7 +225,7 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		account := server.Account(r.Context())
 		stale, err := formread.Stale(r.Context(), database, account, vacancy, now())
 		if err == nil && stale {
-			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy), Params: json.RawMessage(recheck)})
+			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy), Params: json.RawMessage(formread.Recheck)})
 		}
 		if err != nil {
 			return formread.ApplicationView{}, err

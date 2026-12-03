@@ -1,0 +1,1 @@
+- A failed preparation says why, and a failed re-check no longer hides prepared answers.

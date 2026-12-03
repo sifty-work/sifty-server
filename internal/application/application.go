@@ -103,8 +103,6 @@ func view(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue
 	return a.view, err
 }
 
-const recheck = `"recheck"`
-
 func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
 	account, vacancy, err := formread.ParseJobSubject(j.Subject)
 	if err != nil {
@@ -134,7 +132,7 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 			return err
 		}
 		after, _, err := formread.Load(ctx, database, account, vacancy)
-		if err != nil || string(j.Params) == recheck && !formread.Grew(stored.Fields, after.Fields) {
+		if err != nil || string(j.Params) == formread.Recheck && !formread.Grew(stored.Fields, after.Fields) {
 			return err
 		}
 		return answerStored(ctx, j, database, cat, answerer, vacancy, after)
