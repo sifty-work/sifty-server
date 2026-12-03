@@ -217,7 +217,7 @@ The archives are age-encrypted files in `<dir>/backups` on the VPS (the newest a
 
 ## The staging stand, once
 
-`make staging` runs a build of main on a fresh copy of the live data, next to the live service and never touching it: its own unit `sifty-staging`, folder `<dir>/staging`, port `staging_port` and name `staging_site` (both in `deploy.local`). It runs offline and with no credentials, so it collects nothing, calls no model, sends no mail and offers no Google or GitHub sign-in. It stops by itself after 24 hours; `make staging-stop` stops it and removes its copy of the data. `make staging` lists whatever of the steps below is missing.
+`make staging` runs a build of main on a fresh copy of the live data, next to the live service and never touching it: its own unit `sifty-staging`, folder `<dir>/staging`, port `staging_port` and name `staging_site` (both in `deploy.local`). It runs offline and with no credentials, so it collects nothing, calls no model, sends no mail and offers no Google or GitHub sign-in. It stops by itself after 24 hours; every stop, by itself or by `make staging-stop`, removes its copy of the data. `make staging` lists whatever of the steps below is missing.
 
 1. DNS: an A (and AAAA) record of `staging_site` to the VPS.
 2. The files, rendered locally and copied (repository):

@@ -19,9 +19,18 @@ load() {
   url=http://127.0.0.1:$port
 }
 
+wipe() {
+  case $data in
+    ""|/|"$dir/data"|"$dir/data/") die "Staging refused: $data is not a staging folder." ;;
+    */staging/data) ;;
+    *) die "Staging refused: $data does not end in /staging/data." ;;
+  esac
+  run "real=\$(realpath '$data') && live=\$(realpath '$dir/data') && [ \"\$real\" != \"\$live\" ] && case \$real in */staging/data) ;; *) exit 1 ;; esac && sudo -u sifty find \"\$real\" -mindepth 1 -delete" || die "Staging stopped: $data was not emptied; it resolves to the live data or outside a staging folder."
+}
+
 missing_on_machine() {
   run "systemctl cat sifty-staging >/dev/null 2>&1" || echo "the unit sifty-staging is not installed (deploy/sifty-staging.service)"
-  run "sudo -n -l /usr/bin/systemctl restart sifty-staging >/dev/null 2>&1" || echo "sudoers does not let this user start and stop sifty-staging (deploy/sudoers-sifty)"
+  run "sudo -n -l /usr/bin/systemctl start sifty-staging >/dev/null 2>&1 && sudo -n -l /usr/bin/systemctl stop sifty-staging >/dev/null 2>&1" || echo "sudoers does not let this user start and stop sifty-staging (deploy/sudoers-sifty)"
   run "test -d '$stage' -a -w '$stage' && sudo -u sifty test -d '$data' -a -w '$data'" || echo "the folders $stage (writable by this user) and $data (writable by sifty) do not exist"
 }
 
@@ -59,14 +68,14 @@ staging() {
   make -C "$tree" build GOOS=linux GOARCH=amd64 CGO_ENABLED=0 VERSION="$ver" BINARY="$out/sifty" >/dev/null || die "Staging refused: the build of $ref failed."
   echo "Built $ver for linux/amd64."
   run "sudo systemctl stop sifty-staging"
-  scp -q "$out/sifty" "$host:$stage/sifty" && run "chmod 755 '$stage/sifty'" || die "Staging stopped: the copy to $host failed."
-  run "sudo -u sifty find '$data' -mindepth 1 -delete"
-  run "cd / && sudo -u sifty '$dir/current/sifty' backup --data-dir '$dir/data' --out '$data/live.tar.gz' >/dev/null" || die "Staging stopped: the backup of the live data failed."
-  run "cd / && sudo -u sifty tar -xzf '$data/live.tar.gz' -C '$data' && sudo -u sifty rm -f '$data/live.tar.gz'" || die "Staging stopped: unpacking the backup failed."
+  scp -q "$out/sifty" "$host:$stage/sifty" && run "chmod 755 '$stage/sifty'" || die "The copy to $host failed; the staging stand stays stopped."
+  wipe
+  run "cd / && sudo -u sifty '$dir/current/sifty' backup --data-dir '$dir/data' --out '$data/live.tar.gz' >/dev/null" || { wipe; die "The backup of the live data failed; the staging stand stays stopped and empty."; }
+  run "cd / && sudo -u sifty tar -xzf '$data/live.tar.gz' -C '$data' && sudo -u sifty rm -f '$data/live.tar.gz'" || { wipe; die "Unpacking the backup failed; the staging stand stays stopped and empty."; }
   echo "Copied the live data into $data."
-  run "sudo systemctl restart sifty-staging"
-  wait_for answers "\"version\":\"$ver\"" || die "Staging stopped: $ver did not answer on port $port; see journalctl -u sifty-staging on $host."
-  echo "Staging $ver runs on $host:$port and stops by itself after 24 hours; make staging-stop removes it and its data."
+  run "sudo systemctl start sifty-staging"
+  wait_for answers "\"version\":\"$ver\"" || { run "sudo systemctl stop sifty-staging"; die "$ver did not answer on port $port; the staging stand is stopped and its copy of the data removed. See journalctl -u sifty-staging on $host."; }
+  echo "Staging $ver runs on $host:$port. It stops by itself after 24 hours, and stopping removes its copy of the data."
   gaps=$(missing_outside)
   if [ -n "$gaps" ]; then
     report "$gaps"
@@ -79,7 +88,7 @@ staging() {
 remove() {
   load
   run "sudo systemctl stop sifty-staging"
-  run "sudo -u sifty find '$data' -mindepth 1 -delete"
+  wipe
   echo "Staging on $host is stopped and its copy of the data removed."
 }
 

@@ -10,6 +10,7 @@ NoNewPrivileges=yes
 ExecStart={{dir}}/staging/sifty serve --offline --data-dir {{dir}}/staging/data --port {{staging_port}} --site {{staging_site}}
 Restart=no
 RuntimeMaxSec=24h
+ExecStopPost=/usr/bin/find {{dir}}/staging/data -mindepth 1 -delete
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

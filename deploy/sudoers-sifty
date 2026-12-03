@@ -1,2 +1,2 @@
-ubuntu ALL=(root) NOPASSWD: /usr/bin/systemctl stop sifty, /usr/bin/systemctl start sifty, /usr/bin/systemctl restart sifty, /usr/bin/systemctl stop sifty-staging, /usr/bin/systemctl restart sifty-staging
+ubuntu ALL=(root) NOPASSWD: /usr/bin/systemctl stop sifty, /usr/bin/systemctl start sifty, /usr/bin/systemctl restart sifty, /usr/bin/systemctl stop sifty-staging, /usr/bin/systemctl start sifty-staging
 ubuntu ALL=(sifty) NOPASSWD: ALL
