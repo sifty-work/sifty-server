@@ -57,7 +57,7 @@ func runRetentionJobIn(t *testing.T, d *db.DB, cat *catalog.Catalog, now time.Ti
 	if err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
-	registerJobKinds(r, d, store, fixedModel{&models.FakeModel{}}, cat, fetchtest.NewMap(), slog.New(slog.NewTextHandler(io.Discard, nil)), false, func() time.Time { return now }, nil, nil, filesDir)
+	registerJobKinds(r, d, store, fixedModel{&models.FakeModel{}}, cat, fetchtest.NewMap(), slog.New(slog.NewTextHandler(io.Discard, nil)), false, func() time.Time { return now }, nil, nil, filesDir, t.TempDir())
 	r.Enqueue(runner.Spec{Kind: "retention"})
 	rCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()

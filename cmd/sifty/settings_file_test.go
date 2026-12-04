@@ -101,8 +101,13 @@ func TestSettingsFileWithPlainTextKeyIsRefusedAndNotWritten(t *testing.T) {
 		t.Errorf("GET /api/models lists the refused provider: %s", models)
 	}
 	logs, _ := f.call(t, "GET", "/api/logs", nil)
-	logFile, _ := os.ReadFile(filepath.Join(f.dir, logDir, logFileName))
-	for name, got := range map[string]string{"422 body": body, "/api/logs": logs, "log file": string(logFile)} {
+	logFiles, _ := filepath.Glob(filepath.Join(f.dir, logDir, "sifty-*.log"))
+	var logFileContent []byte
+	for _, p := range logFiles {
+		b, _ := os.ReadFile(p)
+		logFileContent = append(logFileContent, b...)
+	}
+	for name, got := range map[string]string{"422 body": body, "/api/logs": logs, "log file": string(logFileContent)} {
 		if strings.Contains(got, key) {
 			t.Errorf("%s holds the key: %s", name, got)
 		}
@@ -154,8 +159,13 @@ func TestSettingsFileRefusalNamesTheLineButNeverTheValue(t *testing.T) {
 		t.Errorf("PUT: status %d, body %s, want 422 naming line 1", status, body)
 	}
 	logs, _ := f.call(t, "GET", "/api/logs", nil)
-	logFile, _ := os.ReadFile(filepath.Join(f.dir, logDir, logFileName))
-	for name, got := range map[string]string{"422 body": body, "/api/logs": logs, "log file": string(logFile)} {
+	logFiles2, _ := filepath.Glob(filepath.Join(f.dir, logDir, "sifty-*.log"))
+	var logFileContent2 []byte
+	for _, p := range logFiles2 {
+		b, _ := os.ReadFile(p)
+		logFileContent2 = append(logFileContent2, b...)
+	}
+	for name, got := range map[string]string{"422 body": body, "/api/logs": logs, "log file": string(logFileContent2)} {
 		if strings.Contains(got, key[:7]) {
 			t.Errorf("%s holds part of the value: %s", name, got)
 		}

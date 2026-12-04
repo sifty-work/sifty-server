@@ -186,7 +186,6 @@ func NormalizeProfileData(pd *ProfileData) {
 func NormalizeMeData(me *MeData) {
 	me.Availability = normalizeAvailability(me.Availability)
 	me.CurrentLocation = normalizeLocation(me.CurrentLocation)
-	me.Demographics = normalizeDemographics(me.Demographics)
 }
 
 func normalizeCompensation(c *Compensation) *Compensation {
@@ -239,17 +238,6 @@ func normalizeLocation(l *Location) *Location {
 		return nil
 	}
 	return l
-}
-
-func normalizeDemographics(d *Demographics) *Demographics {
-	if d == nil {
-		return nil
-	}
-	if d.Gender == "" && d.GenderDescription == "" && len(d.Race) == 0 && d.RaceDescription == "" &&
-		d.Ethnicity == "" && d.Disability == "" && d.VeteranStatus == "" && d.CriminalRecord == "" {
-		return nil
-	}
-	return d
 }
 
 func Clauses(after int64) (role, term func(string) (string, []any)) {
@@ -487,10 +475,13 @@ func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, er
 	return QAListResp{Items: items}, nil
 }
 
-func createQA(ctx context.Context, database *db.DB, account int64, req QACreateReq) (QAItem, error) {
+func createQA(ctx context.Context, database *db.DB, account int64, req QACreateReq, isSensitive func(string) bool) (QAItem, error) {
 	q := strings.TrimSpace(req.Question)
 	if q == "" {
 		return QAItem{}, apperr.Invalid{Message: "Question must not be empty."}
+	}
+	if isSensitive(q) {
+		return QAItem{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
 	}
 	a := strings.TrimSpace(req.Answer)
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -550,7 +541,7 @@ func SaveSaid(ctx context.Context, database *db.DB, account int64, fact, company
 	return SaidItem{ID: id, Text: words, State: "proposed", Company: company, Question: question, CreatedAt: now}, err
 }
 
-func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq) (QAItem, error) {
+func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq, isSensitive func(string) bool) (QAItem, error) {
 	if req.ID == 0 {
 		return QAItem{}, apperr.Invalid{Message: "ID is required."}
 	}
@@ -560,6 +551,9 @@ func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq
 	}
 	if req.Question != nil {
 		if q := strings.TrimSpace(*req.Question); q != current.Question {
+			if isSensitive(q) {
+				return QAItem{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
+			}
 			current.Question, current.Heading = q, ""
 		}
 	}

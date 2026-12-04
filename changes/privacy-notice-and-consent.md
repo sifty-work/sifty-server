@@ -1,0 +1,4 @@
+- Application form answers for Equal Employment Opportunity fields (gender, race, ethnicity, disability, veteran status) are stored only in the Sifty extension, never on the server. The server refuses any attempt to send them, and the extension fills those fields directly from its local storage.
+- The criminal-record answer is removed; Sifty leaves those questions for the user to fill in the form.
+- GET /api/version now includes a `controller` object with the name, address and e-mail from the instance settings, when all three are configured.
+- Server logs rotate to a new file each day (`logs/sifty-<YYYY-MM-DD>.log`); the daily retention run deletes log files older than 14 days. Migration 062 permanently deletes any demographic answers (gender, race, ethnicity, disability, veteran status, criminal record) previously stored in the database.

@@ -91,7 +91,7 @@ func newSignupServerOn(t *testing.T, d *db.DB, sender *mockSender, flags *featur
 		registerAllRoutes(mux, logger, nil, d, serveClock, nil, nil, nil, nil, t.TempDir(),
 			candidate.Readers{},
 			collect.New(nil, nil, nil, nil, nil, false, nil, logger),
-			r, nil, filepath.Join(t.TempDir(), logFileName), nil, nil, nil, nil,
+			r, nil, t.TempDir(), nil, nil, nil, nil,
 			accounts, testSite, sender, flags)
 	})
 	ts := httptest.NewUnstartedServer(h)

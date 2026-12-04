@@ -10,14 +10,20 @@ import (
 )
 
 const (
-	noteNotInMyData = "Not in My data"
-	noteConsent     = "Your consent"
-	noteHowHeard    = "Left to you"
-	noteFile        = "Attach this file to the form yourself"
-	noteCV          = "Attach your CV to the form yourself"
-	noteNoAnswerYet = "Sifty has no answer for this yet"
-	anotherCompany  = "[another company]"
+	noteNotInMyData   = "Not in My data"
+	noteConsent       = "Your consent"
+	noteHowHeard      = "Left to you"
+	noteFile          = "Attach this file to the form yourself"
+	noteCV            = "Attach your CV to the form yourself"
+	noteNoAnswerYet   = "Sifty has no answer for this yet"
+	anotherCompany    = "[another company]"
+	noteAnswerInForm  = "Answer this one in the form yourself"
+	noteExtensionFill = "Filled by the Sifty extension from your application form answers"
 )
+
+var extensionAnswerKeys = map[string]bool{
+	"gender": true, "race": true, "ethnicity": true, "disability": true, "veteran": true,
+}
 
 type Coded struct {
 	Data Data
@@ -127,6 +133,31 @@ func maskCompany(s, written, company string) string {
 	return sb.String()
 }
 
+func extOptionCodes(key string, options []string, known Known) []string {
+	codes := make([]string, len(options))
+	vals := known.ExtensionValues[key]
+	for i, opt := range options {
+		optKey := text.Key(opt)
+	next:
+		for _, v := range vals {
+			matched := text.Key(v.Text) == optKey
+			if !matched {
+				for _, m := range v.Match {
+					if text.Key(m) == optKey {
+						matched = true
+						break
+					}
+				}
+			}
+			if matched && len(v.Match) > 0 {
+				codes[i] = v.Match[0]
+				break next
+			}
+		}
+	}
+	return codes
+}
+
 func Listed(fl formread.Field, known Known, company string) bool {
 	if fl.Source == string(SourceMyData) || fl.Source == formread.SourceUser {
 		return true
@@ -138,8 +169,12 @@ func Listed(fl formread.Field, known Known, company string) bool {
 func leftOpen(key string) bool { return key == "" || vocab.drafted[key] }
 
 func answerField(fl formread.Field, known Known, saved map[string]QA) (a Answer, toRest, open bool) {
-	key := keyOf(fl.Label, fl.Kind, fl.Options)
+	key := KeyOf(fl.Label, fl.Kind, fl.Options)
 	switch {
+	case extensionAnswerKeys[key]:
+		return Answer{ExtensionKey: key, ExtensionOptions: extOptionCodes(key, fl.Options, known), Note: noteExtensionFill}, false, false
+	case vocab.sensitive[key]:
+		return Answer{Note: noteAnswerInForm}, false, false
 	case key == "resume":
 		return Answer{Note: noteCV}, false, false
 	case fl.Kind == formread.KindFile:

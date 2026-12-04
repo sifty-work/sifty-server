@@ -91,32 +91,40 @@ func TestKnownFieldsAreAnsweredByCodeAndNeverReachTheModel(t *testing.T) {
 	}
 }
 
-func TestGenderIsAnsweredOnlyWhenTheUserFilledIt(t *testing.T) {
-	field := formread.Field{ID: "g", Label: "Gender", Kind: "choice", Options: []string{"Woman", "Man", "Non-binary", "Prefer not to say"}}
-	filled := person()
-	filled.Values["gender"] = []answer.Value{{Text: "Non-binary", Match: []string{"non_binary", "Non-binary"}}}
-	out, _ := run(t, filled, []formread.Field{field}, nil)
-	if got := out["g"].Values; len(got) != 1 || got[0] != "Non-binary" {
-		t.Errorf("filled gender = %v, want Non-binary", got)
+func TestSensitiveFormFieldsProduceExtensionAnswersAndNeverReachTheModel(t *testing.T) {
+	fields := []formread.Field{
+		{ID: "g", Label: "Gender", Kind: "choice", Options: []string{"Woman", "Man", "Non-binary", "Prefer not to say"}},
+		{ID: "v", Label: "Veteran status", Kind: "choice", Options: []string{"Veteran", "Not a veteran", "Prefer not to say"}},
+		{ID: "vc", Label: "VeteranStatus", Kind: "choice", Options: []string{"Veteran", "Not a veteran", "Prefer not to say"}},
+		{ID: "d", Label: "Disability status", Kind: "choice", Options: []string{"Yes", "No", "Prefer not to say"}},
 	}
-
-	unfilled := []formread.Field{field}
 	for i, label := range []string{
 		"How do you identify? (gender identity)",
 		"How do you identify? (race/ethnicity)",
-		"If you are based in the US, what is your veteran status?",
-		"Do you have a physical or mental disability, impairment, or condition?",
+		"Do you have a criminal record?",
 	} {
-		unfilled = append(unfilled, formread.Field{ID: fmt.Sprint("x", i), Label: label, Kind: "choice", Options: []string{"Yes", "No", "Prefer not to say"}})
+		fields = append(fields, formread.Field{ID: fmt.Sprint("x", i), Label: label, Kind: "choice", Options: []string{"Yes", "No", "Prefer not to say"}})
 	}
-	out, rest := run(t, person(), unfilled, nil)
-	for _, fl := range unfilled {
+	out, rest := run(t, person(), fields, nil)
+	for _, fl := range fields {
 		if len(out[fl.ID].Values) != 0 {
-			t.Errorf("unfilled %q was answered: %v", fl.Label, out[fl.ID].Values)
+			t.Errorf("field %q: values = %v, want empty (extension or note only)", fl.Label, out[fl.ID].Values)
 		}
 	}
+	if out["g"].ExtensionKey != "gender" {
+		t.Errorf("gender field extensionKey = %q, want gender", out["g"].ExtensionKey)
+	}
+	if out["v"].ExtensionKey != "veteran" {
+		t.Errorf("veteran field extensionKey = %q, want veteran", out["v"].ExtensionKey)
+	}
+	if out["vc"].ExtensionKey != "veteran" {
+		t.Errorf("camelCase VeteranStatus extensionKey = %q, want veteran", out["vc"].ExtensionKey)
+	}
+	if out["d"].ExtensionKey != "disability" {
+		t.Errorf("disability field extensionKey = %q, want disability", out["d"].ExtensionKey)
+	}
 	if rest.calls != 0 {
-		t.Errorf("unfilled sensitive fields went to the model: %v", rest.fields)
+		t.Errorf("sensitive fields went to the model: %v", rest.fields)
 	}
 }
 

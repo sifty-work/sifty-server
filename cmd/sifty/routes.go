@@ -13,6 +13,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/fit"
@@ -32,8 +33,9 @@ type VersionResp struct {
 	API        string `json:"api"`
 	Collecting bool   `json:"collecting"`
 
-	SignIn         []string          `json:"signIn"`
-	SignInMessages map[string]string `json:"signInMessages,omitempty"`
+	Controller     *config.ControllerConfig `json:"controller,omitempty"`
+	SignIn         []string                 `json:"signIn"`
+	SignInMessages map[string]string        `json:"signInMessages,omitempty"`
 }
 
 type classifyFactsResp struct {
@@ -67,7 +69,7 @@ func registerAllRoutes(
 	col *collect.Collector,
 	r *runner.Runner,
 	modelReady func(kind string) error,
-	logPath string,
+	logsDir string,
 	heldKeys func() []string,
 	rd *reading,
 	source modelSource,
@@ -126,11 +128,14 @@ func registerAllRoutes(
 		if len(resp.SignIn) > 0 {
 			resp.SignInMessages = auth.Messages
 		}
+		if c := gate.Store().Get().Controller; c.Name != "" || c.Address != "" || c.Email != "" {
+			resp.Controller = &c
+		}
 		return resp, nil
 	})
 	server.HandleAdmin(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
 	server.Handle(mux, "GET /api/work", logger, workHandler(database, gate, r, now))
-	server.HandleAdmin(mux, "GET /api/logs", logger, logsHandler(database, r, now, logPath, heldKeys))
+	server.HandleAdmin(mux, "GET /api/logs", logger, logsHandler(database, r, now, logsDir, heldKeys))
 	server.HandleAdmin(mux, "GET /api/models", logger, models.ModelsHandler(gate))
 	server.HandleAdmin(mux, "PATCH /api/models", logger, models.PatchModelsHandler(gate, recomputeFit))
 	server.HandleAdmin(mux, "GET /api/settings/file", logger, models.SettingsFileHandler(gate))
@@ -143,7 +148,7 @@ func registerAllRoutes(
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source.For(kind, class, vacancy...), database}
 	}, answerData{database}, vacancyCatalogue{database}, now)
-	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
+	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database, server.Account(r.Context()))
 	})

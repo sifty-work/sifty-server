@@ -108,6 +108,12 @@ func (w WorkConfig) MarshalYAML() (any, error) {
 	return n, nil
 }
 
+type ControllerConfig struct {
+	Name    string `yaml:"name,omitempty"`
+	Address string `yaml:"address,omitempty"`
+	Email   string `yaml:"email,omitempty"`
+}
+
 type Config struct {
 	Port            int                       `yaml:"port"`
 	Debug           bool                      `yaml:"debug"`
@@ -123,6 +129,7 @@ type Config struct {
 	OnlyWhenStated  []string                  `yaml:"only_when_stated"`
 	WebSearch       string                    `yaml:"web_search"`
 	Features        map[string]bool           `yaml:"features,omitempty"`
+	Controller      ControllerConfig          `yaml:"controller,omitempty"`
 }
 
 type SearchProvider struct{ Name, Label, KeyEnv string }
@@ -275,7 +282,7 @@ func parse(data []byte) (Config, []string, error) {
 	}
 
 	knownTop := map[string]bool{"port": true, "debug": true, "collection": true, "sources": true, "weights": true, "rates": true,
-		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true, "only_when_stated": true, "web_search": true, "features": true}
+		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true, "only_when_stated": true, "web_search": true, "features": true, "controller": true}
 	knownCollection := map[string]bool{"auto": true, "interval": true, "max_age_months": true}
 	knownSource := map[string]bool{"name": true, "url": true, "enabled": true}
 	knownProvider := map[string]bool{"type": true, "model": true, "endpoint": true, "cost": true, "timeout": true, "context": true, "key_env": true}

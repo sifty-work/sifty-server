@@ -76,17 +76,16 @@ func newCheckFix(t *testing.T, o checkOpts) checkFix {
 	seedFacts(t, d, vacancy, "2026-01-01T00:00:00Z", "Fluent German")
 	f := checkFix{d: d, r: r, fm: fm, base: base, vacancy: vacancy, clock: clk}
 	f.send(t, http.MethodPatch, "/api/me", map[string]any{
-		"skills":       []map[string]any{{"name": "Go", "level": "Proficient"}},
-		"languages":    []map[string]any{{"name": "German", "level": "C1"}},
-		"email":        "someone@example.test",
-		"legalName":    "Legal Q. Example",
-		"displayName":  "Display Example",
-		"phone":        "+000 000 0000",
-		"linkedin":     "https://linkedin.example.test/in/someone",
-		"github":       "https://github.example.test/someone",
-		"x":            "https://x.example.test/someone",
-		"website":      "https://someone.example.test",
-		"demographics": map[string]any{"gender": "demographic-marker"},
+		"skills":      []map[string]any{{"name": "Go", "level": "Proficient"}},
+		"languages":   []map[string]any{{"name": "German", "level": "C1"}},
+		"email":       "someone@example.test",
+		"legalName":   "Legal Q. Example",
+		"displayName": "Display Example",
+		"phone":       "+000 000 0000",
+		"linkedin":    "https://linkedin.example.test/in/someone",
+		"github":      "https://github.example.test/someone",
+		"x":           "https://x.example.test/someone",
+		"website":     "https://someone.example.test",
 	})
 	f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"name": "Profile Example", "targetRoles": []string{"Backend Engineer"}})
 	return f
@@ -214,7 +213,7 @@ func TestShortlistCheckAnswerStandsBesideTheSkillItDecides(t *testing.T) {
 	}
 }
 
-func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsLegalNameOrFormAnswers(t *testing.T) {
+func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsOrLegalName(t *testing.T) {
 	f := newCheckFix(t, checkOpts{})
 	f.fm.AddReply(germanReply())
 	f.fm.AddReply(germanReply())
@@ -239,7 +238,7 @@ func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsLegalNameOrFormA
 	for _, banned := range []string{
 		"someone@example.test", "Legal Q. Example", "unique-form-answer-marker", "Display Example",
 		"+000 000 0000", "linkedin.example.test", "github.example.test", "x.example.test",
-		"someone.example.test", "demographic-marker", "Profile Example", "relocation: places",
+		"someone.example.test", "Profile Example", "relocation: places",
 	} {
 		if strings.Contains(prompt, banned) {
 			t.Errorf("prompt holds %q", banned)

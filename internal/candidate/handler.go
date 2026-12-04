@@ -23,25 +23,23 @@ import (
 )
 
 type MePatchReq struct {
-	DisplayName        *string              `json:"displayName,omitempty"`
-	LegalName          *string              `json:"legalName,omitempty"`
-	Email              *string              `json:"email,omitempty"`
-	Phone              *string              `json:"phone,omitempty"`
-	LinkedIn           *string              `json:"linkedin,omitempty"`
-	GitHub             *string              `json:"github,omitempty"`
-	X                  *string              `json:"x,omitempty"`
-	Website            *string              `json:"website,omitempty"`
-	Skills             *[]Skill             `json:"skills,omitempty"`
-	AbsentSkills       *[]AbsentSkill       `json:"absentSkills,omitempty"`
-	ConfirmedFacts     *[]ConfirmedFact     `json:"confirmedFacts,omitempty"`
-	Experience         *[]Experience        `json:"experience,omitempty"`
-	Languages          *[]Language          `json:"languages,omitempty"`
-	Availability       *Availability        `json:"availability,omitempty"`
-	CurrentLocation    *Location            `json:"currentLocation,omitempty"`
-	WorkAuthorizations *[]WorkAuthorization `json:"workAuthorizations,omitempty"`
-	Demographics       *Demographics        `json:"demographics,omitempty"`
-
-	named map[string]json.RawMessage `json:"-"`
+	DisplayName        *string                    `json:"displayName,omitempty"`
+	LegalName          *string                    `json:"legalName,omitempty"`
+	Email              *string                    `json:"email,omitempty"`
+	Phone              *string                    `json:"phone,omitempty"`
+	LinkedIn           *string                    `json:"linkedin,omitempty"`
+	GitHub             *string                    `json:"github,omitempty"`
+	X                  *string                    `json:"x,omitempty"`
+	Website            *string                    `json:"website,omitempty"`
+	Skills             *[]Skill                   `json:"skills,omitempty"`
+	AbsentSkills       *[]AbsentSkill             `json:"absentSkills,omitempty"`
+	ConfirmedFacts     *[]ConfirmedFact           `json:"confirmedFacts,omitempty"`
+	Experience         *[]Experience              `json:"experience,omitempty"`
+	Languages          *[]Language                `json:"languages,omitempty"`
+	Availability       *Availability              `json:"availability,omitempty"`
+	CurrentLocation    *Location                  `json:"currentLocation,omitempty"`
+	WorkAuthorizations *[]WorkAuthorization       `json:"workAuthorizations,omitempty"`
+	named              map[string]json.RawMessage `json:"-"`
 }
 
 func (p *MePatchReq) UnmarshalJSON(data []byte) error {
@@ -304,7 +302,7 @@ func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger
 	w.Write(body)
 }
 
-func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error)) {
+func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool) {
 	notify := func() {
 		if changed != nil {
 			changed()
@@ -315,6 +313,9 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "PATCH /api/me", logger, func(r *http.Request, patch MePatchReq) (MeData, error) {
+		if _, ok := patch.named["demographics"]; ok {
+			return MeData{}, apperr.Invalid{Message: "Demographics answers are kept in the Sifty extension only."}
+		}
 		ctx := r.Context()
 		account := server.Account(ctx)
 		me, err := LoadMe(ctx, database, account)
@@ -484,11 +485,11 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "POST /api/qa", logger, func(r *http.Request, req QACreateReq) (QAItem, error) {
-		return createQA(r.Context(), database, server.Account(r.Context()), req)
+		return createQA(r.Context(), database, server.Account(r.Context()), req, isSensitive)
 	})
 
 	server.Handle(mux, "PATCH /api/qa", logger, func(r *http.Request, req QAPatchReq) (QAItem, error) {
-		return patchQA(r.Context(), database, server.Account(r.Context()), req)
+		return patchQA(r.Context(), database, server.Account(r.Context()), req, isSensitive)
 	})
 
 	server.Handle(mux, "DELETE /api/qa", logger, func(r *http.Request, req QADeleteReq) (struct{}, error) {

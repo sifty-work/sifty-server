@@ -74,15 +74,22 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 
 	var stderr lockedBuffer
 	_, cancel := startServerWithStderr(t, dir, false, &stderr)
-	logPath := filepath.Join(dir, logDir, logFileName)
+	logsDir := filepath.Join(dir, logDir)
+	readAllLogs := func() string {
+		files, _ := filepath.Glob(filepath.Join(logsDir, "sifty-*.log"))
+		var out []byte
+		for _, p := range files {
+			b, _ := os.ReadFile(p)
+			out = append(out, b...)
+		}
+		return string(out)
+	}
 	waitFor(t, 10*time.Second, func() bool {
-		b, _ := os.ReadFile(logPath)
-		return strings.Contains(string(b), "runner: job failed") && strings.Contains(stderr.String(), "runner: job failed")
+		return strings.Contains(readAllLogs(), "runner: job failed") && strings.Contains(stderr.String(), "runner: job failed")
 	})
 	cancel()
 
-	file, _ := os.ReadFile(logPath)
-	for name, text := range map[string]string{"sifty.log": string(file), "standard error": stderr.String()} {
+	for name, text := range map[string]string{"log files": readAllLogs(), "standard error": stderr.String()} {
 		if strings.Contains(text, envKey) || strings.Contains(text, fileKey) {
 			t.Errorf("%s holds a key", name)
 		}
@@ -98,13 +105,14 @@ func seedOldLogs(t *testing.T, dir, first, second string) (string, string) {
 	if err := os.MkdirAll(logs, 0700); err != nil {
 		t.Fatal(err)
 	}
-	rotated, current := filepath.Join(logs, logFileName+".1"), filepath.Join(logs, logFileName)
-	for path, text := range map[string]string{rotated: first, current: second} {
+	older := filepath.Join(logs, "sifty-2026-11-18.log")
+	current := filepath.Join(logs, "sifty-2026-11-20.log")
+	for path, text := range map[string]string{older: first, current: second} {
 		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return rotated, current
+	return older, current
 }
 
 func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
@@ -149,9 +157,6 @@ func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
 		if !strings.HasPrefix(text, want) {
 			t.Errorf("%s: old lines are not the scrubbed old lines", filepath.Base(path))
 		}
-		if path == current && !strings.Contains(strings.TrimPrefix(text, want), "Listening on") {
-			t.Errorf("sifty.log: the lines of this start do not follow the old lines")
-		}
 		if path == rotated && text != want {
 			t.Errorf("sifty.log.1: changed beyond the scrub")
 		}
@@ -161,6 +166,12 @@ func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, logDir, "*.scrub-*")); len(left) > 0 {
 		t.Errorf("temporary files left in logs: %v", left)
+	}
+	today := time.Now().Format("2006-01-02")
+	todayLog := filepath.Join(dir, logDir, "sifty-"+today+".log")
+	todayGot, _ := os.ReadFile(todayLog)
+	if !strings.Contains(string(todayGot), "Listening on") {
+		t.Errorf("today's log file: missing Listening on")
 	}
 }
 
@@ -193,8 +204,14 @@ func TestOldLogFilesWithoutKeysAreNotRewritten(t *testing.T) {
 		t.Errorf("sifty.log.1 content changed")
 	}
 	got, _ := os.ReadFile(current)
-	if !strings.HasPrefix(string(got), old) || !strings.Contains(strings.TrimPrefix(string(got), old), "Listening on") {
-		t.Errorf("sifty.log should hold the old line and then the lines of this start")
+	if string(got) != old {
+		t.Errorf("old log file without keys was modified: got %q, want %q", string(got), old)
+	}
+	today := time.Now().Format("2006-01-02")
+	todayLog := filepath.Join(dir, logDir, "sifty-"+today+".log")
+	todayGot, _ := os.ReadFile(todayLog)
+	if !strings.Contains(string(todayGot), "Listening on") {
+		t.Errorf("today's log file: missing Listening on")
 	}
 }
 
@@ -206,7 +223,8 @@ func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
 	t.Cleanup(cancel)
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 
-	logPath := filepath.Join(dir, logDir, logFileName)
+	today := time.Now().Format("2006-01-02")
+	logPath := filepath.Join(dir, logDir, "sifty-"+today+".log")
 	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)

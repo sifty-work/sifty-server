@@ -164,7 +164,7 @@ func contextParts(v Vacancy, k Known) (string, string) {
 	var sb strings.Builder
 	sb.WriteString("\n\nCANDIDATE\n" + clean(k.Evidence) + "\n")
 	var own []string
-	_, open := saved(k, func(q QA) bool { return leftOpen(keyOf(q.Question, "", nil)) })
+	_, open := saved(k, func(q QA) bool { return leftOpen(KeyOf(q.Question, "", nil)) })
 	for _, q := range open {
 		own = append(own, maskCompany("Q: "+q.Question+"\nA: "+q.Answer, q.Company, v.Company))
 	}

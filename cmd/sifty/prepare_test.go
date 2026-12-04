@@ -169,7 +169,11 @@ const ashbyForm = `{"data":{"jobPosting":{"applicationForm":{"sections":[{"field
 {"id":"e1","field":{"path":"_systemfield_name","title":"Name","type":"String"},"isRequired":true,"isHidden":null},
 {"id":"e2","field":{"path":"team","title":"Team preference","type":"ValueSelect","selectableValues":[{"label":"Platform","value":"Platform"},{"label":"Product","value":"Product"}]},"isRequired":false,"isHidden":null},
 {"id":"e3","field":{"path":"story","title":"Tell us about a hard project","type":"LongText"},"isRequired":true,"isHidden":null},
-{"id":"e4","field":{"path":"referrer","title":"Referral code","type":"String"},"isRequired":false,"isHidden":true}
+{"id":"e4","field":{"path":"referrer","title":"Referral code","type":"String"},"isRequired":false,"isHidden":true},
+{"id":"e5","field":{"path":"eeo_gender","title":"Gender","type":"ValueSelect","selectableValues":[{"label":"Man","value":"Man"},{"label":"Woman","value":"Woman"},{"label":"Non-binary","value":"Non-binary"},{"label":"Prefer not to say","value":"Prefer not to say"}]},"isRequired":false,"isHidden":null},
+{"id":"e6","field":{"path":"eeo_race","title":"Race / ethnicity","type":"ValueSelect","selectableValues":[{"label":"Asian","value":"Asian"},{"label":"White","value":"White"},{"label":"Prefer not to say","value":"Prefer not to say"}]},"isRequired":false,"isHidden":null},
+{"id":"e7","field":{"path":"eeo_veteran","title":"Veteran status","type":"ValueSelect","selectableValues":[{"label":"Veteran","value":"Veteran"},{"label":"Not a veteran","value":"Not a veteran"},{"label":"Prefer not to say","value":"Prefer not to say"}]},"isRequired":false,"isHidden":null},
+{"id":"e8","field":{"path":"eeo_disability","title":"Disability status","type":"ValueSelect","selectableValues":[{"label":"Yes, I have a disability","value":"Yes, I have a disability"},{"label":"No, I do not","value":"No, I do not"},{"label":"Prefer not to say","value":"Prefer not to say"}]},"isRequired":false,"isHidden":null}
 ]}]}}}}`
 
 func TestShortlistedAshbyVacancyGetsItsFormReadWithRequiredMarksAndOptions(t *testing.T) {
@@ -193,6 +197,17 @@ func TestShortlistedAshbyVacancyGetsItsFormReadWithRequiredMarksAndOptions(t *te
 	f.d.Exec(`INSERT INTO vacancy_alias (old_id, new_id) VALUES (?, ?)`, merged.vacancy, f.vacancy)
 	if got := fieldLines(merged.application(t)); !reflect.DeepEqual(got, want) {
 		t.Errorf("fields under the id the vacancy had before a merge = %q\nwant     %q", got, want)
+	}
+
+	fillReply := fillAt(t, f.base, ashbyPage,
+		fillField("eeo_gender", "Gender", "choice", "Man", "Woman", "Non-binary", "Prefer not to say"),
+		fillField("eeo_veteran", "Veteran status", "choice", "Veteran", "Not a veteran", "Prefer not to say"),
+	)
+	for _, raw := range fillReply["answers"].([]any) {
+		a := raw.(map[string]any)
+		if ek, ok := a["extensionKey"].(string); !ok || ek == "" {
+			t.Errorf("fill answer %v: missing extensionKey, want gender or veteran", a["key"])
+		}
 	}
 }
 

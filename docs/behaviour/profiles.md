@@ -70,7 +70,7 @@ The tab is a white page of sections, in this order: Goals, Search, Money, Place,
 
 **Languages** (its own section): a row per language with its level (Pre-A1, A1 to C2, Native); the editor has a line per language and "+ Add a language".
 
-**Application form answers** (its own section, rows for the answers given): gender (with self-description), race (several values; "prefer not to say" excludes the others; with self-description), ethnicity, disability, veteran status, criminal record. They are used only to fill application forms. Every option shows its label.
+**Application form answers** (its own section): answers to Equal Employment Opportunity fields (gender, race, ethnicity, disability, veteran status) are stored only in the browser extension's local storage and are never sent to the server. The extension fills those fields directly from that local storage, and the profile page carries no demographic answers. Answers to criminal-record questions are left for the user to fill and are never stored.
 
 ## Files tab
 

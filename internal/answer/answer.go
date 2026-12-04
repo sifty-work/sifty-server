@@ -20,9 +20,11 @@ const (
 )
 
 type Answer struct {
-	Values []string `json:"values,omitempty"`
-	Source Source   `json:"source,omitempty"`
-	Note   string   `json:"note,omitempty"`
+	Values           []string `json:"values,omitempty"`
+	Source           Source   `json:"source,omitempty"`
+	Note             string   `json:"note,omitempty"`
+	ExtensionKey     string   `json:"extensionKey,omitempty"`
+	ExtensionOptions []string `json:"extensionOptions,omitempty"`
 	formread.Basis
 }
 
@@ -45,13 +47,14 @@ type Said struct {
 }
 
 type Known struct {
-	Values     map[string][]Value
-	QA         []QA
-	Said       []Said
-	Evidence   string
-	Contacts   []string
-	Names      []string
-	Authorized func(label string) (eligible bool, note string, ok bool)
+	Values          map[string][]Value
+	QA              []QA
+	Said            []Said
+	Evidence        string
+	Contacts        []string
+	Names           []string
+	Authorized      func(label string) (eligible bool, note string, ok bool)
+	ExtensionValues map[string][]Value
 }
 
 type Data interface {

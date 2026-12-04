@@ -94,8 +94,8 @@ func containsAny(padded string, phrases []string) bool {
 	return slices.ContainsFunc(phrases, func(p string) bool { return strings.Contains(padded, p) })
 }
 
-func keyOf(label, kind string, options []string) string {
-	padded := " " + text.Key(label) + " "
+func KeyOf(label, kind string, options []string) string {
+	padded := " " + text.Key(text.SplitCamelCase(label)) + " "
 	found := map[string]bool{}
 	var sensitive []string
 	for key, list := range vocab.contains {
@@ -148,6 +148,14 @@ func keyOf(label, kind string, options []string) string {
 		return "sponsorship"
 	}
 	return ""
+}
+
+func IsSensitiveKey(key string) bool {
+	return vocab.sensitive[key]
+}
+
+func IsSensitiveLabel(label string) bool {
+	return IsSensitiveKey(KeyOf(label, "", nil))
 }
 
 func isChoice(kind string, options []string) bool {

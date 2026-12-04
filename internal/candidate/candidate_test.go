@@ -54,7 +54,7 @@ func newServerWithFiles(t *testing.T, d *db.DB, filesDir string, changed ...func
 		if len(changed) > 0 {
 			notify = changed[0]
 		}
-		candidate.RegisterRoutes(mux, d, filesDir, candidate.Readers{}, logger, notify, nil)
+		candidate.RegisterRoutes(mux, d, filesDir, candidate.Readers{}, logger, notify, nil, func(string) bool { return false })
 	})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
@@ -242,25 +242,6 @@ func TestMeWorkAuthorizationsSectionRoundTrip(t *testing.T) {
 	auths, _ := out["workAuthorizations"].([]any)
 	if len(auths) != 2 {
 		t.Errorf("workAuthorizations: got %d, want 2", len(auths))
-	}
-}
-
-func TestMeDemographicsSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"demographics": map[string]any{
-			"gender":    "prefer_not_to_say",
-			"ethnicity": "prefer_not_to_say",
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me demographics: status %d", status)
-	}
-	demo, _ := out["demographics"].(map[string]any)
-	if demo == nil {
-		t.Fatal("demographics missing from response")
 	}
 }
 
