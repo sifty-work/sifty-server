@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -396,7 +397,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 }
 
 func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
+	vacancyID, profileID int64, from, to, reason string, reasons, signals []string, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
 	var currentStage string
 	var unlisted bool
@@ -448,9 +449,11 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 			return Row{}, Counts{}, fmt.Errorf("inbox: decision: delete: %w", err)
 		}
 	default:
+		reasonsJSON, _ := json.Marshal(reasons)
+		signalsJSON, _ := json.Marshal(signals)
 		if _, err := tx.ExecContext(ctx,
-			`INSERT OR REPLACE INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?,?,?,?,?)`,
-			profileID, vacancyID, to, reason, nowStr); err != nil {
+			`INSERT OR REPLACE INTO decision (profile, vacancy, stage, reason, reasons, signals, outcome, decided_at) VALUES (?,?,?,?,?,?,?,?)`,
+			profileID, vacancyID, to, reason, string(reasonsJSON), string(signalsJSON), outcome, nowStr); err != nil {
 			return Row{}, Counts{}, fmt.Errorf("inbox: decision: upsert: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM application WHERE vacancy=? AND profile=? AND on_fill=1 AND ?`, vacancyID, profileID, from == "applied"); err != nil {

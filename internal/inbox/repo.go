@@ -29,6 +29,9 @@ type repoRow struct {
 	unread         bool
 	stage          string
 	reason         string
+	reasons        []string
+	signals        []string
+	outcome        string
 	appliedAt      string
 	appliedName    string
 	expiresAt      string
@@ -394,10 +397,13 @@ type viewData struct {
 func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID int64) (stage string, row repoRow, vd viewData, err error) {
 	var unread int64
 	var appliedAt, appliedName sql.NullString
+	var reasonsJSON, signalsJSON string
 	err = database.QueryRowContext(ctx, `
 		SELECT COALESCE(d.stage,'inbox'),
 		       v.id, v.company, v.title, v.location, v.published_at, v.published_basis,
 		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason,
+		       COALESCE(d.reasons,'') AS reasons, COALESCE(d.signals,'') AS signals,
+		       COALESCE(d.outcome,'') AS outcome,
 		       (SELECT applied_at `+ownApplication+`),
 		       (SELECT profile_name `+ownApplication+`),
 		       v.expires_at, `+unlistedSQL+`,
@@ -409,7 +415,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		append(accountArgs(ctx), profileID, profileID, vacancyID, profileID)...).Scan(append([]any{
 		&stage,
 		&row.id, &row.company, &row.title, &row.location, &row.publishedAt, &row.publishedBasis,
-		&unread, &row.reason,
+		&unread, &row.reason, &reasonsJSON, &signalsJSON, &row.outcome,
 		&appliedAt, &appliedName,
 		&row.expiresAt, &row.unlisted,
 		&vd.url, &vd.applyURL, &vd.textState, &vd.body, &vd.onFill}, row.fit.Dest()...)...)
@@ -428,6 +434,12 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 	row.stage = stage
 	row.appliedAt = appliedAt.String
 	row.appliedName = appliedName.String
+	if reasonsJSON != "" {
+		_ = json.Unmarshal([]byte(reasonsJSON), &row.reasons)
+	}
+	if signalsJSON != "" {
+		_ = json.Unmarshal([]byte(signalsJSON), &row.signals)
+	}
 
 	rows2, err2 := database.QueryContext(ctx,
 		`SELECT source FROM vacancy_source WHERE vacancy_id=? ORDER BY rowid`, vacancyID)
