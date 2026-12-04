@@ -162,6 +162,21 @@ const external = async (msg, sender) => {
     const run = await running();
     return run && run.address === address ? { running: true } : (await outcomes())[address] || {};
   }
+  if (msg.kind === 'answers' && msg.set === undefined) {
+    const stored = await chrome.storage.local.get({ formAnswers: {} });
+    return { answers: stored.formAnswers };
+  }
+  if (msg.kind === 'answers' && msg.set !== null && typeof msg.set === 'object') {
+    const allowed = ['gender', 'race', 'ethnicity', 'disability', 'veteran'];
+    const keys = Object.keys(msg.set);
+    for (const k of keys) {
+      if (!allowed.includes(k)) return { error: 'refused' };
+      const v = msg.set[k];
+      if (!v || !Array.isArray(v.codes) || typeof v.self !== 'string') return { error: 'refused' };
+    }
+    await chrome.storage.local.set({ formAnswers: msg.set });
+    return {};
+  }
   return { error: 'refused' };
 };
 

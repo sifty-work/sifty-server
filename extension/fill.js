@@ -1,6 +1,6 @@
 var SiftyFill = (() => {
   const { isSubmitLike, norm } = SiftyPlan;
-  const DOING = new Set(['fill', 'select', 'check', 'press', 'combo']);
+  const DOING = new Set(['fill', 'select', 'check', 'press', 'combo', 'extension']);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const view = (el) => el.ownerDocument.defaultView;
 
@@ -67,6 +67,35 @@ var SiftyFill = (() => {
     return missing.length ? { missing } : true;
   };
 
+  const extension = async (e, h) => {
+    const stored = await chrome.storage.local.get({ formAnswers: {} });
+    const data = (stored.formAnswers || {})[e.extensionKey];
+    if (!data || !Array.isArray(data.codes) || data.codes.length === 0) return false;
+    const codes = data.codes;
+    for (let i = 0; i < e.extensionOptions.length; i++) {
+      if (codes.includes(e.extensionOptions[i])) {
+        const pseudo = { ...e, options: [e.extensionOptions[i]], picks: [i] };
+        if (h.kind === 'select') {
+          const opts = h.node.raw.options;
+          for (let j = 0; j < opts.length; j++) {
+            if (opts[j].value === e.extensionOptions[i]) {
+              setValue(h.node.raw, opts[j].value);
+              return true;
+            }
+          }
+        } else if (h.nodes && h.nodes[i]) {
+          return tick(h.nodes[i].raw);
+        }
+        return false;
+      }
+    }
+    if (data.self && h.kind !== 'select' && h.node) {
+      setValue(h.node.raw, data.self);
+      return true;
+    }
+    return false;
+  };
+
   const doers = {
     fill: (e, h) => (setValue(h.node.raw, e.value), true),
     select: (e, h) => {
@@ -79,6 +108,7 @@ var SiftyFill = (() => {
       return b.attr('aria-pressed') === 'true' || click(b.raw);
     },
     combo,
+    extension,
   };
 
   const apply = async (e, h) => {

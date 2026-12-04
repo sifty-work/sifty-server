@@ -112,7 +112,7 @@
     show();
   };
 
-  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, ...f }) => f) } });
+  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, value, values, ...f }) => f) } });
   if (closed) {
     if (submitting) await report({ pressed: false, reason: 'you closed the panel' });
     return;
