@@ -86,7 +86,6 @@ func newCheckFix(t *testing.T, o checkOpts) checkFix {
 		"github":       "https://github.example.test/someone",
 		"x":            "https://x.example.test/someone",
 		"website":      "https://someone.example.test",
-		"demographics": map[string]any{"gender": "demographic-marker"},
 	})
 	f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"name": "Profile Example", "targetRoles": []string{"Backend Engineer"}})
 	return f

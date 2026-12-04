@@ -24,7 +24,7 @@ func TestAnswersUseTheActiveProfileCompensationTheLegalNameAndFreeMovementOfWork
 		}
 		return out
 	}
-	send(http.MethodPatch, "/api/me", map[string]any{"legalName": "Rowan Quill", "displayName": "Ro", "workAuthorizations": []map[string]any{{"country": "DE", "status": "eligible"}, {"country": "CA", "status": "need_visa"}}, "demographics": map[string]any{"gender": "man"}})
+	send(http.MethodPatch, "/api/me", map[string]any{"legalName": "Rowan Quill", "displayName": "Ro", "workAuthorizations": []map[string]any{{"country": "DE", "status": "eligible"}, {"country": "CA", "status": "need_visa"}}})
 	send(http.MethodPatch, "/api/profiles/1", map[string]any{"compensation": map[string]any{"cashMin": 50000, "cashTarget": 60000, "currency": "EUR", "period": "year"}})
 	second := send(http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
 	id := int64(second["id"].(float64))

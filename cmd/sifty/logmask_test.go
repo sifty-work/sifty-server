@@ -157,9 +157,6 @@ func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
 		if !strings.HasPrefix(text, want) {
 			t.Errorf("%s: old lines are not the scrubbed old lines", filepath.Base(path))
 		}
-		if path == current && !strings.Contains(strings.TrimPrefix(text, want), "Listening on") {
-			t.Errorf("sifty.log: the lines of this start do not follow the old lines")
-		}
 		if path == rotated && text != want {
 			t.Errorf("sifty.log.1: changed beyond the scrub")
 		}
@@ -169,6 +166,12 @@ func TestOldLogLinesLoseHeldKeysAtStart(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, logDir, "*.scrub-*")); len(left) > 0 {
 		t.Errorf("temporary files left in logs: %v", left)
+	}
+	today := time.Now().Format("2006-01-02")
+	todayLog := filepath.Join(dir, logDir, "sifty-"+today+".log")
+	todayGot, _ := os.ReadFile(todayLog)
+	if !strings.Contains(string(todayGot), "Listening on") {
+		t.Errorf("today's log file: missing Listening on")
 	}
 }
 
@@ -201,8 +204,14 @@ func TestOldLogFilesWithoutKeysAreNotRewritten(t *testing.T) {
 		t.Errorf("sifty.log.1 content changed")
 	}
 	got, _ := os.ReadFile(current)
-	if !strings.HasPrefix(string(got), old) || !strings.Contains(strings.TrimPrefix(string(got), old), "Listening on") {
-		t.Errorf("sifty.log should hold the old line and then the lines of this start")
+	if string(got) != old {
+		t.Errorf("old log file without keys was modified: got %q, want %q", string(got), old)
+	}
+	today := time.Now().Format("2006-01-02")
+	todayLog := filepath.Join(dir, logDir, "sifty-"+today+".log")
+	todayGot, _ := os.ReadFile(todayLog)
+	if !strings.Contains(string(todayGot), "Listening on") {
+		t.Errorf("today's log file: missing Listening on")
 	}
 }
 
