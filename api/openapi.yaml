@@ -420,6 +420,10 @@ components:
                     type: string
                 name:
                     type: string
+            required:
+                - name
+                - address
+                - email
             type: object
         Counts:
             properties:

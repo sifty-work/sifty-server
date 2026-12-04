@@ -109,9 +109,9 @@ func (w WorkConfig) MarshalYAML() (any, error) {
 }
 
 type ControllerConfig struct {
-	Name    string `yaml:"name,omitempty"    json:"name,omitempty"`
-	Address string `yaml:"address,omitempty" json:"address,omitempty"`
-	Email   string `yaml:"email,omitempty"   json:"email,omitempty"`
+	Name    string `yaml:"name,omitempty"    json:"name"`
+	Address string `yaml:"address,omitempty" json:"address"`
+	Email   string `yaml:"email,omitempty"   json:"email"`
 }
 
 type Config struct {
