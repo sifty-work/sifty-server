@@ -43,7 +43,7 @@ Fill and, on the user's press, submit job application forms with answers from th
 
 - `activeTab`: reads the form of the page the user opened when the user presses the toolbar button.
 - `scripting`: runs the fill script in that tab, or in the tab Sifty opened at the user's request.
-- `storage`: keeps the list of Sifty addresses and the time of each Submit application press, so a form is not sent twice by accident.
+- `storage`: keeps the list of Sifty addresses, the time of each Submit application press (so a form is not sent twice by accident), and the user's answers to Equal Employment Opportunity fields (gender, race, ethnicity, disability, veteran status), which are stored only in the extension and are never sent to the server.
 - `https://www.sifty.work/*`: talks to Sifty at its site, under the user's signed-in account, for the answers, the CV and the outcome.
 - `http://127.0.0.1/*` and `http://localhost/*`: talks the same way to Sifty run on the user's own computer, when the user added its address in the options; nothing leaves the computer through these.
 - Host permissions `https://boards.greenhouse.io/*`, `https://job-boards.greenhouse.io/*`, `https://boards.eu.greenhouse.io/*`, `https://job-boards.eu.greenhouse.io/*`, `https://jobs.ashbyhq.com/*`, `https://jobs.gem.com/*`, `https://apply.workable.com/*` and `https://jobs.lever.co/*`: the application systems (Greenhouse, Ashby, Gem, Workable, Lever) whose forms Sifty reads; the extension opens and fills their application page when the user presses Auto-fill or Submit application in Sifty.
