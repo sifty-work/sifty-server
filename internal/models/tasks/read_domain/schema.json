@@ -15,7 +15,7 @@
       }
     },
     "warnings": {
-      "type": "array",
+      "type": ["array", "null"],
       "maxItems": 3,
       "items": {
         "type": "object",
@@ -28,6 +28,6 @@
       }
     }
   },
-  "required": ["domains"],
+  "required": ["domains", "warnings"],
   "additionalProperties": false
 }
