@@ -2374,6 +2374,59 @@ components:
             required:
                 - country
             type: object
+        accountChoicePatch:
+            properties:
+                allowPaidBulk:
+                    oneOf:
+                        - type: boolean
+                        - type: "null"
+                dailyLimit:
+                    oneOf:
+                        - format: int64
+                          type: integer
+                        - type: "null"
+                modelAnswers:
+                    oneOf:
+                        - type: string
+                        - type: "null"
+                modelCheck:
+                    oneOf:
+                        - type: string
+                        - type: "null"
+                provider:
+                    oneOf:
+                        - type: string
+                        - type: "null"
+            type: object
+        accountChoiceResp:
+            properties:
+                allowPaidBulk:
+                    type: boolean
+                dailyLimit:
+                    format: int64
+                    type: integer
+                modelAnswers:
+                    type: string
+                modelCheck:
+                    type: string
+                provider:
+                    type: string
+                providers:
+                    items:
+                        $ref: '#/components/schemas/accountProviderOption'
+                    type: array
+                todayCalls:
+                    format: int64
+                    type: integer
+            required:
+                - provider
+                - modelCheck
+                - modelAnswers
+                - allowPaidBulk
+                - dailyLimit
+                - todayCalls
+                - providers
+            type: object
         accountList:
             properties:
                 accounts:
@@ -2382,6 +2435,18 @@ components:
                     type: array
             required:
                 - accounts
+            type: object
+        accountProviderOption:
+            properties:
+                models:
+                    items:
+                        type: string
+                    type: array
+                name:
+                    type: string
+            required:
+                - name
+                - models
             type: object
         addSourceReq:
             properties:
@@ -3001,6 +3066,35 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/challengeResp'
+                    description: OK
+    /api/account/models:
+        get:
+            operationId: getApiAccountModels
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/accountChoiceResp'
+                    description: OK
+        patch:
+            operationId: patchApiAccountModels
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/accountChoicePatch'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/accountChoiceResp'
                     description: OK
     /api/active-profile:
         put:

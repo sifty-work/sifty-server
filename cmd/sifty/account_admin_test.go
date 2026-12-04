@@ -23,6 +23,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
+	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
 func clockedServe(t *testing.T) *testClock {
@@ -469,10 +470,15 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 
 	if _, status := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
 		"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o", "allowPaidBulk": false, "dailyLimit": 0,
-	}); status != 204 {
-		t.Fatalf("PATCH /api/account/models = %d, want 204", status)
+	}); status != 200 {
+		t.Fatalf("PATCH /api/account/models = %d, want 200", status)
 	}
 
+	waitFor(t, 10*time.Second, func() bool {
+		var state string
+		f.d.QueryRow(`SELECT state FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`, shortlistcheck.Kind, shortlistcheck.Subject(profile, f.vacancy)).Scan(&state)
+		return state != "queued" && state != "running"
+	})
 	f.d.Exec(`DELETE FROM shortlist_check WHERE profile=?`, profile)
 	f.d.Exec(`UPDATE account SET models=0 WHERE id=?`, id)
 
@@ -495,8 +501,8 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	_, patchStatus := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
 		"provider": "openai", "apiKey": "sk-test-invented-key",
 	})
-	if patchStatus != 204 {
-		t.Errorf("PATCH with extra apiKey field = %d, want 204 (field must be silently ignored)", patchStatus)
+	if patchStatus != 200 {
+		t.Errorf("PATCH with extra apiKey field = %d, want 200 (field must be silently ignored)", patchStatus)
 	}
 	var rowCount int
 	f.d.QueryRow(`SELECT count(*) FROM account_setting WHERE value='sk-test-invented-key'`).Scan(&rowCount)

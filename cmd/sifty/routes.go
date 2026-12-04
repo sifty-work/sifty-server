@@ -176,21 +176,32 @@ func registerAllRoutes(
 	server.Handle(mux, "PATCH /api/account/models", logger, accountModelsPatchHandler(database))
 }
 
+type accountProviderOption struct {
+	Name   string   `json:"name"`
+	Models []string `json:"models"`
+}
+
+var accountProviderOptions = []accountProviderOption{
+	{Name: "anthropic", Models: []string{"claude-haiku-5-5", "claude-sonnet-5-5"}},
+	{Name: "openai", Models: []string{"gpt-4o-mini", "gpt-4o"}},
+}
+
 type accountChoiceResp struct {
-	Provider      string `json:"provider"`
-	ModelCheck    string `json:"modelCheck"`
-	ModelAnswers  string `json:"modelAnswers"`
-	AllowPaidBulk bool   `json:"allowPaidBulk"`
-	DailyLimit    int    `json:"dailyLimit"`
-	TodayCalls    int    `json:"todayCalls"`
+	Provider      string                  `json:"provider"`
+	ModelCheck    string                  `json:"modelCheck"`
+	ModelAnswers  string                  `json:"modelAnswers"`
+	AllowPaidBulk bool                    `json:"allowPaidBulk"`
+	DailyLimit    int                     `json:"dailyLimit"`
+	TodayCalls    int                     `json:"todayCalls"`
+	Providers     []accountProviderOption `json:"providers"`
 }
 
 type accountChoicePatch struct {
-	Provider      *string `json:"provider"`
-	ModelCheck    *string `json:"modelCheck"`
-	ModelAnswers  *string `json:"modelAnswers"`
-	AllowPaidBulk *bool   `json:"allowPaidBulk"`
-	DailyLimit    *int    `json:"dailyLimit"`
+	Provider      *string `json:"provider,omitempty"`
+	ModelCheck    *string `json:"modelCheck,omitempty"`
+	ModelAnswers  *string `json:"modelAnswers,omitempty"`
+	AllowPaidBulk *bool   `json:"allowPaidBulk,omitempty"`
+	DailyLimit    *int    `json:"dailyLimit,omitempty"`
 }
 
 func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Request, struct{}) (accountChoiceResp, error) {
@@ -211,23 +222,24 @@ func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Requ
 			AllowPaidBulk: c.AllowPaidBulk,
 			DailyLimit:    c.DailyLimit,
 			TodayCalls:    todayCalls,
+			Providers:     accountProviderOptions,
 		}, nil
 	}
 }
 
-func accountModelsPatchHandler(database *db.DB) func(*http.Request, accountChoicePatch) (struct{}, error) {
-	return func(r *http.Request, req accountChoicePatch) (struct{}, error) {
+func accountModelsPatchHandler(database *db.DB) func(*http.Request, accountChoicePatch) (accountChoiceResp, error) {
+	return func(r *http.Request, req accountChoicePatch) (accountChoiceResp, error) {
 		if req.Provider != nil {
 			switch *req.Provider {
 			case "", "openai", "anthropic":
 			default:
-				return struct{}{}, apperr.Invalid{Message: "provider must be empty, \"openai\", or \"anthropic\"."}
+				return accountChoiceResp{}, apperr.Invalid{Message: "provider must be empty, \"openai\", or \"anthropic\"."}
 			}
 		}
 		accountID := server.Account(r.Context())
 		c, err := auth.GetChoice(r.Context(), database, accountID)
 		if err != nil {
-			return struct{}{}, err
+			return accountChoiceResp{}, err
 		}
 		if req.Provider != nil {
 			c.Provider = *req.Provider
@@ -244,6 +256,16 @@ func accountModelsPatchHandler(database *db.DB) func(*http.Request, accountChoic
 		if req.DailyLimit != nil {
 			c.DailyLimit = *req.DailyLimit
 		}
-		return struct{}{}, auth.SetChoice(r.Context(), database, accountID, c)
+		if err := auth.SetChoice(r.Context(), database, accountID, c); err != nil {
+			return accountChoiceResp{}, err
+		}
+		return accountChoiceResp{
+			Provider:      c.Provider,
+			ModelCheck:    c.ModelCheck,
+			ModelAnswers:  c.ModelAnswers,
+			AllowPaidBulk: c.AllowPaidBulk,
+			DailyLimit:    c.DailyLimit,
+			Providers:     accountProviderOptions,
+		}, nil
 	}
 }

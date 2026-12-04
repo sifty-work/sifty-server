@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"strconv"
 
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -66,15 +65,4 @@ func SetChoice(ctx context.Context, database *db.DB, accountID int64, c Choice) 
 		}
 	}
 	return nil
-}
-
-func HasChoice(ctx context.Context, database *db.DB, accountID int64) (bool, error) {
-	var v sql.NullString
-	err := database.QueryRowContext(ctx,
-		`SELECT value FROM account_setting WHERE account = ? AND key = 'model_provider'`,
-		accountID).Scan(&v)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
-	return err == nil && v.Valid && v.String != "", err
 }
