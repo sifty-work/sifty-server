@@ -46,10 +46,13 @@ func TestAnswersUseTheActiveProfileCompensationTheLegalNameAndFreeMovementOfWork
 	if err != nil {
 		t.Fatalf("answer: %v", err)
 	}
-	for id, want := range map[string]string{"salary": "5000 USD per month", "name": "Rowan Quill", "why": "I like the product.", "spain": "Yes", "us": "No", "canada": "No", "ussp": "Yes", "gender": "Male"} {
+	for id, want := range map[string]string{"salary": "5000 USD per month", "name": "Rowan Quill", "why": "I like the product.", "spain": "Yes", "us": "No", "canada": "No", "ussp": "Yes"} {
 		if got := out[id].Values; len(got) != 1 || got[0] != want {
 			t.Errorf("%s = %v, want %q", id, got, want)
 		}
+	}
+	if got := out["gender"]; got.ExtensionKey == "" || len(got.Values) != 0 {
+		t.Errorf("gender: want ExtensionKey set and no server values, got key=%q values=%v", got.ExtensionKey, got.Values)
 	}
 	if got := out["based"].Values; len(got) != 0 {
 		t.Errorf("a label that names no place answered %v from several authorizations", got)
