@@ -508,6 +508,7 @@ func queueDue(now time.Time, r *runner.Runner, online, start bool) {
 type modelSource interface {
 	Ready(work string) error
 	For(kind, class string, vacancy ...int64) models.Model
+	ForAccount(kind, class string, accountID int64, vacancy ...int64) models.Model
 	CountSearch(ctx context.Context, class string, vacancy int64) error
 }
 
@@ -606,8 +607,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	answerer := func(vacancy int64) answer.Answerer {
-		model := gate.For(models.NamedTask("draft_answers").Work, "background", vacancy)
-		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: memberModel{model, database}}}
+		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: memberModel{source: gate, kind: models.NamedTask("draft_answers").Work, class: "background", vacancy: []int64{vacancy}, database: database}}}
 	}
 	r.Register(runner.Kind{
 		Name: "classify_facts",

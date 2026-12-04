@@ -55,10 +55,10 @@ func (s *Store) List(ctx context.Context, you int64) ([]Account, error) {
 func MayUseModels(ctx context.Context, database *db.DB, id int64) error {
 	var allowed bool
 	err := database.QueryRowContext(ctx, `SELECT COALESCE((SELECT models AND state = 'active' FROM account WHERE id = ?), 1)`, id).Scan(&allowed)
-	if err == nil && !allowed {
-		err = apperr.Forbidden{Message: "The administrator has not allowed this account to use Sifty's models."}
+	if err != nil || allowed {
+		return err
 	}
-	return err
+	return apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
 }
 
 func missing(id int64) apperr.NotFound {

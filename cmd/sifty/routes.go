@@ -9,6 +9,7 @@ import (
 
 	siftyapi "github.com/sifty-works/sifty-server/api"
 	"github.com/sifty-works/sifty-server/internal/answer"
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
@@ -146,7 +147,7 @@ func registerAllRoutes(
 	server.HandleAdmin(mux, "PATCH /api/web-search", logger, search.PatchHandler())
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page)
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
-		return memberModel{source.For(kind, class, vacancy...), database}
+		return memberModel{source: source, kind: kind, class: class, vacancy: vacancy, database: database}
 	}, answerData{database}, vacancyCatalogue{database}, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
@@ -171,4 +172,74 @@ func registerAllRoutes(
 	registerAdmin(mux, logger, accounts, filesDir)
 	registerFlags(mux, logger, accounts, flags)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
+	server.Handle(mux, "GET /api/account/models", logger, accountModelsGetHandler(database, gate))
+	server.Handle(mux, "PATCH /api/account/models", logger, accountModelsPatchHandler(database))
+}
+
+type accountChoiceResp struct {
+	Provider      string `json:"provider"`
+	ModelCheck    string `json:"modelCheck"`
+	ModelAnswers  string `json:"modelAnswers"`
+	AllowPaidBulk bool   `json:"allowPaidBulk"`
+	DailyLimit    int    `json:"dailyLimit"`
+	TodayCalls    int    `json:"todayCalls"`
+}
+
+type accountChoicePatch struct {
+	Provider      *string `json:"provider"`
+	ModelCheck    *string `json:"modelCheck"`
+	ModelAnswers  *string `json:"modelAnswers"`
+	AllowPaidBulk *bool   `json:"allowPaidBulk"`
+	DailyLimit    *int    `json:"dailyLimit"`
+}
+
+func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Request, struct{}) (accountChoiceResp, error) {
+	return func(r *http.Request, _ struct{}) (accountChoiceResp, error) {
+		accountID := server.Account(r.Context())
+		c, err := auth.GetChoice(r.Context(), database, accountID)
+		if err != nil {
+			return accountChoiceResp{}, err
+		}
+		return accountChoiceResp{
+			Provider:      c.Provider,
+			ModelCheck:    c.ModelCheck,
+			ModelAnswers:  c.ModelAnswers,
+			AllowPaidBulk: c.AllowPaidBulk,
+			DailyLimit:    c.DailyLimit,
+			TodayCalls:    gate.TodayAccountCalls(r.Context(), accountID),
+		}, nil
+	}
+}
+
+func accountModelsPatchHandler(database *db.DB) func(*http.Request, accountChoicePatch) (struct{}, error) {
+	return func(r *http.Request, req accountChoicePatch) (struct{}, error) {
+		if req.Provider != nil {
+			switch *req.Provider {
+			case "", "openai", "anthropic":
+			default:
+				return struct{}{}, apperr.Invalid{Message: "provider must be empty, \"openai\", or \"anthropic\"."}
+			}
+		}
+		accountID := server.Account(r.Context())
+		c, err := auth.GetChoice(r.Context(), database, accountID)
+		if err != nil {
+			return struct{}{}, err
+		}
+		if req.Provider != nil {
+			c.Provider = *req.Provider
+		}
+		if req.ModelCheck != nil {
+			c.ModelCheck = *req.ModelCheck
+		}
+		if req.ModelAnswers != nil {
+			c.ModelAnswers = *req.ModelAnswers
+		}
+		if req.AllowPaidBulk != nil {
+			c.AllowPaidBulk = *req.AllowPaidBulk
+		}
+		if req.DailyLimit != nil {
+			c.DailyLimit = *req.DailyLimit
+		}
+		return struct{}{}, auth.SetChoice(r.Context(), database, accountID, c)
+	}
 }

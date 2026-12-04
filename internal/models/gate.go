@@ -85,12 +85,27 @@ func (g *Gate) For(kind, class string, vacancy ...int64) Model {
 	return c
 }
 
+func (g *Gate) ForAccount(kind, class string, accountID int64, vacancy ...int64) Model {
+	c := &gatedCall{
+		gate:       g,
+		kind:       kind,
+		background: class == "background" || class == "idle",
+		idle:       class == "idle",
+		accountID:  sql.NullInt64{Int64: accountID, Valid: accountID != 0},
+	}
+	if len(vacancy) > 0 {
+		c.vacancyID = sql.NullInt64{Int64: vacancy[0], Valid: true}
+	}
+	return c
+}
+
 type gatedCall struct {
 	gate       *Gate
 	kind       string
 	background bool
 	idle       bool
 	vacancyID  sql.NullInt64
+	accountID  sql.NullInt64
 }
 
 func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
@@ -118,6 +133,12 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 
 	if err := c.gate.admit(ctx, c.background); err != nil {
 		return Response{}, err
+	}
+
+	if c.background && c.accountID.Valid {
+		if err := c.gate.admitAccount(ctx, c.accountID.Int64); err != nil {
+			return Response{}, err
+		}
 	}
 
 	if c.background {
@@ -161,7 +182,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	entry, err = c.gate.loadIfNeeded(ctx, entry, pc)
 	if err != nil {
 		failure := c.gate.updateState(entry, err)
-		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID)
+		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID, c.accountID)
 		return Response{}, failure
 	}
 
@@ -175,7 +196,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	failure := c.gate.updateState(entry, callErr)
 	c.gate.journal(ctx, c.kind, name, pc.Model, c.background,
 		len(r.Prompt), resp.InTokens, len(resp.Text), resp.OutTokens,
-		int(dur.Milliseconds()), outcome, c.vacancyID)
+		int(dur.Milliseconds()), outcome, c.vacancyID, c.accountID)
 	return resp, failure
 }
 
@@ -197,6 +218,25 @@ func (g *Gate) admit(ctx context.Context, background bool) error {
 	return nil
 }
 
+func (g *Gate) admitAccount(ctx context.Context, accountID int64) error {
+	limit, err := accountDailyLimit(ctx, g.db, accountID)
+	if err != nil {
+		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+	}
+	if limit <= 0 {
+		return nil
+	}
+	n, err := countTodayAccountCalls(ctx, g.db, accountID)
+	if err != nil {
+		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+	}
+	if n >= limit {
+		next := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+		return WaitError{RetryAfter: next}
+	}
+	return nil
+}
+
 func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) error {
 	name := g.store.Get().WebSearch
 	if g.offline || name == config.NoSearch {
@@ -206,7 +246,7 @@ func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) err
 	if err := g.admit(ctx, background); err != nil {
 		return err
 	}
-	g.journal(ctx, "web_search", name, "", background, 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0})
+	g.journal(ctx, "web_search", name, "", background, 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0}, sql.NullInt64{})
 	return nil
 }
 
@@ -325,7 +365,7 @@ func (g *Gate) Check(ctx context.Context, name string) (string, error) {
 	entry, err = g.loadIfNeeded(ctx, entry, pc)
 	if err != nil {
 		g.updateState(entry, err)
-		g.journal(ctx, "check", name, pc.Model, false, 0, 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), sql.NullInt64{})
+		g.journal(ctx, "check", name, pc.Model, false, 0, 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), sql.NullInt64{}, sql.NullInt64{})
 		return err.Error(), err
 	}
 	const checkPrompt = "Reply with the single word: OK"
@@ -336,7 +376,7 @@ func (g *Gate) Check(ctx context.Context, name string) (string, error) {
 	if callErr != nil {
 		outcome = callErr.Error()
 	}
-	g.journal(ctx, "check", name, pc.Model, false, len(checkPrompt), resp.InTokens, len(resp.Text), resp.OutTokens, int(dur.Milliseconds()), outcome, sql.NullInt64{})
+	g.journal(ctx, "check", name, pc.Model, false, len(checkPrompt), resp.InTokens, len(resp.Text), resp.OutTokens, int(dur.Milliseconds()), outcome, sql.NullInt64{}, sql.NullInt64{})
 	if callErr != nil {
 		return callErr.Error(), callErr
 	}
@@ -449,7 +489,7 @@ func countTodayCalls(ctx context.Context, database *db.DB) (int, error) {
 	return n, err
 }
 
-func (g *Gate) journal(ctx context.Context, kind, provider, model string, background bool, charsIn, tokensIn, charsOut, tokensOut, durMS int, outcome string, vacancyID sql.NullInt64) {
+func (g *Gate) journal(ctx context.Context, kind, provider, model string, background bool, charsIn, tokensIn, charsOut, tokensOut, durMS int, outcome string, vacancyID, accountID sql.NullInt64) {
 	if g.db == nil {
 		return
 	}
@@ -457,10 +497,51 @@ func (g *Gate) journal(ctx context.Context, kind, provider, model string, backgr
 	if background {
 		bg = 1
 	}
-	_, err := g.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO model_call (created_at,kind,background,provider,model,chars_in,tokens_in,chars_out,tokens_out,duration_ms,outcome,vacancy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		time.Now().UTC().Format(time.RFC3339), kind, bg, provider, model, charsIn, tokensIn, charsOut, tokensOut, durMS, outcome, vacancyID,
+	_, err := g.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO model_call (created_at,kind,background,provider,model,chars_in,tokens_in,chars_out,tokens_out,duration_ms,outcome,vacancy_id,account) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		time.Now().UTC().Format(time.RFC3339), kind, bg, provider, model, charsIn, tokensIn, charsOut, tokensOut, durMS, outcome, vacancyID, accountID,
 	)
 	if err != nil {
 		g.logger.Error("model call not recorded", "kind", kind, "provider", provider, "err", err)
 	}
+}
+
+func accountDailyLimit(ctx context.Context, database *db.DB, accountID int64) (int, error) {
+	if database == nil {
+		return 0, nil
+	}
+	var v string
+	err := database.QueryRowContext(ctx,
+		`SELECT value FROM account_setting WHERE account = ? AND key = 'model_daily_limit'`,
+		accountID).Scan(&v)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			break
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n, nil
+}
+
+func countTodayAccountCalls(ctx context.Context, database *db.DB, accountID int64) (int, error) {
+	if database == nil {
+		return 0, nil
+	}
+	today := time.Now().UTC().Format("2006-01-02")
+	var n int
+	err := database.QueryRowContext(ctx,
+		`SELECT count(*) FROM model_call WHERE background = 1 AND account = ? AND created_at >= ?`,
+		accountID, today+"T00:00:00Z").Scan(&n)
+	return n, err
+}
+
+func (g *Gate) TodayAccountCalls(ctx context.Context, accountID int64) int {
+	n, _ := countTodayAccountCalls(ctx, g.db, accountID)
+	return n
 }

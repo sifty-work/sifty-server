@@ -13,6 +13,22 @@ import (
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
+type memberModel struct {
+	source   modelSource
+	kind     string
+	class    string
+	vacancy  []int64
+	database *db.DB
+}
+
+func (m memberModel) Complete(ctx context.Context, r models.Request) (models.Response, error) {
+	account := server.Account(ctx)
+	if err := auth.MayUseModels(ctx, m.database, account); err != nil {
+		return models.Response{}, err
+	}
+	return m.source.ForAccount(m.kind, m.class, account, m.vacancy...).Complete(ctx, r)
+}
+
 func jobAccount(ctx context.Context, database *db.DB, kind, subject string) (int64, error) {
 	switch kind {
 	case formread.AnswerKind:
@@ -39,14 +55,3 @@ func mayQueue(ctx context.Context, database *db.DB, kind, subject string) error 
 	return auth.MayUseModels(ctx, database, account)
 }
 
-type memberModel struct {
-	models.Model
-	database *db.DB
-}
-
-func (m memberModel) Complete(ctx context.Context, r models.Request) (models.Response, error) {
-	if err := auth.MayUseModels(ctx, m.database, server.Account(ctx)); err != nil {
-		return models.Response{}, err
-	}
-	return m.Model.Complete(ctx, r)
-}
