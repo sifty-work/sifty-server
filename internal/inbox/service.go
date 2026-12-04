@@ -593,6 +593,12 @@ type ReasonChoice struct {
 	To     Stage         `json:"to,omitempty"`
 }
 
+type Mark struct {
+	Code    string `json:"code"`
+	Label   string `json:"label"`
+	Flagged bool   `json:"flagged,omitempty"`
+}
+
 type Action struct {
 	Key      string         `json:"key"`
 	Label    string         `json:"label"`
@@ -605,6 +611,7 @@ type Action struct {
 	Message  string         `json:"message,omitempty"`
 	Confirm  ConfirmDialog  `json:"confirm,omitempty"`
 	Reasons  []ReasonChoice `json:"reasons,omitempty"`
+	Marks    []Mark         `json:"marks,omitempty"`
 }
 
 type ListingView struct {
@@ -728,6 +735,41 @@ func statusTextFromReasons(stage string, reasons []string, legacyReason string) 
 	return statusText(stage, legacyReason)
 }
 
+func computeMarks(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, signals []fit.Signal) []Mark {
+	firedSignals := map[string]bool{}
+	for _, s := range signals {
+		firedSignals[s.Name] = true
+	}
+	var companySeen bool
+	if company != "" {
+		var n int
+		_ = database.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM decision d JOIN vacancy v ON v.id=d.vacancy
+			 WHERE d.profile=? AND d.stage='dismissed' AND v.company=? AND d.vacancy!=?`,
+			profileID, company, vacancyID).Scan(&n)
+		companySeen = n > 0
+	}
+	var out []Mark
+	for _, r := range Reasons {
+		if len(r.From) == 0 {
+			continue
+		}
+		flagged := false
+		if r.Code == "company" {
+			flagged = companySeen
+		} else {
+			for _, sig := range r.Signals {
+				if firedSignals[sig] {
+					flagged = true
+					break
+				}
+			}
+		}
+		out = append(out, Mark{Code: r.Code, Label: r.Label, Flagged: flagged})
+	}
+	return out
+}
+
 func validApplyURL(raw string) bool {
 	if raw == "" {
 		return false
@@ -822,7 +864,7 @@ func buildApplyAction(vd viewData) Action {
 }
 
 func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error), page func(ctx context.Context, database *db.DB, vacancyID int64) (string, string, error),
-	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules) (VacancyView, error) {
+	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules, flagEnabled func(context.Context, int64) bool) (VacancyView, error) {
 
 	t := now()
 	stage, row, vd, err := loadVacancyFull(ctx, database, profileID, vacancyID)
@@ -905,6 +947,15 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 	if !server.Admin(ctx) {
 		actions = slices.DeleteFunc(actions, func(a Action) bool { return a.Key == "delete" })
 	}
+	if flagEnabled != nil && flagEnabled(ctx, server.Account(ctx)) {
+		marks := computeMarks(ctx, database, profileID, vacancyID, row.company, f.Failed())
+		for i := range actions {
+			if actions[i].Key == "dismiss" {
+				actions[i].Marks = marks
+				break
+			}
+		}
+	}
 	alsoOpen, history, err := companyBlock(ctx, database, t, profileID, vacancyID, row.company, inputs, rs)
 	if err != nil {
 		return VacancyView{}, err
@@ -915,7 +966,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		History:  history,
 		Sources:  sources,
 		Original: vd.url,
-		Status:   statusText(stage, row.reason),
+		Status:   statusTextFromReasons(stage, row.reasons, row.reason),
 		Actions:  actions,
 		Warnings: warnings,
 		Listing:  lv,

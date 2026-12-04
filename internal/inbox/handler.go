@@ -133,7 +133,8 @@ type SkillsDecisionResp struct {
 }
 
 func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, logger *slog.Logger, collectActive func() bool, getSourceNames func() map[string]string, rules func() fit.Rules, changed func(), enqueue func(kind, subject string) (int64, error), opened func(ctx context.Context, vacancyID int64) error,
-	requestSearch func(ctx context.Context, database *db.DB, vacancyID int64) error, page func(ctx context.Context, database *db.DB, vacancyID int64) (url, note string, err error)) {
+	requestSearch func(ctx context.Context, database *db.DB, vacancyID int64) error, page func(ctx context.Context, database *db.DB, vacancyID int64) (url, note string, err error),
+	flagEnabled func(ctx context.Context, accountID int64) bool) {
 	cat := catalog.New(database, now)
 	if rules == nil {
 		rules = func() fit.Rules { d := config.Defaults(); return fit.Rules{Weights: d.Weights, Rates: d.Rates} }
@@ -165,7 +166,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if changed != nil && res.added {
 			changed()
 		}
-		view, err := vacancyView(ctx, database, now, nil, page, vacancyID, pid, sourceNamesFor(), rules())
+		view, err := vacancyView(ctx, database, now, nil, page, vacancyID, pid, sourceNamesFor(), rules(), flagEnabled)
 		if err != nil {
 			return SkillsDecisionResp{}, err
 		}
@@ -242,7 +243,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 				logger.Warn("reading of an opened vacancy not queued", "vacancy", vacancyID, "err", err)
 			}
 		}
-		return vacancyView(r.Context(), database, now, enqueue, page, vacancyID, pid, sourceNamesFor(), rules())
+		return vacancyView(r.Context(), database, now, enqueue, page, vacancyID, pid, sourceNamesFor(), rules(), flagEnabled)
 	})
 
 	server.Handle(mux, "POST /api/vacancies/{id}/shortlist-check/retry", logger, func(r *http.Request, req CheckRetryReq) (VacancyView, error) {
@@ -253,7 +254,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err := retryCheck(r.Context(), database, enqueue, pid, vacancyID); err != nil {
 			return VacancyView{}, err
 		}
-		return vacancyView(r.Context(), database, now, nil, page, vacancyID, pid, sourceNamesFor(), rules())
+		return vacancyView(r.Context(), database, now, nil, page, vacancyID, pid, sourceNamesFor(), rules(), flagEnabled)
 	})
 
 	server.Handle(mux, "POST /api/vacancies/{id}/locate", logger, func(r *http.Request, req LocateReq) (VacancyView, error) {
@@ -269,7 +270,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 				return VacancyView{}, err
 			}
 		}
-		return vacancyView(r.Context(), database, now, nil, page, vacancyID, pid, sourceNamesFor(), rules())
+		return vacancyView(r.Context(), database, now, nil, page, vacancyID, pid, sourceNamesFor(), rules(), flagEnabled)
 	})
 
 	server.Handle(mux, "POST /api/vacancies/{id}/decision", logger, func(r *http.Request, req DecisionReq) (DecisionResp, error) {
