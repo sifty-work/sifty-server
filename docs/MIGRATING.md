@@ -33,7 +33,3 @@ A script that misses a key stops before it changes anything and names the key an
 ## Feature flags
 
 A feature the user can see ships behind a flag that is off by default. Each flag's default and expiry date are in the code. The value for everyone and the accounts it is also on for are kept in the database and changed in Settings › Administration › Features. A `features:` map in `sifty.yaml` on the server wins over both and locks the switch there.
-
-## Staging
-
-`make staging [REF=<commit>]` runs a build of main, or of the commit given, on a fresh copy of the live data next to the live service, on the name `staging_site` and port `staging_port` of `deploy.local`; `make staging-stop` stops it and removes the copy. Its one-time setup on the server machine is in `deploy/owner-steps.md`, and `make staging` lists what of it is missing.
