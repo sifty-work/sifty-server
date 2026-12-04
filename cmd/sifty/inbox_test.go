@@ -179,7 +179,7 @@ func TestInboxDecisionRefusesUnknownReason(t *testing.T) {
 }
 
 func TestVacancyDetailReturnsMarkedReasons(t *testing.T) {
-	wantCodes := []string{"title", "seniority", "requirements", "terms", "company", "closed"}
+	wantCodes := []string{"title", "seniority", "requirements", "terms", "company", "closed", "not_found"}
 
 	t.Run("flag off no marks", func(t *testing.T) {
 		d := openTestDB(t)
@@ -221,8 +221,8 @@ func TestVacancyDetailReturnsMarkedReasons(t *testing.T) {
 		marks := vacancyMarks(t, base, id)
 		for i, m := range marks {
 			got, _ := m.(map[string]any)
-			if got["flagged"] == true {
-				t.Errorf("mark %d (code %v) unexpectedly flagged with no fit signals", i, got["code"])
+			if got["marked"] == true {
+				t.Errorf("mark %d (code %v) unexpectedly marked with no fit signals", i, got["code"])
 			}
 		}
 	})
@@ -297,8 +297,8 @@ func TestVacancyDetailMarksTitleWhenNoRoleMatch(t *testing.T) {
 	if titleMark == nil {
 		t.Fatal("title mark not found in marks list")
 	}
-	if titleMark["flagged"] != true {
-		t.Errorf("title mark flagged = %v, want true (Sales Manager does not match Engineer)", titleMark["flagged"])
+	if titleMark["marked"] != true {
+		t.Errorf("title mark marked = %v, want true (Sales Manager does not match Engineer)", titleMark["marked"])
 	}
 }
 
@@ -326,7 +326,7 @@ func TestVacancyDetailCompanyMarkIsAccountScoped(t *testing.T) {
 	if companyMark == nil {
 		t.Fatal("company mark not found")
 	}
-	if companyMark["flagged"] != true {
-		t.Errorf("company mark flagged = %v after 2 prior dismissals, want true", companyMark["flagged"])
+	if companyMark["marked"] != true {
+		t.Errorf("company mark marked = %v after 2 prior dismissals, want true", companyMark["marked"])
 	}
 }

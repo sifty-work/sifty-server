@@ -27,12 +27,10 @@ func TestNotForMeOffersTheReasonCodesAndAlreadyApplied(t *testing.T) {
 			}
 		}
 		wantReasons := []map[string]any{
-			{"label": "Title", "reason": "title"},
-			{"label": "Seniority", "reason": "seniority"},
-			{"label": "Requirements", "reason": "requirements"},
-			{"label": "Terms", "reason": "terms"},
-			{"label": "Company", "reason": "company"},
+			{"label": "Not interested", "reason": "not_interested"},
+			{"label": "I don't qualify", "reason": "not_qualified"},
 			{"label": "Closed or outdated", "reason": "closed"},
+			{"label": "Already applied", "to": "applied"},
 		}
 		if len(reasons) != len(wantReasons) {
 			t.Fatalf("reasons = %v, want %d choices", reasons, len(wantReasons))
@@ -47,6 +45,33 @@ func TestNotForMeOffersTheReasonCodesAndAlreadyApplied(t *testing.T) {
 		}
 		if marks != nil {
 			t.Errorf("marks should be absent when flag is off, got %v", marks)
+		}
+	})
+
+	t.Run("flag on reasons list", func(t *testing.T) {
+		d := openTestDB(t)
+		if _, err := d.Exec(`INSERT INTO feature_flag (name, enabled) VALUES ('dismiss_reasons_v1', 1) ON CONFLICT(name) DO UPDATE SET enabled=1`); err != nil {
+			t.Fatalf("enable flag: %v", err)
+		}
+		id := add(t, newCat(d), post("https://example.com/jobs/nfm2", "Role", "Co"))
+		decide(t, d, id, "shortlist", "")
+		b, _ := apiGetRaw(t, newTestServer(t, d), fmt.Sprintf("/api/vacancies/%d?profile=1", id))
+		var reasons []any
+		for _, a := range b["actions"].([]any) {
+			m := a.(map[string]any)
+			if m["key"] == "dismiss" {
+				reasons, _ = m["reasons"].([]any)
+			}
+		}
+		wantCodes := []string{"title", "seniority", "requirements", "terms", "company", "closed", "not_found"}
+		if len(reasons) != len(wantCodes) {
+			t.Fatalf("flag on: reasons = %v, want %d choices", reasons, len(wantCodes))
+		}
+		for i, code := range wantCodes {
+			got := reasons[i].(map[string]any)
+			if got["reason"] != code {
+				t.Errorf("choice %d: reason = %v, want %q", i, got["reason"], code)
+			}
 		}
 	})
 }
@@ -81,7 +106,7 @@ func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
 	}
 
 	t.Run("new reasons field accepts new codes", func(t *testing.T) {
-		for i, code := range []string{"title", "seniority", "requirements", "terms", "company"} {
+		for i, code := range []string{"title", "seniority", "requirements", "terms", "company", "not_found"} {
 			id := add(t, cat, post(fmt.Sprintf("https://example.com/jobs/drn%d", i), "Role", "Co"))
 			decide(t, d, id, "shortlist", "")
 			_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
@@ -89,6 +114,15 @@ func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
 			if status != http.StatusOK {
 				t.Errorf("reasons [%q]: status %d, want 200", code, status)
 			}
+		}
+	})
+
+	t.Run("not_found accepted from inbox", func(t *testing.T) {
+		id := add(t, cat, post("https://example.com/jobs/drni", "Role", "Co"))
+		_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
+			map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reasons": []string{"not_found"}})
+		if status != http.StatusOK {
+			t.Errorf("not_found from inbox: status %d, want 200", status)
 		}
 	})
 

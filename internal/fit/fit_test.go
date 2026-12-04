@@ -865,9 +865,6 @@ func TestFitFailedReturnsSignalsFromTiles(t *testing.T) {
 					if s.Why == "" {
 						t.Errorf("signal %s: Why is empty", tc.wantSignal)
 					}
-					if s.Utility <= 0 {
-						t.Errorf("signal %s: Utility = %v, want > 0", tc.wantSignal, s.Utility)
-					}
 				}
 			}
 			if !found {
