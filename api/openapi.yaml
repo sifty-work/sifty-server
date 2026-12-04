@@ -494,6 +494,10 @@ components:
                 includeUnlisted:
                     type: boolean
                 outcome:
+                    enum:
+                        - accepted
+                        - adjusted
+                        - own
                     type: string
                 profile:
                     format: int64
@@ -506,9 +510,18 @@ components:
                         - terms
                         - company
                         - closed
+                        - not_found
                     type: string
                 reasons:
                     items:
+                        enum:
+                            - title
+                            - seniority
+                            - requirements
+                            - terms
+                            - company
+                            - closed
+                            - not_found
                         type: string
                     type: array
                 to:
@@ -1091,9 +1104,13 @@ components:
             properties:
                 code:
                     type: string
-                flagged:
-                    type: boolean
                 label:
+                    type: string
+                marked:
+                    type: boolean
+                tip:
+                    type: string
+                why:
                     type: string
             required:
                 - code
@@ -1621,6 +1638,7 @@ components:
                         - terms
                         - company
                         - closed
+                        - not_found
                     type: string
                 to:
                     enum:

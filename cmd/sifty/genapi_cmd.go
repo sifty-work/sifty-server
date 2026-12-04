@@ -32,6 +32,7 @@ var typeEnums = map[string][]string{
 	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
 	"DismissReason": dismissReasonCodes(),
+	"OutcomeCode":   {"accepted", "adjusted", "own"},
 	"WarningKind":   {"scam", "fee", "complaint"},
 }
 

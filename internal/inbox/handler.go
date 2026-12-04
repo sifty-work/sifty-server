@@ -51,13 +51,15 @@ type LocateReq struct {
 	Profile int64 `json:"profile"`
 }
 
+type OutcomeCode string
+
 type DecisionReq struct {
 	Profile         int64         `json:"profile"`
 	From            Stage         `json:"from"`
 	To              Stage         `json:"to"`
 	Reason          DismissReason `json:"reason,omitempty"`
-	Reasons         []string      `json:"reasons,omitempty"`
-	Outcome         string        `json:"outcome,omitempty"`
+	Reasons         []DismissReason `json:"reasons,omitempty"`
+	Outcome         OutcomeCode   `json:"outcome,omitempty"`
 	IncludeUnlisted bool          `json:"includeUnlisted,omitempty"`
 }
 
@@ -278,7 +280,16 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DecisionResp{}, err
 		}
-		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), string(req.Reason), req.Reasons, nil, req.Outcome, req.IncludeUnlisted, rules())
+		switch req.Outcome {
+		case "", "accepted", "adjusted", "own":
+		default:
+			return DecisionResp{}, apperr.Invalid{Message: "outcome must be one of: accepted, adjusted, own"}
+		}
+		reasons := make([]string, len(req.Reasons))
+		for i, r := range req.Reasons {
+			reasons[i] = string(r)
+		}
+		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), string(req.Reason), reasons, string(req.Outcome), req.IncludeUnlisted, rules())
 		if err != nil {
 			return DecisionResp{}, err
 		}
