@@ -731,6 +731,12 @@ components:
             properties:
                 confirm:
                     type: boolean
+                extensionKey:
+                    type: string
+                extensionOptions:
+                    items:
+                        type: string
+                    type: array
                 key:
                     type: string
                 note:
@@ -2326,6 +2332,15 @@ components:
                     type: string
                 collecting:
                     type: boolean
+                controller:
+                    properties:
+                        address:
+                            type: string
+                        email:
+                            type: string
+                        name:
+                            type: string
+                    type: object
                 signIn:
                     items:
                         type: string
