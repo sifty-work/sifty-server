@@ -135,6 +135,23 @@ func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) 
 	return err
 }
 
+func refuseSensitiveField(ctx context.Context, database *db.DB, account, vacancy int64, fieldKey string) error {
+	stored, have, err := formread.Load(ctx, database, account, vacancy)
+	if err != nil || !have {
+		return err
+	}
+	for _, f := range stored.Fields {
+		if f.ID == fieldKey {
+			k := answer.KeyOf(f.Label, f.Kind, f.Options)
+			if answer.IsSensitiveKey(k) {
+				return apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
+			}
+			break
+		}
+	}
+	return nil
+}
+
 func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, source func(kind, class string, vacancy ...int64) models.Model, now func() time.Time, logger *slog.Logger, vacancy int64, key string, body reviseBody) (reviseView, error) {
 	a, err := load(ctx, database, profiles, cat, vacancy)
 	if err == nil && len(a.form) == 0 {
@@ -148,6 +165,9 @@ func revise(ctx context.Context, database *db.DB, profiles Profiles, cat Catalog
 		return reviseView{}, apperr.NotFound{Message: "This question is not in the form."}
 	}
 	field := a.view.Fields[i]
+	if k := answer.KeyOf(field.Label, field.Kind, field.Options); answer.IsSensitiveKey(k) {
+		return reviseView{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
+	}
 	text := strings.TrimSpace(body.Message)
 	switch {
 	case text == "":
@@ -233,6 +253,9 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		return view(r.Context(), database, profiles, cat, vacancy)
 	}))
 	server.Handle(mux, "PATCH /api/vacancies/{id}/application/fields/{field}", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body fieldEdit) (formread.ApplicationView, error) {
+		if err := refuseSensitiveField(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field")); err != nil {
+			return formread.ApplicationView{}, err
+		}
 		if err := formread.Edit(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field"), body.Values, body.Revision, formread.SourceUser, formread.Basis{}); err != nil {
 			return formread.ApplicationView{}, err
 		}

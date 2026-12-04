@@ -245,24 +245,6 @@ func TestMeWorkAuthorizationsSectionRoundTrip(t *testing.T) {
 	}
 }
 
-func TestMeDemographicsSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"demographics": map[string]any{
-			"gender":    "prefer_not_to_say",
-			"ethnicity": "prefer_not_to_say",
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me demographics: status %d", status)
-	}
-	demo, _ := out["demographics"].(map[string]any)
-	if demo == nil {
-		t.Fatal("demographics missing from response")
-	}
-}
 
 func TestMePatchDoesNotWipeUnsentSections(t *testing.T) {
 	d := openTestDB(t)

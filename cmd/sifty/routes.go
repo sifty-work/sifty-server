@@ -13,6 +13,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/fit"
@@ -32,8 +33,9 @@ type VersionResp struct {
 	API        string `json:"api"`
 	Collecting bool   `json:"collecting"`
 
-	SignIn         []string          `json:"signIn"`
-	SignInMessages map[string]string `json:"signInMessages,omitempty"`
+	Controller     *config.ControllerConfig `json:"controller,omitempty"`
+	SignIn         []string                 `json:"signIn"`
+	SignInMessages map[string]string        `json:"signInMessages,omitempty"`
 }
 
 type classifyFactsResp struct {
@@ -125,6 +127,9 @@ func registerAllRoutes(
 		resp := VersionResp{Version: version, API: siftyapi.Sha256(), Collecting: collectActive != nil && collectActive(), SignIn: accounts.Providers()}
 		if len(resp.SignIn) > 0 {
 			resp.SignInMessages = auth.Messages
+		}
+		if c := gate.Store().Get().Controller; c.Name != "" || c.Address != "" || c.Email != "" {
+			resp.Controller = &c
 		}
 		return resp, nil
 	})

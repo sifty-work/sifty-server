@@ -44,12 +44,14 @@ type FillVacancy struct {
 }
 
 type FillAnswer struct {
-	Key     string   `json:"key"`
-	Value   string   `json:"value,omitempty"`
-	Values  []string `json:"values,omitempty"`
-	Source  string   `json:"source"`
-	Note    string   `json:"note"`
-	Confirm bool     `json:"confirm,omitempty"`
+	Key              string   `json:"key"`
+	Value            string   `json:"value,omitempty"`
+	Values           []string `json:"values,omitempty"`
+	Source           string   `json:"source"`
+	Note             string   `json:"note"`
+	Confirm          bool     `json:"confirm,omitempty"`
+	ExtensionKey     string   `json:"extensionKey,omitempty"`
+	ExtensionOptions []string `json:"extensionOptions,omitempty"`
 }
 
 type FillLeft struct {
@@ -82,10 +84,16 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 		if len(g.Values) > 0 {
 			answered++
 		}
-		out[i] = formread.Field{ID: fl.ID, Values: g.Values, Source: string(g.Source), Note: g.Note, Basis: g.Basis}
+		out[i] = formread.Field{ID: fl.ID, Values: g.Values, Source: string(g.Source), Note: g.Note, Basis: g.Basis, ExtensionKey: g.ExtensionKey, ExtensionOptions: g.ExtensionOptions}
 	}
 	if vacancy > 0 {
-		if err := formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, out); err != nil {
+		var toSave []formread.Field
+		for _, fl := range out {
+			if fl.ExtensionKey == "" {
+				toSave = append(toSave, fl)
+			}
+		}
+		if err := formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, toSave); err != nil {
 			return answered, out, err
 		}
 	}
@@ -150,6 +158,10 @@ func reply(subject locate.Vacancy, fields []formread.Field) FillResponse {
 		out.Vacancy = &FillVacancy{ID: subject.ID, Title: subject.Title, Company: subject.Company}
 	}
 	for _, fl := range fields {
+		if fl.ExtensionKey != "" {
+			out.Answers = append(out.Answers, FillAnswer{Key: fl.ID, Source: fl.Source, Note: fl.Note, ExtensionKey: fl.ExtensionKey, ExtensionOptions: fl.ExtensionOptions})
+			continue
+		}
 		if len(fl.Values) == 0 {
 			out.Left = append(out.Left, FillLeft{Key: fl.ID, Reason: cmp.Or(fl.Note, noteNoAnswerYet), Role: map[string]string{noteConsent: "consent", noteCV: "cv"}[fl.Note]})
 			continue

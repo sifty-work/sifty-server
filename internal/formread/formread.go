@@ -17,14 +17,16 @@ type Basis struct {
 }
 
 type Field struct {
-	ID       string   `json:"key"`
-	Label    string   `json:"label"`
-	Kind     string   `json:"kind"`
-	Required bool     `json:"required"`
-	Options  []string `json:"options"`
-	Values   []string `json:"values"`
-	Source   string   `json:"source"`
-	Note     string   `json:"note"`
+	ID               string   `json:"key"`
+	Label            string   `json:"label"`
+	Kind             string   `json:"kind"`
+	Required         bool     `json:"required"`
+	Options          []string `json:"options"`
+	Values           []string `json:"values"`
+	Source           string   `json:"source"`
+	Note             string   `json:"note"`
+	ExtensionKey     string   `json:"extensionKey,omitempty"`
+	ExtensionOptions []string `json:"extensionOptions,omitempty"`
 	Basis
 	Ready    bool      `json:"ready"`
 	Revision int64     `json:"revision"`

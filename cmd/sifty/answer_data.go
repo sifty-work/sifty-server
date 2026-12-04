@@ -12,6 +12,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/answer"
 	"github.com/sifty-works/sifty-server/internal/application"
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -32,12 +33,15 @@ func (d answerData) account(ctx context.Context) (int64, error) {
 	return 0, errors.New("answer data: no account")
 }
 
-func (d answerData) SaveQA(ctx context.Context, question, answer, company string, vacancy int64, at time.Time) error {
+func (d answerData) SaveQA(ctx context.Context, question, answerText, company string, vacancy int64, at time.Time) error {
+	if candidate.IsSensitiveQuestion(question) {
+		return apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
+	}
 	account, err := d.account(ctx)
 	if err != nil {
 		return err
 	}
-	return candidate.SaveQA(ctx, d.database, account, question, answer, company, vacancy, at)
+	return candidate.SaveQA(ctx, d.database, account, question, answerText, company, vacancy, at)
 }
 
 func (d answerData) SaveSaid(ctx context.Context, fact, company string, vacancy int64, question string, at time.Time) (application.SaidItem, error) {
@@ -94,22 +98,6 @@ func (k knownValues) put(key, text string, match ...string) {
 	}
 }
 
-func (k knownValues) putChoice(key string, options []candidate.OptionItem, value, description string) {
-	if value == "" {
-		return
-	}
-	label := value
-	for _, o := range options {
-		if o.Value == value {
-			label = o.Label
-		}
-	}
-	text := label
-	if value == "self_describe" && description != "" {
-		text = description
-	}
-	k[key] = append(k[key], answer.Value{Text: text, Match: append([]string{value, label}, choiceSynonyms[value]...)})
-}
 
 func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	account, err := d.account(ctx)
@@ -199,26 +187,13 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		}
 		k.put("salary", joinFilled(" ", strconv.FormatFloat(*c.CashTarget, 'f', -1, 64), c.Currency, per))
 	}
-	if dm := me.Demographics; dm != nil {
-		o := candidate.Options()
-		k.putChoice("gender", o.Gender, dm.Gender, dm.GenderDescription)
-		for _, r := range dm.Race {
-			k.putChoice("race", o.Race, r, dm.RaceDescription)
-		}
-		k.putChoice("ethnicity", o.Ethnicity, dm.Ethnicity, "")
-		if len(k["ethnicity"]) > 0 {
-			k["ethnicity"][0].Match = append(k["ethnicity"][0].Match, map[string]string{"hispanic_or_latino": "yes", "not_hispanic_or_latino": "no"}[dm.Ethnicity])
-		}
-		k.putChoice("disability", o.Disability, dm.Disability, "")
-		k.putChoice("veteran", o.VeteranStatus, dm.VeteranStatus, "")
-		k.putChoice("criminal_record", o.CriminalRecord, dm.CriminalRecord, "")
-	}
 	residence := ""
 	if loc := me.CurrentLocation; loc != nil {
 		residence = loc.Country
 	}
 	known := privateTerms(me)
 	known.Values, known.Evidence, known.Authorized = k, candidate.EvidenceText(me, prof, docs), authorized(me.WorkAuthorizations, residence)
+	known.ExtensionValues = extensionValues()
 	for _, q := range items {
 		known.QA = append(known.QA, answer.QA{Question: q.Question, Answer: q.Answer, Company: q.Company})
 	}
@@ -226,6 +201,26 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		known.Said = append(known.Said, answer.Said{Text: s.Text, Company: s.Company})
 	}
 	return known, nil
+}
+
+func extensionValues() map[string][]answer.Value {
+	o := candidate.Options()
+	ev := map[string][]answer.Value{}
+	for key, items := range map[string][]candidate.OptionItem{
+		"gender":    o.Gender,
+		"race":      o.Race,
+		"ethnicity": o.Ethnicity,
+		"disability": o.Disability,
+		"veteran":   o.VeteranStatus,
+	} {
+		vals := make([]answer.Value, len(items))
+		for i, item := range items {
+			match := append([]string{item.Value}, choiceSynonyms[item.Value]...)
+			vals[i] = answer.Value{Text: item.Label, Match: match}
+		}
+		ev[key] = vals
+	}
+	return ev
 }
 
 func privateTerms(me candidate.MeData) answer.Known {

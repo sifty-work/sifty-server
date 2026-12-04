@@ -39,8 +39,6 @@ type MePatchReq struct {
 	Availability       *Availability        `json:"availability,omitempty"`
 	CurrentLocation    *Location            `json:"currentLocation,omitempty"`
 	WorkAuthorizations *[]WorkAuthorization `json:"workAuthorizations,omitempty"`
-	Demographics       *Demographics        `json:"demographics,omitempty"`
-
 	named map[string]json.RawMessage `json:"-"`
 }
 
@@ -315,6 +313,9 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "PATCH /api/me", logger, func(r *http.Request, patch MePatchReq) (MeData, error) {
+		if _, ok := patch.named["demographics"]; ok {
+			return MeData{}, apperr.Invalid{Message: "Demographics answers are kept in the Sifty extension only."}
+		}
 		ctx := r.Context()
 		account := server.Account(ctx)
 		me, err := LoadMe(ctx, database, account)

@@ -17,7 +17,6 @@ type MeData struct {
 	Availability       *Availability       `json:"availability,omitempty"`
 	CurrentLocation    *Location           `json:"currentLocation,omitempty"`
 	WorkAuthorizations []WorkAuthorization `json:"workAuthorizations,omitempty"`
-	Demographics       *Demographics       `json:"demographics,omitempty"`
 }
 
 type Skill struct {
@@ -69,16 +68,6 @@ type WorkAuthorization struct {
 	Status  string `json:"status,omitempty"`
 }
 
-type Demographics struct {
-	Gender            string   `json:"gender,omitempty"`
-	GenderDescription string   `json:"genderDescription,omitempty"`
-	Race              []string `json:"race,omitempty"`
-	RaceDescription   string   `json:"raceDescription,omitempty"`
-	Ethnicity         string   `json:"ethnicity,omitempty"`
-	Disability        string   `json:"disability,omitempty"`
-	VeteranStatus     string   `json:"veteranStatus,omitempty"`
-	CriminalRecord    string   `json:"criminalRecord,omitempty"`
-}
 
 type Compensation struct {
 	CashMin     *float64  `json:"cashMin"`

@@ -150,6 +150,14 @@ func keyOf(label, kind string, options []string) string {
 	return ""
 }
 
+func KeyOf(label, kind string, options []string) string {
+	return keyOf(label, kind, options)
+}
+
+func IsSensitiveKey(key string) bool {
+	return vocab.sensitive[key]
+}
+
 func isChoice(kind string, options []string) bool {
 	return len(options) > 0 || kind == formread.KindChoice || kind == formread.KindMultipleChoice
 }

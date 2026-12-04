@@ -186,7 +186,6 @@ func NormalizeProfileData(pd *ProfileData) {
 func NormalizeMeData(me *MeData) {
 	me.Availability = normalizeAvailability(me.Availability)
 	me.CurrentLocation = normalizeLocation(me.CurrentLocation)
-	me.Demographics = normalizeDemographics(me.Demographics)
 }
 
 func normalizeCompensation(c *Compensation) *Compensation {
@@ -241,16 +240,6 @@ func normalizeLocation(l *Location) *Location {
 	return l
 }
 
-func normalizeDemographics(d *Demographics) *Demographics {
-	if d == nil {
-		return nil
-	}
-	if d.Gender == "" && d.GenderDescription == "" && len(d.Race) == 0 && d.RaceDescription == "" &&
-		d.Ethnicity == "" && d.Disability == "" && d.VeteranStatus == "" && d.CriminalRecord == "" {
-		return nil
-	}
-	return d
-}
 
 func Clauses(after int64) (role, term func(string) (string, []any)) {
 	return func(r string) (string, []any) { return formsClause("title", r, after) },
@@ -487,10 +476,25 @@ func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, er
 	return QAListResp{Items: items}, nil
 }
 
+var sensitiveQAWords = []string{"gender", "race", "racial", "ethnicity", "hispanic", "latino", "veteran", "disabilit", "criminal", "convict", "felony"}
+
+func IsSensitiveQuestion(q string) bool {
+	l := strings.ToLower(q)
+	for _, w := range sensitiveQAWords {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
+}
+
 func createQA(ctx context.Context, database *db.DB, account int64, req QACreateReq) (QAItem, error) {
 	q := strings.TrimSpace(req.Question)
 	if q == "" {
 		return QAItem{}, apperr.Invalid{Message: "Question must not be empty."}
+	}
+	if IsSensitiveQuestion(q) {
+		return QAItem{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
 	}
 	a := strings.TrimSpace(req.Answer)
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -560,6 +564,9 @@ func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq
 	}
 	if req.Question != nil {
 		if q := strings.TrimSpace(*req.Question); q != current.Question {
+			if IsSensitiveQuestion(q) {
+				return QAItem{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
+			}
 			current.Question, current.Heading = q, ""
 		}
 	}
