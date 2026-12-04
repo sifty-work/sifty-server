@@ -10,7 +10,10 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
-const SignUp = "signup"
+const (
+	SignUp          = "signup"
+	VacancyWarnings = "vacancy_warnings"
+)
 
 type Flag struct {
 	Name        string
@@ -22,6 +25,7 @@ type Flag struct {
 
 var Registry = []Flag{
 	{Name: SignUp, Description: "Open sign-up by e-mail and providers", Expires: "2027-03-31", Default: false, Public: true},
+	{Name: VacancyWarnings, Description: "Warnings about scams, fees and complaints on the vacancy page", Expires: "2027-06-30", Default: false},
 }
 
 type FlagState struct {

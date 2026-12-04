@@ -1,0 +1,1 @@
+- New: With the "Vacancy warnings" feature on, the vacancy page warns about a possible scam, a fee for applying or for a test task, and complaints mentioned in the text, quoting the words.

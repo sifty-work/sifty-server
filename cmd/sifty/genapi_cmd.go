@@ -21,6 +21,7 @@ var typeEnums = map[string][]string{
 	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
 	"DismissReason": {"not_interested", "not_qualified", "closed"},
+	"WarningKind":   {"scam", "fee", "complaint"},
 }
 
 func cmdGenAPI(args []string, stdout, stderr io.Writer) error {

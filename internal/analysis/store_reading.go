@@ -47,9 +47,10 @@ func companyVacancies(ctx context.Context, database *db.DB, subject string) ([]m
 }
 
 type cachedAnswer struct {
-	Version int
-	Hash    string
-	Domains []Domain
+	Version  int
+	Hash     string
+	Domains  []Domain
+	Warnings []Warning
 }
 
 func loadAnswer(ctx context.Context, database *db.DB, subject string) (cachedAnswer, bool, error) {
@@ -66,12 +67,12 @@ func loadAnswer(ctx context.Context, database *db.DB, subject string) (cachedAns
 	if err := json.Unmarshal([]byte(answer), &out); err != nil {
 		return cachedAnswer{}, false, nil
 	}
-	c.Domains = out.Domains
+	c.Domains, c.Warnings = out.Domains, out.Warnings
 	return c, true, nil
 }
 
-func saveAnswer(ctx context.Context, database *db.DB, subject, hash string, answer []Domain, now time.Time) error {
-	b, err := json.Marshal(domainAnswer{Domains: answer})
+func saveAnswer(ctx context.Context, database *db.DB, subject, hash string, answer domainAnswer, now time.Time) error {
+	b, err := json.Marshal(answer)
 	if err != nil {
 		return fmt.Errorf("analysis: reader cache: %w", err)
 	}

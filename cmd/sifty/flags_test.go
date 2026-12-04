@@ -152,7 +152,7 @@ func TestAnAccountOverrideTurnsAFlagOnForThatAccountOnly(t *testing.T) {
 	text, status := callAs(t, base, cookieOf(base), "GET", "/api/admin/flags", nil)
 	var states struct{ Flags []features.FlagState }
 	json.NewDecoder(strings.NewReader(text)).Decode(&states)
-	if status != 200 || len(states.Flags) != 1 || !slices.Equal(states.Flags[0].Accounts, []int64{ids[0]}) || states.Flags[0].Global {
+	if status != 200 || len(states.Flags) == 0 || states.Flags[0].Name != "signup" || !slices.Equal(states.Flags[0].Accounts, []int64{ids[0]}) || states.Flags[0].Global {
 		t.Errorf("GET /api/admin/flags = %d %s, want the one override and a closed global value", status, text)
 	}
 	if _, status := apiSend(t, "PATCH", base, "/api/admin/flags/signup", map[string]any{"accounts": []int64{9999}}); status != 404 {
@@ -180,7 +180,7 @@ func TestAFlagSetInTheConfigIsLockedAndCannotBeChanged(t *testing.T) {
 	text, status := callAs(t, base, cookieOf(base), "GET", "/api/admin/flags", nil)
 	var states struct{ Flags []features.FlagState }
 	json.NewDecoder(strings.NewReader(text)).Decode(&states)
-	if status != 200 || len(states.Flags) != 1 || !states.Flags[0].Locked || !states.Flags[0].Global {
+	if status != 200 || len(states.Flags) == 0 || states.Flags[0].Name != "signup" || !states.Flags[0].Locked || !states.Flags[0].Global {
 		t.Errorf("GET /api/admin/flags = %d %s, want signup locked and on", status, text)
 	}
 	resp := siteSend(t, "GET", port, "/api/flags", fmt.Sprintf("127.0.0.1:%d", port), nil, nil, nil)
