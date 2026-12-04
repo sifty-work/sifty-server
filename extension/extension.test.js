@@ -772,3 +772,38 @@ test('ping says the extension is broken when its folder holds another version or
   assert.deepEqual(await filled, { error: 'inject', message: 'The extension needs a reload: press the reload arrow on its card in chrome://extensions.' });
   assert.equal(w.calls.injected.length, 0);
 });
+
+test('a form answer is filled only from the extension\'s own storage', async () => {
+  const genderField = field('eeo_gender', 'choice', 'Gender', {
+    options: [{ value: 'man', label: 'Man' }, { value: 'woman', label: 'Woman' }],
+  });
+  const serverAnswer = { answers: [{ key: 'eeo_gender', extensionKey: 'gender', extensionOptions: ['man', 'woman'] }], left: [] };
+  const [entry] = plan([genderField], serverAnswer);
+  assert.equal(entry.action, 'extension', 'plan action must be extension for a field with extensionKey');
+  assert.equal(entry.extensionKey, 'gender');
+  assert.deepEqual(entry.extensionOptions, ['man', 'woman']);
+
+  const makeRadio = () => {
+    const r = {
+      checked: false,
+      tagName: 'INPUT',
+      parentElement: null,
+      getAttribute(n) { return n === 'type' ? 'radio' : null; },
+      get form() { return null; },
+      click() { r.checked = true; },
+      dispatchEvent() { return true; },
+      get ownerDocument() { return { defaultView: { MouseEvent: class { constructor(t) { this.type = t; } } } }; },
+    };
+    return r;
+  };
+  const nodes = [makeRadio(), makeRadio()];
+  const storage = { formAnswers: { gender: { codes: ['woman'], self: '' } } };
+  const chrome = { storage: { local: { get: async (d) => ({ ...d, ...Object.fromEntries(Object.entries(storage).filter(([k]) => k in d)) }) } } };
+  const fillCtx = vm.createContext({ chrome, setTimeout });
+  for (const f of ['plan.js', 'dom.js', 'fill.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), fillCtx);
+  const SiftyFillCtx = vm.runInContext('SiftyFill', fillCtx);
+  const result = await SiftyFillCtx.apply(entry, { nodes: nodes.map((r) => ({ raw: r })) });
+  assert.equal(result.action, 'extension', 'fill result must confirm extension action');
+  assert.equal(nodes[1].checked, true, 'stored answer for woman must check the second radio');
+  assert.equal(nodes[0].checked, false, 'other options must not be checked');
+});
