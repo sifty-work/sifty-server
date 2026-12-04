@@ -1,0 +1,2 @@
+- New: a privacy notice at /privacy.html, linked from sign-in, sign-up, the waitlist and the account menu; sign-up and confirmation say that creating an account accepts it.
+- Fixed: company reading through Anthropic's OpenAI-compatible endpoint (structured output now in strict mode); it failed on every call before.
