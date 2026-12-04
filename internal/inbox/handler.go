@@ -54,13 +54,13 @@ type LocateReq struct {
 type OutcomeCode string
 
 type DecisionReq struct {
-	Profile         int64         `json:"profile"`
-	From            Stage         `json:"from"`
-	To              Stage         `json:"to"`
-	Reason          DismissReason `json:"reason,omitempty"`
+	Profile         int64           `json:"profile"`
+	From            Stage           `json:"from"`
+	To              Stage           `json:"to"`
+	Reason          DismissReason   `json:"reason,omitempty"`
 	Reasons         []DismissReason `json:"reasons,omitempty"`
-	Outcome         OutcomeCode   `json:"outcome,omitempty"`
-	IncludeUnlisted bool          `json:"includeUnlisted,omitempty"`
+	Outcome         OutcomeCode     `json:"outcome,omitempty"`
+	IncludeUnlisted bool            `json:"includeUnlisted,omitempty"`
 }
 
 type DecisionResp struct {
