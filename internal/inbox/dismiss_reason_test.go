@@ -79,6 +79,30 @@ func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
 			t.Errorf("code %s: status = %q, want %q", code, got, "Dismissed — "+label)
 		}
 	}
+
+	t.Run("new reasons field accepts new codes", func(t *testing.T) {
+		for i, code := range []string{"title", "seniority", "requirements", "terms", "company"} {
+			id := add(t, cat, post(fmt.Sprintf("https://example.com/jobs/drn%d", i), "Role", "Co"))
+			decide(t, d, id, "shortlist", "")
+			_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
+				map[string]any{"profile": 1, "from": "shortlist", "to": "dismissed", "reasons": []string{code}})
+			if status != http.StatusOK {
+				t.Errorf("reasons [%q]: status %d, want 200", code, status)
+			}
+		}
+	})
+
+	t.Run("new reasons field rejects legacy codes", func(t *testing.T) {
+		for i, code := range []string{"not_interested", "not_qualified"} {
+			id := add(t, cat, post(fmt.Sprintf("https://example.com/jobs/drl%d", i), "Role", "Co"))
+			decide(t, d, id, "shortlist", "")
+			_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
+				map[string]any{"profile": 1, "from": "shortlist", "to": "dismissed", "reasons": []string{code}})
+			if status != http.StatusUnprocessableEntity {
+				t.Errorf("reasons [%q]: status %d, want 422", code, status)
+			}
+		}
+	})
 }
 
 func TestOldDismissReasonsAreReadAsCodesAfterTheMigration(t *testing.T) {

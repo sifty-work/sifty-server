@@ -399,11 +399,11 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
 	vacancyID, profileID int64, from, to, reason string, reasons, signals []string, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
-	var currentStage string
+	var currentStage, company string
 	var unlisted bool
 	err := database.QueryRowContext(ctx,
-		`SELECT COALESCE(d.stage,'inbox'), `+unlistedSQL+` FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
-		profileID, vacancyID).Scan(&currentStage, &unlisted)
+		`SELECT COALESCE(d.stage,'inbox'), `+unlistedSQL+`, v.company FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
+		profileID, vacancyID).Scan(&currentStage, &unlisted, &company)
 	if err == sql.ErrNoRows {
 		return Row{}, Counts{}, apperr.NotFound{Message: "Role not found."}
 	}
@@ -431,8 +431,19 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	if err := validateMove(from, to, reason); err != nil {
 		return Row{}, Counts{}, err
 	}
+	if len(reasons) > 0 {
+		if err := validateReasons(from, reasons); err != nil {
+			return Row{}, Counts{}, err
+		}
+	}
 	if _, err := fit.LoadProfile(ctx, database, profileID, r); err != nil {
 		return Row{}, Counts{}, err
+	}
+	if to == "dismissed" && signals == nil {
+		f, ferr := fit.Band(ctx, database, profileID, vacancyID, r)
+		if ferr == nil {
+			signals = computeSignalNames(ctx, database, profileID, vacancyID, company, f.Failed())
+		}
 	}
 
 	nowStr := now().UTC().Format(time.RFC3339)
@@ -478,6 +489,28 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 		}
 	}
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
+}
+
+func validateReasons(from string, reasons []string) error {
+	for _, code := range reasons {
+		found := false
+		for _, r := range Reasons {
+			if r.Code == code {
+				found = true
+				if len(r.From) == 0 {
+					return apperr.Invalid{Message: "legacy reason codes are not accepted in the reasons field"}
+				}
+				if !reasonFromStage(code, Stage(from)) {
+					return apperr.Invalid{Message: "reason " + code + " is not valid for this stage"}
+				}
+				break
+			}
+		}
+		if !found {
+			return apperr.Invalid{Message: "unknown reason code: " + code}
+		}
+	}
+	return nil
 }
 
 func validateMove(from, to, reason string) error {
@@ -733,6 +766,24 @@ func statusTextFromReasons(stage string, reasons []string, legacyReason string) 
 		}
 	}
 	return statusText(stage, legacyReason)
+}
+
+func computeSignalNames(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, fitSignals []fit.Signal) []string {
+	var out []string
+	for _, s := range fitSignals {
+		out = append(out, s.Name)
+	}
+	if company != "" {
+		var n int
+		_ = database.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM decision d JOIN vacancy v ON v.id=d.vacancy
+			 WHERE d.profile=? AND d.stage='dismissed' AND v.company=? AND d.vacancy!=?`,
+			profileID, company, vacancyID).Scan(&n)
+		if n > 0 {
+			out = append(out, "company_seen_before")
+		}
+	}
+	return out
 }
 
 func computeMarks(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, signals []fit.Signal) []Mark {
