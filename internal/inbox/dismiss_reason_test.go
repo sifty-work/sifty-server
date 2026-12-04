@@ -12,37 +12,43 @@ import (
 )
 
 func TestNotForMeOffersTheReasonCodesAndAlreadyApplied(t *testing.T) {
-	d := openTestDB(t)
-	id := add(t, newCat(d), post("https://example.com/jobs/nfm1", "Role", "Co"))
-	decide(t, d, id, "shortlist", "")
-	b, _ := apiGetRaw(t, newTestServer(t, d), fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-	var reasons []any
-	for _, a := range b["actions"].([]any) {
-		m := a.(map[string]any)
-		if m["key"] == "dismiss" {
-			reasons, _ = m["reasons"].([]any)
-		}
-	}
-	want := []map[string]any{
-		{"label": "Not interested", "reason": "not_interested"},
-		{"label": "I don't qualify", "reason": "not_qualified"},
-		{"label": "Closed or outdated", "reason": "closed"},
-		{"label": "Already applied", "to": "applied"},
-	}
-	if len(reasons) != len(want) {
-		t.Fatalf("reasons = %v, want %d choices", reasons, len(want))
-	}
-	for i, w := range want {
-		got := reasons[i].(map[string]any)
-		if len(got) != len(w) {
-			t.Errorf("choice %d = %v, want %v", i, got, w)
-		}
-		for k, v := range w {
-			if got[k] != v {
-				t.Errorf("choice %d = %v, want %v", i, got, w)
+	t.Run("flag off reasons list", func(t *testing.T) {
+		d := openTestDB(t)
+		id := add(t, newCat(d), post("https://example.com/jobs/nfm1", "Role", "Co"))
+		decide(t, d, id, "shortlist", "")
+		b, _ := apiGetRaw(t, newTestServer(t, d), fmt.Sprintf("/api/vacancies/%d?profile=1", id))
+		var reasons []any
+		var marks []any
+		for _, a := range b["actions"].([]any) {
+			m := a.(map[string]any)
+			if m["key"] == "dismiss" {
+				reasons, _ = m["reasons"].([]any)
+				marks, _ = m["marks"].([]any)
 			}
 		}
-	}
+		wantReasons := []map[string]any{
+			{"label": "Title", "reason": "title"},
+			{"label": "Seniority", "reason": "seniority"},
+			{"label": "Requirements", "reason": "requirements"},
+			{"label": "Terms", "reason": "terms"},
+			{"label": "Company", "reason": "company"},
+			{"label": "Closed or outdated", "reason": "closed"},
+		}
+		if len(reasons) != len(wantReasons) {
+			t.Fatalf("reasons = %v, want %d choices", reasons, len(wantReasons))
+		}
+		for i, w := range wantReasons {
+			got := reasons[i].(map[string]any)
+			for k, v := range w {
+				if got[k] != v {
+					t.Errorf("choice %d field %q = %v, want %v", i, k, got[k], v)
+				}
+			}
+		}
+		if marks != nil {
+			t.Errorf("marks should be absent when flag is off, got %v", marks)
+		}
+	})
 }
 
 func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {

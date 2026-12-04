@@ -479,13 +479,23 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 
 func validateMove(from, to, reason string) error {
 	inv := apperr.Invalid{Message: "the role is no longer awaiting an application decision; reload and try again"}
-	if reason != "" && !(from == "shortlist" && to == "dismissed") {
+	if reason != "" && to != "dismissed" {
 		return inv
 	}
-	switch DismissReason(reason) {
-	case "", ReasonNotInterested, ReasonNotQualified, ReasonClosed:
-	default:
-		return apperr.Invalid{Message: "Reason must be one of: not_interested, not_qualified, closed."}
+	if reason != "" {
+		found := false
+		for _, r := range Reasons {
+			if r.Code == reason {
+				found = true
+				if len(r.From) > 0 && !reasonFromStage(reason, Stage(from)) {
+					return apperr.Invalid{Message: "reason is not valid for this stage"}
+				}
+				break
+			}
+		}
+		if !found {
+			return apperr.Invalid{Message: "reason is not one of the available codes"}
+		}
 	}
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
@@ -672,17 +682,47 @@ func toVacancySource(src string, names map[string]string) VacancySource {
 	return VacancySource{Name: name, URL: srcURL}
 }
 
+func labelFor(code string) string {
+	if l := reasonLabel(code); l != "" {
+		return l
+	}
+	if l, ok := legacyLabels[code]; ok {
+		return l
+	}
+	return ""
+}
+
 func statusText(stage, reason string) string {
 	switch {
 	case stage != "dismissed":
 		return ""
 	case reason != "":
-		if label, ok := reasonLabels[DismissReason(reason)]; ok {
+		if label := labelFor(reason); label != "" {
 			return "Dismissed — " + label
 		}
 		return "Dismissed — " + reason
 	}
 	return "Dismissed"
+}
+
+func statusTextFromReasons(stage string, reasons []string, legacyReason string) string {
+	if stage != "dismissed" {
+		return ""
+	}
+	if len(reasons) > 0 {
+		var labels []string
+		for _, code := range reasons {
+			if label := labelFor(code); label != "" {
+				labels = append(labels, label)
+			} else {
+				labels = append(labels, code)
+			}
+		}
+		if len(labels) > 0 {
+			return "Dismissed — " + strings.Join(labels, ", ")
+		}
+	}
+	return statusText(stage, legacyReason)
 }
 
 func validApplyURL(raw string) bool {
@@ -696,25 +736,26 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
-const (
-	ReasonNotInterested DismissReason = "not_interested"
-	ReasonNotQualified  DismissReason = "not_qualified"
-	ReasonClosed        DismissReason = "closed"
-	reasonNotSuitable   DismissReason = "not_suitable"
-)
+const reasonNotSuitable = "not_suitable"
 
-var reasonLabels = map[DismissReason]string{
-	ReasonNotInterested: "Not interested",
-	ReasonNotQualified:  "I don't qualify",
-	ReasonClosed:        "Closed or outdated",
-	reasonNotSuitable:   "Not suitable",
+var legacyLabels = map[string]string{
+	reasonNotSuitable: "Not suitable",
 }
 
-var dismissReasons = []ReasonChoice{
-	{Label: reasonLabels[ReasonNotInterested], Reason: ReasonNotInterested},
-	{Label: reasonLabels[ReasonNotQualified], Reason: ReasonNotQualified},
-	{Label: reasonLabels[ReasonClosed], Reason: ReasonClosed},
-	{Label: "Already applied", To: StageApplied},
+func shortlistDismissReasons() []ReasonChoice {
+	var out []ReasonChoice
+	for _, r := range Reasons {
+		if len(r.From) == 0 {
+			continue
+		}
+		for _, s := range r.From {
+			if s == StageShortlist {
+				out = append(out, ReasonChoice{Label: r.Label, Reason: DismissReason(r.Code)})
+				break
+			}
+		}
+	}
+	return out
 }
 
 const notSelectable = "This role is no longer on the site, so it cannot be selected."
@@ -733,7 +774,7 @@ func stageActions(stage string, vd viewData, company string, unlisted bool) []Ac
 		return append(out, Action{Key: "dismiss", Label: "Dismiss", To: StageDismissed}, sel)
 	case "shortlist":
 		out := []Action{
-			{Key: "dismiss", Label: "Not for me", To: StageDismissed, Reasons: dismissReasons},
+			{Key: "dismiss", Label: "Not for me", To: StageDismissed, Reasons: shortlistDismissReasons()},
 			buildApplyAction(vd),
 			{Key: "applied", Label: "I've applied", To: StageApplied},
 		}
