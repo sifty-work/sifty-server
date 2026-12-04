@@ -172,9 +172,10 @@ const external = async (msg, sender) => {
     for (const k of keys) {
       if (!allowed.includes(k)) return { error: 'refused' };
       const v = msg.set[k];
-      if (!v || !Array.isArray(v.codes) || typeof v.self !== 'string') return { error: 'refused' };
+      if (!v || !Array.isArray(v.codes) || (v.self !== undefined && typeof v.self !== 'string')) return { error: 'refused' };
     }
-    await chrome.storage.local.set({ formAnswers: msg.set });
+    const existing = await chrome.storage.local.get({ formAnswers: {} });
+    await chrome.storage.local.set({ formAnswers: { ...existing.formAnswers, ...msg.set } });
     return {};
   }
   return { error: 'refused' };

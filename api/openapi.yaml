@@ -1626,10 +1626,6 @@ components:
             type: object
         ReferenceOptions:
             properties:
-                criminalRecord:
-                    items:
-                        $ref: '#/components/schemas/OptionItem'
-                    type: array
                 currencies:
                     items:
                         $ref: '#/components/schemas/OptionItem'
@@ -1715,7 +1711,6 @@ components:
                 - ethnicity
                 - disability
                 - veteranStatus
-                - criminalRecord
                 - workAuthorization
             type: object
         ReferenceRegion:

@@ -35,7 +35,6 @@ type ReferenceOptions struct {
 	Ethnicity         []OptionItem `json:"ethnicity"`
 	Disability        []OptionItem `json:"disability"`
 	VeteranStatus     []OptionItem `json:"veteranStatus"`
-	CriminalRecord    []OptionItem `json:"criminalRecord"`
 	WorkAuthorization []OptionItem `json:"workAuthorization"`
 }
 

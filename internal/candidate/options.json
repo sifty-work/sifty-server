@@ -232,20 +232,6 @@
         "label": "Prefer not to say"
       }
     ],
-    "criminalRecord": [
-      {
-        "value": "yes",
-        "label": "Yes"
-      },
-      {
-        "value": "no",
-        "label": "No"
-      },
-      {
-        "value": "prefer_not_to_say",
-        "label": "Prefer not to say"
-      }
-    ],
     "workAuthorization": [
       {
         "value": "eligible",
