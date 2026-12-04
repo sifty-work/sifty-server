@@ -412,6 +412,19 @@ components:
                 - text
                 - have
             type: object
+        ControllerConfig:
+            properties:
+                address:
+                    type: string
+                email:
+                    type: string
+                name:
+                    type: string
+            required:
+                - name
+                - address
+                - email
+            type: object
         Counts:
             properties:
                 applied:
@@ -524,27 +537,6 @@ components:
                     $ref: '#/components/schemas/Counts'
             required:
                 - counts
-            type: object
-        Demographics:
-            properties:
-                criminalRecord:
-                    type: string
-                disability:
-                    type: string
-                ethnicity:
-                    type: string
-                gender:
-                    type: string
-                genderDescription:
-                    type: string
-                race:
-                    items:
-                        type: string
-                    type: array
-                raceDescription:
-                    type: string
-                veteranStatus:
-                    type: string
             type: object
         DocumentItem:
             properties:
@@ -661,6 +653,12 @@ components:
                     type: boolean
                 confirm:
                     type: boolean
+                extensionKey:
+                    type: string
+                extensionOptions:
+                    items:
+                        type: string
+                    type: array
                 generic:
                     items:
                         type: string
@@ -1094,10 +1092,6 @@ components:
                     oneOf:
                         - $ref: '#/components/schemas/Location'
                         - type: "null"
-                demographics:
-                    oneOf:
-                        - $ref: '#/components/schemas/Demographics'
-                        - type: "null"
                 displayName:
                     type: string
                 email:
@@ -1152,10 +1146,6 @@ components:
                 currentLocation:
                     oneOf:
                         - $ref: '#/components/schemas/Location'
-                        - type: "null"
-                demographics:
-                    oneOf:
-                        - $ref: '#/components/schemas/Demographics'
                         - type: "null"
                 displayName:
                     oneOf:
@@ -2333,14 +2323,9 @@ components:
                 collecting:
                     type: boolean
                 controller:
-                    properties:
-                        address:
-                            type: string
-                        email:
-                            type: string
-                        name:
-                            type: string
-                    type: object
+                    oneOf:
+                        - $ref: '#/components/schemas/ControllerConfig'
+                        - type: "null"
                 signIn:
                     items:
                         type: string
