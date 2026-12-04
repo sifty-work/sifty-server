@@ -3,21 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/catalog"
-	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
-	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/formread"
-	"github.com/sifty-works/sifty-server/internal/models"
-	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
 func TestApplicationFormAnswersNeverReachTheServer(t *testing.T) {
@@ -32,9 +25,11 @@ func TestApplicationFormAnswersNeverReachTheServer(t *testing.T) {
 		t.Errorf("PATCH /api/me with demographics = %d, want 422", status)
 	}
 
-	_, status = callAs(t, base, cookie, "POST", "/api/qa", map[string]any{"question": "Do you have a disability?", "answer": "prefer-not-to-say-invented"})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("POST /api/qa disability question = %d, want 422", status)
+	for _, q := range []string{"Do you have a disability?", "Are you disabled?"} {
+		_, status = callAs(t, base, cookie, "POST", "/api/qa", map[string]any{"question": q, "answer": "prefer-not-to-say-invented"})
+		if status != http.StatusUnprocessableEntity {
+			t.Errorf("POST /api/qa %q = %d, want 422", q, status)
+		}
 	}
 
 	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
@@ -59,42 +54,20 @@ func TestApplicationFormAnswersNeverReachTheServer(t *testing.T) {
 	}
 }
 
-func runRetentionInLogsDir(t *testing.T, now time.Time, logsDir string) {
-	t.Helper()
-	d := openTestDB(t)
-	r := runner.New(d, nil, func() time.Time { return now }, slog.Default())
-	path := filepath.Join(t.TempDir(), "sifty.yaml")
-	store, _, err := config.Open(path)
-	if err != nil {
-		t.Fatalf("open settings: %v", err)
-	}
-	cat := catalog.New(d, func() time.Time { return now })
-	registerJobKinds(r, d, store, fixedModel{&models.FakeModel{}}, cat, fetchtest.NewMap(), slog.New(slog.NewTextHandler(io.Discard, nil)), false, func() time.Time { return now }, nil, nil, t.TempDir(), logsDir)
-	r.Enqueue(runner.Spec{Kind: "retention"})
-	rCtx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go r.Start(rCtx)
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if j, ok := r.Last("retention"); ok && j.State == "done" {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("retention job did not complete")
-}
-
 func TestTheDailyRunDeletesLogFilesOlderThanFourteenDays(t *testing.T) {
-	now := retentionBase
-	logsDir := t.TempDir()
-	dataDir := t.TempDir()
+	dir := t.TempDir()
+	logsDir := filepath.Join(dir, logDir)
+	if err := os.MkdirAll(logsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 
-	oldLog := filepath.Join(logsDir, "sifty-2024-05-17.log")
-	recentLog := filepath.Join(logsDir, "sifty-2024-05-19.log")
-	outsideLog := filepath.Join(dataDir, "sifty-2024-05-17.log")
+	now := time.Now()
+	oldLog := filepath.Join(logsDir, "sifty-old.log")
+	recentLog := filepath.Join(logsDir, "sifty-recent.log")
+	outsideLog := filepath.Join(dir, "sifty-outside.log")
 	for _, f := range []string{oldLog, recentLog, outsideLog} {
 		if err := os.WriteFile(f, []byte("invented-log-entry"), 0600); err != nil {
-			t.Fatalf("write log file %s: %v", f, err)
+			t.Fatalf("write log file: %v", err)
 		}
 	}
 	fifteenDaysAgo := now.Add(-15 * 24 * time.Hour)
@@ -103,16 +76,19 @@ func TestTheDailyRunDeletesLogFilesOlderThanFourteenDays(t *testing.T) {
 	os.Chtimes(recentLog, thirteenDaysAgo, thirteenDaysAgo)
 	os.Chtimes(outsideLog, fifteenDaysAgo, fifteenDaysAgo)
 
-	runRetentionInLogsDir(t, now, logsDir)
+	_, cancel := startServer(t, dir, true)
+	t.Cleanup(cancel)
 
-	if _, err := os.Stat(oldLog); !os.IsNotExist(err) {
-		t.Errorf("log file 15 days old was not deleted (err=%v)", err)
-	}
+	waitFor(t, 10*time.Second, func() bool {
+		_, err := os.Stat(oldLog)
+		return os.IsNotExist(err)
+	})
+
 	if _, err := os.Stat(recentLog); err != nil {
 		t.Errorf("log file 13 days old was unexpectedly deleted: %v", err)
 	}
 	if _, err := os.Stat(outsideLog); err != nil {
-		t.Errorf("log file outside logsDir was unexpectedly deleted: %v", err)
+		t.Errorf("log file outside logs/ was unexpectedly deleted: %v", err)
 	}
 
 	fakeClock := time.Date(2024, 6, 1, 23, 59, 59, 0, time.UTC)

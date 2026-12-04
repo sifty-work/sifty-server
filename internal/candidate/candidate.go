@@ -475,12 +475,15 @@ func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, er
 	return QAListResp{Items: items}, nil
 }
 
-var sensitiveQAWords = []string{"gender", "race", "racial", "ethnicity", "hispanic", "latino", "veteran", "disabilit", "criminal", "convict", "felony"}
+var sensitiveQAWords = []string{
+	"gender", "race", "racial", "ethnicity", "hispanic", "latino", "veteran",
+	"disability", "disabled", "criminal", "convicted", "felony",
+}
 
 func IsSensitiveQuestion(q string) bool {
-	l := strings.ToLower(q)
+	padded := " " + text.Key(q) + " "
 	for _, w := range sensitiveQAWords {
-		if strings.Contains(l, w) {
+		if strings.Contains(padded, " "+w+" ") {
 			return true
 		}
 	}

@@ -218,6 +218,7 @@ func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsOrLegalName(t *t
 	f.fm.AddReply(germanReply())
 	f.fm.AddReply(germanReply())
 	f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"relocation": "places", "relocationPlaces": []string{"CA", "north_america"}})
+	f.send(t, http.MethodPost, "/api/qa", map[string]any{"question": "Why do you want this job?", "answer": "Because of the unique-form-answer-marker."})
 	doc := f.send(t, http.MethodPost, "/api/documents", map[string]any{"name": "cv.txt", "text": "Payment systems engineer with unique-evidence-marker."})
 	f.send(t, http.MethodPatch, fmt.Sprintf("/api/documents/%.0f", doc["id"]), map[string]any{"evidence": true})
 
@@ -235,7 +236,7 @@ func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsOrLegalName(t *t
 		}
 	}
 	for _, banned := range []string{
-		"someone@example.test", "Legal Q. Example", "Display Example",
+		"someone@example.test", "Legal Q. Example", "unique-form-answer-marker", "Display Example",
 		"+000 000 0000", "linkedin.example.test", "github.example.test", "x.example.test",
 		"someone.example.test", "Profile Example", "relocation: places",
 	} {
