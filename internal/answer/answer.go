@@ -20,10 +20,10 @@ const (
 )
 
 type Answer struct {
-	Values         []string `json:"values,omitempty"`
-	Source         Source   `json:"source,omitempty"`
-	Note           string   `json:"note,omitempty"`
-	ExtensionKey   string   `json:"extensionKey,omitempty"`
+	Values           []string `json:"values,omitempty"`
+	Source           Source   `json:"source,omitempty"`
+	Note             string   `json:"note,omitempty"`
+	ExtensionKey     string   `json:"extensionKey,omitempty"`
 	ExtensionOptions []string `json:"extensionOptions,omitempty"`
 	formread.Basis
 }

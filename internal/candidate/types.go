@@ -68,7 +68,6 @@ type WorkAuthorization struct {
 	Status  string `json:"status,omitempty"`
 }
 
-
 type Compensation struct {
 	CashMin     *float64  `json:"cashMin"`
 	CashTarget  *float64  `json:"cashTarget"`

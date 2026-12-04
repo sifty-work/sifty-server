@@ -23,23 +23,23 @@ import (
 )
 
 type MePatchReq struct {
-	DisplayName        *string              `json:"displayName,omitempty"`
-	LegalName          *string              `json:"legalName,omitempty"`
-	Email              *string              `json:"email,omitempty"`
-	Phone              *string              `json:"phone,omitempty"`
-	LinkedIn           *string              `json:"linkedin,omitempty"`
-	GitHub             *string              `json:"github,omitempty"`
-	X                  *string              `json:"x,omitempty"`
-	Website            *string              `json:"website,omitempty"`
-	Skills             *[]Skill             `json:"skills,omitempty"`
-	AbsentSkills       *[]AbsentSkill       `json:"absentSkills,omitempty"`
-	ConfirmedFacts     *[]ConfirmedFact     `json:"confirmedFacts,omitempty"`
-	Experience         *[]Experience        `json:"experience,omitempty"`
-	Languages          *[]Language          `json:"languages,omitempty"`
-	Availability       *Availability        `json:"availability,omitempty"`
-	CurrentLocation    *Location            `json:"currentLocation,omitempty"`
-	WorkAuthorizations *[]WorkAuthorization `json:"workAuthorizations,omitempty"`
-	named map[string]json.RawMessage `json:"-"`
+	DisplayName        *string                    `json:"displayName,omitempty"`
+	LegalName          *string                    `json:"legalName,omitempty"`
+	Email              *string                    `json:"email,omitempty"`
+	Phone              *string                    `json:"phone,omitempty"`
+	LinkedIn           *string                    `json:"linkedin,omitempty"`
+	GitHub             *string                    `json:"github,omitempty"`
+	X                  *string                    `json:"x,omitempty"`
+	Website            *string                    `json:"website,omitempty"`
+	Skills             *[]Skill                   `json:"skills,omitempty"`
+	AbsentSkills       *[]AbsentSkill             `json:"absentSkills,omitempty"`
+	ConfirmedFacts     *[]ConfirmedFact           `json:"confirmedFacts,omitempty"`
+	Experience         *[]Experience              `json:"experience,omitempty"`
+	Languages          *[]Language                `json:"languages,omitempty"`
+	Availability       *Availability              `json:"availability,omitempty"`
+	CurrentLocation    *Location                  `json:"currentLocation,omitempty"`
+	WorkAuthorizations *[]WorkAuthorization       `json:"workAuthorizations,omitempty"`
+	named              map[string]json.RawMessage `json:"-"`
 }
 
 func (p *MePatchReq) UnmarshalJSON(data []byte) error {

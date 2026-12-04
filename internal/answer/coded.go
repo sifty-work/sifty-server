@@ -10,15 +10,15 @@ import (
 )
 
 const (
-	noteNotInMyData      = "Not in My data"
-	noteConsent          = "Your consent"
-	noteHowHeard         = "Left to you"
-	noteFile             = "Attach this file to the form yourself"
-	noteCV               = "Attach your CV to the form yourself"
-	noteNoAnswerYet      = "Sifty has no answer for this yet"
-	anotherCompany       = "[another company]"
-	noteAnswerInForm     = "Answer this one in the form yourself"
-	noteExtensionFill    = "Filled by the Sifty extension from your application form answers"
+	noteNotInMyData   = "Not in My data"
+	noteConsent       = "Your consent"
+	noteHowHeard      = "Left to you"
+	noteFile          = "Attach this file to the form yourself"
+	noteCV            = "Attach your CV to the form yourself"
+	noteNoAnswerYet   = "Sifty has no answer for this yet"
+	anotherCompany    = "[another company]"
+	noteAnswerInForm  = "Answer this one in the form yourself"
+	noteExtensionFill = "Filled by the Sifty extension from your application form answers"
 )
 
 var extensionAnswerKeys = map[string]bool{

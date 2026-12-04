@@ -245,7 +245,6 @@ func TestMeWorkAuthorizationsSectionRoundTrip(t *testing.T) {
 	}
 }
 
-
 func TestMePatchDoesNotWipeUnsentSections(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)

@@ -240,7 +240,6 @@ func normalizeLocation(l *Location) *Location {
 	return l
 }
 
-
 func Clauses(after int64) (role, term func(string) (string, []any)) {
 	return func(r string) (string, []any) { return formsClause("title", r, after) },
 		func(t string) (string, []any) { return formsClause("{title tags text}", t, after) }

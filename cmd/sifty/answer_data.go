@@ -11,8 +11,8 @@ import (
 	"unicode"
 
 	"github.com/sifty-works/sifty-server/internal/answer"
-	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -97,7 +97,6 @@ func (k knownValues) put(key, text string, match ...string) {
 		k[key] = append(k[key], answer.Value{Text: text, Match: match})
 	}
 }
-
 
 func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	account, err := d.account(ctx)
@@ -207,11 +206,11 @@ func extensionValues() map[string][]answer.Value {
 	o := candidate.Options()
 	ev := map[string][]answer.Value{}
 	for key, items := range map[string][]candidate.OptionItem{
-		"gender":    o.Gender,
-		"race":      o.Race,
-		"ethnicity": o.Ethnicity,
+		"gender":     o.Gender,
+		"race":       o.Race,
+		"ethnicity":  o.Ethnicity,
 		"disability": o.Disability,
-		"veteran":   o.VeteranStatus,
+		"veteran":    o.VeteranStatus,
 	} {
 		vals := make([]answer.Value, len(items))
 		for i, item := range items {
