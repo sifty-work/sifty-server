@@ -67,6 +67,10 @@ components:
                     type: string
                 label:
                     type: string
+                marks:
+                    items:
+                        $ref: '#/components/schemas/Mark'
+                    type: array
                 message:
                     type: string
                 note:
@@ -489,15 +493,24 @@ components:
                     type: string
                 includeUnlisted:
                     type: boolean
+                outcome:
+                    type: string
                 profile:
                     format: int64
                     type: integer
                 reason:
                     enum:
-                        - not_interested
-                        - not_qualified
+                        - title
+                        - seniority
+                        - requirements
+                        - terms
+                        - company
                         - closed
                     type: string
+                reasons:
+                    items:
+                        type: string
+                    type: array
                 to:
                     enum:
                         - inbox
@@ -1074,6 +1087,18 @@ components:
             required:
                 - country
             type: object
+        Mark:
+            properties:
+                code:
+                    type: string
+                flagged:
+                    type: boolean
+                label:
+                    type: string
+            required:
+                - code
+                - label
+            type: object
         MeData:
             properties:
                 absentSkills:
@@ -1590,8 +1615,11 @@ components:
                     type: string
                 reason:
                     enum:
-                        - not_interested
-                        - not_qualified
+                        - title
+                        - seniority
+                        - requirements
+                        - terms
+                        - company
                         - closed
                     type: string
                 to:
