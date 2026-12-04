@@ -54,4 +54,3 @@ func mayQueue(ctx context.Context, database *db.DB, kind, subject string) error 
 	}
 	return auth.MayUseModels(ctx, database, account)
 }
-

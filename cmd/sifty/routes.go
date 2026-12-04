@@ -200,13 +200,17 @@ func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Requ
 		if err != nil {
 			return accountChoiceResp{}, err
 		}
+		todayCalls := 0
+		if gate != nil {
+			todayCalls = gate.TodayAccountCalls(r.Context(), accountID)
+		}
 		return accountChoiceResp{
 			Provider:      c.Provider,
 			ModelCheck:    c.ModelCheck,
 			ModelAnswers:  c.ModelAnswers,
 			AllowPaidBulk: c.AllowPaidBulk,
 			DailyLimit:    c.DailyLimit,
-			TodayCalls:    gate.TodayAccountCalls(r.Context(), accountID),
+			TodayCalls:    todayCalls,
 		}, nil
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -323,14 +324,32 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 	}
 }
 
+type trackingSource struct {
+	fixedModel
+	ready      *atomic.Bool
+	gotAccount atomic.Int64
+}
+
+func (s *trackingSource) Ready(string) error {
+	if s.ready.Load() {
+		return nil
+	}
+	return errors.New("no model chosen")
+}
+
+func (s *trackingSource) ForAccount(_, _ string, accountID int64, _ ...int64) models.Model {
+	s.gotAccount.Store(accountID)
+	return s.Model
+}
+
 func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	ready := &atomic.Bool{}
 	ready.Store(true)
-	var src readySource
 	asked := &countingModel{}
+	var tracker *trackingSource
 	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(*db.DB, *config.Store) modelSource {
-		src = readySource{fixedModel{asked}, ready}
-		return src
+		tracker = &trackingSource{fixedModel: fixedModel{asked}, ready: ready}
+		return tracker
 	}, filepath.Join(t.TempDir(), "sifty.yaml"))
 	f.site.answer(200, ashbyForm)
 	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Fluent German")
@@ -368,7 +387,7 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 		},
 		"facts": func() (string, int) { return callAs(t, f.base, grace, "POST", "/api/facts/classify", nil) },
 	}
-	const refusal = "The administrator has not allowed this account to use Sifty's models."
+	const refusal = "Add your key in the Sifty extension (Settings › Models)."
 	for _, kind := range []string{"draft", "check", "analysis", "facts"} {
 		if text, status := do[kind](); status != 403 || !strings.Contains(text, refusal) {
 			t.Errorf("%s by an account without models = %d %s, want 403 with the refusal", kind, status, text)
@@ -398,7 +417,7 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 			_, ok := f.r.Last("recompute_fit")
 			return ok && len(f.r.Active("recompute_fit")) == 0
 		})
-		if err := queueShortlistChecks(t.Context(), time.Now().Add(after), f.r, f.d, src); err != nil {
+		if err := queueShortlistChecks(t.Context(), time.Now().Add(after), f.r, f.d, tracker); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -430,12 +449,59 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	}
 	if text, status := do["draft"](); status != 200 {
 		t.Errorf("a draft after the administrator allowed models = %d %s, want 200", status, text)
+	} else {
+		answerSubject := formread.JobSubject(id, f.vacancy)
+		var doneState string
+		waitFor(t, 5*time.Second, func() bool {
+			f.d.QueryRow(`SELECT state FROM job WHERE kind=? AND subject=?`, formread.AnswerKind, answerSubject).Scan(&doneState)
+			return doneState != "" && doneState != "queued" && doneState != "running"
+		})
+	}
+	if gotID := tracker.gotAccount.Load(); gotID != id {
+		t.Errorf("ForAccount called with account %d after allowing models, want grace's account %d", gotID, id)
 	}
 	tick(10 * time.Minute)
 	for _, kind := range []string{formread.AnswerKind, "shortlist_check"} {
 		if jobs(kind) == 0 {
 			t.Errorf("no %s job after the administrator allowed models, want one", kind)
 		}
+	}
+
+	if _, status := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
+		"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o", "allowPaidBulk": false, "dailyLimit": 0,
+	}); status != 204 {
+		t.Fatalf("PATCH /api/account/models = %d, want 204", status)
+	}
+
+	f.d.Exec(`DELETE FROM shortlist_check WHERE profile=?`, profile)
+	f.d.Exec(`UPDATE account SET models=0 WHERE id=?`, id)
+
+	for _, kind := range []string{"draft", "check", "analysis", "facts"} {
+		if text, status := do[kind](); status != 403 || !strings.Contains(text, refusal) {
+			t.Errorf("%s after own-key choice = %d %s, want 403 with refusal (chosen provider must not allow Sifty's models work)", kind, status, text)
+		}
+	}
+
+	text, status := callAs(t, f.base, grace, "GET", "/api/account/models", nil)
+	if status != 200 || !strings.Contains(text, `"provider":"openai"`) {
+		t.Errorf("GET /api/account/models as grace = %d %s, want 200 with provider openai", status, text)
+	}
+
+	adminText, adminStatus := callAs(t, f.base, admin, "GET", "/api/account/models", nil)
+	if adminStatus != 200 || strings.Contains(adminText, `"provider":"openai"`) {
+		t.Errorf("GET /api/account/models as admin = %d %s, want 200 with empty provider (critical 12: account isolation)", adminStatus, adminText)
+	}
+
+	_, patchStatus := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
+		"provider": "openai", "apiKey": "sk-test-invented-key",
+	})
+	if patchStatus != 204 {
+		t.Errorf("PATCH with extra apiKey field = %d, want 204 (field must be silently ignored)", patchStatus)
+	}
+	var rowCount int
+	f.d.QueryRow(`SELECT count(*) FROM account_setting WHERE value='sk-test-invented-key'`).Scan(&rowCount)
+	if rowCount != 0 {
+		t.Errorf("account_setting has %d rows with the api key value, want none (key must never reach the server)", rowCount)
 	}
 }
 
