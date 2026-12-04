@@ -1,6 +1,7 @@
 package fit
 
 import (
+	"fmt"
 	"math"
 	"net/http"
 	"regexp"
@@ -200,6 +201,74 @@ func (f Fit) Open() []Open {
 		}
 		for _, s := range e.Skills {
 			out[at].Skills = append(out[at].Skills, s.Name)
+		}
+	}
+	return out
+}
+
+type Signal struct {
+	Name    string
+	Why     string
+	Utility float64
+}
+
+var tileSignals = []struct {
+	tileName      string
+	signalName    string
+	criterionName string
+}{
+	{"Money", sigPayBelowMinimum, "money"},
+	{"Work authorization", sigRemoteUnavailable, "remote_restriction"},
+	{"Time zone", sigTimezoneMismatch, "time_zone"},
+	{"Location", sigLocationMismatch, "location"},
+	{"Hours", sigHoursMismatch, "hours"},
+	{"Contract", sigEngagementMismatch, "engagement"},
+	{"Experience", sigExperienceMismatch, ""},
+}
+
+func (f Fit) Failed() []Signal {
+	var totalWeight float64
+	for _, c := range f.Criteria {
+		if c.Weight > 0 && c.Outcome != Skipped && c.Strictness != Ignore {
+			totalWeight += c.Weight
+		}
+	}
+	var out []Signal
+	for _, tile := range f.Tiles {
+		if tile.Verdict != "✕" {
+			continue
+		}
+		for _, ts := range tileSignals {
+			if tile.Name != ts.tileName {
+				continue
+			}
+			utility := 0.0
+			if ts.criterionName != "" && totalWeight > 0 {
+				for _, c := range f.Criteria {
+					if c.Name == ts.criterionName && c.Outcome != Skipped && c.Strictness != Ignore {
+						utility = c.Weight / totalWeight
+						break
+					}
+				}
+			}
+			out = append(out, Signal{Name: ts.signalName, Why: tile.Line, Utility: utility})
+			break
+		}
+	}
+	for _, c := range f.Criteria {
+		switch c.Name {
+		case "requirements":
+			if c.Outcome == Mismatch && c.Utility < 0.5 {
+				utility := 0.0
+				if totalWeight > 0 {
+					utility = c.Weight / totalWeight
+				}
+				out = append(out, Signal{Name: sigRequirementsLow, Why: fmt.Sprintf("Requirements score %d", int(c.Utility*100)), Utility: utility})
+			}
+		case "role":
+			if c.Outcome == Mismatch && c.Utility == 0 {
+				out = append(out, Signal{Name: sigRoleMismatch, Why: c.Reason, Utility: 0})
+			}
 		}
 	}
 	return out

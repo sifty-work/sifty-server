@@ -814,3 +814,128 @@ func TestMostlyUnfamiliarRequiredLinesCapFit(t *testing.T) {
 		})
 	}
 }
+
+func TestFitFailedReturnsSignalsFromTiles(t *testing.T) {
+	eligibleEU := candidate.WorkAuthorization{Country: "EU", Status: "eligible"}
+	cases := []struct {
+		name       string
+		p          fit.ProfileView
+		v          fit.Vacancy
+		wantSignal string
+		wantEmpty  bool
+	}{
+		{
+			"money tile failing",
+			goals(candidate.GoalsView{Compensation: eur}),
+			fromCode(vacancy{Text: "Salary: EUR 60k - 72k per year"}),
+			"pay_below_minimum",
+			false,
+		},
+		{
+			"remote restriction failing",
+			goals(candidate.GoalsView{TargetRoles: []string{"Engineer"}},
+				eligibleEU,
+				candidate.WorkAuthorization{Country: "US", Status: "need_visa"}),
+			fromCode(vacancy{Location: "Remote (US only) · Remote"}),
+			"remote_unavailable",
+			false,
+		},
+		{
+			"nothing failing",
+			goals(candidate.GoalsView{WorkMode: preferred("remote")}),
+			fromCode(vacancy{Location: "Remote · Anywhere · Remote"}),
+			"",
+			true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fit.Score(tc.p, tc.v, rules())
+			sigs := f.Failed()
+			if tc.wantEmpty {
+				if len(sigs) != 0 {
+					t.Errorf("Failed() = %v, want empty", sigs)
+				}
+				return
+			}
+			var found bool
+			for _, s := range sigs {
+				if s.Name == tc.wantSignal {
+					found = true
+					if s.Why == "" {
+						t.Errorf("signal %s: Why is empty", tc.wantSignal)
+					}
+					if s.Utility <= 0 {
+						t.Errorf("signal %s: Utility = %v, want > 0", tc.wantSignal, s.Utility)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("Failed() = %v, want signal %s", sigs, tc.wantSignal)
+			}
+		})
+	}
+}
+
+func TestFitFailedRequirementsSignalBelowThreshold(t *testing.T) {
+	cases := []struct {
+		name      string
+		confirmed []candidate.ConfirmedFact
+		reqs      []fit.Requirement
+		wantLow   bool
+	}{
+		{
+			"score 33 returns requirements_low",
+			[]candidate.ConfirmedFact{
+				{Text: "Zephyr SDK experience", Have: true},
+				{Text: "Quorvane framework knowledge", Have: false},
+				{Text: "Brakkit systems background", Have: false},
+			},
+			[]fit.Requirement{
+				{Text: "Zephyr SDK experience", Level: "required"},
+				{Text: "Quorvane framework knowledge", Level: "required"},
+				{Text: "Brakkit systems background", Level: "required"},
+			},
+			true,
+		},
+		{
+			"score 60 returns nothing",
+			[]candidate.ConfirmedFact{
+				{Text: "Zephyr SDK experience", Have: true},
+				{Text: "Quorvane framework knowledge", Have: true},
+				{Text: "Brakkit systems background", Have: true},
+				{Text: "Meridrix tools experience", Have: false},
+				{Text: "Ferion infrastructure skills", Have: false},
+			},
+			[]fit.Requirement{
+				{Text: "Zephyr SDK experience", Level: "required"},
+				{Text: "Quorvane framework knowledge", Level: "required"},
+				{Text: "Brakkit systems background", Level: "required"},
+				{Text: "Meridrix tools experience", Level: "required"},
+				{Text: "Ferion infrastructure skills", Level: "required"},
+			},
+			false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, v := matchingConditions()
+			p.Confirmed = tc.confirmed
+			v.Requirements = tc.reqs
+			f := fit.Score(p, v, rules())
+			sigs := f.Failed()
+			var gotLow bool
+			for _, s := range sigs {
+				if s.Name == "requirements_low" {
+					gotLow = true
+					if s.Why == "" {
+						t.Errorf("requirements_low: Why is empty")
+					}
+				}
+			}
+			if gotLow != tc.wantLow {
+				t.Errorf("requirements_low present = %v, want %v (signals: %v)", gotLow, tc.wantLow, sigs)
+			}
+		})
+	}
+}
