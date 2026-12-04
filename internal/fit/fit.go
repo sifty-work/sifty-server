@@ -207,67 +207,32 @@ func (f Fit) Open() []Open {
 }
 
 type Signal struct {
-	Name    string
-	Why     string
-	Utility float64
-}
-
-var tileSignals = []struct {
-	tileName      string
-	signalName    string
-	criterionName string
-}{
-	{"Money", sigPayBelowMinimum, "money"},
-	{"Work authorization", sigRemoteUnavailable, "remote_restriction"},
-	{"Time zone", sigTimezoneMismatch, "time_zone"},
-	{"Location", sigLocationMismatch, "location"},
-	{"Hours", sigHoursMismatch, "hours"},
-	{"Contract", sigEngagementMismatch, "engagement"},
-	{"Experience", sigExperienceMismatch, ""},
+	Name string
+	Why  string
 }
 
 func (f Fit) Failed() []Signal {
-	var totalWeight float64
-	for _, c := range f.Criteria {
-		if c.Weight > 0 && c.Outcome != Skipped && c.Strictness != Ignore {
-			totalWeight += c.Weight
-		}
-	}
 	var out []Signal
 	for _, tile := range f.Tiles {
 		if tile.Verdict != "✕" {
 			continue
 		}
-		for _, ts := range tileSignals {
-			if tile.Name != ts.tileName {
-				continue
+		for _, t := range tiles {
+			if t.name == tile.Name && t.signal != "" {
+				out = append(out, Signal{Name: t.signal, Why: tile.Line})
+				break
 			}
-			utility := 0.0
-			if ts.criterionName != "" && totalWeight > 0 {
-				for _, c := range f.Criteria {
-					if c.Name == ts.criterionName && c.Outcome != Skipped && c.Strictness != Ignore {
-						utility = c.Weight / totalWeight
-						break
-					}
-				}
-			}
-			out = append(out, Signal{Name: ts.signalName, Why: tile.Line, Utility: utility})
-			break
 		}
 	}
 	for _, c := range f.Criteria {
 		switch c.Name {
 		case "requirements":
 			if c.Outcome == Mismatch && c.Utility < 0.5 {
-				utility := 0.0
-				if totalWeight > 0 {
-					utility = c.Weight / totalWeight
-				}
-				out = append(out, Signal{Name: sigRequirementsLow, Why: fmt.Sprintf("Requirements score %d", int(c.Utility*100)), Utility: utility})
+				out = append(out, Signal{Name: SigRequirementsLow, Why: fmt.Sprintf("Requirements score %d", int(c.Utility*100))})
 			}
 		case "role":
 			if c.Outcome == Mismatch && c.Utility == 0 {
-				out = append(out, Signal{Name: sigRoleMismatch, Why: c.Reason, Utility: 0})
+				out = append(out, Signal{Name: SigRoleMismatch, Why: c.Reason})
 			}
 		}
 	}
@@ -282,18 +247,19 @@ const (
 var tiles = []struct {
 	name      string
 	criterion string
+	signal    string
 	value     func(v Vacancy, g geo) (value, full string)
 }{
-	{"Money", "money", moneyTile},
-	{"Location", "location", locationTile},
-	{"Work mode", "work_mode", func(v Vacancy, _ geo) (string, string) {
+	{"Money", "money", SigPayBelowMinimum, moneyTile},
+	{"Location", "location", SigLocationMismatch, locationTile},
+	{"Work mode", "work_mode", SigWorkModeMismatch, func(v Vacancy, _ geo) (string, string) {
 		return list(v.WorkModes, notStated), ""
 	}},
-	{"Contract", "engagement", contractTile},
-	{"Time zone", "time_zone", timeZoneTile},
-	{"Languages", "languages", languagesTile},
-	{"Hours", "hours", hoursTile},
-	{"Work authorization", "remote_restriction", authorizationTile},
+	{"Contract", "engagement", SigEngagementMismatch, contractTile},
+	{"Time zone", "time_zone", SigTimezoneMismatch, timeZoneTile},
+	{"Languages", "languages", SigLanguageMismatch, languagesTile},
+	{"Hours", "hours", SigHoursMismatch, hoursTile},
+	{"Work authorization", "remote_restriction", SigRemoteUnavailable, authorizationTile},
 }
 
 func Score(p ProfileView, v Vacancy, r Rules) Fit {
