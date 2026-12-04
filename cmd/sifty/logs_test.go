@@ -77,8 +77,8 @@ func TestLogsHoldOnlyWarningsAndErrorsNewestFirstAcrossBothFiles(t *testing.T) {
 	}
 	older = append([]string{"time=2026-11-01T10:00:00 level=ERROR msg=\"old text line\"\n"}, older...)
 	newer = append(newer, "not a log line at all\n")
-	writeLog(t, dir, logFileName+".1", older...)
-	writeLog(t, dir, logFileName, newer...)
+	writeLog(t, dir, "sifty-2026-11-19.log", older...)
+	writeLog(t, dir, "sifty-2026-11-20.log", newer...)
 	s := startLogsServe(t, dir, "port: 7373\n")
 
 	entries := getLogs(t, s.base).Entries
@@ -91,10 +91,10 @@ func TestLogsHoldOnlyWarningsAndErrorsNewestFirstAcrossBothFiles(t *testing.T) {
 		}
 	}
 	if e := entries[0]; e.Message != "newer warning" || attr(e, "job") != "149" || e.Time != "2026-11-20T10:00:00+01:00" {
-		t.Errorf("first entry = %+v, want the last warning of sifty.log", e)
+		t.Errorf("first entry = %+v, want the last warning of 2026-11-20 log", e)
 	}
 	if e := entries[150]; e.Message != "older failure" || attr(e, "id") != "149" {
-		t.Errorf("entry 150 = %+v, want the newest failure of sifty.log.1", e)
+		t.Errorf("entry 150 = %+v, want the newest failure of 2026-11-19 log", e)
 	}
 	if e := entries[199]; attr(e, "id") != "100" {
 		t.Errorf("last entry = %+v, want id 100", e)
@@ -114,7 +114,7 @@ func TestLogsMaskHeldKeysInMessagesAndAttributes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
-	writeLog(t, dir, logFileName,
+	writeLog(t, dir, "sifty-2026-11-20.log",
 		logLine("ERROR", "call failed with "+envKey, "error", "bad token "+fileKey+" and "+envKey, "note", "abc stays"),
 	)
 	s := startLogsServe(t, dir, "providers:\n  box: {type: openai, model: m, endpoint: \"http://127.0.0.1:9\", key_env: BOX_KEY}\n")
@@ -142,7 +142,7 @@ func TestLogsReadOnlyTheEndOfALargeFile(t *testing.T) {
 			lines = append(lines, filler)
 		}
 	}
-	writeLog(t, dir, logFileName, lines...)
+	writeLog(t, dir, "sifty-2026-11-20.log", lines...)
 	s := startLogsServe(t, dir, "port: 7373\n")
 
 	entries := getLogs(t, s.base).Entries

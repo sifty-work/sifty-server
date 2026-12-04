@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -45,10 +46,8 @@ import (
 )
 
 const (
-	logMaxBytes  = 10 << 20
 	lockFileName = "sifty.lock"
 	logDir       = "logs"
-	logFileName  = "sifty.log"
 	dbFileName   = "sifty.db"
 )
 
@@ -103,7 +102,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	keys := heldKeys(store, secrets, mailPassword)
 	scrubErr := scrubLogs(filepath.Join(dataDir, logDir), keys())
 
-	logger, setLogKeys, logClose, err := openLog(dataDir, stderr)
+	logger, setLogKeys, logClose, err := openLog(dataDir, serveClock, stderr)
 	if err != nil {
 		return fmt.Errorf("opening log: %w", err)
 	}
@@ -187,7 +186,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	r.SetPause(gate.IsPaused)
 
 	filesDir := filepath.Join(dataDir, filesDirName)
-	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search, filesDir)
+	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search, filesDir, filepath.Join(dataDir, logDir))
 	queueUnsearched(ctx, database, r, logger)
 	if n, err := candidate.ResetInterruptedAnalyses(ctx, database); err != nil {
 		logger.Warn("interrupted analyses not reset", "err", err)
@@ -263,7 +262,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir, logFileName), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }))
 	})
 
 	srv := &http.Server{
@@ -364,23 +363,48 @@ func vocabRecoveryText(what, file, broken string, refused bool, reason string) s
 	return prefix + "could not be used and was moved to " + broken + ". " + reason + builtIn + "."
 }
 
-func openLog(dataDir string, stderr io.Writer) (*slog.Logger, func(func() []string), func(), error) {
+type rotatingLogFile struct {
+	mu      sync.Mutex
+	dir     string
+	now     func() time.Time
+	current *os.File
+	date    string
+}
+
+func (r *rotatingLogFile) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	today := r.now().Format("2006-01-02")
+	if r.current == nil || today != r.date {
+		if r.current != nil {
+			r.current.Close()
+		}
+		path := filepath.Join(r.dir, "sifty-"+today+".log")
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			return 0, err
+		}
+		r.current, r.date = f, today
+	}
+	return r.current.Write(p)
+}
+
+func (r *rotatingLogFile) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.current != nil {
+		return r.current.Close()
+	}
+	return nil
+}
+
+func openLog(dataDir string, now func() time.Time, stderr io.Writer) (*slog.Logger, func(func() []string), func(), error) {
 	logsDir := filepath.Join(dataDir, logDir)
 	if err := os.MkdirAll(logsDir, 0700); err != nil {
 		return nil, nil, nil, err
 	}
 
-	logPath := filepath.Join(logsDir, logFileName)
-
-	if info, err := os.Stat(logPath); err == nil && info.Size() > logMaxBytes {
-		rotated := filepath.Join(logsDir, logFileName+".1")
-		os.Rename(logPath, rotated)
-	}
-
-	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return nil, nil, nil, err
-	}
+	logFile := &rotatingLogFile{dir: logsDir, now: now}
 
 	opts := &slog.HandlerOptions{Level: slog.LevelDebug}
 	mask := &keyMask{}
@@ -389,7 +413,7 @@ func openLog(dataDir string, stderr io.Writer) (*slog.Logger, func(func() []stri
 	return logger, mask.setKeys, func() { logFile.Close() }, nil
 }
 
-func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, database *db.DB, log *slog.Logger, filesDir string, now time.Time, maxAgeMonths int) error {
+func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, database *db.DB, log *slog.Logger, filesDir, logsDir string, now time.Time, maxAgeMonths int) error {
 	var oldest time.Time
 	if maxAgeMonths > 0 {
 		oldest = now.AddDate(0, -maxAgeMonths, 0)
@@ -434,6 +458,19 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 	modelCallCutoff := now.UTC().Add(-90 * 24 * time.Hour)
 	if _, err := database.ExecContext(ctx, `DELETE FROM model_call WHERE created_at < ?`, modelCallCutoff.Format(time.RFC3339)); err != nil {
 		return fmt.Errorf("retention: model_call: %w", err)
+	}
+
+	logCutoff := now.Add(-14 * 24 * time.Hour)
+	if entries, err := os.ReadDir(logsDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			info, err := e.Info()
+			if err == nil && info.ModTime().Before(logCutoff) {
+				os.Remove(filepath.Join(logsDir, e.Name()))
+			}
+		}
 	}
 	return nil
 }
@@ -485,7 +522,7 @@ func fitRules(store *config.Store, kept *upkeep.Rates) func() fit.Rules {
 	}
 }
 
-func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader, search websearch.WebSearch, filesDir string) func() fit.Rules {
+func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, gate modelSource, cat *catalog.Catalog, fetcher fetch.Fetcher, logger *slog.Logger, offline bool, now func() time.Time, forms formread.FormReader, search websearch.WebSearch, filesDir, logsDir string) func() fit.Rules {
 	kept := upkeep.NewRates(database)
 	if err := kept.Load(context.Background()); err != nil {
 		logger.Warn("kept exchange rates not loaded", "err", err)
@@ -597,7 +634,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Name:   "retention",
 		Resume: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runRetention(runCtx, j, cat, database, logger, filesDir, now(), store.Get().Collection.MaxAgeMonths)
+			return runRetention(runCtx, j, cat, database, logger, filesDir, logsDir, now(), store.Get().Collection.MaxAgeMonths)
 		},
 	})
 	return rules

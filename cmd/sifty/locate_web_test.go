@@ -88,7 +88,7 @@ func newWebFixOn(t *testing.T, settingsYAML string, answers map[string]searchAns
 	web := fetchtest.NewMap()
 	r := runner.New(d, nil, time.Now, slog.Default())
 	search := websearch.New(store, func(string) string { return "invented-search-key" }, false)
-	registerJobKinds(r, d, store, source(d, store), catalog.New(d, time.Now), web, slog.Default(), false, time.Now, formread.NewReader(web, formread.Embedded()), search, t.TempDir())
+	registerJobKinds(r, d, store, source(d, store), catalog.New(d, time.Now), web, slog.Default(), false, time.Now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
 	base := newRouteServer(t, d, r)
 	go r.Start(t.Context())
 	insertProfile(t, d, 1, "Backend Engineer")

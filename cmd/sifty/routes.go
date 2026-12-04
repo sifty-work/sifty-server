@@ -69,7 +69,7 @@ func registerAllRoutes(
 	col *collect.Collector,
 	r *runner.Runner,
 	modelReady func(kind string) error,
-	logPath string,
+	logsDir string,
 	heldKeys func() []string,
 	rd *reading,
 	source modelSource,
@@ -135,7 +135,7 @@ func registerAllRoutes(
 	})
 	server.HandleAdmin(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
 	server.Handle(mux, "GET /api/work", logger, workHandler(database, gate, r, now))
-	server.HandleAdmin(mux, "GET /api/logs", logger, logsHandler(database, r, now, logPath, heldKeys))
+	server.HandleAdmin(mux, "GET /api/logs", logger, logsHandler(database, r, now, logsDir, heldKeys))
 	server.HandleAdmin(mux, "GET /api/models", logger, models.ModelsHandler(gate))
 	server.HandleAdmin(mux, "PATCH /api/models", logger, models.PatchModelsHandler(gate, recomputeFit))
 	server.HandleAdmin(mux, "GET /api/settings/file", logger, models.SettingsFileHandler(gate))

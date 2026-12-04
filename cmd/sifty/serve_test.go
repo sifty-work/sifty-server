@@ -214,10 +214,14 @@ func TestReplayFetchesFromFixtureAndLogsUnrecordedAddress(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	logPath := filepath.Join(dataDir, "logs", "sifty.log")
-	logBytes, err := os.ReadFile(logPath)
-	if err != nil {
-		t.Fatalf("reading log: %v", err)
+	logFiles, _ := filepath.Glob(filepath.Join(dataDir, "logs", "sifty-*.log"))
+	var logBytes []byte
+	for _, p := range logFiles {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatalf("reading log: %v", err)
+		}
+		logBytes = append(logBytes, b...)
 	}
 	logText := string(logBytes)
 	if !strings.Contains(logText, "replay: not recorded") {

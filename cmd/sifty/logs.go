@@ -84,10 +84,19 @@ func scrubLogs(dir string, keys []string) error {
 		return nil
 	}
 	rep := keyReplacer(usable)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	var errs []error
-	for _, name := range []string{logFileName + ".1", logFileName} {
-		if err := scrubFile(filepath.Join(dir, name), rep); err != nil {
-			errs = append(errs, err)
+	for _, e := range entries {
+		if !e.IsDir() {
+			if err := scrubFile(filepath.Join(dir, e.Name()), rep); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
 	return errors.Join(errs...)
@@ -190,7 +199,7 @@ func (mw maskedWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func logsHandler(database *db.DB, r *runner.Runner, now func() time.Time, logPath string, heldKeys func() []string) func(*http.Request, struct{}) (logsResp, error) {
+func logsHandler(database *db.DB, r *runner.Runner, now func() time.Time, logDir string, heldKeys func() []string) func(*http.Request, struct{}) (logsResp, error) {
 	return func(req *http.Request, _ struct{}) (logsResp, error) {
 		failed, err := failedWork(req.Context(), database, r, now)
 		if err != nil {
@@ -201,13 +210,28 @@ func logsHandler(database *db.DB, r *runner.Runner, now func() time.Time, logPat
 			keys = heldKeys()
 		}
 		mask := keyReplacer(usableKeys(keys)).Replace
-		entries := []logEntry{}
-		for _, path := range []string{logPath, logPath + ".1"} {
-			if entries, err = readProblems(path, entries, mask); err != nil {
-				return logsResp{}, err
+		logEntries := []logEntry{}
+		dirEntries, readErr := os.ReadDir(logDir)
+		if readErr != nil && !os.IsNotExist(readErr) {
+			return logsResp{}, readErr
+		}
+		names := make([]string, 0, len(dirEntries))
+		for _, e := range dirEntries {
+			if !e.IsDir() {
+				names = append(names, e.Name())
 			}
 		}
-		return logsResp{Failed: failed, Entries: entries}, nil
+		slices.Sort(names)
+		slices.Reverse(names)
+		for _, name := range names {
+			if logEntries, err = readProblems(filepath.Join(logDir, name), logEntries, mask); err != nil {
+				return logsResp{}, err
+			}
+			if len(logEntries) >= logEntryLimit {
+				break
+			}
+		}
+		return logsResp{Failed: failed, Entries: logEntries}, nil
 	}
 }
 
