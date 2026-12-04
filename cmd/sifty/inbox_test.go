@@ -114,7 +114,11 @@ func TestInboxFastDismissStoresSignalsOnly(t *testing.T) {
 	d := openTestDB(t)
 	r := runner.New(d, nil, time.Now, nil)
 	base := newRouteServer(t, d, r)
-	id := addInboxVacancy(t, d, "https://jobs.example.com/fds1", "Engineer", "Corp")
+	id := addInboxVacancy(t, d, "https://jobs.example.com/fds1", "Engineer", "CorpFDS")
+	for i := range 2 {
+		other := addInboxVacancy(t, d, fmt.Sprintf("https://jobs.example.com/fds-co%d", i), "Engineer", "CorpFDS")
+		sendDecision(t, base, other, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reasons": []string{"company"}})
+	}
 	_, status := sendDecision(t, base, id, map[string]any{"profile": 1, "from": "inbox", "to": "dismissed"})
 	if status != 200 {
 		t.Fatalf("decision: status %d, want 200", status)
