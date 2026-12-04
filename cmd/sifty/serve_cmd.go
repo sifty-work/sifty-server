@@ -185,8 +185,6 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
 	r.SetPause(gate.IsPaused)
 
-	candidate.SensitiveQuestionCheck = answer.IsSensitiveLabel
-
 	filesDir := filepath.Join(dataDir, filesDirName)
 	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search, filesDir, filepath.Join(dataDir, logDir))
 	queueUnsearched(ctx, database, r, logger)

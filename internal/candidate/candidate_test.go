@@ -54,7 +54,7 @@ func newServerWithFiles(t *testing.T, d *db.DB, filesDir string, changed ...func
 		if len(changed) > 0 {
 			notify = changed[0]
 		}
-		candidate.RegisterRoutes(mux, d, filesDir, candidate.Readers{}, logger, notify, nil)
+		candidate.RegisterRoutes(mux, d, filesDir, candidate.Readers{}, logger, notify, nil, func(string) bool { return false })
 	})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)

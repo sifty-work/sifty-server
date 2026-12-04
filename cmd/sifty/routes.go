@@ -148,7 +148,7 @@ func registerAllRoutes(
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source.For(kind, class, vacancy...), database}
 	}, answerData{database}, vacancyCatalogue{database}, now)
-	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue)
+	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database, server.Account(r.Context()))
 	})

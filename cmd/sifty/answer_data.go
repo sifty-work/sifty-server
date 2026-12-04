@@ -34,7 +34,7 @@ func (d answerData) account(ctx context.Context) (int64, error) {
 }
 
 func (d answerData) SaveQA(ctx context.Context, question, answerText, company string, vacancy int64, at time.Time) error {
-	if candidate.IsSensitiveQuestion(question) {
+	if answer.IsSensitiveLabel(question) {
 		return apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
 	}
 	account, err := d.account(ctx)

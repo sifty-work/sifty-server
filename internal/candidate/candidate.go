@@ -475,21 +475,12 @@ func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, er
 	return QAListResp{Items: items}, nil
 }
 
-var SensitiveQuestionCheck func(string) bool
-
-func IsSensitiveQuestion(q string) bool {
-	if SensitiveQuestionCheck != nil {
-		return SensitiveQuestionCheck(q)
-	}
-	return false
-}
-
-func createQA(ctx context.Context, database *db.DB, account int64, req QACreateReq) (QAItem, error) {
+func createQA(ctx context.Context, database *db.DB, account int64, req QACreateReq, isSensitive func(string) bool) (QAItem, error) {
 	q := strings.TrimSpace(req.Question)
 	if q == "" {
 		return QAItem{}, apperr.Invalid{Message: "Question must not be empty."}
 	}
-	if IsSensitiveQuestion(q) {
+	if isSensitive(q) {
 		return QAItem{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
 	}
 	a := strings.TrimSpace(req.Answer)
@@ -550,7 +541,7 @@ func SaveSaid(ctx context.Context, database *db.DB, account int64, fact, company
 	return SaidItem{ID: id, Text: words, State: "proposed", Company: company, Question: question, CreatedAt: now}, err
 }
 
-func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq) (QAItem, error) {
+func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq, isSensitive func(string) bool) (QAItem, error) {
 	if req.ID == 0 {
 		return QAItem{}, apperr.Invalid{Message: "ID is required."}
 	}
@@ -560,7 +551,7 @@ func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq
 	}
 	if req.Question != nil {
 		if q := strings.TrimSpace(*req.Question); q != current.Question {
-			if IsSensitiveQuestion(q) {
+			if isSensitive(q) {
 				return QAItem{}, apperr.Invalid{Message: "Answers to this question are kept in the Sifty extension only."}
 			}
 			current.Question, current.Heading = q, ""

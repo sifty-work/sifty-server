@@ -302,7 +302,7 @@ func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger
 	w.Write(body)
 }
 
-func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error)) {
+func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool) {
 	notify := func() {
 		if changed != nil {
 			changed()
@@ -485,11 +485,11 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "POST /api/qa", logger, func(r *http.Request, req QACreateReq) (QAItem, error) {
-		return createQA(r.Context(), database, server.Account(r.Context()), req)
+		return createQA(r.Context(), database, server.Account(r.Context()), req, isSensitive)
 	})
 
 	server.Handle(mux, "PATCH /api/qa", logger, func(r *http.Request, req QAPatchReq) (QAItem, error) {
-		return patchQA(r.Context(), database, server.Account(r.Context()), req)
+		return patchQA(r.Context(), database, server.Account(r.Context()), req, isSensitive)
 	})
 
 	server.Handle(mux, "DELETE /api/qa", logger, func(r *http.Request, req QADeleteReq) (struct{}, error) {
