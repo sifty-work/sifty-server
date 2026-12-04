@@ -28,15 +28,6 @@ func reasonLabel(code string) string {
 	return ""
 }
 
-func isLegacyCode(code string) bool {
-	for _, r := range Reasons {
-		if r.Code == code && len(r.From) == 0 {
-			return true
-		}
-	}
-	return false
-}
-
 func reasonFromStage(code string, stage Stage) bool {
 	for _, r := range Reasons {
 		if r.Code == code {
