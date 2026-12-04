@@ -46,6 +46,8 @@ func TestPrivacyMigrationDeletesSensitiveQAAndFormAnswers(t *testing.T) {
 		 VALUES ('How do you embrace remote work?', 'async-first', '` + now + `', '` + now + `', 1)`,
 		`INSERT INTO qa (question, answer, created_at, updated_at, account)
 		 VALUES ('Why do you want to work here?', 'I like the product.', '` + now + `', '` + now + `', 1)`,
+
+		`INSERT INTO me (account, data) VALUES (1, '{"name":"Test","demographics":{"gender":"woman"}}')`,
 	} {
 		if _, err := d.Exec(q); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -115,5 +117,13 @@ func TestPrivacyMigrationDeletesSensitiveQAAndFormAnswers(t *testing.T) {
 	}
 	if wantKeys := []string{"embrace"}; !slices.Equal(vkeys, wantKeys) {
 		t.Errorf("answer_version after migration keys = %q, want %q", vkeys, wantKeys)
+	}
+
+	var demo *string
+	if err := d.QueryRow(`SELECT json_extract(data, '$.demographics') FROM me WHERE account = 1`).Scan(&demo); err != nil {
+		t.Fatal(err)
+	}
+	if demo != nil {
+		t.Errorf("me.data still contains demographics after migration: %q", *demo)
 	}
 }

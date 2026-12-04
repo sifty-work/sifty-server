@@ -138,20 +138,20 @@ func extOptionCodes(key string, options []string, known Known) []string {
 	vals := known.ExtensionValues[key]
 	for i, opt := range options {
 		optKey := text.Key(opt)
+	next:
 		for _, v := range vals {
-			if text.Key(v.Text) == optKey {
-				if len(v.Match) > 0 {
-					codes[i] = v.Match[0]
-				}
-				break
-			}
-			for _, m := range v.Match {
-				if text.Key(m) == optKey {
-					if len(v.Match) > 0 {
-						codes[i] = v.Match[0]
+			matched := text.Key(v.Text) == optKey
+			if !matched {
+				for _, m := range v.Match {
+					if text.Key(m) == optKey {
+						matched = true
+						break
 					}
-					break
 				}
+			}
+			if matched && len(v.Match) > 0 {
+				codes[i] = v.Match[0]
+				break next
 			}
 		}
 	}
@@ -169,7 +169,7 @@ func Listed(fl formread.Field, known Known, company string) bool {
 func leftOpen(key string) bool { return key == "" || vocab.drafted[key] }
 
 func answerField(fl formread.Field, known Known, saved map[string]QA) (a Answer, toRest, open bool) {
-	key := keyOf(fl.Label, fl.Kind, fl.Options)
+	key := KeyOf(fl.Label, fl.Kind, fl.Options)
 	switch {
 	case extensionAnswerKeys[key]:
 		return Answer{ExtensionKey: key, ExtensionOptions: extOptionCodes(key, fl.Options, known), Note: noteExtensionFill}, false, false

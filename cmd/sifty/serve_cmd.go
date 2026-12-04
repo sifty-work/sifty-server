@@ -185,6 +185,8 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
 	r.SetPause(gate.IsPaused)
 
+	candidate.SensitiveQuestionCheck = answer.IsSensitiveLabel
+
 	filesDir := filepath.Join(dataDir, filesDirName)
 	rules := registerJobKinds(r, database, store, gate, cat, fetcher, logger, offline, time.Now, formread.NewReader(fetcher, templates), search, filesDir, filepath.Join(dataDir, logDir))
 	queueUnsearched(ctx, database, r, logger)
@@ -371,14 +373,22 @@ type rotatingLogFile struct {
 	date    string
 }
 
+func openRotatingLogFile(dir string, now func() time.Time) (*rotatingLogFile, error) {
+	today := now().Format("2006-01-02")
+	path := filepath.Join(dir, "sifty-"+today+".log")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, err
+	}
+	return &rotatingLogFile{dir: dir, now: now, current: f, date: today}, nil
+}
+
 func (r *rotatingLogFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	today := r.now().Format("2006-01-02")
-	if r.current == nil || today != r.date {
-		if r.current != nil {
-			r.current.Close()
-		}
+	if today != r.date {
+		r.current.Close()
 		path := filepath.Join(r.dir, "sifty-"+today+".log")
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {
@@ -404,7 +414,10 @@ func openLog(dataDir string, now func() time.Time, stderr io.Writer) (*slog.Logg
 		return nil, nil, nil, err
 	}
 
-	logFile := &rotatingLogFile{dir: logsDir, now: now}
+	logFile, err := openRotatingLogFile(logsDir, now)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 
 	opts := &slog.HandlerOptions{Level: slog.LevelDebug}
 	mask := &keyMask{}

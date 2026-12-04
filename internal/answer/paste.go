@@ -14,7 +14,7 @@ type Questioner struct{ Model func() models.Model }
 func isControl(label string) bool { return vocab.controls[text.Key(label)] }
 
 func (q Questioner) Find(ctx context.Context, pasted string) ([]formread.Field, error) {
-	found := formread.ReadText(pasted, func(label string) bool { return keyOf(label, "", nil) != "" }, isControl)
+	found := formread.ReadText(pasted, func(label string) bool { return KeyOf(label, "", nil) != "" }, isControl)
 	if len(found) == 0 {
 		task := models.NamedTask("extract_questions")
 		var reply struct{ Questions []formread.Field }

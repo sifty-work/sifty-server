@@ -99,3 +99,5 @@ WHERE id IN (
        OR n LIKE '% sexual orientation %'
        OR n LIKE '% sexual identity %'
 );
+
+UPDATE me SET data = json_remove(data, '$.demographics');

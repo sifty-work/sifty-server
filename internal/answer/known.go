@@ -94,7 +94,7 @@ func containsAny(padded string, phrases []string) bool {
 	return slices.ContainsFunc(phrases, func(p string) bool { return strings.Contains(padded, p) })
 }
 
-func keyOf(label, kind string, options []string) string {
+func KeyOf(label, kind string, options []string) string {
 	padded := " " + text.Key(text.SplitCamelCase(label)) + " "
 	found := map[string]bool{}
 	var sensitive []string
@@ -150,12 +150,12 @@ func keyOf(label, kind string, options []string) string {
 	return ""
 }
 
-func KeyOf(label, kind string, options []string) string {
-	return keyOf(label, kind, options)
-}
-
 func IsSensitiveKey(key string) bool {
 	return vocab.sensitive[key]
+}
+
+func IsSensitiveLabel(label string) bool {
+	return IsSensitiveKey(KeyOf(label, "", nil))
 }
 
 func isChoice(kind string, options []string) bool {
