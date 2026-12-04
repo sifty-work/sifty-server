@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -74,7 +75,7 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 		Stream:   false,
 	}
 	if len(r.Schema) > 0 {
-		js, _ := json.Marshal(map[string]any{"name": "output", "strict": true, "schema": r.Schema})
+		js, _ := json.Marshal(map[string]any{"name": "output", "strict": true, "schema": stripConstraints(r.Schema)})
 		body.ResponseFormat = &openaiResponseFormat{Type: "json_schema", JSONSchema: js}
 	}
 	b, err := json.Marshal(body)
@@ -95,6 +96,10 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		if body := bytes.TrimSpace(msg); len(body) > 0 {
+			return Response{}, fmt.Errorf("openai: status %d: %s", resp.StatusCode, body)
+		}
 		return Response{}, fmt.Errorf("openai: status %d", resp.StatusCode)
 	}
 	var out openaiResp
@@ -109,4 +114,35 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 		InTokens:  out.Usage.PromptTokens,
 		OutTokens: out.Usage.CompletionTokens,
 	}, nil
+}
+
+var strictExcluded = []string{"maxItems", "minItems", "minLength", "maxLength", "minimum", "maximum", "multipleOf"}
+
+func stripConstraints(schema json.RawMessage) json.RawMessage {
+	var v any
+	if json.Unmarshal(schema, &v) != nil {
+		return schema
+	}
+	walkRemove(v)
+	out, err := json.Marshal(v)
+	if err != nil {
+		return schema
+	}
+	return out
+}
+
+func walkRemove(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, k := range strictExcluded {
+			delete(x, k)
+		}
+		for _, val := range x {
+			walkRemove(val)
+		}
+	case []any:
+		for _, e := range x {
+			walkRemove(e)
+		}
+	}
 }

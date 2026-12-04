@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -872,6 +874,71 @@ func TestOpenAISendsStrictJsonSchemaInRequest(t *testing.T) {
 	}
 	if string(js["strict"]) != "true" {
 		t.Errorf("json_schema.strict: got %s, want true", js["strict"])
+	}
+}
+
+func TestOpenAIStripsConstraintKeywordsFromSchema(t *testing.T) {
+	var gotBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotBody, _ = io.ReadAll(r.Body)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"choices": []map[string]interface{}{{"message": map[string]string{"content": `{"items":[]}`}}},
+			"usage":   map[string]int{"prompt_tokens": 2, "completion_tokens": 2},
+		})
+	}))
+	defer srv.Close()
+
+	cfg := config.Defaults()
+	cfg.Providers = map[string]config.ProviderConfig{"remote": providerConfig("openai", srv.URL, "haiku", "paid")}
+	cfg.Work = config.WorkConfig{"reading": "remote"}
+	cfg.AllowPaidBulk = true
+	gate := models.NewGate(openTestDB(t), openTestStore(t, cfg), false, nil, nil)
+	defer gate.Stop(context.Background())
+
+	schema := json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","maxItems":1,"minItems":1,"items":{"type":"object","properties":{"v":{"type":"string","minLength":1,"maxLength":100}},"required":["v"],"additionalProperties":false}}},"required":["items"],"additionalProperties":false}`)
+	if _, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "test", Schema: schema}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, keyword := range []string{"maxItems", "minItems", "minLength", "maxLength", "minimum", "maximum", "multipleOf"} {
+		if bytes.Contains(gotBody, []byte(`"`+keyword+`"`)) {
+			t.Errorf("constraint keyword %q should be stripped from the schema sent to the provider", keyword)
+		}
+	}
+	if !bytes.Contains(gotBody, []byte(`"strict":true`)) {
+		t.Error("strict:true must still be present")
+	}
+}
+
+func TestOpenAIConstraintKeywordsStillEnforcedLocally(t *testing.T) {
+	schema := json.RawMessage(`{"type":"array","maxItems":1,"items":{"type":"string"}}`)
+	if models.SchemaMismatch(schema, `["a","b"]`) == "" {
+		t.Error("original schema with maxItems should still detect a violation in the local check")
+	}
+	if models.SchemaMismatch(schema, `["a"]`) != "" {
+		t.Errorf("one-item reply should pass the local check")
+	}
+}
+
+func TestOpenAI4xxErrorIncludesProviderBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"message":"strict: Field required"}}`)
+	}))
+	defer srv.Close()
+
+	cfg := config.Defaults()
+	cfg.Providers = map[string]config.ProviderConfig{"remote": providerConfig("openai", srv.URL, "haiku", "paid")}
+	cfg.Work = config.WorkConfig{"reading": "remote"}
+	cfg.AllowPaidBulk = true
+	gate := models.NewGate(openTestDB(t), openTestStore(t, cfg), false, nil, nil)
+	defer gate.Stop(context.Background())
+
+	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "test"})
+	if err == nil {
+		t.Fatal("expected error from 400 response")
+	}
+	if !strings.Contains(err.Error(), "strict") {
+		t.Errorf("error should include provider body, got: %v", err)
 	}
 }
 
