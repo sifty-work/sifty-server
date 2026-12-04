@@ -128,7 +128,7 @@ func TestOldDismissReasonsAreReadAsCodesAfterTheMigration(t *testing.T) {
 	}
 	seedAccount(t, old)
 	cat := newCat(old)
-	reasons := []string{"vacancy is closed", "vacancy is stale", "not suitable", "got rejected by phone"}
+	reasons := []string{"vacancy is closed", "vacancy is stale", "not suitable", "got rejected by phone", "not_qualified", "not_interested"}
 	ids := make([]int64, len(reasons))
 	for i, r := range reasons {
 		ids[i] = add(t, cat, post(fmt.Sprintf("https://example.com/jobs/old%d", i), "Role", "Co"))
@@ -142,7 +142,7 @@ func TestOldDismissReasonsAreReadAsCodesAfterTheMigration(t *testing.T) {
 	}
 	t.Cleanup(func() { d.Close() })
 	ts := newTestServer(t, d)
-	want := []string{"Dismissed — Closed or outdated", "Dismissed — Closed or outdated", "Dismissed — Not suitable", "Dismissed — got rejected by phone"}
+	want := []string{"Dismissed — Closed or outdated", "Dismissed — Closed or outdated", "Dismissed — Not suitable", "Dismissed — got rejected by phone", "Dismissed — I don't qualify", "Dismissed — Not interested"}
 	for i, id := range ids {
 		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
 		if got, _ := b["status"].(string); got != want[i] {
