@@ -60,6 +60,27 @@ func normRune(r rune) rune {
 
 func Fold(s string) string { return fold(s).str }
 
+func SplitCamelCase(s string) string {
+	if strings.ContainsRune(s, ' ') {
+		return s
+	}
+	runes := []rune(s)
+	var b strings.Builder
+	for i, r := range runes {
+		if i > 0 && unicode.IsUpper(r) && unicode.IsLower(runes[i-1]) {
+			end := i + 1
+			for end < len(runes) && !unicode.IsUpper(runes[end]) {
+				end++
+			}
+			if end-i >= 4 {
+				b.WriteByte(' ')
+			}
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func Key(s string) string {
 	var b strings.Builder
 	space := true

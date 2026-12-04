@@ -477,11 +477,12 @@ func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, er
 
 var sensitiveQAWords = []string{
 	"gender", "race", "racial", "ethnicity", "hispanic", "latino", "veteran",
-	"disability", "disabled", "criminal", "convicted", "felony",
+	"disability", "disabled", "disabilities", "criminal", "convicted", "conviction", "felony",
+	"transgender", "sexual orientation", "sexual identity",
 }
 
 func IsSensitiveQuestion(q string) bool {
-	padded := " " + text.Key(q) + " "
+	padded := " " + text.Key(text.SplitCamelCase(q)) + " "
 	for _, w := range sensitiveQAWords {
 		if strings.Contains(padded, " "+w+" ") {
 			return true

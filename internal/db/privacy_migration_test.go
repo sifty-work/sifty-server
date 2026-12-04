@@ -28,6 +28,8 @@ func TestPrivacyMigrationDeletesSensitiveQAAndFormAnswers(t *testing.T) {
 		 VALUES (1, 'embrace', 3, 'How do you embrace remote work?', 'long_text', 0, '["async-first"]', 'user')`,
 		`INSERT INTO application_field (form, key, position, label, kind, required, answer, source)
 		 VALUES (1, 'why', 4, 'Why do you want to work here?', 'long_text', 0, '["passion"]', 'user')`,
+		`INSERT INTO application_field (form, key, position, label, kind, required, answer, source)
+		 VALUES (1, 'veteran_status', 5, 'VeteranStatus', 'choice', 0, '["Not a veteran"]', 'user')`,
 
 		`INSERT INTO answer_version (form, key, position, answer, source, created_at)
 		 VALUES (1, 'racial', 1, '["Asian"]', 'user', '` + now + `')`,
@@ -94,6 +96,7 @@ func TestPrivacyMigrationDeletesSensitiveQAAndFormAnswers(t *testing.T) {
 		{"convicted", "[]"},
 		{"embrace", `["async-first"]`},
 		{"why", `["passion"]`},
+		{"veteran_status", "[]"},
 	}
 	if !slices.Equal(fields, wantFields) {
 		t.Errorf("application_field after migration = %+v, want %+v", fields, wantFields)

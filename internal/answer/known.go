@@ -95,7 +95,7 @@ func containsAny(padded string, phrases []string) bool {
 }
 
 func keyOf(label, kind string, options []string) string {
-	padded := " " + text.Key(label) + " "
+	padded := " " + text.Key(text.SplitCamelCase(label)) + " "
 	found := map[string]bool{}
 	var sensitive []string
 	for key, list := range vocab.contains {

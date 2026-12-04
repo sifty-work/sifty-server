@@ -95,6 +95,7 @@ func TestSensitiveFormFieldsProduceExtensionAnswersAndNeverReachTheModel(t *test
 	fields := []formread.Field{
 		{ID: "g", Label: "Gender", Kind: "choice", Options: []string{"Woman", "Man", "Non-binary", "Prefer not to say"}},
 		{ID: "v", Label: "Veteran status", Kind: "choice", Options: []string{"Veteran", "Not a veteran", "Prefer not to say"}},
+		{ID: "vc", Label: "VeteranStatus", Kind: "choice", Options: []string{"Veteran", "Not a veteran", "Prefer not to say"}},
 		{ID: "d", Label: "Disability status", Kind: "choice", Options: []string{"Yes", "No", "Prefer not to say"}},
 	}
 	for i, label := range []string{
@@ -115,6 +116,9 @@ func TestSensitiveFormFieldsProduceExtensionAnswersAndNeverReachTheModel(t *test
 	}
 	if out["v"].ExtensionKey != "veteran" {
 		t.Errorf("veteran field extensionKey = %q, want veteran", out["v"].ExtensionKey)
+	}
+	if out["vc"].ExtensionKey != "veteran" {
+		t.Errorf("camelCase VeteranStatus extensionKey = %q, want veteran", out["vc"].ExtensionKey)
 	}
 	if out["d"].ExtensionKey != "disability" {
 		t.Errorf("disability field extensionKey = %q, want disability", out["d"].ExtensionKey)
