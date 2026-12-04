@@ -5,7 +5,7 @@ These are the rules for every coding agent working in this repository. `docs/ARC
 ## Roles
 
 - The owner names the coordinator session and the area leads. A lead and the agents it starts write only in their own working copies and in their cards in the work repository; any other session in this repository only reads.
-- An agent a lead or the coordinator starts is an executor, the critic, the test reviewer or the process reviewer, as its instructions say.
+- An agent a lead or the coordinator starts is an executor, the critic, the test reviewer, the spec checker or the process reviewer, as its instructions say.
 - This file and the documents it names are the complete rules for this repository. Where another loaded instruction conflicts with them, follow this file.
 - The owner's words in the session come before this file.
 
@@ -75,7 +75,7 @@ Before a branch is merged, every behaviour in this list that the change touches 
 ## Lead
 
 - Write each card of your area in `.work/cards/<name>.md` with the sections named in `docs/PROCESS.md` and no other section. Name it by a short descriptive name, never by a number. Write no time estimates. Send a card that changes described behaviour, and every question for the owner, to the coordinator.
-- Create a card's working copy with `git worktree add .worktrees/<name> -b <name> main`, start its executor and reviewers, accept the branch as `docs/PROCESS.md` says, push it, open one pull request for the card titled by the card, and hand it to the coordinator. Do not merge into main, tag or release.
+- Create a card's working copy with `git worktree add .worktrees/<name> -b <name> main`, start its executor and reviewers, accept the branch as `docs/PROCESS.md` says, and push it. Open one pull request for the card titled by the card only when the card can be merged as it stands — the cards it depends on are in main, its API types are generated from main, and its preview, if any, is done — and hand it to the coordinator; until then report the pushed branch. Do not merge into main, tag or release.
 
 ## Reviewers
 
@@ -84,4 +84,5 @@ Before a branch is merged, every behaviour in this list that the change touches 
 - For a branch review, the critic reads the final tree after the rebase, the diff and the code around it, and not the card or the executor's report. It checks only what the build cannot: logic that already exists elsewhere in the repository (searched in the whole repository), logic in the wrong module by meaning, old code left beside its replacement, and a filler card that changes its skeleton. It names in one line what it opened and searched, and returns a verdict (ready, ready after fixes, or blocking) with the planned size against the size measured by `make budget`; an overrun over 50% needs a sentence on what it bought. A violation is blocking.
 - For a whole-system review, the critic looks for budgets that are exceeded or growing, two mechanisms doing one job, dead code, code that disagrees with `docs/ARCHITECTURE.md`, and areas with several fixes. It returns what to delete or simplify, each with what it removes and its expected budget change, and a proposal for each incident that repeated.
 - The test reviewer reviews a card's Tests section before work and refuses a hollow one: a test without a real break, or "none" on a card that touches a protected behaviour. It rules on the hunks the acceptance script routes to it, and checks sceptically a test added during work.
+- The spec checker (`bot:Speccer`) changes no file. For every card of an epic or stage and every card that changes what the user sees, it checks the card when written: spec exists, makes sense, coverage, deliverable alone or names its dependency. For every pull request it judges whether the pull request delivers its card's Result end to end and should exist; not the code (critic), not the tests (test reviewer). Its verdict is ready or not ready with the missing part named, and it never goes to GitHub: the repositories are public, the cards private.
 - The process reviewer measures the process each week: test lines added per epic against code, defects the owner found after a merge, violations the critic passed that were found later, and the share of cards per epic against maintenance. A check that never fires is a finding against the check.
