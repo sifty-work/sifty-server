@@ -116,33 +116,31 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 	}, nil
 }
 
-var strictExcluded = []string{"maxItems", "minItems", "minLength", "maxLength", "minimum", "maximum", "multipleOf"}
+var strictExcluded = map[string]bool{"maxItems": true, "minItems": true, "minLength": true, "maxLength": true, "minimum": true, "maximum": true, "multipleOf": true}
 
 func stripConstraints(schema json.RawMessage) json.RawMessage {
 	var v any
 	if json.Unmarshal(schema, &v) != nil {
 		return schema
 	}
-	walkRemove(v)
-	out, err := json.Marshal(v)
-	if err != nil {
-		return schema
-	}
-	return out
-}
-
-func walkRemove(v any) {
-	switch x := v.(type) {
-	case map[string]any:
-		for _, k := range strictExcluded {
-			delete(x, k)
-		}
-		for _, val := range x {
-			walkRemove(val)
-		}
-	case []any:
-		for _, e := range x {
-			walkRemove(e)
+	var walk func(any)
+	walk = func(v any) {
+		if m, ok := v.(map[string]any); ok {
+			for k := range strictExcluded {
+				delete(m, k)
+			}
+			for _, val := range m {
+				walk(val)
+			}
+		} else if arr, ok := v.([]any); ok {
+			for _, e := range arr {
+				walk(e)
+			}
 		}
 	}
+	walk(v)
+	if out, err := json.Marshal(v); err == nil {
+		return out
+	}
+	return schema
 }
