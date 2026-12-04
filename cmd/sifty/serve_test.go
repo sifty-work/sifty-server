@@ -243,6 +243,38 @@ func TestVersionCommand(t *testing.T) {
 	}
 }
 
+func TestVersionControllerKeysAreLowercase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte("controller:\n  name: Example Corp\n  address: 1 Main St\n  email: admin@example.com\n"), 0600); err != nil {
+		t.Fatalf("write settings: %v", err)
+	}
+	port, cancel := startServer(t, dir, true)
+	defer cancel()
+
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/version", port))
+	if err != nil {
+		t.Fatalf("GET /api/version: %v", err)
+	}
+	defer resp.Body.Close()
+	var body map[string]json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	ctrl, ok := body["controller"]
+	if !ok {
+		t.Fatal("controller missing from /api/version response")
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(ctrl, &keys); err != nil {
+		t.Fatalf("unmarshal controller: %v", err)
+	}
+	for _, want := range []string{"name", "address", "email"} {
+		if _, ok := keys[want]; !ok {
+			t.Errorf("controller key %q missing; got keys: %v", want, keys)
+		}
+	}
+}
+
 func TestDocumentUploadLimitUsesRealServerWiring(t *testing.T) {
 	dir := t.TempDir()
 	port, cancel := startServer(t, dir, true)

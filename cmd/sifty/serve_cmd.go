@@ -131,12 +131,14 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 
 	if brokenSite, siteErr := source.LoadSites(filepath.Join(dataDir, "vocab", "sites.yaml")); siteErr != nil {
-		recovered = append(recovered, server.RecoveredFile{File: "sites.yaml", Text: sitesRecoveryText(brokenSite, siteErr)})
+		var siteRefused source.SitesRefused
+		recovered = append(recovered, server.RecoveredFile{File: "sites.yaml", Text: vocabRecoveryText("site descriptions", "sites.yaml", brokenSite, errors.As(siteErr, &siteRefused), siteRefused.Reason)})
 	}
 
 	templates, brokenForms, formsErr := formread.LoadTemplates(filepath.Join(dataDir, "vocab", "forms.yaml"))
 	if formsErr != nil {
-		recovered = append(recovered, server.RecoveredFile{File: "forms.yaml", Text: formsRecoveryText(brokenForms, formsErr)})
+		var formsRefused formread.Refused
+		recovered = append(recovered, server.RecoveredFile{File: "forms.yaml", Text: vocabRecoveryText("form templates", "forms.yaml", brokenForms, errors.As(formsErr, &formsRefused), formsRefused.Reason)})
 	}
 
 	for _, r := range recovered {
@@ -340,16 +342,6 @@ func settingsRecoveryText(r config.OpenResult) string {
 		used += "."
 	}
 	return "Your settings file could not be used and was moved to " + r.Broken + ". " + r.Err + " " + used
-}
-
-func sitesRecoveryText(broken string, err error) string {
-	var refused source.SitesRefused
-	return vocabRecoveryText("site descriptions", "sites.yaml", broken, errors.As(err, &refused), refused.Reason)
-}
-
-func formsRecoveryText(broken string, err error) string {
-	var refused formread.Refused
-	return vocabRecoveryText("form templates", "forms.yaml", broken, errors.As(err, &refused), refused.Reason)
 }
 
 func vocabRecoveryText(what, file, broken string, refused bool, reason string) string {

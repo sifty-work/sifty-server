@@ -1,0 +1,2 @@
+- Fixed: company reading through the Anthropic OpenAI-compatible endpoint no longer fails when the schema includes maxItems or other numeric constraints Anthropic strict mode does not support; a 4xx response from the provider now includes its error message.
+- Fixed: the controller name, address and e-mail from instance settings now appear in the privacy notice as expected (the JSON keys were capitalised).

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -23,19 +24,16 @@ func newOpenAI(endpoint, model, keyEnv string, timeoutMS, _ int, secrets map[str
 	if t <= 0 {
 		t = 2 * time.Minute
 	}
+	apiKey := secrets[keyEnv]
+	if v := os.Getenv(keyEnv); v != "" {
+		apiKey = v
+	}
 	return &openaiAdapter{
 		endpoint: strings.TrimRight(endpoint, "/"),
 		model:    model,
-		apiKey:   resolveKey(keyEnv, secrets),
+		apiKey:   apiKey,
 		client:   &http.Client{Timeout: t},
 	}, nil
-}
-
-func resolveKey(keyEnv string, secrets map[string]string) string {
-	if v := os.Getenv(keyEnv); v != "" {
-		return v
-	}
-	return secrets[keyEnv]
 }
 
 type openaiMessage struct {
@@ -74,6 +72,10 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 		Stream:   false,
 	}
 	if len(r.Schema) > 0 {
+		if v := new(any); json.Unmarshal(r.Schema, v) == nil {
+			removeConstraints(*v)
+			r.Schema, _ = json.Marshal(*v)
+		}
 		js, _ := json.Marshal(map[string]any{"name": "output", "strict": true, "schema": r.Schema})
 		body.ResponseFormat = &openaiResponseFormat{Type: "json_schema", JSONSchema: js}
 	}
@@ -95,7 +97,8 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Response{}, fmt.Errorf("openai: status %d", resp.StatusCode)
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return Response{}, fmt.Errorf("openai: status %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
 	}
 	var out openaiResp
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -109,4 +112,15 @@ func (a *openaiAdapter) Complete(ctx context.Context, r Request) (Response, erro
 		InTokens:  out.Usage.PromptTokens,
 		OutTokens: out.Usage.CompletionTokens,
 	}, nil
+}
+
+func removeConstraints(v any) {
+	if m, ok := v.(map[string]any); ok {
+		for _, k := range [...]string{"maxItems", "minItems", "minLength", "maxLength", "minimum", "maximum", "multipleOf"} {
+			delete(m, k)
+		}
+		for _, w := range m {
+			removeConstraints(w)
+		}
+	}
 }
