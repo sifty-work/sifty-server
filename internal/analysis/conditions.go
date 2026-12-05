@@ -604,7 +604,8 @@ func textRestrictsPlace(doc *Doc) bool {
 }
 
 func textEmploymentBound(doc *Doc) bool {
-	return employmentBoundRe.MatchString(doc.Original)
+	p := places.Resolve(doc.Location)
+	return !p.Worldwide && len(p.Countries) == 1 && employmentBoundRe.MatchString(doc.Original)
 }
 
 func statementIn(re *regexp.Regexp, text string, ok func(after string) bool) []int {
