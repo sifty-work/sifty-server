@@ -161,7 +161,7 @@ func effective(all []facts.Fact) []facts.Fact {
 	}
 	if sitePlace {
 		dropSite := remote && textWorldwide && !restricts && !worldwideRestricted
-		kept := all[:0]
+		kept := make([]facts.Fact, 0, len(all))
 		for _, f := range all {
 			drop := f.Kind == facts.Place && (dropSite && f.Source.Way == facts.SiteField || !dropSite && f.Value == places.Worldwide && f.Source.Way == facts.Vocabulary)
 			if !drop {
