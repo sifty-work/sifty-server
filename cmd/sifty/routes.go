@@ -20,12 +20,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/locate"
-	"github.com/sifty-works/sifty-server/internal/source"
 	"github.com/sifty-works/sifty-server/internal/mail"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
+	srcsource "github.com/sifty-works/sifty-server/internal/source"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
@@ -171,5 +171,5 @@ func registerAllRoutes(
 	registerOAuth(mux, logger, accounts, site)
 	registerAdmin(mux, logger, accounts, filesDir)
 	registerFlags(mux, logger, accounts, flags)
-	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, source.ConcreteATS)
+	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.ConcreteATS)
 }
