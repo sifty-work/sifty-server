@@ -114,7 +114,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - Applied is reached only from Shortlist;
 - Dismissed goes back to Inbox ("Restore to Inbox") or to Shortlist (Undo of "Not for me"), and the reason is cleared;
 - a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again";
-- behind the `dismiss_reasons_v1` flag: each dismiss action on the vacancy page carries a `marks` list — one entry per reason code with a non-empty `From` list — with `marked: true` on entries whose signals fired from the fit analysis or whose code is `company` and the company was dismissed before for this profile; `not_found` is included in both flag-off and flag-on reason lists.
+- behind the `dismiss_reasons_v1` flag: each dismiss action on the vacancy page carries a `marks` list — one entry per reason code with a non-empty `From` list — with `marked: true` on entries whose signals fired from the fit analysis or whose code is `company` and the company was dismissed before for this profile; `not_found` is offered only with `dismiss_reasons_v1`.
 
 **Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).
 
