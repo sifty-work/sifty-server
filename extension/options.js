@@ -1,6 +1,8 @@
 document.querySelector('header').prepend(SiftyPanel.logo());
 const input = document.getElementById('addresses');
 const status = document.getElementById('status');
+const keyInput = document.getElementById('api-key');
+const keyState = document.getElementById('key-state');
 
 const show = async () => { input.value = (await siftyAddresses()).join('\n'); };
 
@@ -14,6 +16,24 @@ show().then(async () => {
   }
 });
 
+const showKeyState = async () => {
+  const addresses = await siftyAddresses();
+  const address = addresses[0];
+  if (!address) return;
+  try {
+    const r = await fetch(address + '/api/account/models', { credentials: 'include' });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data.keyState) keyState.textContent = data.keyState + (data.keySavedAt ? ' — saved ' + new Date(data.keySavedAt).toLocaleDateString() : '');
+  } catch {}
+};
+
+chrome.storage.local.get({ apiKey: '' }).then((stored) => {
+  if (stored.apiKey) keyInput.value = '•'.repeat(16);
+});
+
+showKeyState();
+
 document.getElementById('save').addEventListener('click', async () => {
   const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);
   const bad = lines.find((l) => !siftyOrigin(l));
@@ -24,4 +44,19 @@ document.getElementById('save').addEventListener('click', async () => {
   await chrome.storage.local.set({ addresses: lines.map(siftyOrigin) });
   await show();
   status.textContent = 'Saved';
+});
+
+document.getElementById('save-key').addEventListener('click', async () => {
+  const val = keyInput.value.trim();
+  if (!val || val === '•'.repeat(16)) { keyState.textContent = 'Enter a key first'; return; }
+  const keySavedAt = new Date().toISOString();
+  await chrome.storage.local.set({ apiKey: val, keySavedAt });
+  keyInput.value = '•'.repeat(16);
+  keyState.textContent = 'Saved';
+  showKeyState();
+});
+
+document.getElementById('check-key').addEventListener('click', async () => {
+  keyState.textContent = 'Checking…';
+  await showKeyState();
 });

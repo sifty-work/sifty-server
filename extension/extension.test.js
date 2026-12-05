@@ -151,15 +151,17 @@ const storageArea = (initial) => {
 const OWN = 'chrome-extension://sifty-test/';
 
 const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
-  const calls = { created: [], injected: [], removed: 0, tabs: {} };
+  const calls = { created: [], injected: [], removed: 0, tabs: {}, fetched: [] };
   const external = [];
   const internal = [];
+  const alarmListeners = [];
   const updated = [];
   const modes = {};
   let nextTab = 7;
   const chrome = {
     runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
+    alarms: { create: () => {}, onAlarm: { addListener: (f) => alarmListeners.push(f) } },
     storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}) },
     scripting: {
       executeScript: async (o) => {
@@ -178,7 +180,8 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
     },
   };
   const fetchOwn = async (url, init) => {
-    if (!url.startsWith(OWN)) return hooks.fetch(url, init);
+    calls.fetched.push({ url, headers: init && init.headers });
+    if (!url.startsWith(OWN)) return hooks.fetch ? hooks.fetch(url, init) : { ok: false, status: 503 };
     const file = url.slice(OWN.length);
     const body = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file), 'utf8');
     if (body === null) throw new TypeError('Failed to fetch');
@@ -191,7 +194,8 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
   const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
-  return { calls, send, fromPage, loaded, settle, stored };
+  const fireAlarm = async (name) => { for (const f of alarmListeners) await f({ name }); };
+  return { calls, send, fromPage, loaded, settle, stored, storage: chrome.storage.local, fireAlarm };
 };
 
 const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
@@ -806,4 +810,49 @@ test('a form answer is filled only from the extension\'s own storage', async () 
   assert.equal(result.action, 'extension', 'fill result must confirm extension action');
   assert.equal(nodes[1].checked, true, 'stored answer for woman must check the second radio');
   assert.equal(nodes[0].checked, false, 'other options must not be checked');
+});
+
+test('the key is sent only to the provider\'s fixed address, never to a Sifty address', async () => {
+  const siftyAddress = 'http://127.0.0.1:8080';
+  const apiKey = 'sk-test-relay-key';
+  const keySavedAt = '2026-12-01T00:00:00Z';
+  const parkedCall = { id: 42, kind: 'shortlist_check', provider: 'openai', model: 'gpt-4o-mini', prompt: 'test', background: true };
+  let relayGetCalled = false;
+
+  const w = startWorker(siftyAddress, {
+    fetch: async (url, init) => {
+      if (url.includes('/api/extension/model-calls') && !url.includes('/42')) {
+        relayGetCalled = true;
+        return { ok: true, status: 200, json: async () => parkedCall };
+      }
+      if (url.includes('/api/extension/model-calls/42')) {
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (url.startsWith('https://api.openai.com/')) {
+        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) };
+      }
+      return { ok: false, status: 404 };
+    },
+  });
+
+  await w.storage.set({ apiKey, keySavedAt });
+  await w.fireAlarm('relay');
+  await w.settle();
+
+  assert.ok(relayGetCalled, 'relay GET was called');
+
+  const toProvider = w.calls.fetched.filter((c) => c.url.startsWith('https://api.openai.com/'));
+  assert.ok(toProvider.length > 0, 'a call to the OpenAI endpoint was made');
+
+  for (const c of toProvider) {
+    const auth = (c.headers || {}).Authorization || '';
+    assert.ok(auth.includes(apiKey), 'provider call carries the key');
+  }
+
+  const toSifty = w.calls.fetched.filter((c) => c.url.startsWith(siftyAddress));
+  for (const c of toSifty) {
+    const headers = c.headers || {};
+    const hasKey = Object.values(headers).some((v) => typeof v === 'string' && v.includes(apiKey));
+    assert.ok(!hasKey, 'Sifty call must not carry the API key: ' + c.url);
+  }
 });
