@@ -302,7 +302,7 @@ func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger
 	w.Write(body)
 }
 
-func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool) {
+func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool, hasOwnModel func(context.Context, int64) bool) {
 	notify := func() {
 		if changed != nil {
 			changed()
@@ -675,6 +675,9 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		row, err := loadDocumentRow(ctx, database, account, id)
 		if err != nil {
 			return DocumentItem{}, err
+		}
+		if hasOwnModel != nil && !hasOwnModel(ctx, account) {
+			return DocumentItem{}, apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
 		}
 		if row.State == "unavailable" || strings.TrimSpace(row.Text) == "" {
 			return DocumentItem{}, apperr.Invalid{Message: "This document does not have text available for analysis."}

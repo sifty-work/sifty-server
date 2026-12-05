@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -115,6 +117,26 @@ func newFormFixOn(t *testing.T, pageURL, dataPrefix string, source func(*db.DB, 
 	site := &formSite{prefix: dataPrefix, status: 200}
 	src := registerKindsOn(t, r, d, source, settings, catalog.New(d, time.Now), time.Now, site)
 	base := newRouteServerOn(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, src)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go r.Start(ctx)
+	insertProfile(t, d, 1, "Backend Engineer")
+	return formFix{d: d, r: r, base: base, site: site, vacancy: insertFullVacancy(t, d, pageURL, "Backend Engineer", "Stackworks")}
+}
+
+func newFormFixOnWithCheck(t *testing.T, pageURL, dataPrefix string, source func(*db.DB, *config.Store) modelSource, settings string) formFix {
+	t.Helper()
+	d := openTestDB(t)
+	r := runner.New(d, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	site := &formSite{prefix: dataPrefix, status: 200}
+	src := registerKindsOn(t, r, d, source, settings, catalog.New(d, time.Now), time.Now, site)
+	accounts := addHarnessAccount(t, d)
+	ownModel := func(ctx context.Context, accountID int64) bool {
+		return auth.HasOwnModel(ctx, d, accountID)
+	}
+	base := newRouteServerWithAccounts(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, src, accounts, ownModel)
+	u, _ := url.Parse(base)
+	signInHarness(t, u.Host, accounts)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Start(ctx)

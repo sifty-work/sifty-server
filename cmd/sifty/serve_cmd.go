@@ -208,7 +208,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	col.OnTick = func(now time.Time) {
 		queueDue(now, r, !blocked, false)
-		if err := queueShortlistChecks(context.Background(), now, r, database, gate); err != nil {
+		if err := queueShortlistChecks(context.Background(), now, r, database, gate, func(ctx context.Context, accountID int64) bool {
+			return auth.HasOwnModel(ctx, database, accountID)
+		}); err != nil {
 			logger.Warn("shortlist checks not queued", "err", err)
 		}
 	}
@@ -264,7 +266,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), func(ctx context.Context, accountID int64) bool {
+			return auth.HasOwnModel(ctx, database, accountID)
+		})
 	})
 
 	srv := &http.Server{
@@ -483,12 +487,12 @@ func due(now time.Time, r *runner.Runner, kind string, period time.Duration, nev
 	return !ok && never || ok && now.After(last.Created.Add(period))
 }
 
-func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource) error {
+func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, allow func(context.Context, int64) bool) error {
 	last, ok := r.Last("recompute_fit")
 	if !ok || len(r.Active("recompute_fit", analysis.Kind, analysis.ReadKind)) > 0 || now.Before(last.Updated.Add(2*time.Minute)) || gate.Ready(models.NamedTask("shortlist_check").Work) != nil {
 		return nil
 	}
-	return inbox.QueueDueChecks(ctx, database, func(kind, subject string) (int64, error) {
+	return inbox.QueueDueChecks(ctx, database, allow, func(kind, subject string) (int64, error) {
 		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
 	})
 }

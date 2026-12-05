@@ -559,7 +559,7 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 
 	tick := func(after time.Duration) {
 		t.Helper()
-		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src); err != nil {
+		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -206,13 +206,13 @@ func newRouteServerWithReading(t *testing.T, d *db.DB, r *runner.Runner, readers
 func newRouteServerOn(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource) string {
 	t.Helper()
 	accounts := addHarnessAccount(t, d)
-	base := newRouteServerWithAccounts(t, d, r, readers, rd, source, accounts)
+	base := newRouteServerWithAccounts(t, d, r, readers, rd, source, accounts, nil)
 	u, _ := url.Parse(base)
 	signInHarness(t, u.Host, accounts)
 	return base
 }
 
-func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store) string {
+func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store, ownModel func(context.Context, int64) bool) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -227,7 +227,7 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		BinaryUploadPaths: []string{"/api/documents"},
 		Session:           hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, nil, accounts, "", nil, features.New(d, nil))
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, nil, accounts, "", nil, features.New(d, nil), ownModel)
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

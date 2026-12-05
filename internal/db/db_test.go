@@ -201,7 +201,9 @@ func TestEmbeddedMigrationsRunOnAnEmptyFolder(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no embedded migrations: %v", err)
 	}
-	if want := len(files); d.Version != want {
+	var want int
+	fmt.Sscanf(files[len(files)-1], "%d", &want)
+	if d.Version != want {
 		t.Errorf("user_version: got %d, want %d", d.Version, want)
 	}
 

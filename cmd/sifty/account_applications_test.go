@@ -164,8 +164,8 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 			path = strings.TrimSuffix(path, "?"+query)
 		}
 		text, status := callAs(t, base, grace, method, path, body)
-		if strings.Contains(text, "ada-marker") || (status != 404 && status != 409 && status/100 != 2) {
-			t.Errorf("%s by the second account = %d %s, want 404 or its own rows, and none of the first account's data", route.Pattern, status, text)
+		if strings.Contains(text, "ada-marker") || (status != 403 && status != 404 && status != 409 && status/100 != 2) {
+			t.Errorf("%s by the second account = %d %s, want 403 (no key), 404 or its own rows, and none of the first account's data", route.Pattern, status, text)
 		}
 	}
 	if swept < 25 {

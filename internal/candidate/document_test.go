@@ -43,7 +43,7 @@ func newDocServerWithReaders(t *testing.T, d *db.DB, filesDir string, readers ca
 		BinaryUploadPaths: []string{"/api/me/photo", "/api/documents"},
 		Session:           func(*http.Request) (server.Who, error) { return server.Who{Account: 1, Admin: true}, nil },
 	}, func(mux *http.ServeMux) {
-		candidate.RegisterRoutes(mux, d, filesDir, readers, logger, nil, nil, func(string) bool { return false })
+		candidate.RegisterRoutes(mux, d, filesDir, readers, logger, nil, nil, func(string) bool { return false }, nil)
 	})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)

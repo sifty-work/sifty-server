@@ -72,7 +72,7 @@ func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 			inbox.RegisterRoutes(mux, d, testNowFn, logger,
 				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil)
 			if o.withCandidate {
-				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false })
+				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false }, nil)
 			}
 		})
 	ts := httptest.NewServer(h)

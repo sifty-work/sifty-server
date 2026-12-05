@@ -240,7 +240,7 @@ func onVacancy[Req, Resp any](cat Catalogue, do func(*http.Request, int64, Req) 
 	}
 }
 
-func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, now func() time.Time) {
+func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, now func() time.Time, hasOwnModel func(context.Context, int64) bool) {
 	server.Handle(mux, "GET /api/vacancies/{id}/application", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
 		account := server.Account(r.Context())
 		stale, err := formread.Stale(r.Context(), database, account, vacancy, now())
@@ -300,6 +300,9 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		return storeQuestions(r.Context(), database, profiles, cat, enqueue, now, vacancy, body)
 	}))
 	server.Handle(mux, "POST /api/vacancies/{id}/application/retry", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
+		if hasOwnModel != nil && !hasOwnModel(r.Context(), server.Account(r.Context())) {
+			return formread.ApplicationView{}, apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
+		}
 		if err := queueRetry(r.Context(), database, enqueue, vacancy); err != nil {
 			return formread.ApplicationView{}, err
 		}

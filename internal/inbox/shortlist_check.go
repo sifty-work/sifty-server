@@ -159,7 +159,7 @@ func retryCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject
 	return err
 }
 
-func QueueDueChecks(ctx context.Context, database *db.DB, enqueue func(kind, subject string) (int64, error)) error {
+func QueueDueChecks(ctx context.Context, database *db.DB, allow func(context.Context, int64) bool, enqueue func(kind, subject string) (int64, error)) error {
 	rows, err := database.QueryContext(ctx, `SELECT profile, vacancy FROM decision WHERE stage=?`, StageShortlist)
 	if err != nil {
 		return err
@@ -167,10 +167,17 @@ func QueueDueChecks(ctx context.Context, database *db.DB, enqueue func(kind, sub
 	defer rows.Close()
 	for rows.Next() {
 		var p, v int64
-		if err = rows.Scan(&p, &v); err == nil {
-			_, err = loadCheck(ctx, database, enqueue, p, v, string(StageShortlist), false)
+		if err = rows.Scan(&p, &v); err != nil {
+			return err
 		}
-		if err != nil {
+		if allow != nil {
+			var account int64
+			database.QueryRowContext(ctx, `SELECT account FROM profile WHERE id=?`, p).Scan(&account)
+			if !allow(ctx, account) {
+				continue
+			}
+		}
+		if _, err = loadCheck(ctx, database, enqueue, p, v, string(StageShortlist), false); err != nil {
 			return err
 		}
 	}

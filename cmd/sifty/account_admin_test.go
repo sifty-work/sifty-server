@@ -18,7 +18,9 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -318,7 +320,7 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 }
 
 func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
-	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(d *db.DB, store *config.Store) modelSource {
+	f := newFormFixOnWithCheck(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(d *db.DB, store *config.Store) modelSource {
 		return models.NewGate(d, store, false, nil, nil)
 	}, filepath.Join(t.TempDir(), "sifty.yaml"))
 	f.site.answer(200, ashbyForm)
@@ -339,35 +341,30 @@ func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
 	const refusal = "Add your key in the Sifty extension (Settings › Models)."
 
 	read := insertFullVacancy(t, f.d, "https://jobs.ashbyhq.com/stackworks/6f5e4d3c-2b1a-4098-8765-4321fedcba98", "Platform Engineer", "Stackworks")
-	if text, status := callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", read), nil); status != 200 {
-		t.Fatalf("reading the form of %d = %d %s, want 200", read, status, text)
-	}
-	var state, failure string
-	waitFor(t, 10*time.Second, func() bool {
-		f.d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, formread.JobSubject(id, read)).Scan(&state, &failure)
-		return state != "" && state != "queued" && state != "running"
-	})
-	if !strings.Contains(failure, refusal) {
-		t.Errorf("personal work job ended %q %q, want the refusal", state, failure)
+	if body, status := callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", read), nil); status != 403 || !strings.Contains(body, refusal) {
+		t.Errorf("prepare (retry) = %d %s, want 403 with the refusal", status, body)
 	}
 
-	ts := time.Now().UTC().Format(time.RFC3339)
 	docRes, _ := f.d.Exec(`INSERT INTO document (account, name, kind, state, state_reason, text, created_at) VALUES (?, 'cv.txt', 'txt', 'ready', '', 'Go engineer', 'then')`, id)
 	docID, _ := docRes.LastInsertId()
-	for _, row := range []struct{ kind, subject string }{
-		{"shortlist_check", fmt.Sprintf("%d/%d", profile, f.vacancy)},
-		{"analyze_document", strconv.FormatInt(docID, 10)},
-		{"classify_facts", strconv.FormatInt(id, 10)},
-	} {
-		f.d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated) VALUES (?,?,0,'queued',0,?,'{}','',NULL,?,?)`, row.kind, row.subject, ts, ts, ts)
-		var kstate, kerr string
-		waitFor(t, 10*time.Second, func() bool {
-			f.d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, row.kind, row.subject).Scan(&kstate, &kerr)
-			return kstate != "" && kstate != "queued" && kstate != "running"
-		})
-		if !strings.Contains(kerr, refusal) {
-			t.Errorf("%s job ended %q %q, want the refusal", row.kind, kstate, kerr)
-		}
+
+	if body, status := callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/documents/%d/analyze", docID), nil); status != 403 || !strings.Contains(body, refusal) {
+		t.Errorf("analyze_document = %d %s, want 403 with the refusal", status, body)
+	}
+	if body, status := callAs(t, f.base, grace, "POST", "/api/facts/classify", nil); status != 403 || !strings.Contains(body, refusal) {
+		t.Errorf("classify_facts = %d %s, want 403 with the refusal", status, body)
+	}
+	if err := inbox.QueueDueChecks(context.Background(), f.d, func(ctx context.Context, accountID int64) bool {
+		return auth.HasOwnModel(ctx, f.d, accountID)
+	}, func(kind, subject string) (int64, error) {
+		return f.r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
+	}); err != nil {
+		t.Fatalf("QueueDueChecks: %v", err)
+	}
+	var shortlistCount int
+	f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='shortlist_check'`).Scan(&shortlistCount)
+	if shortlistCount != 0 {
+		t.Errorf("shortlist_check queued %d jobs without an own model route, want 0", shortlistCount)
 	}
 
 	formRes, formErr := f.d.Exec(`INSERT OR REPLACE INTO application_form (account, vacancy, url, system, state, reason, read_at, employer_text) VALUES (?, ?, 'https://jobs.ashbyhq.com/stackworks/apply', 'ashby', 'read', '', 'then', '')`, id, read)

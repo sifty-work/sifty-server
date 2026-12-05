@@ -45,6 +45,10 @@ func GetChoice(ctx context.Context, database *db.DB, accountID int64) (Choice, e
 	return c, rows.Err()
 }
 
+func HasOwnModel(_ context.Context, _ *db.DB, _ int64) bool {
+	return false
+}
+
 func SetChoice(ctx context.Context, database *db.DB, accountID int64, c Choice) error {
 	paidBulk := "0"
 	if c.AllowPaidBulk {

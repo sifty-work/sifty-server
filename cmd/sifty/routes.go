@@ -79,6 +79,7 @@ func registerAllRoutes(
 	site string,
 	sender mail.Sender,
 	flags *features.Flags,
+	ownModel func(context.Context, int64) bool,
 ) {
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
@@ -145,13 +146,16 @@ func registerAllRoutes(
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page)
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source: source, kind: kind, class: class, vacancy: vacancy}
-	}, answerData{database}, vacancyCatalogue{database}, now)
-	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
+	}, answerData{database}, vacancyCatalogue{database}, now, ownModel)
+	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel, ownModel)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
 		return fit.FactSources(r.Context(), database, server.Account(r.Context()))
 	})
 	server.Handle(mux, "POST /api/facts/classify", logger, func(r *http.Request, _ struct{}) (classifyFactsResp, error) {
 		account := server.Account(r.Context())
+		if ownModel != nil && !ownModel(r.Context(), account) {
+			return classifyFactsResp{}, apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
+		}
 		waiting, err := candidate.HasUnclassified(r.Context(), database, account)
 		if err != nil || !waiting || (modelReady != nil && modelReady(jobKinds["classify_facts"].work) != nil) {
 			return classifyFactsResp{}, err
