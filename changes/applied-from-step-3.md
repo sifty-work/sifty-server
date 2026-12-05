@@ -1,0 +1,1 @@
+- Step 3 of the Application page now shows "I've applied" in Shortlist whenever the posting is not closed, as a secondary link when Submit application is also shown; "Move to Applied" is removed.
