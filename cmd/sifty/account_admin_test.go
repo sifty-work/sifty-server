@@ -370,6 +370,18 @@ func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		}
 	}
 
+	formRes, formErr := f.d.Exec(`INSERT OR REPLACE INTO application_form (account, vacancy, url, system, state, reason, read_at, employer_text) VALUES (?, ?, 'https://jobs.ashbyhq.com/stackworks/apply', 'ashby', 'read', '', 'then', '')`, id, read)
+	if formErr != nil {
+		t.Fatalf("seed application_form: %v", formErr)
+	}
+	formID, _ := formRes.LastInsertId()
+	if _, fieldErr := f.d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, options, answer, source, note, asks, sources, ready, revision, removed, changed) VALUES (?, 'story', 1, 'Tell us about yourself', 'long_text', 0, '[]', '[]', 'user', '', '[]', '[]', 0, 0, 0, 0)`, formID); fieldErr != nil {
+		t.Fatalf("seed application_field: %v", fieldErr)
+	}
+	if body, status := callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/vacancies/%d/application/fields/story/revise", read), map[string]any{"message": "Please make it shorter.", "asked": "", "askedAbout": "", "values": []string{}, "revision": 0}); status != 403 || !strings.Contains(body, refusal) {
+		t.Errorf("revise = %d %s, want 403 with the refusal", status, body)
+	}
+
 	if _, status := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
 		"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o", "allowPaidBulk": false, "dailyLimit": 0,
 	}); status != 200 {

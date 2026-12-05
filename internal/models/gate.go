@@ -208,25 +208,6 @@ func (g *Gate) admit(ctx context.Context, background bool) error {
 	return nil
 }
 
-func (g *Gate) admitAccount(ctx context.Context, accountID int64) error {
-	limit, err := accountDailyLimit(ctx, g.db, accountID)
-	if err != nil {
-		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
-	}
-	if limit <= 0 {
-		return nil
-	}
-	n, err := countTodayAccountCalls(ctx, g.db, accountID)
-	if err != nil {
-		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
-	}
-	if n >= limit {
-		next := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
-		return WaitError{RetryAfter: next}
-	}
-	return nil
-}
-
 func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) error {
 	name := g.store.Get().WebSearch
 	if g.offline || name == config.NoSearch {
@@ -493,30 +474,6 @@ func (g *Gate) journal(ctx context.Context, kind, provider, model string, backgr
 	if err != nil {
 		g.logger.Error("model call not recorded", "kind", kind, "provider", provider, "err", err)
 	}
-}
-
-func accountDailyLimit(ctx context.Context, database *db.DB, accountID int64) (int, error) {
-	if database == nil {
-		return 0, nil
-	}
-	var v string
-	err := database.QueryRowContext(ctx,
-		`SELECT value FROM account_setting WHERE account = ? AND key = 'model_daily_limit'`,
-		accountID).Scan(&v)
-	if err == sql.ErrNoRows {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, c := range v {
-		if c < '0' || c > '9' {
-			break
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n, nil
 }
 
 func countTodayAccountCalls(ctx context.Context, database *db.DB, accountID int64) (int, error) {
