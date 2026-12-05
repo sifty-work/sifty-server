@@ -495,14 +495,7 @@ func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, 
 		return nil
 	}
 	return inbox.QueueDueChecks(ctx, database, allow, func(kind, subject string) (int64, error) {
-		profileID, _, _ := shortlistcheck.ParseSubject(subject)
-		var account int64
-		database.QueryRowContext(ctx, `SELECT account FROM profile WHERE id=?`, profileID).Scan(&account)
-		serialKey := ""
-		if account != 0 {
-			serialKey = "account:" + strconv.FormatInt(account, 10)
-		}
-		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject, SerialKey: serialKey})
+		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject, SerialKey: shortlistcheck.SubjectSerialKey(ctx, database, subject)})
 	})
 }
 

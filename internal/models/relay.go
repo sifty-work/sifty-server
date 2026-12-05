@@ -32,11 +32,11 @@ type relayModel struct {
 	provider      string
 	modelName     string
 	background    bool
-	allowPaidBulk bool
-	dailyLimit    int
 	vacancyID     sql.NullInt64
 	broker        RelayBroker
 	gate          *Gate
+	allowPaidBulk bool
+	dailyLimit    int
 }
 
 func NewRelayModel(accountID int64, kind, provider, modelName string, background, allowPaidBulk bool, dailyLimit int, vacancyID sql.NullInt64, broker RelayBroker, gate *Gate) Model {
@@ -55,20 +55,13 @@ func NewRelayModel(accountID int64, kind, provider, modelName string, background
 }
 
 func (m *relayModel) Complete(ctx context.Context, r Request) (Response, error) {
-	if m.background {
-		if !m.allowPaidBulk {
-			return Response{}, ErrBulkOnPaid
+	if m.gate != nil {
+		if err := m.gate.admitRelay(ctx, m.accountID, m.background, m.allowPaidBulk, m.dailyLimit); err != nil {
+			return Response{}, err
 		}
-		if m.dailyLimit > 0 && m.gate != nil {
-			n := m.gate.TodayAccountCalls(ctx, m.accountID)
-			if n >= m.dailyLimit {
-				until := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
-				return Response{}, WaitError{RetryAfter: until}
-			}
-		}
-		if !m.broker.HasPresence(m.accountID) {
-			return Response{}, WaitError{RetryAfter: time.Now().Add(5 * time.Second)}
-		}
+	}
+	if m.background && m.gate != nil && m.gate.AccountHeld(m.accountID) {
+		return Response{}, WaitError{RetryAfter: time.Now().Add(PresenceWindow)}
 	}
 
 	id, taken, answerCh, err := m.broker.Park(m.accountID, m.kind, m.provider, m.modelName, m.background, r)
@@ -77,10 +70,12 @@ func (m *relayModel) Complete(ctx context.Context, r Request) (Response, error) 
 	}
 
 	handOutWait := relayHandOutBackground
-	answerWait := relayAnswerBackground
 	if !m.background {
 		handOutWait = relayHandOutUser
-		answerWait = relayAnswerUser
+	}
+	totalDeadline := relayAnswerBackground
+	if !m.background {
+		totalDeadline = relayAnswerUser
 	}
 
 	start := time.Now()
@@ -96,6 +91,12 @@ func (m *relayModel) Complete(ctx context.Context, r Request) (Response, error) 
 	case <-ctx.Done():
 		m.broker.Cancel(id)
 		return Response{}, ctx.Err()
+	}
+
+	answerWait := totalDeadline - time.Since(start)
+	if answerWait <= 0 {
+		m.broker.Cancel(id)
+		return Response{}, ErrBrowserNoAnswer
 	}
 
 	var resp Response
@@ -127,6 +128,7 @@ func (m *relayModel) Complete(ctx context.Context, r Request) (Response, error) 
 		}
 		return resp, callErr
 	case <-time.After(answerWait):
+		m.broker.Cancel(id)
 		dur := int(time.Since(start).Milliseconds())
 		acct := sql.NullInt64{Int64: m.accountID, Valid: true}
 		if m.gate != nil {
@@ -135,6 +137,7 @@ func (m *relayModel) Complete(ctx context.Context, r Request) (Response, error) 
 		}
 		return Response{}, ErrBrowserNoAnswer
 	case <-ctx.Done():
+		m.broker.Cancel(id)
 		return Response{}, ctx.Err()
 	}
 }

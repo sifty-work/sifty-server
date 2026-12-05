@@ -909,3 +909,30 @@ test('the key is sent only to the provider\'s fixed address, never to a Sifty ad
     checkNoKeyOutsideProvider(w, row.label);
   }
 });
+
+test('open-options and model-call from a saved Sifty address start options tab and relay loop', async () => {
+  const siftyAddress = 'http://localhost:5173';
+  let relayPolled = false;
+  const w = startWorker(siftyAddress, {
+    fetch: async (url) => {
+      if (url.includes('/api/extension/model-calls')) {
+        relayPolled = true;
+        return { ok: true, status: 204, json: async () => ({}) };
+      }
+      return { ok: false, status: 503 };
+    },
+  });
+
+  const beforeOpen = w.calls.created.length;
+  const openResult = await w.send({ kind: 'open-options' }, siftyAddress);
+  assert.deepEqual(openResult, {});
+  assert.equal(w.calls.created.length, beforeOpen + 1, 'options tab created');
+  assert.ok(w.calls.created[beforeOpen].url.endsWith('options.html'), 'options.html opened');
+
+  await w.storage.set({ apiKey: 'test-key', keySavedAt: new Date().toISOString() });
+  const modelResult = await w.send({ kind: 'model-call' }, siftyAddress);
+  assert.deepEqual(modelResult, {});
+  await w.settle();
+  await w.settle();
+  assert.ok(relayPolled, 'relay loop polls model-calls after model-call message');
+});

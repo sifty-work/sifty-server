@@ -179,8 +179,8 @@ func registerAllRoutes(
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
 	server.Handle(mux, "GET /api/account/models", logger, accountModelsGetHandler(database, gate, broker))
 	server.Handle(mux, "PATCH /api/account/models", logger, accountModelsPatchHandler(database))
-	if broker != nil {
-		registerRelayRoutes(mux, logger, broker)
+	if broker != nil && gate != nil {
+		registerRelayRoutes(mux, logger, broker, gate)
 	}
 }
 
@@ -234,9 +234,9 @@ func accountModelsGetHandler(database *db.DB, gate *models.Gate, broker *relayBr
 			TodayCalls:    todayCalls,
 			Providers:     accountProviderOptions,
 		}
-		if broker != nil && c.Provider != "" {
-			resp.KeyState = broker.KeyState(accountID)
-			resp.KeySavedAt = broker.KeySavedAt(accountID)
+		if gate != nil && c.Provider != "" {
+			resp.KeyState = gate.AccountKeyState(accountID)
+			resp.KeySavedAt = gate.AccountKeySavedAt(accountID)
 		}
 		return resp, nil
 	}

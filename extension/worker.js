@@ -146,6 +146,13 @@ const external = async (msg, sender) => {
   if (!(await siftyAddresses()).includes(origin)) {
     return msg.kind === 'ping' && siftyOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
   }
+  if (msg.kind === 'open-options') {
+    return openOptions();
+  }
+  if (msg.kind === 'model-call') {
+    relayLoop(origin);
+    return {};
+  }
   if (msg.kind === 'ping') {
     return { version: chrome.runtime.getManifest().version, hosts: formHosts(), ...((await broken()) ? { broken: true } : {}) };
   }
@@ -307,8 +314,32 @@ const openOptions = async () => {
   return {};
 };
 
+const TEST_MODEL = { openai: 'gpt-4o-mini', anthropic: 'claude-haiku-5-5' };
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const kind = msg && msg.kind;
+  if (kind === 'check-key') {
+    chrome.storage.local.get({ apiKey: '' }).then(async (stored) => {
+      if (!stored.apiKey) { respond({ keyState: 'No key saved' }); return; }
+      const provider = msg.provider;
+      const model = TEST_MODEL[provider];
+      if (!model) { respond({ keyState: 'Unknown provider' }); return; }
+      const r = await relayProviderCall(stored.apiKey, provider, model, 'hi', null, null);
+      if (r.failClass === 'refused') {
+        const text = r.refusalText || '';
+        await chrome.storage.local.set({ lastRefusalText: text });
+        respond({ keyState: 'Refused', refusalText: text });
+      } else if (r.failClass === 'limit') {
+        respond({ keyState: 'Rate limited' });
+      } else if (r.failClass === 'failed') {
+        respond({ keyState: 'Error' });
+      } else {
+        await chrome.storage.local.set({ lastRefusalText: '' });
+        respond({ keyState: 'Working' });
+      }
+    });
+    return true;
+  }
   if (kind === 'open-options') { openOptions().then(respond); return true; }
   if (kind === 'model-call') {
     originOfTab(sender.tab).then((address) => { relayLoop(address); respond({}); });

@@ -14,16 +14,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
-const (
-	presenceWindow = time.Minute
-	limitHold      = 10 * time.Minute
-)
-
-type relayOutcome struct {
-	class string
-	at    time.Time
-}
-
 type pendingCall struct {
 	id         int64
 	accountID  int64
@@ -36,41 +26,34 @@ type pendingCall struct {
 	answerCh   chan models.RelayAnswer
 }
 
-type relayKeyState struct {
-	keySavedAt *time.Time
-	lastSeen   time.Time
-	outcome    *relayOutcome
-	limitUntil *time.Time
-}
-
 type relayBroker struct {
-	mu        sync.Mutex
-	byID      map[int64]*pendingCall
-	byAccount map[int64][]*pendingCall
-	notify    map[int64]chan struct{}
-	keyStates map[int64]*relayKeyState
-	nextID    atomic.Int64
-	now       func() time.Time
+	mu                sync.Mutex
+	byID              map[int64]*pendingCall
+	byAccount         map[int64][]*pendingCall
+	notify            map[int64]chan struct{}
+	presenceByAccount map[int64]time.Time
+	nextID            atomic.Int64
+	now               func() time.Time
 }
 
 func newRelayBroker(now func() time.Time) *relayBroker {
 	return &relayBroker{
-		byID:      make(map[int64]*pendingCall),
-		byAccount: make(map[int64][]*pendingCall),
-		notify:    make(map[int64]chan struct{}),
-		keyStates: make(map[int64]*relayKeyState),
-		now:       now,
+		byID:              make(map[int64]*pendingCall),
+		byAccount:         make(map[int64][]*pendingCall),
+		notify:            make(map[int64]chan struct{}),
+		presenceByAccount: make(map[int64]time.Time),
+		now:               now,
 	}
 }
 
 func (b *relayBroker) HasPresence(accountID int64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ks, ok := b.keyStates[accountID]
+	t, ok := b.presenceByAccount[accountID]
 	if !ok {
 		return false
 	}
-	return b.now().Sub(ks.lastSeen) < presenceWindow
+	return b.now().Sub(t) < models.PresenceWindow
 }
 
 func (b *relayBroker) Park(accountID int64, kind, provider, modelName string, background bool, r models.Request) (int64, <-chan struct{}, <-chan models.RelayAnswer, error) {
@@ -116,115 +99,21 @@ func (b *relayBroker) Cancel(id int64) {
 	b.mu.Unlock()
 }
 
-func (b *relayBroker) updatePresence(accountID int64, keySavedAt *time.Time) {
+func (b *relayBroker) updatePresence(accountID int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ks, ok := b.keyStates[accountID]
-	if !ok {
-		ks = &relayKeyState{}
-		b.keyStates[accountID] = ks
-	}
-	ks.lastSeen = b.now()
-	if keySavedAt != nil && (ks.keySavedAt == nil || keySavedAt.After(*ks.keySavedAt)) {
-		ks.keySavedAt = keySavedAt
-		if ks.outcome != nil && ks.outcome.class == "refused" && keySavedAt.After(ks.outcome.at) {
-			ks.outcome = nil
-		}
-	}
+	b.presenceByAccount[accountID] = b.now()
 }
 
-func (b *relayBroker) recordOutcome(accountID int64, class string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ks, ok := b.keyStates[accountID]
-	if !ok {
-		ks = &relayKeyState{}
-		b.keyStates[accountID] = ks
-	}
-	ks.outcome = &relayOutcome{class: class, at: b.now()}
-	if class == "limit" {
-		until := b.now().Add(limitHold)
-		ks.limitUntil = &until
-	} else {
-		ks.limitUntil = nil
-	}
-}
-
-func (b *relayBroker) isHeld(accountID int64) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ks, ok := b.keyStates[accountID]
-	if !ok {
-		return false
-	}
-	if ks.outcome != nil && ks.outcome.class == "refused" {
-		if ks.keySavedAt == nil || !ks.keySavedAt.After(ks.outcome.at) {
-			return true
-		}
-	}
-	if ks.limitUntil != nil && b.now().Before(*ks.limitUntil) {
-		return true
-	}
-	return false
-}
-
-func (b *relayBroker) KeyState(accountID int64) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ks, ok := b.keyStates[accountID]
-	if !ok {
-		return "No key"
-	}
-	if ks.keySavedAt == nil {
-		return "No key"
-	}
-	if b.now().Sub(ks.lastSeen) >= presenceWindow {
-		return "Not connected"
-	}
-	if ks.outcome == nil {
-		return "Working"
-	}
-	switch ks.outcome.class {
-	case "refused":
-		if ks.keySavedAt != nil && ks.keySavedAt.After(ks.outcome.at) {
-			return "Working"
-		}
-		return "Refused"
-	case "limit":
-		if ks.limitUntil != nil && b.now().Before(*ks.limitUntil) {
-			return "Waiting"
-		}
-		return "Working"
-	}
-	return "Working"
-}
-
-func (b *relayBroker) KeySavedAt(accountID int64) *time.Time {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ks, ok := b.keyStates[accountID]
-	if !ok {
-		return nil
-	}
-	return ks.keySavedAt
-}
-
-func (b *relayBroker) takePending(accountID int64) *pendingCall {
+func (b *relayBroker) takePending(accountID int64, nonBgOnly bool) *pendingCall {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	list := b.byAccount[accountID]
-	if len(list) == 0 {
-		return nil
+	if !nonBgOnly && len(list) > 0 {
+		pc := list[0]
+		b.byAccount[accountID] = list[1:]
+		return pc
 	}
-	pc := list[0]
-	b.byAccount[accountID] = list[1:]
-	return pc
-}
-
-func (b *relayBroker) takePendingNonBackground(accountID int64) *pendingCall {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	list := b.byAccount[accountID]
 	for i, pc := range list {
 		if !pc.background {
 			b.byAccount[accountID] = append(list[:i], list[i+1:]...)
@@ -284,7 +173,22 @@ type relayPostReq struct {
 	FailClass string `json:"failClass"`
 }
 
-func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayBroker) {
+type relayKeyInfoResp struct {
+	Provider   string     `json:"provider,omitempty"`
+	KeyState   string     `json:"keyState,omitempty"`
+	KeySavedAt *time.Time `json:"keySavedAt,omitempty"`
+}
+
+func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayBroker, gate *models.Gate) {
+	server.Handle(mux, "GET /api/extension/key-info", logger, func(r *http.Request, _ struct{}) (relayKeyInfoResp, error) {
+		accountID := server.Account(r.Context())
+		return relayKeyInfoResp{
+			Provider:   gate.AccountProvider(r.Context(), accountID),
+			KeyState:   gate.AccountKeyState(accountID),
+			KeySavedAt: gate.AccountKeySavedAt(accountID),
+		}, nil
+	})
+
 	server.HandleRaw(mux, "GET /api/extension/model-calls", relayCallResp{}, func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		accountID := server.Account(ctx)
@@ -306,10 +210,11 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayB
 		if t, err := time.Parse(time.RFC3339, keySavedAtStr); err == nil {
 			keySavedAtPtr = &t
 		}
-		broker.updatePresence(accountID, keySavedAtPtr)
+		broker.updatePresence(accountID)
+		gate.UpdateAccountPresence(accountID, keySavedAtPtr)
 
-		if broker.isHeld(accountID) {
-			if pc := broker.takePendingNonBackground(accountID); pc != nil {
+		if gate.AccountHeld(accountID) {
+			if pc := broker.takePending(accountID, true); pc != nil {
 				close(pc.takenCh)
 				writeRelayCallResp(w, pc)
 				return
@@ -321,7 +226,7 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayB
 		notify := broker.subscribeNotify(accountID)
 		defer broker.unsubscribeNotify(accountID)
 
-		if pc := broker.takePending(accountID); pc != nil {
+		if pc := broker.takePending(accountID, false); pc != nil {
 			close(pc.takenCh)
 			writeRelayCallResp(w, pc)
 			return
@@ -336,7 +241,7 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayB
 			return
 		}
 
-		if pc := broker.takePending(accountID); pc != nil {
+		if pc := broker.takePending(accountID, false); pc != nil {
 			close(pc.takenCh)
 			writeRelayCallResp(w, pc)
 			return
@@ -360,6 +265,12 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayB
 			return struct{}{}, apperr.NotFound{Message: "model call not found"}
 		}
 
+		switch req.FailClass {
+		case "", "refused", "limit", "failed":
+		default:
+			return struct{}{}, apperr.Invalid{Message: "unknown failClass"}
+		}
+
 		ans := models.RelayAnswer{
 			Text:      req.Text,
 			InTokens:  req.InTokens,
@@ -368,9 +279,9 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayB
 		}
 
 		if req.FailClass != "" {
-			broker.recordOutcome(accountID, req.FailClass)
+			gate.UpdateAccountOutcome(accountID, req.FailClass)
 		} else {
-			broker.recordOutcome(accountID, "ok")
+			gate.UpdateAccountOutcome(accountID, "ok")
 		}
 
 		if !broker.deliver(id, accountID, ans) {

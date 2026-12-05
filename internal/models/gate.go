@@ -31,6 +31,9 @@ type Gate struct {
 
 	broker    RelayBroker
 	getChoice func(ctx context.Context, accountID int64, kind string) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)
+
+	accountsMu sync.Mutex
+	accounts   map[int64]*accountEntry
 }
 
 const userQuiet = 2 * time.Minute
@@ -67,7 +70,7 @@ func NewGate(database *db.DB, store *config.Store, offline bool, secrets *Secret
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Gate{db: database, store: store, offline: offline, secrets: secrets, logger: logger, now: time.Now, entries: map[string]*providerEntry{}}
+	return &Gate{db: database, store: store, offline: offline, secrets: secrets, logger: logger, now: time.Now, entries: map[string]*providerEntry{}, accounts: map[int64]*accountEntry{}}
 }
 
 func (g *Gate) Ready(work string) error {
@@ -477,7 +480,7 @@ func countTodayCalls(ctx context.Context, database *db.DB) (int, error) {
 	}
 	today := time.Now().UTC().Format("2006-01-02")
 	var n int
-	err := database.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE background = 1 AND created_at >= ?`, today+"T00:00:00Z").Scan(&n)
+	err := database.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE background = 1 AND account IS NULL AND created_at >= ?`, today+"T00:00:00Z").Scan(&n)
 	return n, err
 }
 
@@ -512,4 +515,124 @@ func countTodayAccountCalls(ctx context.Context, database *db.DB, accountID int6
 func (g *Gate) TodayAccountCalls(ctx context.Context, accountID int64) int {
 	n, _ := countTodayAccountCalls(ctx, g.db, accountID)
 	return n
+}
+
+const PresenceWindow = time.Minute
+
+const accountLimitHold = 10 * time.Minute
+
+type accountEntry struct {
+	mu         sync.Mutex
+	lastSeen   time.Time
+	keySavedAt *time.Time
+	refused    bool
+	refusedAt  time.Time
+	limitUntil *time.Time
+}
+
+func (g *Gate) accountFor(id int64) *accountEntry {
+	g.accountsMu.Lock()
+	defer g.accountsMu.Unlock()
+	e, ok := g.accounts[id]
+	if !ok {
+		e = &accountEntry{}
+		g.accounts[id] = e
+	}
+	return e
+}
+
+func (g *Gate) UpdateAccountPresence(id int64, keySavedAt *time.Time) {
+	e := g.accountFor(id)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.lastSeen = g.now()
+	if keySavedAt != nil && (e.keySavedAt == nil || keySavedAt.After(*e.keySavedAt)) {
+		e.keySavedAt = keySavedAt
+		if e.refused && keySavedAt.After(e.refusedAt) {
+			e.refused = false
+		}
+	}
+}
+
+func (g *Gate) UpdateAccountOutcome(id int64, class string) {
+	e := g.accountFor(id)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	switch class {
+	case "refused":
+		e.refused = true
+		e.refusedAt = g.now()
+	case "limit":
+		t := g.now().Add(accountLimitHold)
+		e.limitUntil = &t
+	default:
+		e.limitUntil = nil
+	}
+}
+
+func (g *Gate) AccountHeld(id int64) bool {
+	e := g.accountFor(id)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.refused && (e.keySavedAt == nil || !e.keySavedAt.After(e.refusedAt)) {
+		return true
+	}
+	return e.limitUntil != nil && g.now().Before(*e.limitUntil)
+}
+
+func (g *Gate) AccountKeyState(id int64) string {
+	e := g.accountFor(id)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.keySavedAt == nil {
+		return "No key"
+	}
+	if g.now().Sub(e.lastSeen) >= PresenceWindow {
+		return "Not connected"
+	}
+	if e.refused && !e.keySavedAt.After(e.refusedAt) {
+		return "Refused"
+	}
+	if e.limitUntil != nil && g.now().Before(*e.limitUntil) {
+		return "Waiting"
+	}
+	return "Working"
+}
+
+func (g *Gate) AccountKeySavedAt(id int64) *time.Time {
+	e := g.accountFor(id)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.keySavedAt
+}
+
+func (g *Gate) AccountProvider(ctx context.Context, accountID int64) string {
+	if g.getChoice == nil {
+		return ""
+	}
+	provider, _, _, _, _ := g.getChoice(ctx, accountID, "")
+	return provider
+}
+
+func (g *Gate) admitRelay(ctx context.Context, accountID int64, background, allowPaidBulk bool, dailyLimit int) error {
+	if !background {
+		return nil
+	}
+	if !allowPaidBulk {
+		return ErrBulkOnPaid
+	}
+	if dailyLimit > 0 {
+		n, err := countTodayAccountCalls(ctx, g.db, accountID)
+		if err != nil {
+			return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+		}
+		if n >= dailyLimit {
+			until := g.now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+			return WaitError{RetryAfter: until}
+		}
+	}
+	if !g.broker.HasPresence(accountID) {
+		return WaitError{RetryAfter: g.now().Add(5 * time.Second)}
+	}
+	return nil
 }
