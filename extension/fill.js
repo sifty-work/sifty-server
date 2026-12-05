@@ -112,6 +112,7 @@ var SiftyFill = (() => {
   };
 
   const apply = async (e, h) => {
+    if (h && h.kind === 'custom') return false;
     let done = false;
     let missing = e.value;
     try {

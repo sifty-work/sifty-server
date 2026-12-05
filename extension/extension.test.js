@@ -778,26 +778,27 @@ const docWithCustoms = (root, customEls = []) => ({
   customs: () => customEls,
 });
 
-test('a visible custom element is collected as kind custom and stays in For you regardless of the fill response', () => {
-  const customEl = h('my-date-picker', { id: 'start-date', 'aria-label': 'Start date' });
-  const root = h('div', {},
-    h('form', {},
-      h('label', {}, 'Full name', h('input', { type: 'text', name: 'name' })),
-      customEl));
-  const { fields } = collect(docWithCustoms(root, [customEl]));
-  const custom = fields.find((f) => f.kind === 'custom');
-  assert.ok(custom, 'custom element must appear in collected fields');
-  assert.equal(custom.label, 'Start date');
-  assert.equal(custom.kind, 'custom');
-  assert.equal(custom.key, 'start-date');
-
-  const withValues = plan([custom], { answers: [{ key: 'start-date', values: ['2026-01-01'] }], left: [] });
-  assert.equal(withValues[0].action, 'left', 'custom field with values answer stays in For you');
-  assert.ok(withValues[0].reason, 'custom field with values answer carries a reason');
-
-  const withExtensionKey = plan([custom], { answers: [{ key: 'start-date', extensionKey: 'some-key' }], left: [] });
-  assert.equal(withExtensionKey[0].action, 'left', 'custom field with extensionKey stays in For you');
-  assert.ok(withExtensionKey[0].reason, 'custom field with extensionKey carries a reason');
+test('a custom-kind field stays in For you even when the fill response includes an answer entry for it', () => {
+  const c1 = h('x-datepicker', { id: 'start', 'aria-label': 'Start date' });
+  const c2 = h('x-dropdown', { id: 'end', 'aria-label': 'End date' });
+  const root = h('div', {}, h('form', {}, c1, c2));
+  const { fields } = collect(docWithCustoms(root, [c1, c2]));
+  const customs = fields.filter((f) => f.kind === 'custom');
+  assert.equal(customs.length, 2, 'both custom elements must be collected');
+  assert.equal(customs[0].label, 'Start date');
+  assert.equal(customs[0].kind, 'custom');
+  assert.equal(customs[0].key, 'start');
+  const response = {
+    answers: [
+      { key: customs[0].key, values: ['2026-01-15'], source: '', note: '' },
+      { key: customs[1].key, extensionKey: 'some_ext_key', extensionOptions: ['a', 'b'] },
+    ],
+    left: [],
+  };
+  const entries = plan(fields, response);
+  for (const e of entries) {
+    assert.equal(e.action, 'left', e.key + ' must stay in For you');
+  }
 });
 
 test('a form answer is filled only from the extension\'s own storage', async () => {

@@ -40,6 +40,7 @@ var SiftyPlan = (() => {
     if (isConsent(f)) return { ...base, action: 'consent', reason: 'Your consent' };
     if (f.control === 'custom') return { ...base, action: 'left', reason: (a && a.note) || 'Fill this on the form; Sifty cannot read this control.' };
     if (hasValue(f)) return { ...base, action: 'kept', reason: 'left as the page filled it' };
+    if (f.control === 'custom') return { ...base, action: 'left', reason: (a && a.note) || '' };
     if (a && a.extensionKey) return { ...base, action: 'extension', extensionKey: a.extensionKey, extensionOptions: a.extensionOptions || [], note: a.note || '', source: a.source || '' };
     if (!a) return leftReason === undefined ? { ...base, action: 'pending' } : { ...base, action: 'left', reason: leftReason };
     const got = { ...base, source: a.source || '', note: a.note || '' };
