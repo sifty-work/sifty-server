@@ -109,6 +109,7 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, cat
 	if err != nil {
 		return formread.ApplicationView{}, err
 	}
+	answer.ClassifyPasted(fields)
 	pages, err := locate.Addresses(ctx, database, vacancy)
 	if err != nil {
 		return formread.ApplicationView{}, err
