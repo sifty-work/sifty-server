@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -62,12 +64,17 @@ type serverOpts struct {
 	rules         func() fit.Rules
 	changed       func()
 	withCandidate bool
+	account       int64
 }
 
 func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (server.Who, error) { return server.Who{Account: 1, Admin: true}, nil }},
+	account := o.account
+	if account == 0 {
+		account = 1
+	}
+	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (server.Who, error) { return server.Who{Account: account, Admin: true}, nil }},
 		func(mux *http.ServeMux) {
 			inbox.RegisterRoutes(mux, d, testNowFn, logger,
 				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil)
@@ -445,6 +452,35 @@ func TestExclusions_CRUD(t *testing.T) {
 	if excls, _ := body["exclusions"].([]any); len(excls) != 0 {
 		t.Fatalf("after delete: want 0, got %d", len(excls))
 	}
+
+	if _, err := d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (2, 'grace', 'x', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("add account: %v", err)
+	}
+	other := newServer(t, d, serverOpts{account: 2})
+	entries := func(ts *httptest.Server) []string {
+		t.Helper()
+		var out []string
+		for _, e := range getExclusions(apiGet(t, ts, "/api/exclusions")) {
+			m := e.(map[string]any)
+			out = append(out, fmt.Sprintf("%s|%s|%s", m["kind"], m["value"], m["scope"]))
+		}
+		return out
+	}
+	apiJSON(t, ts, http.MethodPost, "/api/exclusions", map[string]any{"kind": "company", "value": "Northwind Traders"})
+	apiJSON(t, ts, http.MethodPost, "/api/exclusions", map[string]any{"kind": "word", "value": "kotlin"})
+	apiJSON(t, other, http.MethodPost, "/api/exclusions", map[string]any{"kind": "company", "value": "Contoso Works"})
+	apiJSON(t, other, http.MethodPost, "/api/exclusions", map[string]any{"kind": "word", "value": "perl"})
+	if got, want := entries(ts), []string{"word|kotlin|All profiles", "company|Northwind Traders|All profiles"}; !slices.Equal(got, want) {
+		t.Errorf("first account's entries %v, want %v", got, want)
+	}
+	if got, want := entries(other), []string{"word|perl|All profiles", "company|Contoso Works|All profiles"}; !slices.Equal(got, want) {
+		t.Errorf("second account's entries %v, want %v", got, want)
+	}
+}
+
+func getExclusions(body map[string]any) []any {
+	rows, _ := body["exclusions"].([]any)
+	return rows
 }
 
 func TestExclusions_Validation(t *testing.T) {
@@ -457,6 +493,24 @@ func TestExclusions_Validation(t *testing.T) {
 	}
 	if excls, _ := body["exclusions"].([]any); len(excls) != 1 {
 		t.Fatalf("duplicate: want 1, got %d", len(excls))
+	}
+
+	before := getExclusions(body)
+	body, status = apiJSON(t, ts, http.MethodPost, "/api/exclusions", map[string]any{"kind": "company", "value": "Northwind Traders", "profile": 1})
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("company for one profile: status %d, want %d", status, http.StatusUnprocessableEntity)
+	}
+	if got, want := body["error"], "A blacklisted company applies to all profiles."; got != want {
+		t.Errorf("company for one profile: refusal %q, want %q", got, want)
+	}
+	for _, path := range []string{"/api/exclusions", "/api/exclusions?profile=1"} {
+		after := getExclusions(apiGet(t, ts, path))
+		if path == "/api/exclusions" && !reflect.DeepEqual(after, before) {
+			t.Errorf("list after the refusal %v, want %v", after, before)
+		}
+		if path != "/api/exclusions" && len(after) != 0 {
+			t.Errorf("profile list after the refusal has %d entries, want 0", len(after))
+		}
 	}
 }
 

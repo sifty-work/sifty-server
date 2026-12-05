@@ -1,0 +1,1 @@
+- The list that hides vacancies is called Blacklist.
