@@ -285,6 +285,9 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		default:
 			return DecisionResp{}, apperr.Invalid{Message: "outcome must be one of: accepted, adjusted, own"}
 		}
+		if req.Outcome != "" && req.Reasons == nil {
+			return DecisionResp{}, apperr.Invalid{Message: "outcome requires reasons"}
+		}
 		reasons := make([]string, len(req.Reasons))
 		for i, r := range req.Reasons {
 			reasons[i] = string(r)

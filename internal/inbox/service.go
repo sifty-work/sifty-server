@@ -882,7 +882,7 @@ func shortlistDismissReasons() []ReasonChoice {
 			}
 		}
 	}
-	return out
+	return append(out, ReasonChoice{Label: "Already applied", To: StageApplied})
 }
 
 const notSelectable = "This role is no longer on the site, so it cannot be selected."
