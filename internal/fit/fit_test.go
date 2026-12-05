@@ -817,8 +817,8 @@ func TestMostlyUnfamiliarRequiredLinesCapFit(t *testing.T) {
 
 func TestRemoteWithWorldwidePhraseMatchesRestrictionAndSkipsLocationPenalty(t *testing.T) {
 	fr := candidate.Location{Country: "FR"}
-	usAuth := candidate.WorkAuthorization{Country: "US", Status: "eligible"}
-	p := goals(candidate.GoalsView{Locations: preferredPlaces(fr)}, usAuth)
+	frAuth := candidate.WorkAuthorization{Country: "FR", Status: "eligible"}
+	p := goals(candidate.GoalsView{Locations: preferredPlaces(fr)}, frAuth)
 	withPhrase := vacancy{Location: "United States · Remote", Text: "<p>work from anywhere</p>"}
 	withoutPhrase := vacancy{Location: "United States · Remote"}
 	t.Run("worldwide phrase: location is unrestricted remote", func(t *testing.T) {
@@ -828,7 +828,7 @@ func TestRemoteWithWorldwidePhraseMatchesRestrictionAndSkipsLocationPenalty(t *t
 	})
 	t.Run("worldwide phrase: remote restriction matches", func(t *testing.T) {
 		if got := criterion(t, score(p, withPhrase), "remote_restriction"); got != 1 {
-			t.Errorf("remote_restriction = %v, want 1 (worldwide remote matches)", got)
+			t.Errorf("remote_restriction = %v, want 1 (worldwide remote, work-authorization cap does not apply)", got)
 		}
 	})
 	t.Run("no worldwide phrase: location runs the country normally", func(t *testing.T) {
@@ -840,8 +840,8 @@ func TestRemoteWithWorldwidePhraseMatchesRestrictionAndSkipsLocationPenalty(t *t
 
 func TestCountryBoundRemoteRunsLocationAndRestriction(t *testing.T) {
 	fr := candidate.Location{Country: "FR"}
-	usAuth := candidate.WorkAuthorization{Country: "US", Status: "eligible"}
-	p := goals(candidate.GoalsView{Locations: preferredPlaces(fr)}, usAuth)
+	frAuth := candidate.WorkAuthorization{Country: "FR", Status: "eligible"}
+	p := goals(candidate.GoalsView{Locations: preferredPlaces(fr)}, frAuth)
 	v := vacancy{
 		Location: "United States · Remote",
 		Text:     "<p>work from anywhere</p><p>Authorized to work in United States required.</p>",
@@ -851,9 +851,9 @@ func TestCountryBoundRemoteRunsLocationAndRestriction(t *testing.T) {
 			t.Errorf("location = 1, want not 1 (restriction phrase, country-bound; US not in FR preferred)")
 		}
 	})
-	t.Run("restriction phrase keeps the country: remote restriction runs", func(t *testing.T) {
-		if got := criterion(t, score(p, v), "remote_restriction"); got != 1 {
-			t.Errorf("remote_restriction = %v, want 1 (US eligible)", got)
+	t.Run("restriction phrase keeps the country: remote restriction runs against authorization", func(t *testing.T) {
+		if got := criterion(t, score(p, v), "remote_restriction"); got == 1 {
+			t.Errorf("remote_restriction = 1, want not 1 (US-bound, FR auth does not cover US)")
 		}
 	})
 }

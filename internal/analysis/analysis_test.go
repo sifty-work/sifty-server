@@ -350,6 +350,8 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a title place does not replace a country the site states", "Engineer (Chicago)", "Germany", `<p>Join us.</p>`, "Germany"},
 		{"a two-letter word in the title is no place", "Sales Engineer, Data (AI)", "", `<p>Join us.</p>`, ""},
 		{"a data notice to applicants beside a place gives no place", "", "", `<p>You must be based in Portugal. Your personal data will be stored by a provider located in the United States.</p>`, "Portugal"},
+		{"a worldwide phrase in a non-remote vacancy does not override the site country", "", "United States", `<p>This role is on-site in our office. We are hiring globally.</p>`, "United States"},
+		{"a worldwide phrase after a party word on a remote vacancy does not fire", "", "United States · Remote", `<p>Our clients are hiring globally.</p>`, "United States"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
