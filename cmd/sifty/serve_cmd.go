@@ -578,9 +578,17 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Resume: true,
 		Serial: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
+			profileID, _, err := shortlistcheck.ParseSubject(j.Subject)
+			if err != nil {
+				return runner.Permanent(fmt.Errorf("shortlist_check: bad subject %q: %w", j.Subject, err))
+			}
+			account, err := candidate.ProfileAccount(runCtx, database, profileID)
+			if err != nil {
+				return fmt.Errorf("shortlist_check: get account: %w", err)
+			}
 			return runShortlistCheck(runCtx, j, database,
 				func(vid int64) models.Model {
-					return gate.For(models.NamedTask("shortlist_check").Work, "background", vid)
+					return gate.ForAccount(models.NamedTask("shortlist_check").Work, "background", account, vid)
 				}, now)
 		},
 	})
@@ -599,7 +607,18 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Resume:  false,
 		Patient: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runAnalyzeDocument(runCtx, j, database, gate.For(models.NamedTask("document_proposals").Work, "background"))
+			id, err := strconv.ParseInt(j.Subject, 10, 64)
+			if err != nil {
+				return runner.Permanent(fmt.Errorf("analyze_document: bad subject %q: %w", j.Subject, err))
+			}
+			_, account, exists, err := candidate.DocumentText(runCtx, database, id)
+			if err != nil {
+				return fmt.Errorf("analyze_document: get account: %w", err)
+			}
+			if !exists {
+				return runner.Permanent(fmt.Errorf("analyze_document: document %d not found", id))
+			}
+			return runAnalyzeDocument(runCtx, j, database, gate.ForAccount(models.NamedTask("document_proposals").Work, "background", account))
 		},
 	})
 
@@ -613,7 +632,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 			if err != nil {
 				return fmt.Errorf("classify_facts: bad subject %q: %w", j.Subject, err)
 			}
-			return candidate.ClassifyNew(runCtx, database, account, gate.For(models.NamedTask("classify_facts").Work, "background"), func(me candidate.MeData) func(string) string { return answer.Scrubber(privateTerms(me)) })
+			return candidate.ClassifyNew(runCtx, database, account, gate.ForAccount(models.NamedTask("classify_facts").Work, "background", account), func(me candidate.MeData) func(string) string { return answer.Scrubber(privateTerms(me)) })
 		},
 	})
 

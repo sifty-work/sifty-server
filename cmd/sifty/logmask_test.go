@@ -54,7 +54,7 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
-	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\nwork: {shortlist_check: box}\n", closedEndpoint(t)+"/"+fileKey+"/"+envKey)
+	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\nwork: {reading: box}\n", closedEndpoint(t)+"/"+fileKey+"/"+envKey)
 	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -64,9 +64,11 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 	}
 	addHarnessAccount(t, d)
 	v := insertFullVacancy(t, d, "https://jobs.example.com/mask", "Backend Engineer", "Stackworks")
+	var companyKey string
+	d.QueryRow(`SELECT substr(identity, 1, instr(identity, '|') - 1) FROM vacancy WHERE id=?`, v).Scan(&companyKey)
 	ts := time.Now().UTC().Format(time.RFC3339)
 	if _, err := d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated)
-		VALUES ('shortlist_check',?,0,'queued',0,?,'{}','',NULL,?,?)`, fmt.Sprintf("1/%d", v), ts, ts, ts); err != nil {
+		VALUES ('read_model',?,10,'queued',0,?,'{}','',NULL,?,?)`, companyKey, ts, ts, ts); err != nil {
 		t.Fatalf("seed job: %v", err)
 	}
 	seedFacts(t, d, v, "mask", "Fluent German")

@@ -8,8 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -432,51 +430,6 @@ func TestPromptTooLongForTheProviderEndsTheCheckAtOnce(t *testing.T) {
 	f.d.QueryRow(`SELECT attempts FROM job WHERE kind='shortlist_check'`).Scan(&attempts)
 	if attempts != 1 {
 		t.Errorf("attempts = %d, want 1", attempts)
-	}
-}
-
-func TestPaidProviderWithoutPaidBulkAllowanceEndsTheCheckWithItsReason(t *testing.T) {
-	var reqCount atomic.Int64
-	fakeProv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reqCount.Add(1)
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(fakeProv.Close)
-
-	dir := t.TempDir()
-	cfg := fmt.Sprintf(`providers:
-  paidbox: {type: openai, model: gpt-turbo, cost: paid, endpoint: %q}
-work: {reading: paidbox, shortlist_check: paidbox, preparation: paidbox}
-`, fakeProv.URL)
-	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
-		t.Fatalf("write sifty.yaml: %v", err)
-	}
-	seed, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
-	if err != nil {
-		t.Fatalf("open seed db: %v", err)
-	}
-	vid := insertFullVacancy(t, seed, "https://jobs.example.com/paid-check", "Backend Engineer", "Stackworks")
-	seedFacts(t, seed, vid, "2026-01-01T00:00:00Z", "Fluent German")
-	seed.Close()
-
-	port, cancel := startServer(t, dir, false)
-	defer cancel()
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
-	if _, status := apiSend(t, http.MethodPost, base, fmt.Sprintf("/api/vacancies/%d/decision", vid), map[string]any{"profile": 1, "from": "inbox", "to": "shortlist"}); status != http.StatusOK {
-		t.Fatalf("decision: status %d", status)
-	}
-
-	var check map[string]any
-	waitFor(t, 5*time.Second, func() bool {
-		view, _ := apiGet(t, base, fmt.Sprintf("/api/vacancies/%d?profile=1", vid))
-		check, _ = view["check"].(map[string]any)
-		return check != nil && check["retry"] == true
-	})
-	if state := fmt.Sprint(check["state"]); !strings.Contains(state, "The provider is paid, so this work is refused") {
-		t.Errorf("state = %q", state)
-	}
-	if n := reqCount.Load(); n != 0 {
-		t.Errorf("paid provider received %d requests, want 0", n)
 	}
 }
 

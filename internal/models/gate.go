@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
@@ -109,6 +110,9 @@ type gatedCall struct {
 }
 
 func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
+	if c.accountID.Valid {
+		return Response{}, apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
+	}
 	if c.gate.offline {
 		return Response{}, ErrOffline
 	}

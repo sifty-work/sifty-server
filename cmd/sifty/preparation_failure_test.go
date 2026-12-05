@@ -13,17 +13,18 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 )
 
-func TestAPreparationThatFailsOfflineSaysModelsAreOff(t *testing.T) {
+func TestAPreparationRefusesUntilTheAccountHasAKey(t *testing.T) {
 	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(d *db.DB, store *config.Store) modelSource {
-		return models.NewGate(d, store, true, nil, nil)
+		return models.NewGate(d, store, false, nil, nil)
 	}, filepath.Join(t.TempDir(), "sifty.yaml"))
 	f.site.answer(200, ashbyForm)
 	f.shortlist(t)
 	view := f.settled(t)
 
 	text, _ := view["text"].(string)
-	if view["state"] != "failed" || text != "Models are off on this server (offline mode)." || view["action"] != "Retry preparation" {
-		t.Errorf("view = %v %q %v, want a failed preparation that says models are off, with Retry preparation", view["state"], text, view["action"])
+	const refusal = "Add your key in the Sifty extension (Settings › Models)."
+	if view["state"] != "failed" || text != refusal || view["action"] != "Retry preparation" {
+		t.Errorf("view = %v %q %v, want a failed preparation with the key refusal and Retry preparation", view["state"], text, view["action"])
 	}
 }
 

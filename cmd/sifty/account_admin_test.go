@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,17 +11,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
-	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -321,32 +317,9 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 	}
 }
 
-type trackingSource struct {
-	fixedModel
-	ready      *atomic.Bool
-	gotAccount atomic.Int64
-}
-
-func (s *trackingSource) Ready(string) error {
-	if s.ready.Load() {
-		return nil
-	}
-	return errors.New("no model chosen")
-}
-
-func (s *trackingSource) ForAccount(_, _ string, accountID int64, _ ...int64) models.Model {
-	s.gotAccount.Store(accountID)
-	return refusingModel{}
-}
-
 func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
-	asked := &countingModel{}
-	var tracker *trackingSource
-	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(*db.DB, *config.Store) modelSource {
-		ready := &atomic.Bool{}
-		ready.Store(true)
-		tracker = &trackingSource{fixedModel: fixedModel{asked}, ready: ready}
-		return tracker
+	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(d *db.DB, store *config.Store) modelSource {
+		return models.NewGate(d, store, false, nil, nil)
 	}, filepath.Join(t.TempDir(), "sifty.yaml"))
 	f.site.answer(200, ashbyForm)
 	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Fluent German")
@@ -374,12 +347,6 @@ func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		f.d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, formread.JobSubject(id, read)).Scan(&state, &failure)
 		return state != "" && state != "queued" && state != "running"
 	})
-	if n := asked.calls.Load(); n != 0 {
-		t.Errorf("%d calls on the instance model for personal work, want none", n)
-	}
-	if tracker.gotAccount.Load() == 0 {
-		t.Errorf("ForAccount was not called for personal work, want it called (instance provider routing broken)")
-	}
 	if !strings.Contains(failure, refusal) {
 		t.Errorf("personal work job ended %q %q, want the refusal", state, failure)
 	}
@@ -408,17 +375,4 @@ func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
 	if rowCount != 0 {
 		t.Errorf("account_setting has %d rows with the api key value, want none (key must never reach the server)", rowCount)
 	}
-}
-
-type refusingModel struct{}
-
-func (refusingModel) Complete(_ context.Context, _ models.Request) (models.Response, error) {
-	return models.Response{}, runner.Permanent(apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."})
-}
-
-type countingModel struct{ calls atomic.Int32 }
-
-func (m *countingModel) Complete(context.Context, models.Request) (models.Response, error) {
-	m.calls.Add(1)
-	return models.Response{Text: `{"answers":[]}`}, nil
 }
