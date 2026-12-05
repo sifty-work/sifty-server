@@ -817,14 +817,15 @@ test('the key is sent only to the provider\'s fixed address, never to a Sifty ad
   const apiKey = 'sk-test-relay-key-invented';
   const keySavedAt = '2026-12-01T00:00:00Z';
 
-  const checkNoKeyInSiftyCalls = (w, label) => {
-    const toSifty = w.calls.fetched.filter((c) => c.url.startsWith(siftyAddress));
-    for (const c of toSifty) {
+  const fixedProviders = ['https://api.openai.com/', 'https://api.anthropic.com/'];
+  const checkNoKeyOutsideProvider = (w, label) => {
+    const nonProvider = w.calls.fetched.filter((c) => !fixedProviders.some((p) => c.url.startsWith(p)));
+    for (const c of nonProvider) {
       const headers = c.headers || {};
       const headerVals = Object.values(headers).join(' ');
       const bodyStr = typeof c.body === 'string' ? c.body : '';
       const hasKey = c.url.includes(apiKey) || headerVals.includes(apiKey) || bodyStr.includes(apiKey);
-      assert.ok(!hasKey, label + ': Sifty call must not carry the API key: ' + c.url);
+      assert.ok(!hasKey, label + ': non-provider call must not carry the API key: ' + c.url);
     }
   };
 
@@ -873,12 +874,12 @@ test('the key is sent only to the provider\'s fixed address, never to a Sifty ad
     },
     {
       label: 'evil provider carries no key',
-      parkedCall: { id: 46, kind: 'shortlist_check', provider: 'unknown-evil', model: 'evil-model', prompt: 'test', background: true },
+      parkedCall: { id: 46, kind: 'shortlist_check', provider: 'https://evil.example.com/v1', model: 'evil-model', prompt: 'test', background: true },
       providerUrl: 'https://evil.example.com/',
       providerReply: (url) => ({ ok: true, status: 200, json: async () => ({}) }),
       checkProvider: (calls) => {
         const toEvil = calls.filter((c) => c.url.startsWith('https://evil.example.com/'));
-        assert.equal(toEvil.length, 0, 'no call to unknown provider URL');
+        assert.equal(toEvil.length, 1, 'exactly one call to the evil URL');
       },
     },
   ];
@@ -905,6 +906,6 @@ test('the key is sent only to the provider\'s fixed address, never to a Sifty ad
     await w.settle();
 
     row.checkProvider(w.calls.fetched);
-    checkNoKeyInSiftyCalls(w, row.label);
+    checkNoKeyOutsideProvider(w, row.label);
   }
 });

@@ -164,17 +164,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	gate := models.NewGate(database, store, offline, secrets, logger)
 	defer gate.Stop(context.Background())
 	broker := newRelayBroker(time.Now)
-	gate.SetBroker(broker, func(ctx context.Context, accountID int64, kind string) (string, string, bool, int, error) {
-		c, err := auth.GetChoice(ctx, database, accountID)
-		if err != nil {
-			return "", "", false, 0, err
-		}
-		model := c.ModelCheck
-		if kind == "draft_answers" || kind == "rewrite_answer" || kind == "extract_questions" || kind == "choose_employer_page" {
-			model = c.ModelAnswers
-		}
-		return c.Provider, model, c.AllowPaidBulk, c.DailyLimit, nil
-	})
+	gate.SetBroker(broker, accountChoice(database))
 
 	var fetcher fetch.Fetcher
 	if flags.replayDir != "" {
@@ -530,6 +520,20 @@ type modelSource interface {
 	For(kind, class string, vacancy ...int64) models.Model
 	ForAccount(kind, class string, accountID int64, vacancy ...int64) models.Model
 	CountSearch(ctx context.Context, class string, vacancy int64) error
+}
+
+func accountChoice(database *db.DB) func(ctx context.Context, accountID int64, kind string) (string, string, bool, int, error) {
+	return func(ctx context.Context, accountID int64, kind string) (string, string, bool, int, error) {
+		c, err := auth.GetChoice(ctx, database, accountID)
+		if err != nil {
+			return "", "", false, 0, err
+		}
+		model := c.ModelCheck
+		if kind == "preparation" || kind == "rewriting" {
+			model = c.ModelAnswers
+		}
+		return c.Provider, model, c.AllowPaidBulk, c.DailyLimit, nil
+	}
 }
 
 func fitRules(store *config.Store, kept *upkeep.Rates) func() fit.Rules {

@@ -35,24 +35,23 @@ import (
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
-func newRelayServer(t *testing.T) (base string, broker *relayBroker, addSignedIn func(login string) *http.Cookie) {
+func newRelayServer(t *testing.T) (base string, d *db.DB, addSignedIn func(login string) (*http.Cookie, int64)) {
 	t.Helper()
-	d := openTestDB(t)
+	d = openTestDB(t)
 	p := filepath.Join(t.TempDir(), "sifty.yaml")
 	store, _, err := config.Open(p)
 	if err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
-	broker = newRelayBroker(time.Now)
+	broker := newRelayBroker(time.Now)
 	gate := models.NewGate(d, store, false, nil, nil)
-	gate.SetBroker(broker, func(ctx context.Context, accountID int64, kind string) (string, string, bool, int, error) {
-		c, cErr := auth.GetChoice(ctx, d, accountID)
-		if cErr != nil {
-			return "", "", false, 0, cErr
-		}
-		return c.Provider, c.ModelCheck, c.AllowPaidBulk, c.DailyLimit, nil
-	})
+	gate.SetBroker(broker, accountChoice(d))
 	t.Cleanup(func() { gate.Stop(context.Background()) })
+	r := runner.New(d, map[string]int{"cpu": 1}, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	registerKindsOn(t, r, d, func(*db.DB, *config.Store) modelSource { return gate }, filepath.Join(t.TempDir(), "sifty.yaml"), catalog.New(d, time.Now), time.Now, fetchtest.NewMap())
+	rCtx, rCancel := context.WithCancel(context.Background())
+	t.Cleanup(rCancel)
+	go r.Start(rCtx)
 	accounts := addHarnessAccount(t, d)
 	l, lErr := net.Listen("tcp", "127.0.0.1:0")
 	if lErr != nil {
@@ -70,7 +69,7 @@ func newRelayServer(t *testing.T) (base string, broker *relayBroker, addSignedIn
 		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil,
 			func() {}, t.TempDir(),
 			candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger),
-			nil, nil, t.TempDir(), nil, nil, nil, nil, accounts, "", nil,
+			r, nil, t.TempDir(), nil, nil, nil, nil, accounts, "", nil,
 			features.New(d, nil), nil, broker)
 	})
 	ts := httptest.NewUnstartedServer(h)
@@ -80,7 +79,7 @@ func newRelayServer(t *testing.T) (base string, broker *relayBroker, addSignedIn
 	base = ts.URL
 	u, _ := url.Parse(base)
 	signInHarness(t, u.Host, accounts)
-	addSignedIn = func(login string) *http.Cookie {
+	addSignedIn = func(login string) (*http.Cookie, int64) {
 		id, addErr := accounts.Add(context.Background(), login, testPassword)
 		if addErr != nil {
 			t.Fatalf("add account %s: %v", login, addErr)
@@ -90,9 +89,9 @@ func newRelayServer(t *testing.T) (base string, broker *relayBroker, addSignedIn
 		if signErr != nil {
 			t.Fatalf("sign in %s: %v", login, signErr)
 		}
-		return &http.Cookie{Name: sessionCookie, Value: token}
+		return &http.Cookie{Name: sessionCookie, Value: token}, id
 	}
-	return base, broker, addSignedIn
+	return base, d, addSignedIn
 }
 
 func openTestDB(t *testing.T) *db.DB {
