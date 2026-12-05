@@ -109,7 +109,7 @@ func compareRole(v Vacancy, p ProfileView, s Strictness) Verdict {
 	case r.Outcome == Mismatch && u >= 0.5:
 		r.Outcome, r.Reason = Match, ""
 	case r.Outcome == Mismatch && u == 0:
-		r.Reason = fmt.Sprintf("%q is far from your target roles", v.Title)
+		r.Reason = "Far from your target roles"
 	}
 	return r
 }

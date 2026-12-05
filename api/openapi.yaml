@@ -67,6 +67,10 @@ components:
                     type: string
                 label:
                     type: string
+                marks:
+                    items:
+                        $ref: '#/components/schemas/Mark'
+                    type: array
                 message:
                     type: string
                 note:
@@ -489,15 +493,37 @@ components:
                     type: string
                 includeUnlisted:
                     type: boolean
+                outcome:
+                    enum:
+                        - accepted
+                        - adjusted
+                        - own
+                    type: string
                 profile:
                     format: int64
                     type: integer
                 reason:
                     enum:
-                        - not_interested
-                        - not_qualified
+                        - title
+                        - seniority
+                        - requirements
+                        - terms
+                        - company
                         - closed
+                        - not_found
                     type: string
+                reasons:
+                    items:
+                        enum:
+                            - title
+                            - seniority
+                            - requirements
+                            - terms
+                            - company
+                            - closed
+                            - not_found
+                        type: string
+                    type: array
                 to:
                     enum:
                         - inbox
@@ -1074,6 +1100,22 @@ components:
             required:
                 - country
             type: object
+        Mark:
+            properties:
+                code:
+                    type: string
+                label:
+                    type: string
+                marked:
+                    type: boolean
+                tip:
+                    type: string
+                why:
+                    type: string
+            required:
+                - code
+                - label
+            type: object
         MeData:
             properties:
                 absentSkills:
@@ -1590,9 +1632,13 @@ components:
                     type: string
                 reason:
                     enum:
-                        - not_interested
-                        - not_qualified
+                        - title
+                        - seniority
+                        - requirements
+                        - terms
+                        - company
                         - closed
+                        - not_found
                     type: string
                 to:
                     enum:

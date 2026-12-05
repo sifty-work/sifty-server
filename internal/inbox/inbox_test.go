@@ -20,6 +20,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
@@ -67,10 +68,15 @@ type serverOpts struct {
 func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	flagEnabled := func(ctx context.Context, _ int64) bool {
+		var on bool
+		d.QueryRowContext(ctx, `SELECT enabled FROM feature_flag WHERE name=?`, features.DismissReasons).Scan(&on)
+		return on
+	}
 	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (server.Who, error) { return server.Who{Account: 1, Admin: true}, nil }},
 		func(mux *http.ServeMux) {
 			inbox.RegisterRoutes(mux, d, testNowFn, logger,
-				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil)
+				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil, flagEnabled)
 			if o.withCandidate {
 				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false })
 			}

@@ -12,15 +12,27 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"gopkg.in/yaml.v3"
 )
+
+func dismissReasonCodes() []string {
+	var out []string
+	for _, r := range inbox.Reasons {
+		if len(r.From) > 0 {
+			out = append(out, r.Code)
+		}
+	}
+	return out
+}
 
 var typeEnums = map[string][]string{
 	"Stage":         {"inbox", "shortlist", "applied", "dismissed"},
 	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
-	"DismissReason": {"not_interested", "not_qualified", "closed"},
+	"DismissReason": dismissReasonCodes(),
+	"OutcomeCode":   {"accepted", "adjusted", "own"},
 	"WarningKind":   {"scam", "fee", "complaint"},
 }
 

@@ -93,7 +93,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 | Stage | Actions |
 |---|---|
 | Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not interested", "I don't qualify" or "Closed or outdated", stored as the codes `not_interested`, `not_qualified` and `closed`; or "Already applied", which is no reason but the move to Applied; a reason of any other text is refused, and an earlier free-text reason is shown as it was written, while the earlier "Vacancy is closed" and "Vacancy is stale" now read "Closed or outdated" and "Not suitable" stays shown as "Not suitable"). "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" do not move the vacancy, which moves to Applied only by a Submit the extension reports pressed or by "I've applied" (see `application.md`). |
+| Shortlist | "Apply →" (opens the Application page), "Not for me N" (without `dismiss_reasons_v1`: asks one reason: "Not interested", "I don't qualify" or "Closed or outdated", stored as the codes `not_interested`, `not_qualified` and `closed`; or "Already applied", which is no reason but the move to Applied; with `dismiss_reasons_v1`: offers reason checkboxes "Title", "Seniority", "Requirements", "Terms", "Company", "Closed or outdated" and "Can't find the listing", stored as the codes `title`, `seniority`, `requirements`, `terms`, `company`, `closed` and `not_found`; `closed` is Shortlist-only; or "Already applied", which is no reason but the move to Applied; in both states: legacy codes `not_interested` and `not_qualified` are still accepted by the server for backward compatibility; a code not in the registry or a stage-restricted code sent from the wrong stage is refused; an earlier free-text reason is shown as it was written, while the earlier "Vacancy is closed" and "Vacancy is stale" now read "Closed or outdated" and "Not suitable" stays shown as "Not suitable"). "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" do not move the vacancy, which moves to Applied only by a Submit the extension reports pressed or by "I've applied" (see `application.md`). |
 | Applied | "Applied <date>", Undo (back to Shortlist); while the move was made by a fill press of an earlier version and no Submit press has been reported, also "Apply →" (opens the Application page) |
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
 
@@ -109,10 +109,12 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 **Rules the server keeps:**
 
 - moving to the same stage does nothing;
-- a reason is accepted only for Dismissed and only from Shortlist; otherwise "the role is no longer awaiting an application decision; reload and try again";
+- a reason (single legacy code) is accepted only for a move to Dismissed; otherwise "the role is no longer awaiting an application decision; reload and try again";
+- a reason code not in the registry is refused with "reason is not one of the available codes"; a code with stage restrictions that is submitted from the wrong stage is refused with "reason is not valid for this stage";
 - Applied is reached only from Shortlist;
 - Dismissed goes back to Inbox ("Restore to Inbox") or to Shortlist (Undo of "Not for me"), and the reason is cleared;
-- a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again".
+- a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again";
+- behind the `dismiss_reasons_v1` flag: each dismiss action on the vacancy page carries a `marks` list — one entry per reason code with a non-empty `From` list — with `marked: true` on entries whose signals fired from the fit analysis or whose code is `company` and the company was dismissed before for this profile; `not_found` is offered only with `dismiss_reasons_v1`.
 
 **Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).
 
@@ -127,8 +129,14 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 
 - J or ↓ and K or ↑ select the next and previous vacancy, wrapping around.
 - `/` focuses search. Escape closes the filters and leaves the field.
-- Y selects and N dismisses in Inbox; A applies in Shortlist. All three keys work by physical key position, so they also work on a non-Latin keyboard layout.
-- Keys do nothing while a profile, Settings or a dialog is open, while a modifier is held, during IME input, or while a text field has focus.
+- Y selects and N dismisses in Inbox. All keys work by physical key position (codes Y, N, A) so they also work on a non-Latin keyboard layout. Keys do nothing while a profile, Settings or a dialog is open, while a modifier is held, during IME input, or while a text field has focus.
+- With `dismiss_reasons_v1`: the reason checkboxes show below the action buttons in Inbox and Shortlist. Their keys (physical position, all layouts):
+  - Digit1–Digit5: toggle the five shared reasons (title, seniority, requirements, terms, company).
+  - Digit6: "Closed or outdated" in Shortlist; "Can't find the listing" in Inbox.
+  - Digit7: "Can't find the listing" in Shortlist only.
+  - A: Adjust — ticks exactly the marked reasons (does nothing when none are marked).
+  - Enter or N (Shortlist): "Not for me" with the ticked reasons.
+  - Escape: clears ticks; propagates to the message bar when nothing is ticked.
 
 ## The vacancy page
 
