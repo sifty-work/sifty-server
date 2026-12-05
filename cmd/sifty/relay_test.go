@@ -16,7 +16,7 @@ func TestRelayHandsCallOnlyToItsAccount(t *testing.T) {
 	grace, _ := addSignedIn("grace")
 
 	callAs(t, base, admin, "PATCH", "/api/account/models", map[string]any{
-		"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini", "allowPaidBulk": true,
+		"provider": "openai", "modelCheck": "gpt-check", "modelAnswers": "gpt-4o-mini", "allowPaidBulk": true,
 	})
 
 	vacancy := insertFullVacancy(t, d, "https://jobs.example.com/relay-hands-1", "Backend Engineer", "Testco")
@@ -44,6 +44,9 @@ func TestRelayHandsCallOnlyToItsAccount(t *testing.T) {
 	var resp relayCallResp
 	if err := json.Unmarshal([]byte(text), &resp); err != nil {
 		t.Fatalf("unmarshal relay call: %v", err)
+	}
+	if resp.Model != "gpt-check" {
+		t.Errorf("shortlist_check model = %q, want gpt-check (ModelCheck)", resp.Model)
 	}
 
 	if _, s := callAs(t, base, grace, "POST", fmt.Sprintf("/api/extension/model-calls/%d", resp.ID), map[string]any{"text": "stolen"}); s != 404 {
@@ -96,27 +99,6 @@ func TestRelayUsesAnswersModelForAnswersWork(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Error("paste call did not complete")
 	}
-
-	seedFacts(t, d, vacancy, "2026-01-01T00:00:00Z")
-	profRes, _ := d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Tester","targetRoles":["Engineer"]}')`, harnessID)
-	profID, _ := profRes.LastInsertId()
-	ts := time.Now().UTC().Format(time.RFC3339)
-	checkSubject := fmt.Sprintf("%d/%d", profID, vacancy)
-	d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated) VALUES (?,?,0,'queued',0,?,'{}','',NULL,?,?)`,
-		shortlistcheck.Kind, checkSubject, ts, ts, ts)
-
-	text, status = callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=20&keySavedAt="+adminKeySaved, nil)
-	if status != 200 {
-		t.Fatalf("check GET = %d %s, want 200", status, text)
-	}
-	var checkResp relayCallResp
-	if err := json.Unmarshal([]byte(text), &checkResp); err != nil {
-		t.Fatalf("unmarshal check call: %v", err)
-	}
-	if checkResp.Model != "gpt-check" {
-		t.Errorf("shortlist_check call model = %q, want gpt-check (ModelCheck)", checkResp.Model)
-	}
-	callAs(t, base, admin, "POST", fmt.Sprintf("/api/extension/model-calls/%d", checkResp.ID), map[string]any{"text": `{"answers":[]}`, "inTokens": 1, "outTokens": 1})
 }
 
 func TestOneAccountsHeldCallsNeverStopAnother(t *testing.T) {
@@ -129,7 +111,7 @@ func TestOneAccountsHeldCallsNeverStopAnother(t *testing.T) {
 			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini", "allowPaidBulk": true, "dailyLimit": 1,
 		})
 		callAs(t, base, grace, "PATCH", "/api/account/models", map[string]any{
-			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini", "allowPaidBulk": true,
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini", "allowPaidBulk": true, "dailyLimit": 1,
 		})
 
 		today := time.Now().UTC().Format(time.RFC3339)

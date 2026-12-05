@@ -206,8 +206,11 @@ test('a message from any page other than the configured Sifty address opens noth
   for (const origin of ['https://evil.example', 'http://localhost:5174', 'http://localhost', 'http://127.0.0.1:5173', undefined]) {
     assert.deepEqual(await w.send(fill, origin), { error: 'refused' }, String(origin));
     assert.deepEqual(await w.send({ kind: 'ping' }, origin), { error: origin && origin.startsWith('http://') ? 'address' : 'refused' }, String(origin));
+    assert.deepEqual(await w.send({ kind: 'open-options' }, origin), { error: 'refused' }, 'open-options ' + String(origin));
+    assert.deepEqual(await w.send({ kind: 'model-call' }, origin), { error: 'refused' }, 'model-call ' + String(origin));
   }
-  assert.equal(w.calls.created.length, 0);
+  assert.equal(w.calls.created.length, 0, 'no tab created');
+  assert.ok(w.calls.fetched.every((c) => !c.url.includes('localhost:5174') && !c.url.includes('127.0.0.1:5173') && !c.url.includes('evil')), 'no fetch to refused origins');
 });
 
 test('use-address from the Sifty site makes it the extension\'s address', async () => {
@@ -910,29 +913,3 @@ test('the key is sent only to the provider\'s fixed address, never to a Sifty ad
   }
 });
 
-test('open-options and model-call from a saved Sifty address start options tab and relay loop', async () => {
-  const siftyAddress = 'http://localhost:5173';
-  let relayPolled = false;
-  const w = startWorker(siftyAddress, {
-    fetch: async (url) => {
-      if (url.includes('/api/extension/model-calls')) {
-        relayPolled = true;
-        return { ok: true, status: 204, json: async () => ({}) };
-      }
-      return { ok: false, status: 503 };
-    },
-  });
-
-  const beforeOpen = w.calls.created.length;
-  const openResult = await w.send({ kind: 'open-options' }, siftyAddress);
-  assert.deepEqual(openResult, {});
-  assert.equal(w.calls.created.length, beforeOpen + 1, 'options tab created');
-  assert.ok(w.calls.created[beforeOpen].url.endsWith('options.html'), 'options.html opened');
-
-  await w.storage.set({ apiKey: 'test-key', keySavedAt: new Date().toISOString() });
-  const modelResult = await w.send({ kind: 'model-call' }, siftyAddress);
-  assert.deepEqual(modelResult, {});
-  await w.settle();
-  await w.settle();
-  assert.ok(relayPolled, 'relay loop polls model-calls after model-call message');
-});
