@@ -509,6 +509,63 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	return out, hrows.Err()
 }
 
+func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacancyID int64) ([]int64, error) {
+	rows, err := database.QueryContext(ctx, `SELECT id FROM profile WHERE account=? ORDER BY id`, server.Account(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("inbox: account profiles: %w", err)
+	}
+	defer rows.Close()
+	var ids, held []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("inbox: account profiles scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		stage := "inbox"
+		if err := database.QueryRowContext(ctx, `SELECT stage FROM decision WHERE profile=? AND vacancy=?`, id, vacancyID).Scan(&stage); err != nil && err != sql.ErrNoRows {
+			return nil, fmt.Errorf("inbox: decision: %w", err)
+		}
+		var vis candidate.Filter
+		if stage == "inbox" {
+			if vis, err = visibleIDs(ctx, database, id); err != nil {
+				return nil, err
+			}
+		}
+		join, where, args := scopeClause(now, id, stage, "", vis, Filters{IncludeUnlisted: true}, false)
+		var n int
+		if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM vacancy v `+join+` WHERE `+where+` AND v.id=?`, append(args, vacancyID)...).Scan(&n); err != nil {
+			return nil, fmt.Errorf("inbox: holds vacancy: %w", err)
+		}
+		if n > 0 {
+			held = append(held, id)
+		}
+	}
+	return held, nil
+}
+
+func AppliedBefore(ctx context.Context, database *db.DB, vacancyID int64, company string) (bool, error) {
+	key := normFor("company", company)
+	if key == "" {
+		return false, nil
+	}
+	var found bool
+	err := database.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM decision d JOIN vacancy v ON v.id=d.vacancy
+		WHERE d.stage='applied' AND d.profile IN (SELECT id FROM profile WHERE account=?)
+		AND v.id!=? AND v.identity>=? AND v.identity<?)`,
+		server.Account(ctx), vacancyID, key+"|", key+"}").Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("inbox: applied before: %w", err)
+	}
+	return found, nil
+}
+
 func titleCounts(ctx context.Context, database *db.DB, now time.Time, word string) (out []RoleTitle, err error) {
 	var raw string
 	if err = database.QueryRowContext(ctx, `SELECT json_group_array(json_object('title', t, 'count', n)) FROM (SELECT MIN(v.title) AS t, COUNT(*) AS n FROM vacancy v WHERE `+notExpiredSQL+` AND instr(lower(v.title), ?) > 0 GROUP BY lower(v.title))`, now.UTC().Format(time.RFC3339), word).Scan(&raw); err != nil {

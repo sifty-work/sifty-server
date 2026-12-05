@@ -14,6 +14,10 @@ type fakeData struct{ known answer.Known }
 
 func (d fakeData) Known(context.Context) (answer.Known, error) { return d.known, nil }
 
+func (fakeData) Vacancy(context.Context, int64) (answer.VacancyFacts, error) {
+	return answer.VacancyFacts{}, nil
+}
+
 type countingRest struct {
 	calls  int
 	fields []string

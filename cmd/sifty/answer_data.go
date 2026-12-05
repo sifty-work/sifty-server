@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
@@ -193,6 +194,12 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	known := privateTerms(me)
 	known.Values, known.Evidence, known.Authorized = k, candidate.EvidenceText(me, prof, docs), authorized(me.WorkAuthorizations, residence)
 	known.ExtensionValues = extensionValues()
+	known.Countries, known.Covered = countriesIn, covered(me.WorkAuthorizations)
+	for _, e := range me.Experience {
+		if e.Company = strings.TrimSpace(e.Company); e.Company != "" {
+			known.Employers = append(known.Employers, e.Company)
+		}
+	}
 	for _, q := range items {
 		known.QA = append(known.QA, answer.QA{Question: q.Question, Answer: q.Answer, Company: q.Company})
 	}
@@ -200,6 +207,87 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		known.Said = append(known.Said, answer.Said{Text: s.Text, Company: s.Company})
 	}
 	return known, nil
+}
+
+func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts, error) {
+	account, err := d.account(ctx)
+	if err != nil {
+		return answer.VacancyFacts{}, err
+	}
+	var facts answer.VacancyFacts
+	v, _, _, ok, err := fit.LoadVacancy(ctx, d.database, id)
+	if err != nil {
+		return facts, err
+	}
+	if ok {
+		facts.Countries = fit.Countries(v)
+	}
+	_, company, err := catalog.New(d.database, nil).TitleCompany(ctx, id)
+	if err != nil {
+		return facts, err
+	}
+	if facts.AppliedBefore, err = inbox.AppliedBefore(ctx, d.database, id, company); err != nil {
+		return facts, err
+	}
+	held, err := inbox.HoldingProfiles(ctx, d.database, time.Now(), id)
+	if err != nil {
+		return facts, err
+	}
+	for _, profile := range held {
+		p, err := candidate.EffectiveProfile(ctx, d.database, account, profile)
+		if err != nil {
+			return facts, err
+		}
+		h := answer.Holder{Remote: modeStance(p.WorkMode, "remote"), Hybrid: modeStance(p.WorkMode, "hybrid")}
+		switch p.Relocation {
+		case "yes":
+			h.Relocation = answer.StanceYes
+		case "no":
+			h.Relocation = answer.StanceNo
+		case "places":
+			h.Relocation = answer.StanceOutside
+			if fit.RelocatesTo(p.RelocationPlaces, facts.Countries) {
+				h.Relocation = answer.StanceYes
+			}
+		}
+		facts.Holders = append(facts.Holders, h)
+	}
+	return facts, nil
+}
+
+func modeStance(b candidate.Buckets, mode string) answer.Stance {
+	switch b.Of(mode) {
+	case candidate.Preferred, candidate.Possible:
+		return answer.StanceYes
+	case candidate.Unwanted, candidate.Never:
+		return answer.StanceNo
+	}
+	return answer.StanceNone
+}
+
+func countriesIn(text string) []string {
+	_, codes := placesIn(text)
+	return codes
+}
+
+func covered(auths []candidate.WorkAuthorization) func(codes []string) (all, any, stated bool) {
+	have := []places.Authorization{}
+	for _, a := range auths {
+		if a.Status == "eligible" || a.Status == "need_visa" {
+			have = append(have, places.Authorization{Country: a.Country, Eligible: a.Status == "eligible"})
+		}
+	}
+	return func(codes []string) (all, any, stated bool) {
+		all = len(codes) > 0
+		for _, c := range codes {
+			if eligible, _ := places.Authorized(have, []string{c}); eligible {
+				any = true
+			} else {
+				all = false
+			}
+		}
+		return all, any, len(have) > 0
+	}
 }
 
 func extensionValues() map[string][]answer.Value {
