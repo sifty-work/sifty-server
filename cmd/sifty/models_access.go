@@ -4,7 +4,6 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
@@ -14,18 +13,14 @@ import (
 )
 
 type memberModel struct {
-	source   modelSource
-	kind     string
-	class    string
-	vacancy  []int64
-	database *db.DB
+	source  modelSource
+	kind    string
+	class   string
+	vacancy []int64
 }
 
 func (m memberModel) Complete(ctx context.Context, r models.Request) (models.Response, error) {
 	account := server.Account(ctx)
-	if err := auth.MayUseModels(ctx, m.database, account); err != nil {
-		return models.Response{}, err
-	}
 	return m.source.ForAccount(m.kind, m.class, account, m.vacancy...).Complete(ctx, r)
 }
 
@@ -45,12 +40,4 @@ func jobAccount(ctx context.Context, database *db.DB, kind, subject string) (int
 		return account, err
 	}
 	return 0, nil
-}
-
-func mayQueue(ctx context.Context, database *db.DB, kind, subject string) error {
-	account, err := jobAccount(ctx, database, kind, subject)
-	if err != nil || account == 0 {
-		return err
-	}
-	return auth.MayUseModels(ctx, database, account)
 }

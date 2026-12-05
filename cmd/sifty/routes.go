@@ -84,9 +84,6 @@ func registerAllRoutes(
 		if r == nil {
 			return 0, nil
 		}
-		if err := mayQueue(context.Background(), database, s.Kind, s.Subject); err != nil {
-			return 0, err
-		}
 		id, adopted, err := r.AdoptInterrupted(s.Kind, s.Subject)
 		switch {
 		case err != nil:
@@ -147,7 +144,7 @@ func registerAllRoutes(
 	server.HandleAdmin(mux, "PATCH /api/web-search", logger, search.PatchHandler())
 	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page)
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
-		return memberModel{source: source, kind: kind, class: class, vacancy: vacancy, database: database}
+		return memberModel{source: source, kind: kind, class: class, vacancy: vacancy}
 	}, answerData{database}, vacancyCatalogue{database}, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {

@@ -327,8 +327,8 @@ func TestTheDailyRunClearsAddressesAfterADayAndWaitlistEmailsAfterAYear(t *testi
 	d.Exec(`INSERT INTO signup (email, token_hash, created_at, address, network) VALUES ('s25h@example.com', 'h1', ?, '10.0.0.1', '10.0.0.0/24')`, at(25*time.Hour))
 	d.Exec(`INSERT INTO signup (email, token_hash, created_at, address, network) VALUES ('s1h@example.com', 'h2', ?, '10.0.0.2', '10.0.0.0/24')`, at(time.Hour))
 
-	d.Exec(`INSERT INTO account (login, password, created_at, role, state, email, address, network, models) VALUES ('a25h', '!', ?, 'member', 'active', 'a25h@example.com', '192.0.2.1', '192.0.2.0/24', 0)`, at(25*time.Hour))
-	d.Exec(`INSERT INTO account (login, password, created_at, role, state, email, address, network, models) VALUES ('a1h', '!', ?, 'member', 'active', 'a1h@example.com', '192.0.2.2', '192.0.2.0/24', 0)`, at(time.Hour))
+	d.Exec(`INSERT INTO account (login, password, created_at, role, state, email, address, network) VALUES ('a25h', '!', ?, 'member', 'active', 'a25h@example.com', '192.0.2.1', '192.0.2.0/24')`, at(25*time.Hour))
+	d.Exec(`INSERT INTO account (login, password, created_at, role, state, email, address, network) VALUES ('a1h', '!', ?, 'member', 'active', 'a1h@example.com', '192.0.2.2', '192.0.2.0/24')`, at(time.Hour))
 
 	runRetentionJob(t, d, cat, now)
 

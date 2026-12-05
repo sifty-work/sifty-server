@@ -489,9 +489,6 @@ func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, 
 		return nil
 	}
 	return inbox.QueueDueChecks(ctx, database, func(kind, subject string) (int64, error) {
-		if err := mayQueue(ctx, database, kind, subject); err != nil {
-			return 0, err
-		}
 		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
 	})
 }
@@ -607,7 +604,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	answerer := func(vacancy int64) answer.Answerer {
-		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: memberModel{source: gate, kind: models.NamedTask("draft_answers").Work, class: "background", vacancy: []int64{vacancy}, database: database}}}
+		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: memberModel{source: gate, kind: models.NamedTask("draft_answers").Work, class: "background", vacancy: []int64{vacancy}}}}
 	}
 	r.Register(runner.Kind{
 		Name: "classify_facts",

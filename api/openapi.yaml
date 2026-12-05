@@ -40,8 +40,6 @@ components:
                     type: string
                 login:
                     type: string
-                models:
-                    type: boolean
                 you:
                     type: boolean
             required:
@@ -50,7 +48,6 @@ components:
                 - email
                 - admin
                 - disabled
-                - models
                 - createdAt
                 - lastSignIn
                 - you
@@ -227,13 +224,8 @@ components:
                     oneOf:
                         - type: boolean
                         - type: "null"
-                models:
-                    oneOf:
-                        - type: boolean
-                        - type: "null"
             required:
                 - disabled
-                - models
             type: object
         CheckAnswer:
             properties:

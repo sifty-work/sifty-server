@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -23,7 +24,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
-	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
 func clockedServe(t *testing.T) *testClock {
@@ -49,7 +49,7 @@ func signInAs(t *testing.T, base, login, password string) (*http.Cookie, int, st
 	return nil, resp.StatusCode, text
 }
 
-func makeMember(t *testing.T, base, dir, login string, withModels bool) (int64, *http.Cookie) {
+func makeMember(t *testing.T, base, dir, login string) (int64, *http.Cookie) {
 	t.Helper()
 	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
 	if err != nil {
@@ -60,11 +60,7 @@ func makeMember(t *testing.T, base, dir, login string, withModels bool) (int64, 
 	if err != nil {
 		t.Fatalf("add %s: %v", login, err)
 	}
-	modelVal := 0
-	if withModels {
-		modelVal = 1
-	}
-	if _, err := d.Exec(`UPDATE account SET role = 'member', state = 'active', email = ?, models = ? WHERE id = ?`, login+"@example.com", modelVal, id); err != nil {
+	if _, err := d.Exec(`UPDATE account SET role = 'member', state = 'active', email = ? WHERE id = ?`, login+"@example.com", id); err != nil {
 		t.Fatalf("update %s: %v", login, err)
 	}
 	if _, err := d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Default"}')`, id); err != nil {
@@ -83,7 +79,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 	defer cancel()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	admin := cookieOf(base)
-	_, member := makeMember(t, base, dir, "mallory", false)
+	_, member := makeMember(t, base, dir, "mallory")
 	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +89,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 	d.Exec(`INSERT INTO job (kind, subject, priority, state, error, not_before, created, updated) VALUES (?, ?, 0, 'queued', '', '2999-01-01T00:00:00Z', 'then', 'then')`, formread.AnswerKind, formread.JobSubject(1, vacancy))
 	dump := func() string {
 		var all strings.Builder
-		for _, q := range []string{`SELECT id, login, role, state, models, temporary FROM account`, `SELECT id FROM vacancy`, `SELECT kind, subject, state FROM job`} {
+		for _, q := range []string{`SELECT id, login, role, state, temporary FROM account`, `SELECT id FROM vacancy`, `SELECT kind, subject, state FROM job`} {
 			rows, err := d.Query(q)
 			if err != nil {
 				t.Fatal(err)
@@ -164,7 +160,7 @@ func TestATemporaryPasswordReachesOnlyTheChangeAndTheChangeKeepsOnlyThisSession(
 	defer cancel()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	admin := cookieOf(base)
-	id, earlier := makeMember(t, base, dir, "tempest", true)
+	id, earlier := makeMember(t, base, dir, "tempest")
 	text, status := callAs(t, base, admin, "POST", fmt.Sprintf("/api/admin/accounts/%d/reset-password", id), map[string]any{})
 	var reset struct{ Password string }
 	json.Unmarshal([]byte(text), &reset)
@@ -227,7 +223,7 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 	defer cancel()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	admin := cookieOf(base)
-	id, member := makeMember(t, base, dir, "doomed", true)
+	id, member := makeMember(t, base, dir, "doomed")
 	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
 	if err != nil {
 		t.Fatal(err)
@@ -340,15 +336,15 @@ func (s *trackingSource) Ready(string) error {
 
 func (s *trackingSource) ForAccount(_, _ string, accountID int64, _ ...int64) models.Model {
 	s.gotAccount.Store(accountID)
-	return s.Model
+	return refusingModel{}
 }
 
-func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
-	ready := &atomic.Bool{}
-	ready.Store(true)
+func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
 	asked := &countingModel{}
 	var tracker *trackingSource
 	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(*db.DB, *config.Store) modelSource {
+		ready := &atomic.Bool{}
+		ready.Store(true)
 		tracker = &trackingSource{fixedModel: fixedModel{asked}, ready: ready}
 		return tracker
 	}, filepath.Join(t.TempDir(), "sifty.yaml"))
@@ -359,75 +355,15 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.d.Exec(`UPDATE account SET role='member', models=0 WHERE id=?`, id)
+	f.d.Exec(`UPDATE account SET role='member' WHERE id=?`, id)
 	res, _ := f.d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Grace","targetRoles":["Backend Engineer"]}')`, id)
 	profile, _ := res.LastInsertId()
-	res, _ = f.d.Exec(`INSERT INTO document (account, name, kind, state, cv, text, created_at) VALUES (?, 'cv.txt', 'text', 'ready', 1, 'Go', 'then')`, id)
-	doc, _ := res.LastInsertId()
 	f.d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, id)
 	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, profile, f.vacancy)
 	token, _, _ := accounts.SignIn(t.Context(), "grace", testPassword, "127.0.0.1")
 	grace, admin := &http.Cookie{Name: sessionCookie, Value: token}, cookieOf(f.base)
-	jobs := func(kind string) int {
-		var n int
-		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=?`, kind).Scan(&n)
-		return n
-	}
-	page := fmt.Sprintf("/api/vacancies/%d", f.vacancy)
-	questions := []map[string]any{{"label": "Why us?", "required": true, "options": []string{}}}
-	var revise func() (string, int)
-	do := map[string]func() (string, int){
-		"draft": func() (string, int) {
-			return callAs(t, f.base, grace, "POST", page+"/application/questions", questions)
-		},
-		"check": func() (string, int) {
-			return callAs(t, f.base, grace, "POST", page+"/shortlist-check/retry", map[string]any{"profile": profile})
-		},
-		"analysis": func() (string, int) {
-			return callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/documents/%d/analyze", doc), nil)
-		},
-		"facts": func() (string, int) { return callAs(t, f.base, grace, "POST", "/api/facts/classify", nil) },
-	}
+
 	const refusal = "Add your key in the Sifty extension (Settings › Models)."
-	for _, kind := range []string{"draft", "check", "analysis", "facts"} {
-		if text, status := do[kind](); status != 403 || !strings.Contains(text, refusal) {
-			t.Errorf("%s by an account without models = %d %s, want 403 with the refusal", kind, status, text)
-		}
-	}
-	text, _ := callAs(t, f.base, grace, "GET", page+"/application", nil)
-	var view struct {
-		Fields []struct {
-			Key      string
-			Revision int64
-		}
-	}
-	json.Unmarshal([]byte(text), &view)
-	if len(view.Fields) == 0 {
-		t.Fatalf("the application page = %s, want the pasted question", text)
-	}
-	revise = func() (string, int) {
-		return callAs(t, f.base, grace, "POST", fmt.Sprintf("%s/application/fields/%s/revise", page, view.Fields[0].Key), map[string]any{"message": "shorter", "revision": view.Fields[0].Revision, "values": []string{"x"}, "asked": ""})
-	}
-	if text, status := revise(); status != 403 || !strings.Contains(text, refusal) {
-		t.Errorf("a revision by an account without models = %d %s, want 403 with the refusal", status, text)
-	}
-	tick := func(after time.Duration) {
-		t.Helper()
-		f.r.Enqueue(runner.Spec{Kind: "recompute_fit"})
-		waitFor(t, 5*time.Second, func() bool {
-			_, ok := f.r.Last("recompute_fit")
-			return ok && len(f.r.Active("recompute_fit")) == 0
-		})
-		if err := queueShortlistChecks(t.Context(), time.Now().Add(after), f.r, f.d, tracker); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tick(3 * time.Minute)
-	for _, kind := range []string{formread.AnswerKind, "shortlist_check", "analyze_document", "classify_facts"} {
-		if n := jobs(kind); n != 0 {
-			t.Errorf("%d %s jobs queued for an account without models, want none", n, kind)
-		}
-	}
 
 	read := insertFullVacancy(t, f.d, "https://jobs.ashbyhq.com/stackworks/6f5e4d3c-2b1a-4098-8765-4321fedcba98", "Platform Engineer", "Stackworks")
 	if text, status := callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", read), nil); status != 200 {
@@ -439,33 +375,13 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 		return state != "" && state != "queued" && state != "running"
 	})
 	if n := asked.calls.Load(); n != 0 {
-		t.Errorf("%d model calls while reading the form of an account without models, want none", n)
+		t.Errorf("%d calls on the instance model for personal work, want none", n)
+	}
+	if tracker.gotAccount.Load() == 0 {
+		t.Errorf("ForAccount was not called for personal work, want it called (instance provider routing broken)")
 	}
 	if !strings.Contains(failure, refusal) {
-		t.Errorf("the reading job of an account without models ended %q %q, want the refusal", state, failure)
-	}
-
-	if _, status := callAs(t, f.base, admin, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", id), map[string]any{"models": true}); status != 204 {
-		t.Fatalf("allowing models = %d, want 204", status)
-	}
-	if text, status := do["draft"](); status != 200 {
-		t.Errorf("a draft after the administrator allowed models = %d %s, want 200", status, text)
-	} else {
-		answerSubject := formread.JobSubject(id, f.vacancy)
-		var doneState string
-		waitFor(t, 5*time.Second, func() bool {
-			f.d.QueryRow(`SELECT state FROM job WHERE kind=? AND subject=?`, formread.AnswerKind, answerSubject).Scan(&doneState)
-			return doneState != "" && doneState != "queued" && doneState != "running"
-		})
-	}
-	if gotID := tracker.gotAccount.Load(); gotID != id {
-		t.Errorf("ForAccount called with account %d after allowing models, want grace's account %d", gotID, id)
-	}
-	tick(10 * time.Minute)
-	for _, kind := range []string{formread.AnswerKind, "shortlist_check"} {
-		if jobs(kind) == 0 {
-			t.Errorf("no %s job after the administrator allowed models, want one", kind)
-		}
+		t.Errorf("personal work job ended %q %q, want the refusal", state, failure)
 	}
 
 	if _, status := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
@@ -473,31 +389,14 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	}); status != 200 {
 		t.Fatalf("PATCH /api/account/models = %d, want 200", status)
 	}
-
-	waitFor(t, 10*time.Second, func() bool {
-		var state string
-		f.d.QueryRow(`SELECT state FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`, shortlistcheck.Kind, shortlistcheck.Subject(profile, f.vacancy)).Scan(&state)
-		return state != "queued" && state != "running"
-	})
-	f.d.Exec(`DELETE FROM shortlist_check WHERE profile=?`, profile)
-	f.d.Exec(`UPDATE account SET models=0 WHERE id=?`, id)
-
-	for _, kind := range []string{"draft", "check", "analysis", "facts"} {
-		if text, status := do[kind](); status != 403 || !strings.Contains(text, refusal) {
-			t.Errorf("%s after own-key choice = %d %s, want 403 with refusal (chosen provider must not allow Sifty's models work)", kind, status, text)
-		}
+	graceText, graceStatus := callAs(t, f.base, grace, "GET", "/api/account/models", nil)
+	if graceStatus != 200 || !strings.Contains(graceText, `"provider":"openai"`) {
+		t.Errorf("GET /api/account/models as grace = %d %s, want 200 with provider openai", graceStatus, graceText)
 	}
-
-	text, status := callAs(t, f.base, grace, "GET", "/api/account/models", nil)
-	if status != 200 || !strings.Contains(text, `"provider":"openai"`) {
-		t.Errorf("GET /api/account/models as grace = %d %s, want 200 with provider openai", status, text)
-	}
-
 	adminText, adminStatus := callAs(t, f.base, admin, "GET", "/api/account/models", nil)
 	if adminStatus != 200 || strings.Contains(adminText, `"provider":"openai"`) {
 		t.Errorf("GET /api/account/models as admin = %d %s, want 200 with empty provider (critical 12: account isolation)", adminStatus, adminText)
 	}
-
 	_, patchStatus := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
 		"provider": "openai", "apiKey": "sk-test-invented-key",
 	})
@@ -509,6 +408,12 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	if rowCount != 0 {
 		t.Errorf("account_setting has %d rows with the api key value, want none (key must never reach the server)", rowCount)
 	}
+}
+
+type refusingModel struct{}
+
+func (refusingModel) Complete(_ context.Context, _ models.Request) (models.Response, error) {
+	return models.Response{}, runner.Permanent(apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."})
 }
 
 type countingModel struct{ calls atomic.Int32 }
