@@ -1,0 +1,1 @@
+- Standard questions on forms (work authorization, sponsorship, relocation, remote work, former employer, applied before) are answered from your data and the job, or left to you with the reason, and the model no longer guesses a required choice.
