@@ -633,7 +633,9 @@ func placesIn(line Line) []facts.Fact {
 		}
 	}
 	if loc := worldwideRe.FindStringIndex(line.Text); loc != nil {
-		out = append(out, vocabFact(facts.Place, places.Worldwide, "", line.Start+loc[0], line.Start+loc[1]))
+		if !partyRe.MatchString(line.Text[sentenceStart(line.Text, loc[0]):loc[0]]) {
+			out = append(out, vocabFact(facts.Place, places.Worldwide, "", line.Start+loc[0], line.Start+loc[1]))
+		}
 	}
 	return out
 }

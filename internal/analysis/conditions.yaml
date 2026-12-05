@@ -134,7 +134,7 @@ place:
   eligibility_cues: [eligible to work in, eligibility to work in, authorized to work in, authorised to work in, entitled to work in, right to work in, permitted to work in, allowed to work in, reside in, residing in, resident in, resident of, residents of, citizen of, citizens of]
   citizen_words: [citizen, citizens, person, persons, resident, residents, national, nationals]
   worldwide_phrases: [anywhere in the world, anywhere around the world, around the world, from any country, any country, any location in the world, worldwide, world-wide, globally]
-  worldwide_statements: [global and remote-based, global and remote, globally remote, work from anywhere, working from anywhere, work remotely from anywhere, worldwide remote, remote worldwide]
+  worldwide_statements: [global and remote-based, global and remote, globally remote, fully distributed, work from anywhere, working from anywhere, work remotely from anywhere, worldwide remote, remote worldwide]
   worldwide_context: [remote, work from, working from, hire, hiring, candidates, applicants, apply, located, location]
   short_codes: [US, UK, EU, UAE]
   not_places: [location, locations, na, n/a, none, "null", undefined, tbd, tba, various, multiple, other, unknown, "-", "--", ".", "?"]
