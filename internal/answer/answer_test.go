@@ -148,3 +148,74 @@ func TestChoiceWhoseStoredValueMatchesNoOptionGetsNoAnswerAndNote(t *testing.T) 
 		t.Errorf("note = %q", got.Note)
 	}
 }
+
+func TestCustomKindFieldAcceptedWithNoAnswer(t *testing.T) {
+	wantNote := "Fill this on the form; Sifty cannot read this control."
+	for _, tc := range []struct {
+		name   string
+		field  formread.Field
+		have   answer.Answers
+		wantOK func(answer.Answer) string
+	}{
+		{
+			name:  "custom kind with a label that matches My data is not passed to Rest and carries the custom note",
+			field: formread.Field{ID: "e", Label: "Email", Kind: formread.KindCustom},
+			have:  nil,
+			wantOK: func(a answer.Answer) string {
+				if len(a.Values) != 0 {
+					return fmt.Sprintf("Values = %v, want none", a.Values)
+				}
+				if a.ExtensionKey != "" {
+					return fmt.Sprintf("ExtensionKey = %q, want empty", a.ExtensionKey)
+				}
+				if a.Note != wantNote {
+					return fmt.Sprintf("Note = %q, want %q", a.Note, wantNote)
+				}
+				return ""
+			},
+		},
+		{
+			name:  "custom kind with an unknown label carries the custom note and no values",
+			field: formread.Field{ID: "x", Label: "Custom widget value", Kind: formread.KindCustom},
+			have:  nil,
+			wantOK: func(a answer.Answer) string {
+				if len(a.Values) != 0 {
+					return fmt.Sprintf("Values = %v, want none", a.Values)
+				}
+				if a.ExtensionKey != "" {
+					return fmt.Sprintf("ExtensionKey = %q, want empty", a.ExtensionKey)
+				}
+				if a.Note != wantNote {
+					return fmt.Sprintf("Note = %q, want %q", a.Note, wantNote)
+				}
+				return ""
+			},
+		},
+		{
+			name:  "custom kind with a user answer comes back unchanged from the user-answer shortcut",
+			field: formread.Field{ID: "u", Label: "Email", Kind: formread.KindCustom},
+			have: answer.Answers{
+				"u": {Values: []string{"user@example.test"}, Source: "user"},
+			},
+			wantOK: func(a answer.Answer) string {
+				if len(a.Values) != 1 || a.Values[0] != "user@example.test" {
+					return fmt.Sprintf("Values = %v, want [user@example.test]", a.Values)
+				}
+				if a.Source != "user" {
+					return fmt.Sprintf("Source = %q, want user", a.Source)
+				}
+				return ""
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, rest := run(t, person(), []formread.Field{tc.field}, tc.have)
+			if msg := tc.wantOK(out[tc.field.ID]); msg != "" {
+				t.Error(msg)
+			}
+			if tc.have == nil && rest.calls != 0 {
+				t.Errorf("custom field reached Rest: calls=%d fields=%v", rest.calls, rest.fields)
+			}
+		})
+	}
+}

@@ -19,6 +19,7 @@ const (
 	anotherCompany    = "[another company]"
 	noteAnswerInForm  = "Answer this one in the form yourself"
 	noteExtensionFill = "Filled by the Sifty extension from your application form answers"
+	noteCustomField   = "Fill this on the form; Sifty cannot read this control."
 )
 
 var extensionAnswerKeys = map[string]bool{
@@ -179,6 +180,8 @@ func answerField(fl formread.Field, known Known, saved map[string]QA) (a Answer,
 		return Answer{Note: noteCV}, false, false
 	case fl.Kind == formread.KindFile:
 		return Answer{Note: noteFile}, false, false
+	case fl.Kind == formread.KindCustom:
+		return Answer{Note: noteCustomField}, false, false
 	case key == "consent":
 		return Answer{Note: noteConsent}, false, false
 	case key == "how_heard":

@@ -9,6 +9,7 @@ const (
 	KindMultipleChoice = "multiple_choice"
 	KindYesNo          = "yes_no"
 	KindFile           = "file"
+	KindCustom         = "custom"
 )
 
 type Basis struct {
