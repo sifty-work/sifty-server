@@ -254,14 +254,14 @@ func (b *relayBroker) deliver(id int64, sessionAccountID int64, ans models.Relay
 }
 
 type relayCallResp struct {
-	ID          int64            `json:"id"`
-	Kind        string           `json:"kind"`
-	Provider    string           `json:"provider"`
-	Model       string           `json:"model"`
-	Prompt      string           `json:"prompt"`
-	Schema      json.RawMessage  `json:"schema,omitempty"`
-	Temperature *float64         `json:"temperature,omitempty"`
-	Background  bool             `json:"background"`
+	ID          int64           `json:"id"`
+	Kind        string          `json:"kind"`
+	Provider    string          `json:"provider"`
+	Model       string          `json:"model"`
+	Prompt      string          `json:"prompt"`
+	Schema      json.RawMessage `json:"schema,omitempty"`
+	Temperature *float64        `json:"temperature,omitempty"`
+	Background  bool            `json:"background"`
 }
 
 type relayPostReq struct {
@@ -377,4 +377,3 @@ func writeRelayCallResp(w http.ResponseWriter, pc *pendingCall) {
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(resp)
 }
-
