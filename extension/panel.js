@@ -111,9 +111,16 @@ var SiftyPanel = (() => {
       }
       list('Filled', model.entries.filter((e) => SiftyFill.DOING.has(e.action)).map((e) => [e.label, SOURCES[e.source] || e.source]), true);
       list('For you', model.entries.filter((e) => !SiftyFill.DOING.has(e.action) && e.action !== 'pending').map((e) => [e.label, e.reason]), false);
-      if (model.open) {
+      if (model.open && model.vacancy && model.vacancy.id) {
         const a = el('a', 'Open in Sifty ↗', box, 'open');
-        a.href = model.open;
+        a.href = model.open + '?vacancy=' + model.vacancy.id;
+        a.target = '_blank';
+        a.rel = 'noopener';
+      } else if (model.open && !(model.vacancy && model.vacancy.id)) {
+        el('div', 'This page is not linked to a vacancy in Sifty', box, 'company');
+        const company = (typeof document !== 'undefined' && document.querySelector('meta[property="og:site_name"]') || {}).content || (typeof document !== 'undefined' && document.title) || '';
+        const a = el('a', 'Find in Sifty ↗', box, 'open');
+        a.href = model.open + '?search=' + encodeURIComponent(company);
         a.target = '_blank';
         a.rel = 'noopener';
       }

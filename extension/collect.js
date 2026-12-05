@@ -7,6 +7,7 @@ var SiftyCollect = (() => {
   const KINDS = {
     text: 'short_text', email: 'email', tel: 'phone', url: 'link', number: 'number', date: 'date', textarea: 'long_text',
     select: 'choice', radio: 'choice', combobox: 'choice', checkboxes: 'multiple_choice', checkbox: 'yes_no', yesno: 'yes_no', file: 'file',
+    custom: 'custom',
   };
   const MARK = /\s*([*✱]+|\(required\))\s*$/i;
   const PLACEHOLDER_OPTION = /^(select|choose|please)\b|^[-–—.\s]+$/i;
@@ -173,6 +174,24 @@ var SiftyCollect = (() => {
       const field = { label: text.label, kind, required: isRequired(n, text.required), options, value };
       if (format) field.format = format;
       add(n, field, { kind, node: n, many: kind === 'combobox' && n.many() });
+    }
+
+    const customs = doc.customs ? doc.customs() : [];
+    const basePos = controls.length;
+    for (let i = 0; i < customs.length; i++) {
+      const n = customs[i];
+      if (!n.visible() || n.attr('aria-hidden') === 'true') continue;
+      if (n.hasControl()) continue;
+      const label = ownLabel(n) || preceding(n);
+      if (!label) continue;
+      const { label: cleanLabel, required: req } = cleaned(label);
+      if (!cleanLabel) continue;
+      const base = n.attr('id') || 'custom-' + (fields.length + 1);
+      let key = base;
+      for (let j = 2; handles[key]; j++) key = base + '#' + j;
+      fields.push({ key, label: cleanLabel, kind: KINDS.custom, control: 'custom', required: req, options: [], value: '' });
+      at.set(key, basePos + i);
+      handles[key] = { kind: 'custom', node: n };
     }
 
     fields.sort((a, b) => at.get(a.key) - at.get(b.key));

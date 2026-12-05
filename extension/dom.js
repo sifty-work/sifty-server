@@ -63,7 +63,10 @@ var SiftyDom = (() => {
 
   const documents = (doc) => [doc].concat([...doc.querySelectorAll('iframe, frame')].flatMap((f) => (f.contentDocument ? documents(f.contentDocument) : [])));
 
-  const page = (doc) => ({ controls: () => documents(doc).flatMap((d) => [...d.querySelectorAll(CONTROLS)]).map(wrap) });
+  const page = (doc) => ({
+    controls: () => documents(doc).flatMap((d) => [...d.querySelectorAll(CONTROLS)]).map(wrap),
+    customs: () => documents(doc).flatMap((d) => [...d.querySelectorAll('*')].filter((el) => el.tagName.includes('-'))).map(wrap),
+  });
 
   const mainText = (doc) => ((doc.querySelector('main') || doc.body).innerText || '').slice(0, 20000);
 
