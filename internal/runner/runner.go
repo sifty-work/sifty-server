@@ -337,18 +337,6 @@ func (r *Runner) enqueue(s Spec, states string) (int64, error) {
 	return id, nil
 }
 
-func Latest(ctx context.Context, database *db.DB, kind, subject string) (state, failure string, err error) {
-	err = database.QueryRowContext(ctx,
-		`SELECT state, error FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`, kind, subject).Scan(&state, &failure)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
-	}
-	if err != nil {
-		return "", "", fmt.Errorf("runner: latest %s job: %w", kind, err)
-	}
-	return state, failure, nil
-}
-
 func LatestJob(ctx context.Context, database *db.DB, kind, subject string) (id int64, state, failure string, err error) {
 	err = database.QueryRowContext(ctx,
 		`SELECT id, state, error FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`, kind, subject).Scan(&id, &state, &failure)
@@ -359,6 +347,11 @@ func LatestJob(ctx context.Context, database *db.DB, kind, subject string) (id i
 		return 0, "", "", fmt.Errorf("runner: latest %s job: %w", kind, err)
 	}
 	return id, state, failure, nil
+}
+
+func Latest(ctx context.Context, database *db.DB, kind, subject string) (state, failure string, err error) {
+	_, state, failure, err = LatestJob(ctx, database, kind, subject)
+	return
 }
 
 func LatestParams(ctx context.Context, database *db.DB, kind, subject string) (string, error) {
