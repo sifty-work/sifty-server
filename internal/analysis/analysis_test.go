@@ -338,7 +338,7 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a parenthesised country before based is the place", "", "", `<p>This position is West Coast (U.S.) based and can be remote.</p>`, "U.S."},
 		{"working from anywhere in a country is that country", "", "", `<p>Work from anywhere in Canada.</p>`, "Canada"},
 		{"a soft overlap request is no time-zone restriction on worldwide", "", "", `<p>All roles with Acme Labs are global and remote-based. Unless otherwise stated, we ask that you try to overlap some working hours with our team's time zone.</p>`, "Worldwide"},
-		{"a company-wide worldwide line does not override a country in the site location", "", "Switzerland", `<p>All roles with Acme Labs are global and remote-based. Unless otherwise stated, we ask that you try to overlap some working hours with our team's time zone.</p>`, "Switzerland"},
+		{"a worldwide text phrase overrides a country in the site location when the work mode is remote", "", "Switzerland", `<p>All roles with Acme Labs are global and remote-based. Unless otherwise stated, we ask that you try to overlap some working hours with our team's time zone.</p>`, "Worldwide"},
 		{"a restriction in the text still overrides a country in the site location", "", "Switzerland", `<p>You must be based in Brazil.</p>`, "Brazil"},
 		{"a site country the text does not cover stays beside a neutral text place", "", "Mexico", `<p>Based in South America.</p>`, "Mexico; South America"},
 		{"a long site list gives way to a neutral text place", "", "Canada · Ireland · Spain · Poland · Mexico · Brazil", `<p>Based in Portugal.</p>`, "Portugal"},

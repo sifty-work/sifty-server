@@ -39,16 +39,16 @@ type vacancy struct {
 func fromCode(v vacancy) fit.Vacancy {
 	doc := &analysis.Doc{Title: v.Title, Company: v.Company, Location: v.Location, Tags: v.Tags, Fields: v.Fields, Original: v.Text}
 	doc.Sections, doc.Headings = analysis.Split(doc)
-	set := facts.Set{Analysed: true}
+	var all []facts.Fact
 	for _, w := range analysis.Workers {
 		found, _ := w.Extract(ctx, doc)
 		doc.Facts = append(doc.Facts, found...)
-		set.Facts = append(set.Facts, found...)
+		all = append(all, found...)
 	}
 	if v.Domain != "" {
-		set.Facts = append(set.Facts, facts.Fact{Kind: facts.Domain, Value: v.Domain, Source: facts.Source{Way: facts.Model, Origin: facts.Employer}})
+		all = append(all, facts.Fact{Kind: facts.Domain, Value: v.Domain, Source: facts.Source{Way: facts.Model, Origin: facts.Employer}})
 	}
-	return fit.FromFacts(v.Title, true, set)
+	return fit.FromFacts(v.Title, true, facts.Set{Analysed: true, Facts: analysis.Effective(all)})
 }
 
 func score(p fit.ProfileView, v vacancy) fit.Fit {
@@ -813,4 +813,47 @@ func TestMostlyUnfamiliarRequiredLinesCapFit(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRemoteWithWorldwidePhraseMatchesRestrictionAndSkipsLocationPenalty(t *testing.T) {
+	fr := candidate.Location{Country: "FR"}
+	usAuth := candidate.WorkAuthorization{Country: "US", Status: "eligible"}
+	p := goals(candidate.GoalsView{Locations: preferredPlaces(fr)}, usAuth)
+	withPhrase := vacancy{Location: "United States · Remote", Text: "<p>work from anywhere</p>"}
+	withoutPhrase := vacancy{Location: "United States · Remote"}
+	t.Run("worldwide phrase: location is unrestricted remote", func(t *testing.T) {
+		if got := criterion(t, score(p, withPhrase), "location"); got != 1 {
+			t.Errorf("location = %v, want 1 (worldwide remote, FR preferred)", got)
+		}
+	})
+	t.Run("worldwide phrase: remote restriction matches", func(t *testing.T) {
+		if got := criterion(t, score(p, withPhrase), "remote_restriction"); got != 1 {
+			t.Errorf("remote_restriction = %v, want 1 (worldwide remote matches)", got)
+		}
+	})
+	t.Run("no worldwide phrase: location runs the country normally", func(t *testing.T) {
+		if got := criterion(t, score(p, withoutPhrase), "location"); got == 1 {
+			t.Errorf("location = 1, want not 1 (US, not in FR preferred; runs country normally)")
+		}
+	})
+}
+
+func TestCountryBoundRemoteRunsLocationAndRestriction(t *testing.T) {
+	fr := candidate.Location{Country: "FR"}
+	usAuth := candidate.WorkAuthorization{Country: "US", Status: "eligible"}
+	p := goals(candidate.GoalsView{Locations: preferredPlaces(fr)}, usAuth)
+	v := vacancy{
+		Location: "United States · Remote",
+		Text:     "<p>work from anywhere</p><p>Authorized to work in United States required.</p>",
+	}
+	t.Run("restriction phrase keeps the country: location runs US normally", func(t *testing.T) {
+		if got := criterion(t, score(p, v), "location"); got == 1 {
+			t.Errorf("location = 1, want not 1 (restriction phrase, country-bound; US not in FR preferred)")
+		}
+	})
+	t.Run("restriction phrase keeps the country: remote restriction runs", func(t *testing.T) {
+		if got := criterion(t, score(p, v), "remote_restriction"); got != 1 {
+			t.Errorf("remote_restriction = %v, want 1 (US eligible)", got)
+		}
+	})
 }

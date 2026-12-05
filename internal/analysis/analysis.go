@@ -134,9 +134,11 @@ func digest(fs []facts.Fact) string {
 	return strconv.FormatUint(h.Sum64(), 36)
 }
 
+func Effective(all []facts.Fact) []facts.Fact { return effective(all) }
+
 func effective(all []facts.Fact) []facts.Fact {
 	inText, siteFact, textPlace, sitePlace := map[facts.Kind]bool{}, map[facts.Kind]bool{}, false, false
-	named, listed, restricts := map[string]bool{}, map[string]bool{}, false
+	named, listed, restricts, textWorldwide, worldwideRestricted, remote := map[string]bool{}, map[string]bool{}, false, false, false, false
 	for _, f := range all {
 		for _, c := range places.Resolve(f.Value).Countries {
 			if f.Kind == facts.Place && f.Source.Way == facts.Vocabulary {
@@ -147,6 +149,11 @@ func effective(all []facts.Fact) []facts.Fact {
 		}
 		textPlace = textPlace || f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value != places.Worldwide
 		sitePlace = sitePlace || f.Kind == facts.Place && f.Source.Way == facts.SiteField
+		if f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value == places.Worldwide {
+			textWorldwide = true
+			worldwideRestricted = worldwideRestricted || f.Flag == facts.Required
+		}
+		remote = remote || f.Kind == facts.WorkMode && f.Value == "remote"
 	}
 	replaced := func(f facts.Fact) bool {
 		cs := places.Resolve(f.Value).Countries
@@ -154,9 +161,17 @@ func effective(all []facts.Fact) []facts.Fact {
 	}
 	if sitePlace {
 		kept := make([]facts.Fact, 0, len(all))
-		for _, f := range all {
-			if f.Kind != facts.Place || f.Value != places.Worldwide || f.Source.Way != facts.Vocabulary {
-				kept = append(kept, f)
+		if remote && textWorldwide && !restricts && !worldwideRestricted {
+			for _, f := range all {
+				if f.Kind != facts.Place || f.Source.Way != facts.SiteField {
+					kept = append(kept, f)
+				}
+			}
+		} else {
+			for _, f := range all {
+				if f.Kind != facts.Place || f.Value != places.Worldwide || f.Source.Way != facts.Vocabulary {
+					kept = append(kept, f)
+				}
 			}
 		}
 		all = kept
