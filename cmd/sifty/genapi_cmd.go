@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
@@ -35,7 +36,7 @@ func cmdGenAPI(args []string, stdout, stderr io.Writer) error {
 	devNull := slog.New(slog.NewTextHandler(io.Discard, nil))
 	devColl := collect.New(nil, nil, nil, nil, nil, false, nil, devNull)
 	server.New(server.Options{Logger: devNull}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, devNull, nil, nil, nil, nil, nil, nil, nil, "", candidate.Readers{}, devColl, nil, nil, "", nil, nil, nil, nil, nil, "", nil, nil, nil, nil)
+		registerAllRoutes(mux, devNull, nil, nil, nil, nil, nil, nil, nil, "", candidate.Readers{}, devColl, nil, nil, "", nil, nil, nil, nil, nil, "", nil, nil, nil, newRelayBroker(time.Now))
 	})
 	routes := server.Routes()
 	data, err := genDoc(routes)
