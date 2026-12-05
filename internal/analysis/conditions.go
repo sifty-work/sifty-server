@@ -81,7 +81,6 @@ var (
 	eeoRe                                                                                           = regexp.MustCompile(`(?i)(?:` + alt(vocab.Engagement["eeo_cues"]) + `)`)
 	noticeRe                                                                                        = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["notice_words"]) + `)\b`)
 	partyRe                                                                                         = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["other_parties"]) + `)\b[^.;!?]{0,50}$`)
-	worldwideQualRe                                                                                 = regexp.MustCompile(`(?i)^[^.?!<]{0,20}\b(?:in|within|during)\s+(?:the\s+)?((?:(?-i:[A-Z])[\w.]*\s*){1,3})`)
 	worldwideTimeLimitRe                                                                            = regexp.MustCompile(`(?i)^[^.?!<]{0,10}(?:for\s+(?:a\s+period|up\s+to|\d+\s+(?:days?|weeks?|months?))|per\s+year|per\s+annum|annually)\b`)
 	perkRe                                                                                          = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Mode["perk_words"]) + `)\b[^.;]{0,40}$`)
 	shareRemoteRe                                                                                   = regexp.MustCompile(`(?i)(\d{1,3})\s?%\s+(?:of\s+(?:the\s+)?time\s+)?(?:telecommut\w*|remote\w*|work(?:ing)?\s+from\s+home|wfh)`)
@@ -640,18 +639,7 @@ func placesIn(line Line) []facts.Fact {
 			if len(suffix) > 60 {
 				suffix = suffix[:60]
 			}
-			suppress := worldwideTimeLimitRe.MatchString(suffix)
-			if !suppress {
-				if m := worldwideQualRe.FindStringSubmatch(suffix); m != nil {
-					capture := strings.TrimSpace(m[1])
-					p := places.Resolve(capture)
-					if len(p.Countries) == 0 && strings.HasSuffix(capture, ".") {
-						p = places.Resolve(strings.TrimRight(capture, "."))
-					}
-					suppress = len(p.Countries) > 0
-				}
-			}
-			if !suppress {
+			if !worldwideTimeLimitRe.MatchString(suffix) {
 				out = append(out, vocabFact(facts.Place, places.Worldwide, "", line.Start+loc[0], line.Start+loc[1]))
 			}
 		}
