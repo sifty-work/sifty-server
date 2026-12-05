@@ -387,7 +387,7 @@ func (r *Runner) Cancel(id int64) error {
 func (r *Runner) Last(kind string) (Job, bool) {
 	row := r.db.QueryRow(
 		`SELECT id, kind, subject, priority, state, attempts, not_before,
-		        progress, error, params, created, updated
+		        progress, error, params, serial_key, created, updated
 		 FROM job WHERE kind=? ORDER BY created DESC, id DESC LIMIT 1`,
 		kind,
 	)
@@ -627,7 +627,7 @@ func (r *Runner) pickOne(ctx context.Context) (*Job, error) {
 		`SELECT id, kind, subject, priority, state, attempts, not_before,
 		        progress, error, params, serial_key, created, updated
 		 FROM job
-		 WHERE state = 'queued' AND not_before <= ? AND kind IN (`+ph+`)` +
+		 WHERE state = 'queued' AND not_before <= ? AND kind IN (`+ph+`)`+
 			serialClause+`
 		 ORDER BY priority DESC, created ASC, id ASC
 		 LIMIT 1`,
