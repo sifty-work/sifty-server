@@ -34,8 +34,8 @@ func (stubBoards) Norm(s string) string {
 	}
 	return b.String()
 }
-func (stubBoards) Role(_ string) string                                            { return "" }
-func (stubBoards) HostJob(_ context.Context, _ string) (string, error)            { return "", fetch.ErrNotFound }
+func (stubBoards) Role(_ string) string                                { return "" }
+func (stubBoards) HostJob(_ context.Context, _ string) (string, error) { return "", fetch.ErrNotFound }
 
 func TestLocateStep1CompanyDomain(t *testing.T) {
 	for _, tc := range []struct {

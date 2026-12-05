@@ -78,9 +78,9 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 	identity := func(s string) (string, error) { return s, nil }
 
 	for _, tc := range []struct {
-		name    string
-		page    string
-		wantID  int64
+		name   string
+		page   string
+		wantID int64
 	}{
 		{
 			name:   "job-boards host matches the same vacancy by ATS path identity",
