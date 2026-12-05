@@ -42,15 +42,6 @@ func person() answer.Known {
 			"phone":      {{Text: "+000 000 0000"}},
 			"linkedin":   {{Text: "https://linkedin.example.test/in/rowan"}},
 		},
-		Authorized: func(label string) (bool, string, bool) {
-			switch {
-			case strings.Contains(label, "United States") || strings.Contains(label, "U.S."):
-				return true, "", true
-			case strings.Contains(label, "Japan"):
-				return false, "My data has no work authorization for Japan", true
-			}
-			return false, "", false
-		},
 		QA: []answer.QA{{Question: "Why do you want to work here?", Answer: "I like the product."}},
 	}
 }
@@ -73,12 +64,8 @@ func TestKnownFieldsAreAnsweredByCodeAndNeverReachTheModel(t *testing.T) {
 		{ID: "f", Label: "First Name", Kind: "short_text"},
 		{ID: "q", Label: "Why do you want to work here?", Kind: "long_text"},
 		{ID: "o", Label: "Describe a hard bug you fixed", Kind: "long_text"},
-		{ID: "a", Label: "Are you legally authorized to work in the United States?", Kind: "choice", Options: []string{"Yes", "No"}},
-		{ID: "s", Label: "Will you now or in the future require visa sponsorship to work in the U.S.?", Kind: "yes_no"},
-		{ID: "j", Label: "Are you legally authorized to work in Japan?", Kind: "yes_no"},
-		{ID: "where", Label: "Are you authorized to work in the location where this role is based?", Kind: "yes_no"},
 	}, nil)
-	want := map[string]string{"j": "No", "e": "rowan@example.test", "p": "+000 000 0000", "l": "https://linkedin.example.test/in/rowan", "f": "Rowan", "q": "I like the product.", "a": "Yes", "s": "No"}
+	want := map[string]string{"e": "rowan@example.test", "p": "+000 000 0000", "l": "https://linkedin.example.test/in/rowan", "f": "Rowan", "q": "I like the product."}
 	for id, v := range want {
 		if got := out[id].Values; len(got) != 1 || got[0] != v {
 			t.Errorf("field %s = %v, want %q", id, got, v)
@@ -87,11 +74,8 @@ func TestKnownFieldsAreAnsweredByCodeAndNeverReachTheModel(t *testing.T) {
 	if out["q"].Source != answer.SourceQA || out["e"].Source != answer.SourceMyData {
 		t.Errorf("sources: q=%q e=%q", out["q"].Source, out["e"].Source)
 	}
-	if rest.calls != 1 || strings.Join(rest.fields, ",") != "o,where" {
-		t.Errorf("model got calls=%d fields=%v, want one call with the open question and the question that names no place", rest.calls, rest.fields)
-	}
-	if !strings.Contains(out["j"].Note, "no work authorization for Japan") {
-		t.Errorf("note for a country without authorization = %q", out["j"].Note)
+	if rest.calls != 1 || strings.Join(rest.fields, ",") != "o" {
+		t.Errorf("model got calls=%d fields=%v, want one call with the open question", rest.calls, rest.fields)
 	}
 }
 

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/sifty-works/sifty-server/internal/answer"
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -187,12 +186,8 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		}
 		k.put("salary", joinFilled(" ", strconv.FormatFloat(*c.CashTarget, 'f', -1, 64), c.Currency, per))
 	}
-	residence := ""
-	if loc := me.CurrentLocation; loc != nil {
-		residence = loc.Country
-	}
 	known := privateTerms(me)
-	known.Values, known.Evidence, known.Authorized = k, candidate.EvidenceText(me, prof, docs), authorized(me.WorkAuthorizations, residence)
+	known.Values, known.Evidence = k, candidate.EvidenceText(me, prof, docs)
 	known.ExtensionValues = extensionValues()
 	known.Countries, known.Covered = countriesIn, covered(me.WorkAuthorizations)
 	for _, e := range me.Experience {
@@ -325,38 +320,6 @@ func orElse(a, b string) string {
 	return b
 }
 
-func authorized(auths []candidate.WorkAuthorization, residence string) func(label string) (bool, string, bool) {
-	return func(label string) (bool, string, bool) {
-		auths := slices.DeleteFunc(slices.Clone(auths), func(a candidate.WorkAuthorization) bool {
-			return a.Status != "eligible" && a.Status != "need_visa"
-		})
-		name, named := placesIn(label)
-		if name == "" && answer.AsksResidence(label) {
-			if name, named = strings.TrimSpace(residence), places.Codes(residence); len(named) == 0 {
-				return false, "", false
-			}
-		}
-		if name == "" {
-			return len(auths) == 1 && auths[0].Status == "eligible", "", len(auths) == 1
-		}
-		if len(auths) == 0 {
-			return false, "", false
-		}
-		have := make([]places.Authorization, len(auths))
-		for i, a := range auths {
-			have[i] = places.Authorization{Country: a.Country, Eligible: a.Status == "eligible"}
-		}
-		eligible, listed := places.Authorized(have, named)
-		if eligible {
-			return true, "", true
-		}
-		if listed {
-			return false, "", true
-		}
-		return false, "My data has no work authorization for " + name, true
-	}
-}
-
 func placesIn(label string) (first string, codes []string) {
 	words := strings.Fields(label)
 	for i := 0; i < len(words); i++ {
@@ -367,7 +330,7 @@ func placesIn(label string) (first string, codes []string) {
 				phrase = strings.TrimSuffix(phrase, ".")
 				cs = places.Codes(phrase)
 			}
-			if len(cs) == 0 || !properName(phrase) || (len(strings.ReplaceAll(phrase, ".", "")) <= 3 && phrase != strings.ToUpper(phrase)) {
+			if len(cs) == 0 || !answer.ProperName(phrase) || (len(strings.ReplaceAll(phrase, ".", "")) <= 3 && phrase != strings.ToUpper(phrase)) {
 				continue
 			}
 			codes = append(codes, cs...)
@@ -379,13 +342,4 @@ func placesIn(label string) (first string, codes []string) {
 		}
 	}
 	return first, codes
-}
-
-func properName(phrase string) bool {
-	for i, w := range strings.Fields(phrase) {
-		if r := []rune(w)[0]; !unicode.IsUpper(r) && (i == 0 || (w != "of" && w != "and" && w != "the")) {
-			return false
-		}
-	}
-	return true
 }

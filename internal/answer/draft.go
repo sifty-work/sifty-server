@@ -116,6 +116,7 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answ
 		}
 	}
 	note := strings.TrimSpace(r.Note)
+	required := fl.Required && (isChoice(fl.Kind, fl.Options) || fl.Kind == formread.KindYesNo)
 	switch {
 	case r.Skip:
 		return Answer{Note: noteNotAbout + note}, true
@@ -123,6 +124,11 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answ
 		return Answer{Note: note}, true
 	case len(values) == 0:
 		return Answer{}, false
+	case required && (strings.HasPrefix(note, "Add:") || len(r.Sources) == 0):
+		if !strings.HasPrefix(note, "Add:") {
+			note = notePlaceholder
+		}
+		return Answer{Note: note}, true
 	case isChoice(fl.Kind, fl.Options):
 		wanted := make([]Value, len(values))
 		for i, s := range values {

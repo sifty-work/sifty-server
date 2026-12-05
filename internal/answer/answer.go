@@ -75,7 +75,6 @@ type Known struct {
 	Evidence        string
 	Contacts        []string
 	Names           []string
-	Authorized      func(label string) (eligible bool, note string, ok bool)
 	Countries       func(text string) []string
 	Covered         func(codes []string) (all, any, stated bool)
 	Employers       []string

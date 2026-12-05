@@ -3,8 +3,10 @@ package answer
 import (
 	_ "embed"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -28,6 +30,10 @@ var vocab = func() (v struct {
 	raceOptions []string
 	generic     []string
 	controls    map[string]bool
+	followOn    []string
+	companyWord map[string]bool
+	condition   *regexp.Regexp
+	employer    *regexp.Regexp
 }) {
 	var raw struct {
 		Leads            []string
@@ -36,6 +42,10 @@ var vocab = func() (v struct {
 		Loose            []string
 		Sensitive        []string
 		Drafted          []string
+		FollowOn         []string `yaml:"follow_on"`
+		Conditions       []string
+		CompanyWords     []string `yaml:"company_words"`
+		EmployerLeads    []string `yaml:"employer_leads"`
 		EthnicityOptions []string `yaml:"ethnicity_options"`
 		RaceOptions      []string `yaml:"race_options"`
 		Generic          []string
@@ -79,6 +89,20 @@ var vocab = func() (v struct {
 		v.drafted[k] = true
 	}
 	v.generic = raw.Generic
+	v.followOn = norms(raw.FollowOn)
+	v.companyWord = map[string]bool{}
+	for _, w := range raw.CompanyWords {
+		v.companyWord[text.Key(w)] = true
+	}
+	alternatives := func(list []string) string {
+		sorted := slices.SortedFunc(slices.Values(list), func(a, b string) int { return len(b) - len(a) })
+		for i, p := range sorted {
+			sorted[i] = strings.ReplaceAll(regexp.QuoteMeta(p), " ", `\s+`)
+		}
+		return strings.Join(sorted, "|")
+	}
+	v.condition = regexp.MustCompile(`(?i)^\s*(?:` + alternatives(raw.Conditions) + `)\s+([^,]+)`)
+	v.employer = regexp.MustCompile(`(?is)\b(?:` + alternatives(raw.EmployerLeads) + `)\b\s*(.*)$`)
 	v.controls = map[string]bool{}
 	for _, c := range raw.Controls {
 		v.controls[text.Key(c)] = true
@@ -202,4 +226,13 @@ func joinTexts(vals []Value) string {
 		texts[i] = v.Text
 	}
 	return strings.Join(texts, ", ")
+}
+
+func ProperName(phrase string) bool {
+	for i, w := range strings.Fields(phrase) {
+		if r := []rune(w)[0]; !unicode.IsUpper(r) && (i == 0 || (w != "of" && w != "and" && w != "the")) {
+			return false
+		}
+	}
+	return true
 }
