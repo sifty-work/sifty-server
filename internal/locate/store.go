@@ -36,11 +36,18 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 	return slices.DeleteFunc([]string{page, v.ApplyURL, v.URL}, func(a string) bool { return a == "" }), err
 }
 
-func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), page string, accountID int64) (Vacancy, error) {
+func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), atsID func(string) (string, bool), accountID int64, page string) (Vacancy, error) {
 	u, _ := url.Parse(page)
 	rows, err := database.QueryContext(ctx,
 		`SELECT v.id, v.title, v.company, a.value FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id,
-		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 ORDER BY v.id DESC`, u.Hostname())
+		 json_each(json_array(v.url, v.apply_url, e.url)) a
+		 WHERE instr(a.value, ?)>0
+		   AND EXISTS (
+		     SELECT 1 FROM vacancy_seen vs WHERE vs.account=? AND vs.vacancy=v.id
+		     UNION ALL
+		     SELECT 1 FROM decision d JOIN profile p ON p.id=d.profile WHERE p.account=? AND d.vacancy=v.id
+		   )
+		 ORDER BY v.id DESC`, u.Hostname(), accountID, accountID)
 	if err != nil {
 		return Vacancy{}, err
 	}
@@ -59,7 +66,12 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 		return Vacancy{}, err
 	}
 	rows.Close()
-	atsPath := u.Path
+	pageATS, ok := atsID(page)
+	if !ok {
+		return Vacancy{}, nil
+	}
+	atsU, _ := url.Parse(pageATS)
+	atsPath := atsU.Path
 	if atsPath == "" || atsPath == "/" {
 		return Vacancy{}, nil
 	}
@@ -78,7 +90,8 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 		if err := rows2.Scan(&v.ID, &v.Title, &v.Company, &applyURL); err != nil {
 			return Vacancy{}, err
 		}
-		if au, _ := url.Parse(applyURL); au != nil && au.Path == atsPath {
+		rowATS, ok := atsID(applyURL)
+		if ok && rowATS == pageATS {
 			return v, nil
 		}
 	}

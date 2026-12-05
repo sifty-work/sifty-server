@@ -100,18 +100,18 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 	return answered, out, askErr
 }
 
-func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error)) {
+func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error), atsID func(string) (string, bool)) {
 	server.Handle(mux, "POST /api/extension/fill", logger, func(r *http.Request, req FillRequest) (FillResponse, error) {
-		return fill(r.Context(), database, a, canonical, req)
+		return fill(r.Context(), database, a, canonical, atsID, req)
 	})
 }
 
-func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(string) (string, error), req FillRequest) (FillResponse, error) {
+func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(string) (string, error), atsID func(string) (string, bool), req FillRequest) (FillResponse, error) {
 	page, err := canonical(req.URL)
 	if err != nil || len(req.Fields) == 0 {
 		return FillResponse{}, apperr.Invalid{Message: "The page has no address or no form fields."}
 	}
-	subject, err := locate.FindVacancy(ctx, database, canonical, page, server.Account(ctx))
+	subject, err := locate.FindVacancy(ctx, database, canonical, atsID, server.Account(ctx), page)
 	if err != nil {
 		return FillResponse{}, err
 	}

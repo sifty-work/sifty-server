@@ -3,8 +3,10 @@ package locate_test
 import (
 	"context"
 	"errors"
+	"net/url"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +78,13 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 	}
 
 	identity := func(s string) (string, error) { return s, nil }
+	atsID := func(s string) (string, bool) {
+		u, err := url.Parse(s)
+		if err != nil || !strings.HasSuffix(u.Host, "greenhouse.io") {
+			return "", false
+		}
+		return "https://boards.greenhouse.io" + u.Path, true
+	}
 
 	for _, tc := range []struct {
 		name   string
@@ -83,7 +92,7 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 		wantID int64
 	}{
 		{
-			name:   "job-boards host matches the same vacancy by ATS path identity",
+			name:   "job-boards host matches the same vacancy by ATS identity",
 			page:   "https://job-boards.greenhouse.io/acme/jobs/123",
 			wantID: 1,
 		},
@@ -99,7 +108,7 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := locate.FindVacancy(ctx, database, identity, tc.page, 1)
+			got, err := locate.FindVacancy(ctx, database, identity, atsID, 1, tc.page)
 			if err != nil {
 				t.Fatalf("FindVacancy: %v", err)
 			}
@@ -110,12 +119,22 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 	}
 
 	t.Run("no match when account has no profile decision on the vacancy", func(t *testing.T) {
-		got, err := locate.FindVacancy(ctx, database, identity, "https://job-boards.greenhouse.io/acme/jobs/123", 2)
+		got, err := locate.FindVacancy(ctx, database, identity, atsID, 2, "https://job-boards.greenhouse.io/acme/jobs/123")
 		if err != nil {
 			t.Fatalf("FindVacancy: %v", err)
 		}
 		if got.ID != 0 {
 			t.Errorf("vacancy ID = %d, want 0 (no match for account without decisions)", got.ID)
+		}
+	})
+
+	t.Run("address match also refused without account visibility", func(t *testing.T) {
+		got, err := locate.FindVacancy(ctx, database, identity, atsID, 2, "https://boards.greenhouse.io/acme/jobs/123")
+		if err != nil {
+			t.Fatalf("FindVacancy: %v", err)
+		}
+		if got.ID != 0 {
+			t.Errorf("vacancy ID = %d, want 0 (step 1 must also check account visibility)", got.ID)
 		}
 	})
 }
