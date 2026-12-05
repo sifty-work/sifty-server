@@ -360,6 +360,7 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a worldwide phrase followed by in the world is worldwide", "", "Germany · Remote", `<p>Working from anywhere, in the world.</p>`, "Worldwide"},
 		{"a worldwide phrase qualified with in the U.S. (dots) is not worldwide", "", "United States · Remote", `<p>Work from anywhere in the U.S.!</p>`, "United States"},
 		{"a worldwide phrase qualified with within the U.S. (dots) is not worldwide", "", "United States · Remote", `<p>Working from anywhere within the U.S.</p>`, "United States"},
+		{"a worldwide phrase qualified with a non-place capitalised word stays worldwide", "", "Germany · Remote", `<p>Work from anywhere in Engineering and Sales roles.</p>`, "Worldwide"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
