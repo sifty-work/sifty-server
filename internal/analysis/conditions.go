@@ -83,7 +83,6 @@ var (
 	partyRe                                                                                         = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["other_parties"]) + `)\b[^.;!?]{0,50}$`)
 	worldwideQualRe                                                                                 = regexp.MustCompile(`(?i)^[^.?!<]{0,20}\b(?:in|within|during)\s+(?:the\s+)?(?-i:[A-Z])\w*`)
 	worldwideTimeLimitRe                                                                            = regexp.MustCompile(`(?i)^[^.?!<]{0,10}(?:for\s+(?:a\s+period|up\s+to|\d+\s+(?:days?|weeks?|months?))|per\s+year|per\s+annum|annually)\b`)
-	employmentBoundRe                                                                               = regexp.MustCompile(`(?i)(?:` + altRe(vocab.Place["employment_bound_cues"]) + `)`)
 	perkRe                                                                                          = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Mode["perk_words"]) + `)\b[^.;]{0,40}$`)
 	shareRemoteRe                                                                                   = regexp.MustCompile(`(?i)(\d{1,3})\s?%\s+(?:of\s+(?:the\s+)?time\s+)?(?:telecommut\w*|remote\w*|work(?:ing)?\s+from\s+home|wfh)`)
 	officeBasedRe                                                                                   = regexp.MustCompile(`(?i)\b(?:role|position|job|team)\s+is\s+(?:based|located)\s+(?:in|at)\s+(?:our|the)\s+[^.;]{0,40}?\b(?:hq|headquarters|offices?|campus)\b`)
@@ -252,7 +251,7 @@ func (conditions) Extract(_ context.Context, doc *Doc) ([]facts.Fact, error) {
 		}
 	}
 	out = unique
-	if textRestrictsPlace(doc) || textEmploymentBound(doc) {
+	if textRestrictsPlace(doc) {
 		out = withoutWorldwide(out)
 	}
 	if inTitle := cuePlaces(Line{Text: doc.Title}, placeCueRes...); len(inTitle) > 0 {
@@ -598,11 +597,6 @@ func textRestrictsPlace(doc *Doc) bool {
 		}
 	}
 	return false
-}
-
-func textEmploymentBound(doc *Doc) bool {
-	p := places.Resolve(doc.Location)
-	return !p.Worldwide && len(p.Countries) == 1 && p.Countries[0] == "US" && employmentBoundRe.MatchString(doc.Original)
 }
 
 func statementIn(re *regexp.Regexp, text string, ok func(after string) bool) []int {

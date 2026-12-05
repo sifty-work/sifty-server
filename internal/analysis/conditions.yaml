@@ -138,7 +138,6 @@ place:
   worldwide_context: [remote, work from, working from, hire, hiring, candidates, applicants, apply, located, location]
   short_codes: [US, UK, EU, UAE]
   not_places: [location, locations, na, n/a, none, "null", undefined, tbd, tba, various, multiple, other, unknown, "-", "--", ".", "?"]
-  employment_bound_cues: ['401\s?\(?k', '(?:medical|health)[, ]+(?:and )?(?:dental|vision)', '\bw-?2\b', '\bhsa\b']
   bare_worldwide: [anywhere, remote, global, international, earth, distributed]
   soft_zone: [overlap, try to, ideally, prefer, preferred, preferably, some working hours, flexible]
   notice_words: [your personal data, your personal information, data protection officer, data portability, lodge a complaint, "collects, uses"]
