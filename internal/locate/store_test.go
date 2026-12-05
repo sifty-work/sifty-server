@@ -135,4 +135,3 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 	})
 
 }
-
