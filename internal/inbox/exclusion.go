@@ -58,7 +58,7 @@ func addExclusion(ctx context.Context, database *db.DB, account int64, kind, val
 		return nil, apperr.Invalid{Message: "Kind must be word or company."}
 	}
 	if kind == "company" && profileID != 0 {
-		return nil, apperr.Invalid{Message: "Company exclusions apply to all profiles."}
+		return nil, apperr.Invalid{Message: "A blacklisted company applies to all profiles."}
 	}
 	if profileID != 0 {
 		if _, err := resolveProfile(ctx, database, profileID); err != nil {
