@@ -338,7 +338,7 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a parenthesised country before based is the place", "", "", `<p>This position is West Coast (U.S.) based and can be remote.</p>`, "U.S."},
 		{"working from anywhere in a country is that country", "", "", `<p>Work from anywhere in Canada.</p>`, "Canada"},
 		{"a soft overlap request is no time-zone restriction on worldwide", "", "", `<p>All roles with Acme Labs are global and remote-based. Unless otherwise stated, we ask that you try to overlap some working hours with our team's time zone.</p>`, "Worldwide"},
-		{"a company-wide worldwide line does not override a country in the site location", "", "Switzerland", `<p>All roles with Acme Labs are global and remote-based. Unless otherwise stated, we ask that you try to overlap some working hours with our team's time zone.</p>`, "Switzerland"},
+		{"a worldwide text phrase overrides a country in the site location when the work mode is remote", "", "Switzerland", `<p>All roles with Acme Labs are global and remote-based. Unless otherwise stated, we ask that you try to overlap some working hours with our team's time zone.</p>`, "Worldwide"},
 		{"a restriction in the text still overrides a country in the site location", "", "Switzerland", `<p>You must be based in Brazil.</p>`, "Brazil"},
 		{"a site country the text does not cover stays beside a neutral text place", "", "Mexico", `<p>Based in South America.</p>`, "Mexico; South America"},
 		{"a long site list gives way to a neutral text place", "", "Canada · Ireland · Spain · Poland · Mexico · Brazil", `<p>Based in Portugal.</p>`, "Portugal"},
@@ -350,6 +350,17 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a title place does not replace a country the site states", "Engineer (Chicago)", "Germany", `<p>Join us.</p>`, "Germany"},
 		{"a two-letter word in the title is no place", "Sales Engineer, Data (AI)", "", `<p>Join us.</p>`, ""},
 		{"a data notice to applicants beside a place gives no place", "", "", `<p>You must be based in Portugal. Your personal data will be stored by a provider located in the United States.</p>`, "Portugal"},
+		{"a worldwide phrase in a non-remote vacancy does not override the site country", "", "United States", `<p>This role is on-site in our office. We are hiring globally.</p>`, "United States"},
+		{"a worldwide phrase after a party word on a remote vacancy does not fire", "", "United States · Remote", `<p>Our clients are hiring globally.</p>`, "United States"},
+		{"a worldwide phrase immediately followed by a country qualifier is not worldwide", "", "United States · Remote", `<p>Work from anywhere in the US.</p>`, "US"},
+		{"a worldwide phrase immediately followed by a time-limited perk is not worldwide", "", "Romania · Remote", `<p>Work from anywhere for a period of time per year defined according to local regulations.</p>`, "Romania"},
+		{"a worldwide phrase followed by in the United States is not worldwide", "", "United States · Remote", `<p>Working from anywhere, in the United States.</p>`, "United States"},
+		{"a worldwide phrase followed by within the EU is not worldwide", "", "Germany · Remote", `<p>Working from anywhere, within the EU.</p>`, "EU"},
+		{"a worldwide phrase followed by in Europe is not worldwide", "", "Germany · Remote", `<p>Working from anywhere, in Europe.</p>`, "Europe"},
+		{"a worldwide phrase followed by in the world is worldwide", "", "Germany · Remote", `<p>Working from anywhere, in the world.</p>`, "Worldwide"},
+		{"anywhere within a country with a following sentence is that country", "", "Canada · Remote", `<p>Working from anywhere, within Canada. Our team is small.</p>`, "Canada"},
+		{"anywhere within a dotted country with a following sentence is that country", "", "United States · Remote", `<p>Working from anywhere, within the U.S. Our team is small.</p>`, "U.S."},
+		{"a worldwide phrase qualified with a non-place capitalised word stays worldwide", "", "Germany · Remote", `<p>Work from anywhere in Engineering and Sales roles.</p>`, "Worldwide"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

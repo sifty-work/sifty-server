@@ -70,7 +70,7 @@ func geoOf(v Vacancy) geo {
 		g.countries = append(g.countries, pl.Countries...)
 	}
 	g.known = !unknown || len(g.countries) > 0
-	g.anywhere = g.open && worldwide && v.TimeZone == ""
+	g.anywhere = g.open && worldwide
 	return g
 }
 
