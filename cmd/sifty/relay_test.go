@@ -64,6 +64,61 @@ func TestRelayHandsCallOnlyToItsAccount(t *testing.T) {
 	}
 }
 
+func TestRelayUsesAnswersModelForAnswersWork(t *testing.T) {
+	base, d, _ := newRelayServer(t)
+	admin := cookieOf(base)
+	callAs(t, base, admin, "PATCH", "/api/account/models", map[string]any{
+		"provider": "openai", "modelCheck": "gpt-check", "modelAnswers": "gpt-answers", "allowPaidBulk": true,
+	})
+	vacancy := insertFullVacancy(t, d, "https://jobs.example.com/relay-route-check", "Engineer", "Routeco")
+	adminKeySaved := time.Now().UTC().Format(time.RFC3339)
+
+	pasteDone := make(chan struct{})
+	go func() {
+		defer close(pasteDone)
+		callAs(t, base, admin, "POST", fmt.Sprintf("/api/vacancies/%d/application/paste", vacancy), map[string]any{"text": "Tell me about your work experience and professional background"})
+	}()
+
+	text, status := callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=20&keySavedAt="+adminKeySaved, nil)
+	if status != 200 {
+		t.Fatalf("paste GET = %d %s, want 200", status, text)
+	}
+	var pasteResp relayCallResp
+	if err := json.Unmarshal([]byte(text), &pasteResp); err != nil {
+		t.Fatalf("unmarshal paste call: %v", err)
+	}
+	if pasteResp.Model != "gpt-answers" {
+		t.Errorf("paste call model = %q, want gpt-answers (ModelAnswers)", pasteResp.Model)
+	}
+	callAs(t, base, admin, "POST", fmt.Sprintf("/api/extension/model-calls/%d", pasteResp.ID), map[string]any{"text": `{"questions":[]}`, "inTokens": 1, "outTokens": 1})
+	select {
+	case <-pasteDone:
+	case <-time.After(10 * time.Second):
+		t.Error("paste call did not complete")
+	}
+
+	seedFacts(t, d, vacancy, "2026-01-01T00:00:00Z")
+	profRes, _ := d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Tester","targetRoles":["Engineer"]}')`, harnessID)
+	profID, _ := profRes.LastInsertId()
+	ts := time.Now().UTC().Format(time.RFC3339)
+	checkSubject := fmt.Sprintf("%d/%d", profID, vacancy)
+	d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated) VALUES (?,?,0,'queued',0,?,'{}','',NULL,?,?)`,
+		shortlistcheck.Kind, checkSubject, ts, ts, ts)
+
+	text, status = callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=20&keySavedAt="+adminKeySaved, nil)
+	if status != 200 {
+		t.Fatalf("check GET = %d %s, want 200", status, text)
+	}
+	var checkResp relayCallResp
+	if err := json.Unmarshal([]byte(text), &checkResp); err != nil {
+		t.Fatalf("unmarshal check call: %v", err)
+	}
+	if checkResp.Model != "gpt-check" {
+		t.Errorf("shortlist_check call model = %q, want gpt-check (ModelCheck)", checkResp.Model)
+	}
+	callAs(t, base, admin, "POST", fmt.Sprintf("/api/extension/model-calls/%d", checkResp.ID), map[string]any{"text": `{"answers":[]}`, "inTokens": 1, "outTokens": 1})
+}
+
 func TestOneAccountsHeldCallsNeverStopAnother(t *testing.T) {
 	t.Run("daily limit", func(t *testing.T) {
 		base, d, addSignedIn := newRelayServer(t)

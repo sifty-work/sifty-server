@@ -69,7 +69,7 @@ func newRelayServer(t *testing.T) (base string, d *db.DB, addSignedIn func(login
 		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil,
 			func() {}, t.TempDir(),
 			candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger),
-			r, nil, t.TempDir(), nil, nil, nil, nil, accounts, "", nil,
+			r, nil, t.TempDir(), nil, nil, gate, nil, accounts, "", nil,
 			features.New(d, nil), nil, broker)
 	})
 	ts := httptest.NewUnstartedServer(h)
