@@ -38,16 +38,9 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 
 func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), page string, accountID int64) (Vacancy, error) {
 	u, _ := url.Parse(page)
-	atsPath := ""
-	if p := u.Path; len(p) > 1 {
-		atsPath = p
-	}
 	rows, err := database.QueryContext(ctx,
 		`SELECT v.id, v.title, v.company, a.value FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id,
-		 json_each(json_array(v.url, v.apply_url, e.url)) a
-		 WHERE (instr(a.value, ?)>0 OR (?!='' AND instr(v.apply_url, ?)>0))
-		   AND EXISTS (SELECT 1 FROM profile p JOIN decision d ON d.profile=p.id WHERE p.account=? AND d.vacancy=v.id)
-		 ORDER BY v.id DESC`, u.Hostname(), atsPath, atsPath, accountID)
+		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 ORDER BY v.id DESC`, u.Hostname())
 	if err != nil {
 		return Vacancy{}, err
 	}
@@ -61,13 +54,35 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 		if c, err := canonical(address); err == nil && c == page {
 			return v, nil
 		}
-		if atsPath != "" {
-			if au, err := url.Parse(address); err == nil && au.Path == atsPath {
-				return v, nil
-			}
+	}
+	if err := rows.Err(); err != nil {
+		return Vacancy{}, err
+	}
+	rows.Close()
+	atsPath := u.Path
+	if atsPath == "" || atsPath == "/" {
+		return Vacancy{}, nil
+	}
+	rows2, err := database.QueryContext(ctx,
+		`SELECT v.id, v.title, v.company, v.apply_url FROM vacancy v
+		 WHERE instr(v.apply_url, ?)>0
+		   AND EXISTS (SELECT 1 FROM profile p JOIN decision d ON d.profile=p.id WHERE p.account=? AND d.vacancy=v.id)
+		 ORDER BY v.id DESC`, atsPath, accountID)
+	if err != nil {
+		return Vacancy{}, err
+	}
+	defer rows2.Close()
+	for rows2.Next() {
+		var v Vacancy
+		var applyURL string
+		if err := rows2.Scan(&v.ID, &v.Title, &v.Company, &applyURL); err != nil {
+			return Vacancy{}, err
+		}
+		if au, _ := url.Parse(applyURL); au != nil && au.Path == atsPath {
+			return v, nil
 		}
 	}
-	return Vacancy{}, rows.Err()
+	return Vacancy{}, rows2.Err()
 }
 
 func save(ctx context.Context, database *db.DB, id int64, l Link, now time.Time) error {
