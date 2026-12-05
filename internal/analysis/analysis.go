@@ -134,9 +134,11 @@ func digest(fs []facts.Fact) string {
 	return strconv.FormatUint(h.Sum64(), 36)
 }
 
+func Effective(all []facts.Fact) []facts.Fact { return effective(all) }
+
 func effective(all []facts.Fact) []facts.Fact {
 	inText, siteFact, textPlace, sitePlace := map[facts.Kind]bool{}, map[facts.Kind]bool{}, false, false
-	named, listed, restricts := map[string]bool{}, map[string]bool{}, false
+	named, listed, restricts, textWorldwide, worldwideRestricted, remote := map[string]bool{}, map[string]bool{}, false, false, false, false
 	for _, f := range all {
 		for _, c := range places.Resolve(f.Value).Countries {
 			if f.Kind == facts.Place && f.Source.Way == facts.Vocabulary {
@@ -147,15 +149,22 @@ func effective(all []facts.Fact) []facts.Fact {
 		}
 		textPlace = textPlace || f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value != places.Worldwide
 		sitePlace = sitePlace || f.Kind == facts.Place && f.Source.Way == facts.SiteField
+		if f.Kind == facts.Place && f.Source.Way == facts.Vocabulary && f.Value == places.Worldwide {
+			textWorldwide = true
+			worldwideRestricted = worldwideRestricted || f.Flag == facts.Required
+		}
+		remote = remote || f.Kind == facts.WorkMode && f.Value == "remote"
 	}
 	replaced := func(f facts.Fact) bool {
 		cs := places.Resolve(f.Value).Countries
 		return f.Kind == facts.Place && textPlace && f.Source.Way == facts.SiteField && f.End == f.Start && (len(cs) == 0 || restricts || len(listed) > max(len(named), 5) || slices.ContainsFunc(cs, func(c string) bool { return named[c] }))
 	}
 	if sitePlace {
+		dropSite := remote && textWorldwide && !restricts && !worldwideRestricted
 		kept := make([]facts.Fact, 0, len(all))
 		for _, f := range all {
-			if f.Kind != facts.Place || f.Value != places.Worldwide || f.Source.Way != facts.Vocabulary {
+			drop := f.Kind == facts.Place && (dropSite && f.Source.Way == facts.SiteField || !dropSite && f.Value == places.Worldwide && f.Source.Way == facts.Vocabulary)
+			if !drop {
 				kept = append(kept, f)
 			}
 		}
