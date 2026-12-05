@@ -351,6 +351,25 @@ func TestPersonalWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		t.Errorf("personal work job ended %q %q, want the refusal", state, failure)
 	}
 
+	ts := time.Now().UTC().Format(time.RFC3339)
+	docRes, _ := f.d.Exec(`INSERT INTO document (account, name, kind, state, state_reason, text, created_at) VALUES (?, 'cv.txt', 'txt', 'ready', '', 'Go engineer', 'then')`, id)
+	docID, _ := docRes.LastInsertId()
+	for _, row := range []struct{ kind, subject string }{
+		{"shortlist_check", fmt.Sprintf("%d/%d", profile, f.vacancy)},
+		{"analyze_document", strconv.FormatInt(docID, 10)},
+		{"classify_facts", strconv.FormatInt(id, 10)},
+	} {
+		f.d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated) VALUES (?,?,0,'queued',0,?,'{}','',NULL,?,?)`, row.kind, row.subject, ts, ts, ts)
+		var kstate, kerr string
+		waitFor(t, 10*time.Second, func() bool {
+			f.d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, row.kind, row.subject).Scan(&kstate, &kerr)
+			return kstate != "" && kstate != "queued" && kstate != "running"
+		})
+		if !strings.Contains(kerr, refusal) {
+			t.Errorf("%s job ended %q %q, want the refusal", row.kind, kstate, kerr)
+		}
+	}
+
 	if _, status := callAs(t, f.base, grace, "PATCH", "/api/account/models", map[string]any{
 		"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o", "allowPaidBulk": false, "dailyLimit": 0,
 	}); status != 200 {

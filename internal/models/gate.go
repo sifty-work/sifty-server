@@ -86,18 +86,14 @@ func (g *Gate) For(kind, class string, vacancy ...int64) Model {
 	return c
 }
 
-func (g *Gate) ForAccount(kind, class string, accountID int64, vacancy ...int64) Model {
-	c := &gatedCall{
-		gate:       g,
-		kind:       kind,
-		background: class == "background" || class == "idle",
-		idle:       class == "idle",
-		accountID:  sql.NullInt64{Int64: accountID, Valid: accountID != 0},
-	}
-	if len(vacancy) > 0 {
-		c.vacancyID = sql.NullInt64{Int64: vacancy[0], Valid: true}
-	}
-	return c
+func (g *Gate) ForAccount(_ string, _ string, _ int64, _ ...int64) Model {
+	return forbiddenCall{}
+}
+
+type forbiddenCall struct{}
+
+func (forbiddenCall) Complete(_ context.Context, _ Request) (Response, error) {
+	return Response{}, apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
 }
 
 type gatedCall struct {
@@ -106,13 +102,9 @@ type gatedCall struct {
 	background bool
 	idle       bool
 	vacancyID  sql.NullInt64
-	accountID  sql.NullInt64
 }
 
 func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
-	if c.accountID.Valid {
-		return Response{}, apperr.Forbidden{Message: "Add your key in the Sifty extension (Settings › Models)."}
-	}
 	if c.gate.offline {
 		return Response{}, ErrOffline
 	}
@@ -137,12 +129,6 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 
 	if err := c.gate.admit(ctx, c.background); err != nil {
 		return Response{}, err
-	}
-
-	if c.background && c.accountID.Valid {
-		if err := c.gate.admitAccount(ctx, c.accountID.Int64); err != nil {
-			return Response{}, err
-		}
 	}
 
 	if c.background {
@@ -186,7 +172,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	entry, err = c.gate.loadIfNeeded(ctx, entry, pc)
 	if err != nil {
 		failure := c.gate.updateState(entry, err)
-		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID, c.accountID)
+		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID, sql.NullInt64{})
 		return Response{}, failure
 	}
 
@@ -200,7 +186,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	failure := c.gate.updateState(entry, callErr)
 	c.gate.journal(ctx, c.kind, name, pc.Model, c.background,
 		len(r.Prompt), resp.InTokens, len(resp.Text), resp.OutTokens,
-		int(dur.Milliseconds()), outcome, c.vacancyID, c.accountID)
+		int(dur.Milliseconds()), outcome, c.vacancyID, sql.NullInt64{})
 	return resp, failure
 }
 

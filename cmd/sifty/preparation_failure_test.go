@@ -2,31 +2,13 @@ package main
 
 import (
 	"context"
-	"github.com/sifty-works/sifty-server/internal/fetch"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	"github.com/sifty-works/sifty-server/internal/config"
-	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/models"
 )
-
-func TestAPreparationRefusesUntilTheAccountHasAKey(t *testing.T) {
-	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(d *db.DB, store *config.Store) modelSource {
-		return models.NewGate(d, store, false, nil, nil)
-	}, filepath.Join(t.TempDir(), "sifty.yaml"))
-	f.site.answer(200, ashbyForm)
-	f.shortlist(t)
-	view := f.settled(t)
-
-	text, _ := view["text"].(string)
-	const refusal = "Add your key in the Sifty extension (Settings › Models)."
-	if view["state"] != "failed" || text != refusal || view["action"] != "Retry preparation" {
-		t.Errorf("view = %v %q %v, want a failed preparation with the key refusal and Retry preparation", view["state"], text, view["action"])
-	}
-}
 
 type failingAfter struct {
 	inner models.Model
