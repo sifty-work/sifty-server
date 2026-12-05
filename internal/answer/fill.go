@@ -111,7 +111,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 	if err != nil || len(req.Fields) == 0 {
 		return FillResponse{}, apperr.Invalid{Message: "The page has no address or no form fields."}
 	}
-	subject, err := locate.FindVacancy(ctx, database, canonical, page)
+	subject, err := locate.FindVacancy(ctx, database, canonical, page, server.Account(ctx))
 	if err != nil {
 		return FillResponse{}, err
 	}
