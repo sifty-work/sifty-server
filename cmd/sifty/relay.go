@@ -221,6 +221,19 @@ func (b *relayBroker) takePending(accountID int64) *pendingCall {
 	return pc
 }
 
+func (b *relayBroker) takePendingNonBackground(accountID int64) *pendingCall {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	list := b.byAccount[accountID]
+	for i, pc := range list {
+		if !pc.background {
+			b.byAccount[accountID] = append(list[:i], list[i+1:]...)
+			return pc
+		}
+	}
+	return nil
+}
+
 func (b *relayBroker) subscribeNotify(accountID int64) chan struct{} {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -296,6 +309,11 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, broker *relayB
 		broker.updatePresence(accountID, keySavedAtPtr)
 
 		if broker.isHeld(accountID) {
+			if pc := broker.takePendingNonBackground(accountID); pc != nil {
+				close(pc.takenCh)
+				writeRelayCallResp(w, pc)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

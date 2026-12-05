@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
@@ -93,4 +94,16 @@ func ParseSubject(s string) (profileID, vacancyID int64, err error) {
 		return 0, 0, fmt.Errorf("shortlistcheck: bad subject %q: %w", s, err)
 	}
 	return profileID, vacancyID, nil
+}
+
+func SubjectSerialKey(ctx context.Context, database *db.DB, subject string) string {
+	profileID, _, err := ParseSubject(subject)
+	if err != nil || profileID == 0 {
+		return ""
+	}
+	accountID, err := candidate.ProfileAccount(ctx, database, profileID)
+	if err != nil || accountID == 0 {
+		return ""
+	}
+	return "account:" + strconv.FormatInt(accountID, 10)
 }

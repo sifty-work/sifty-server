@@ -164,12 +164,16 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	gate := models.NewGate(database, store, offline, secrets, logger)
 	defer gate.Stop(context.Background())
 	broker := newRelayBroker(time.Now)
-	gate.SetBroker(broker, func(ctx context.Context, accountID int64) (string, string, bool, int, error) {
+	gate.SetBroker(broker, func(ctx context.Context, accountID int64, kind string) (string, string, bool, int, error) {
 		c, err := auth.GetChoice(ctx, database, accountID)
 		if err != nil {
 			return "", "", false, 0, err
 		}
-		return c.Provider, c.ModelCheck, c.AllowPaidBulk, c.DailyLimit, nil
+		model := c.ModelCheck
+		if kind == "draft_answers" || kind == "rewrite_answer" || kind == "extract_questions" || kind == "choose_employer_page" {
+			model = c.ModelAnswers
+		}
+		return c.Provider, model, c.AllowPaidBulk, c.DailyLimit, nil
 	})
 
 	var fetcher fetch.Fetcher

@@ -180,14 +180,14 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
     },
   };
   const fetchOwn = async (url, init) => {
-    calls.fetched.push({ url, headers: init && init.headers });
+    calls.fetched.push({ url, headers: init && init.headers, body: init && init.body });
     if (!url.startsWith(OWN)) return hooks.fetch ? hooks.fetch(url, init) : { ok: false, status: 503 };
     const file = url.slice(OWN.length);
     const body = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file), 'utf8');
     if (body === null) throw new TypeError('Failed to fetch');
     return { ok: true, status: 200, json: async () => JSON.parse(body) };
   };
-  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
+  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, setInterval, clearInterval, AbortController, btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
   const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
@@ -814,45 +814,97 @@ test('a form answer is filled only from the extension\'s own storage', async () 
 
 test('the key is sent only to the provider\'s fixed address, never to a Sifty address', async () => {
   const siftyAddress = 'http://127.0.0.1:8080';
-  const apiKey = 'sk-test-relay-key';
+  const apiKey = 'sk-test-relay-key-invented';
   const keySavedAt = '2026-12-01T00:00:00Z';
-  const parkedCall = { id: 42, kind: 'shortlist_check', provider: 'openai', model: 'gpt-4o-mini', prompt: 'test', background: true };
-  let relayGetCalled = false;
 
-  const w = startWorker(siftyAddress, {
-    fetch: async (url, init) => {
-      if (url.includes('/api/extension/model-calls') && !url.includes('/42')) {
-        relayGetCalled = true;
-        return { ok: true, status: 200, json: async () => parkedCall };
-      }
-      if (url.includes('/api/extension/model-calls/42')) {
-        return { ok: true, status: 200, json: async () => ({}) };
-      }
-      if (url.startsWith('https://api.openai.com/')) {
-        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) };
-      }
-      return { ok: false, status: 404 };
+  const checkNoKeyInSiftyCalls = (w, label) => {
+    const toSifty = w.calls.fetched.filter((c) => c.url.startsWith(siftyAddress));
+    for (const c of toSifty) {
+      const headers = c.headers || {};
+      const headerVals = Object.values(headers).join(' ');
+      const bodyStr = typeof c.body === 'string' ? c.body : '';
+      const hasKey = c.url.includes(apiKey) || headerVals.includes(apiKey) || bodyStr.includes(apiKey);
+      assert.ok(!hasKey, label + ': Sifty call must not carry the API key: ' + c.url);
+    }
+  };
+
+  const rows = [
+    {
+      label: 'openai key',
+      parkedCall: { id: 42, kind: 'shortlist_check', provider: 'openai', model: 'gpt-4o-mini', prompt: 'test', background: true },
+      providerUrl: 'https://api.openai.com/',
+      providerReply: (url) => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) }),
+      checkProvider: (calls) => {
+        const toProvider = calls.filter((c) => c.url.startsWith('https://api.openai.com/'));
+        assert.ok(toProvider.length > 0, 'a call to the OpenAI endpoint was made');
+        for (const c of toProvider) {
+          const auth = (c.headers || {}).Authorization || '';
+          assert.ok(auth.includes(apiKey), 'openai call carries the key in Authorization');
+        }
+      },
     },
-  });
+    {
+      label: 'anthropic key',
+      parkedCall: { id: 43, kind: 'shortlist_check', provider: 'anthropic', model: 'claude-haiku-5-5', prompt: 'test', background: true },
+      providerUrl: 'https://api.anthropic.com/',
+      providerReply: (url) => ({ ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, output_tokens: 5 } }) }),
+      checkProvider: (calls) => {
+        const toProvider = calls.filter((c) => c.url.startsWith('https://api.anthropic.com/'));
+        assert.ok(toProvider.length > 0, 'a call to the Anthropic endpoint was made');
+        for (const c of toProvider) {
+          const xKey = (c.headers || {})['x-api-key'] || '';
+          assert.ok(xKey.includes(apiKey), 'anthropic call carries the key in x-api-key');
+        }
+      },
+    },
+    {
+      label: '401 body echoing key',
+      parkedCall: { id: 44, kind: 'shortlist_check', provider: 'openai', model: 'gpt-4o-mini', prompt: 'test', background: true },
+      providerUrl: 'https://api.openai.com/',
+      providerReply: (url) => ({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid key ' + apiKey } }) }),
+      checkProvider: () => {},
+    },
+    {
+      label: '500 body echoing key',
+      parkedCall: { id: 45, kind: 'shortlist_check', provider: 'openai', model: 'gpt-4o-mini', prompt: 'test', background: true },
+      providerUrl: 'https://api.openai.com/',
+      providerReply: (url) => ({ ok: false, status: 500, json: async () => ({ error: { message: 'server error key=' + apiKey } }) }),
+      checkProvider: () => {},
+    },
+    {
+      label: 'evil provider carries no key',
+      parkedCall: { id: 46, kind: 'shortlist_check', provider: 'unknown-evil', model: 'evil-model', prompt: 'test', background: true },
+      providerUrl: 'https://evil.example.com/',
+      providerReply: (url) => ({ ok: true, status: 200, json: async () => ({}) }),
+      checkProvider: (calls) => {
+        const toEvil = calls.filter((c) => c.url.startsWith('https://evil.example.com/'));
+        assert.equal(toEvil.length, 0, 'no call to unknown provider URL');
+      },
+    },
+  ];
 
-  await w.storage.set({ apiKey, keySavedAt });
-  await w.fireAlarm('relay');
-  await w.settle();
+  for (const row of rows) {
+    const callId = row.parkedCall.id;
+    const w = startWorker(siftyAddress, {
+      fetch: async (url, init) => {
+        if (url.includes('/api/extension/model-calls') && !url.includes('/' + callId)) {
+          return { ok: true, status: 200, json: async () => row.parkedCall };
+        }
+        if (url.includes('/api/extension/model-calls/' + callId)) {
+          return { ok: true, status: 200, json: async () => ({}) };
+        }
+        if (url.startsWith(row.providerUrl)) {
+          return row.providerReply(url);
+        }
+        return { ok: false, status: 404 };
+      },
+    });
 
-  assert.ok(relayGetCalled, 'relay GET was called');
+    await w.storage.set({ apiKey, keySavedAt });
+    await w.fireAlarm('relay');
+    await w.settle();
 
-  const toProvider = w.calls.fetched.filter((c) => c.url.startsWith('https://api.openai.com/'));
-  assert.ok(toProvider.length > 0, 'a call to the OpenAI endpoint was made');
-
-  for (const c of toProvider) {
-    const auth = (c.headers || {}).Authorization || '';
-    assert.ok(auth.includes(apiKey), 'provider call carries the key');
-  }
-
-  const toSifty = w.calls.fetched.filter((c) => c.url.startsWith(siftyAddress));
-  for (const c of toSifty) {
-    const headers = c.headers || {};
-    const hasKey = Object.values(headers).some((v) => typeof v === 'string' && v.includes(apiKey));
-    assert.ok(!hasKey, 'Sifty call must not carry the API key: ' + c.url);
+    row.checkProvider(w.calls.fetched);
+    checkNoKeyInSiftyCalls(w, row.label);
   }
 });

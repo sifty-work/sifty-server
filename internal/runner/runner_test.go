@@ -535,7 +535,7 @@ func TestWaitErrorRequeuesWithoutCountingAttempt(t *testing.T) {
 	}
 }
 
-func TestWaitErrorMovesOtherQueuedJobsOfSameKind(t *testing.T) {
+func TestWaitErrorOnlyMovesTheFailingJob(t *testing.T) {
 	d := openDB(t)
 	cl := newClock(base)
 	triggerRunning := make(chan struct{}, 1)
@@ -560,21 +560,25 @@ func TestWaitErrorMovesOtherQueuedJobsOfSameKind(t *testing.T) {
 		t.Fatal("trigger job did not start running")
 	}
 	close(hold)
+	want1 := retryAt.UTC().Format(time.RFC3339)
 	deadline := time.After(5 * time.Second)
-	want := retryAt.UTC().Format(time.RFC3339)
 	for {
-		var nb1, nb2 string
+		var nb1 string
 		d.QueryRow(`SELECT not_before FROM job WHERE id=?`, id1).Scan(&nb1)
-		d.QueryRow(`SELECT not_before FROM job WHERE id=?`, id2).Scan(&nb2)
-		if nb1 == want && nb2 == want {
+		if nb1 == want1 {
 			break
 		}
 		select {
 		case <-deadline:
-			t.Fatalf("jobs not moved to wait time: trigger=%q other=%q want=%q", nb1, nb2, want)
+			t.Fatalf("trigger job not moved to wait time: got %q want %q", nb1, want1)
 		default:
 			time.Sleep(5 * time.Millisecond)
 		}
+	}
+	var nb2 string
+	d.QueryRow(`SELECT not_before FROM job WHERE id=?`, id2).Scan(&nb2)
+	if nb2 == want1 {
+		t.Errorf("other job was moved to trigger's wait time %q; only the failing job should be moved", want1)
 	}
 }
 

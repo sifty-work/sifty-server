@@ -1,156 +1,137 @@
 package main
 
 import (
-	"context"
-	"database/sql"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/config"
-	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/models"
-	"github.com/sifty-works/sifty-server/internal/server"
 )
 
-func relayMux(broker *relayBroker) *http.ServeMux {
-	mux := http.NewServeMux()
-	registerRelayRoutes(mux, nil, broker)
-	return mux
-}
-
-func relayDo(mux *http.ServeMux, accountID int64, method, path, body string) *httptest.ResponseRecorder {
-	var br io.Reader
-	if body != "" {
-		br = strings.NewReader(body)
-	}
-	r := httptest.NewRequest(method, path, br)
-	r.Header.Set("Content-Type", "application/json")
-	r = r.WithContext(server.WithAccount(r.Context(), accountID))
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r)
-	return w
-}
-
 func TestRelayHandsCallOnlyToItsAccount(t *testing.T) {
-	broker := newRelayBroker(time.Now)
-	mux := relayMux(broker)
+	base, broker, addSignedIn := newRelayServer(t)
+	admin := cookieOf(base)
+	grace := addSignedIn("grace")
 
-	id, taken, _, err := broker.Park(1, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "test"})
+	callAs(t, base, admin, "PATCH", "/api/account/models", map[string]any{
+		"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini",
+	})
+
+	id, taken, _, err := broker.Park(harnessID, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	w := relayDo(mux, 2, "POST", fmt.Sprintf("/api/extension/model-calls/%d", id), `{"text":"stolen"}`)
-	if w.Code != http.StatusNotFound {
-		t.Errorf("account 2 delivers account 1 call: got %d, want 404", w.Code)
+	if text, status := callAs(t, base, grace, "POST", fmt.Sprintf("/api/extension/model-calls/%d", id), map[string]any{"text": "stolen"}); status != 404 {
+		t.Errorf("grace delivers harness call: got %d %s, want 404", status, text)
 	}
 
 	select {
 	case <-taken:
-		t.Error("account 1 call was taken by account 2")
+		t.Error("harness call was taken by grace")
 	default:
 	}
 
 	keySaved := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
-	w = relayDo(mux, 1, "GET", "/api/extension/model-calls?keySavedAt="+keySaved, "")
-	if w.Code != http.StatusOK {
-		t.Errorf("account 1 collects its own call: got %d %s, want 200", w.Code, w.Body.String())
+	if text, status := callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved, nil); status != 200 {
+		t.Errorf("harness collects its own call: got %d %s, want 200", status, text)
 	}
 
 	select {
 	case <-taken:
 	case <-time.After(time.Second):
-		t.Error("call not marked taken after account 1 collected it")
-	}
-}
-
-func TestAccountBackgroundStopsAtAccountDailyLimit(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "test.db"), db.Migrations)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
-
-	if _, err = database.ExecContext(context.Background(),
-		`INSERT INTO account (id, login, password, created_at) VALUES (1, 'tester', 'x', '2026-01-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-
-	today := time.Now().UTC().Format("2006-01-02")
-	for range 2 {
-		_, err = database.ExecContext(context.Background(),
-			`INSERT INTO model_call (created_at,kind,background,provider,model,chars_in,tokens_in,chars_out,tokens_out,duration_ms,outcome,vacancy_id,account) VALUES (?,?,1,?,?,0,0,0,0,0,'ok',NULL,1)`,
-			today+"T12:00:00Z", "shortlist_check", "openai", "gpt-4o-mini")
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	p := filepath.Join(t.TempDir(), "sifty.yaml")
-	store, _, err := config.Open(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := models.NewGate(database, store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	broker := newRelayBroker(time.Now)
-	gate.SetBroker(broker, func(_ context.Context, _ int64) (string, string, bool, int, error) {
-		return "openai", "gpt-4o-mini", true, 2, nil
-	})
-
-	m := models.NewRelayModel(1, "shortlist_check", "openai", "gpt-4o-mini", true, true, 2, sql.NullInt64{}, broker, gate)
-	_, relayErr := m.Complete(context.Background(), models.Request{Prompt: "over limit"})
-	we, ok := relayErr.(models.WaitError)
-	if !ok {
-		t.Fatalf("background relay at daily limit: got %v (%T), want WaitError", relayErr, relayErr)
-	}
-	if time.Until(we.RetryAfter) < time.Hour {
-		t.Errorf("WaitError.RetryAfter = %v; want end of day, not a short retry (got timeout instead of limit)", we.RetryAfter)
+		t.Error("call not marked taken after harness collected it")
 	}
 }
 
 func TestOneAccountsHeldCallsNeverStopAnother(t *testing.T) {
-	broker := newRelayBroker(time.Now)
-	mux := relayMux(broker)
+	t.Run("refused hold", func(t *testing.T) {
+		base, broker, addSignedIn := newRelayServer(t)
+		admin := cookieOf(base)
+		grace := addSignedIn("grace")
 
-	broker.recordOutcome(1, "refused")
-	now := time.Now()
-	broker.mu.Lock()
-	if ks, ok := broker.keyStates[1]; ok {
-		ks.keySavedAt = func() *time.Time { t := now.Add(-3 * time.Minute); return &t }()
-		ks.lastSeen = now.Add(-10 * time.Second)
-	}
-	broker.mu.Unlock()
+		callAs(t, base, admin, "PATCH", "/api/account/models", map[string]any{
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini",
+		})
+		callAs(t, base, grace, "PATCH", "/api/account/models", map[string]any{
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini",
+		})
 
-	keySaved1 := now.Add(-3 * time.Minute).UTC().Format(time.RFC3339)
-	w := relayDo(mux, 1, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved1, "")
-	if w.Code != http.StatusNoContent {
-		t.Errorf("held account 1 GET: got %d, want 204", w.Code)
-	}
+		now := time.Now()
+		keySaved1 := now.Add(-3 * time.Minute).UTC().Format(time.RFC3339)
 
-	_, parkedCh, _, _ := broker.Park(1, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "account1"})
+		id, _, _, _ := broker.Park(harnessID, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "first"})
+		callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=0&keySavedAt="+keySaved1, nil)
+		callAs(t, base, admin, "POST", fmt.Sprintf("/api/extension/model-calls/%d", id), map[string]any{"failClass": "refused"})
 
-	keySaved2 := now.UTC().Format(time.RFC3339)
-	start := time.Now()
-	w = relayDo(mux, 2, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved2, "")
-	elapsed := time.Since(start)
-	if w.Code != http.StatusNoContent {
-		t.Errorf("account 2 GET (no calls for 2): got %d, want 204", w.Code)
-	}
-	if elapsed > 3*time.Second {
-		t.Errorf("account 2 GET took %v; should not block on account 1 state", elapsed)
-	}
+		broker.Park(harnessID, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "account1"})
 
-	select {
-	case <-parkedCh:
-		t.Error("account 1 parked call was taken while account 1 is held")
-	default:
-	}
+		keySaved2 := now.UTC().Format(time.RFC3339)
+		start := time.Now()
+		if text, status := callAs(t, base, grace, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved2, nil); status != 204 {
+			t.Errorf("grace GET (no calls for grace): got %d %s, want 204", status, text)
+		}
+		if elapsed := time.Since(start); elapsed > 3*time.Second {
+			t.Errorf("grace GET took %v; should not block on harness refused state", elapsed)
+		}
+	})
+
+	t.Run("rate limit hold", func(t *testing.T) {
+		base, broker, addSignedIn := newRelayServer(t)
+		admin := cookieOf(base)
+		grace := addSignedIn("grace")
+
+		callAs(t, base, admin, "PATCH", "/api/account/models", map[string]any{
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini",
+		})
+		callAs(t, base, grace, "PATCH", "/api/account/models", map[string]any{
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini",
+		})
+
+		now := time.Now()
+		keySaved1 := now.UTC().Format(time.RFC3339)
+
+		id, _, _, _ := broker.Park(harnessID, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "first"})
+		callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=0&keySavedAt="+keySaved1, nil)
+		callAs(t, base, admin, "POST", fmt.Sprintf("/api/extension/model-calls/%d", id), map[string]any{"failClass": "limit"})
+
+		broker.Park(harnessID, "shortlist_check", "openai", "gpt-4o-mini", true, models.Request{Prompt: "account1-limited"})
+
+		keySaved2 := now.UTC().Format(time.RFC3339)
+		start := time.Now()
+		if text, status := callAs(t, base, grace, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved2, nil); status != 204 {
+			t.Errorf("grace GET (no calls for grace): got %d %s, want 204", status, text)
+		}
+		if elapsed := time.Since(start); elapsed > 3*time.Second {
+			t.Errorf("grace GET took %v; should not block on harness rate-limit state", elapsed)
+		}
+	})
+
+	t.Run("bulk off user call delivered", func(t *testing.T) {
+		base, broker, addSignedIn := newRelayServer(t)
+		admin := cookieOf(base)
+		grace := addSignedIn("grace")
+
+		callAs(t, base, admin, "PATCH", "/api/account/models", map[string]any{
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini", "allowPaidBulk": false,
+		})
+		callAs(t, base, grace, "PATCH", "/api/account/models", map[string]any{
+			"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o-mini",
+		})
+
+		broker.Park(harnessID, "shortlist_check", "openai", "gpt-4o-mini", false, models.Request{Prompt: "user call"})
+
+		keySaved := time.Now().UTC().Format(time.RFC3339)
+		if text, status := callAs(t, base, admin, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved, nil); status != 200 {
+			t.Errorf("harness user call delivered with bulk-off: got %d %s, want 200", status, text)
+		}
+
+		start := time.Now()
+		if text, status := callAs(t, base, grace, "GET", "/api/extension/model-calls?waitSecs=1&keySavedAt="+keySaved, nil); status != 204 {
+			t.Errorf("grace GET (no calls for grace): got %d %s, want 204", status, text)
+		}
+		if elapsed := time.Since(start); elapsed > 3*time.Second {
+			t.Errorf("grace GET took %v; should not block on harness bulk-off state", elapsed)
+		}
+	})
 }

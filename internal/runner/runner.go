@@ -732,11 +732,6 @@ func (r *Runner) finishJob(ctx context.Context, j *Job, kind Kind, runErr error)
 		_, dbErr = r.db.Exec(
 			`UPDATE job SET state='queued', attempts=?, error=?, not_before=?, updated=? WHERE id=?`,
 			j.Attempts, j.Error, nbStr, ts, j.ID)
-		if dbErr == nil {
-			_, dbErr = r.db.Exec(
-				`UPDATE job SET not_before=?, updated=? WHERE kind=? AND state='queued' AND id!=?`,
-				nbStr, ts, j.Kind, j.ID)
-		}
 	} else {
 		r.logFailure(j, runErr)
 		if j.Attempts >= 3 {

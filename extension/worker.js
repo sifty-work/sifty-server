@@ -194,21 +194,28 @@ const PROVIDER_URL = {
 const relayProviderCall = async (key, provider, model, prompt, schema, temperature) => {
   const url = PROVIDER_URL[provider];
   if (!url) return { failClass: 'failed' };
+  const ac = new AbortController();
+  const abortTimer = setTimeout(() => ac.abort(), 4 * 60 * 1000);
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   let r;
   try {
     if (provider === 'openai') {
       const body = { model, messages: [{ role: 'user', content: prompt }], max_tokens: 4096 };
       if (temperature !== undefined && temperature !== null) body.temperature = temperature;
       if (schema) body.response_format = { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } };
-      r = await fetch(url, { method: 'POST', headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      r = await fetch(url, { method: 'POST', headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
     } else {
       const body = { model, messages: [{ role: 'user', content: prompt }], max_tokens: 4096 };
       if (temperature !== undefined && temperature !== null) body.temperature = temperature;
       if (schema) { body.tools = [{ name: 'result', input_schema: schema }]; body.tool_choice = { type: 'tool', name: 'result' }; }
-      r = await fetch(url, { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-request-proxy': 'browser', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      r = await fetch(url, { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
     }
-  } catch { return { failClass: 'failed' }; }
-  if (r.status === 401 || r.status === 403) return { failClass: 'refused' };
+  } catch { return { failClass: 'failed' }; } finally { clearTimeout(abortTimer); clearInterval(keepAlive); }
+  if (r.status === 401 || r.status === 403) {
+    let refusalText = '';
+    try { const d = await r.json(); refusalText = String((d.error && (d.error.message || d.error)) || '').slice(0, 300); } catch {}
+    return { failClass: 'refused', refusalText };
+  }
   if (r.status === 429) return { failClass: 'limit' };
   if (!r.ok) return { failClass: 'failed' };
   let data;
@@ -230,7 +237,7 @@ const relayLoop = async (address) => {
   if (!apiKey || !keySavedAt) return;
   let res;
   try {
-    res = await fetch(address + '/api/extension/model-calls?waitSecs=25&keySavedAt=' + encodeURIComponent(keySavedAt), { credentials: 'include' });
+    res = await fetch(address + '/api/extension/model-calls?waitSecs=20&keySavedAt=' + encodeURIComponent(keySavedAt), { credentials: 'include' });
   } catch { return; }
   if (res.status !== 200) return;
   let call;
@@ -238,8 +245,14 @@ const relayLoop = async (address) => {
   if (!call || !call.id) return;
   const answer = await relayProviderCall(apiKey, call.provider, call.model, call.prompt, call.schema, call.temperature)
     .catch(() => ({ failClass: 'failed' }));
+  const { refusalText, ...postAnswer } = answer;
+  if (answer.failClass === 'refused' && refusalText) {
+    chrome.storage.local.set({ lastRefusalText: refusalText });
+  } else if (answer.text) {
+    chrome.storage.local.set({ lastRefusalText: '' });
+  }
   try {
-    await fetch(address + '/api/extension/model-calls/' + call.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(answer) });
+    await fetch(address + '/api/extension/model-calls/' + call.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(postAnswer) });
   } catch {}
 };
 
@@ -297,6 +310,10 @@ const openOptions = async () => {
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const kind = msg && msg.kind;
   if (kind === 'open-options') { openOptions().then(respond); return true; }
+  if (kind === 'model-call') {
+    originOfTab(sender.tab).then((address) => { relayLoop(address); respond({}); });
+    return true;
+  }
   (kind === 'cv' ? cv(sender) : kind === 'outcome' ? outcome(msg, sender) : call(msg, sender)).then(respond);
   return true;
 });

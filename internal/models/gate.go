@@ -30,7 +30,7 @@ type Gate struct {
 	lastUser atomic.Int64
 
 	broker    RelayBroker
-	getChoice func(ctx context.Context, accountID int64) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)
+	getChoice func(ctx context.Context, accountID int64, kind string) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)
 }
 
 const userQuiet = 2 * time.Minute
@@ -89,7 +89,7 @@ func (g *Gate) For(kind, class string, vacancy ...int64) Model {
 	return c
 }
 
-func (g *Gate) SetBroker(broker RelayBroker, getChoice func(ctx context.Context, accountID int64) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)) {
+func (g *Gate) SetBroker(broker RelayBroker, getChoice func(ctx context.Context, accountID int64, kind string) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)) {
 	g.broker = broker
 	g.getChoice = getChoice
 }
@@ -98,7 +98,7 @@ func (g *Gate) ForAccount(kind, class string, accountID int64, vacancy ...int64)
 	if g.broker == nil || g.getChoice == nil || accountID == 0 {
 		return forbiddenCall{}
 	}
-	provider, modelName, allowPaidBulk, dailyLimit, err := g.getChoice(context.Background(), accountID)
+	provider, modelName, allowPaidBulk, dailyLimit, err := g.getChoice(context.Background(), accountID, kind)
 	if err != nil || provider == "" {
 		return forbiddenCall{}
 	}

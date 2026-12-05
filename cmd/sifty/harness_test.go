@@ -35,6 +35,66 @@ import (
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
+func newRelayServer(t *testing.T) (base string, broker *relayBroker, addSignedIn func(login string) *http.Cookie) {
+	t.Helper()
+	d := openTestDB(t)
+	p := filepath.Join(t.TempDir(), "sifty.yaml")
+	store, _, err := config.Open(p)
+	if err != nil {
+		t.Fatalf("open settings: %v", err)
+	}
+	broker = newRelayBroker(time.Now)
+	gate := models.NewGate(d, store, false, nil, nil)
+	gate.SetBroker(broker, func(ctx context.Context, accountID int64, kind string) (string, string, bool, int, error) {
+		c, cErr := auth.GetChoice(ctx, d, accountID)
+		if cErr != nil {
+			return "", "", false, 0, cErr
+		}
+		return c.Provider, c.ModelCheck, c.AllowPaidBulk, c.DailyLimit, nil
+	})
+	t.Cleanup(func() { gate.Stop(context.Background()) })
+	accounts := addHarnessAccount(t, d)
+	l, lErr := net.Listen("tcp", "127.0.0.1:0")
+	if lErr != nil {
+		t.Fatalf("listen: %v", lErr)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := server.New(server.Options{
+		Version:           "test",
+		Port:              port,
+		Logger:            logger,
+		BinaryUploadPaths: []string{"/api/documents"},
+		Session:           hasSession(accounts),
+	}, func(mux *http.ServeMux) {
+		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil,
+			func() {}, t.TempDir(),
+			candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger),
+			nil, nil, t.TempDir(), nil, nil, nil, nil, accounts, "", nil,
+			features.New(d, nil), nil, broker)
+	})
+	ts := httptest.NewUnstartedServer(h)
+	ts.Listener = l
+	ts.Start()
+	t.Cleanup(ts.Close)
+	base = ts.URL
+	u, _ := url.Parse(base)
+	signInHarness(t, u.Host, accounts)
+	addSignedIn = func(login string) *http.Cookie {
+		id, addErr := accounts.Add(context.Background(), login, testPassword)
+		if addErr != nil {
+			t.Fatalf("add account %s: %v", login, addErr)
+		}
+		d.Exec(`UPDATE account SET role='member' WHERE id=?`, id)
+		token, _, signErr := accounts.SignIn(context.Background(), login, testPassword, "127.0.0.1")
+		if signErr != nil {
+			t.Fatalf("sign in %s: %v", login, signErr)
+		}
+		return &http.Cookie{Name: sessionCookie, Value: token}
+	}
+	return base, broker, addSignedIn
+}
+
 func openTestDB(t *testing.T) *db.DB {
 	t.Helper()
 	d, err := db.Open(fmt.Sprintf("%s/test.db", t.TempDir()), db.Migrations)

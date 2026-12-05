@@ -86,6 +86,9 @@ func registerAllRoutes(
 		if r == nil {
 			return 0, nil
 		}
+		if s.Kind == shortlistcheck.Kind && s.SerialKey == "" && database != nil {
+			s.SerialKey = shortlistcheck.SubjectSerialKey(context.Background(), database, s.Subject)
+		}
 		id, adopted, err := r.AdoptInterrupted(s.Kind, s.Subject)
 		switch {
 		case err != nil:
