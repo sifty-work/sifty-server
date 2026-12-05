@@ -1,3 +1,4 @@
-- Pasted open questions (unknown label, no options) are stored as long_text and shown as answer cards immediately after "Use these questions", not in the assumptions table.
+- Pasted open questions (unknown label, no options) are stored as long_text and shown as answer cards immediately after "Use these questions", not in the assumptions table. The "Drafting…" placeholder and "Preparing answers…" step subtitle are delivered by the web half of this change.
 - While the pasted form's answer preparation runs, the Application tab shows "Preparing answers…"; a failed or refused preparation shows its error with "Retry preparation".
 - A drafted unconfirmed answer of at most 12 words is an assumption before Submit, whatever the field type.
+- Ships together with its web counterpart: this server change merges only once the web release that shows "Drafting…" and "Preparing answers…" is published and pinned here.

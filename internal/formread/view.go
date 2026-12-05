@@ -3,6 +3,7 @@ package formread
 import (
 	"cmp"
 	"context"
+	"fmt"
 
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -35,9 +36,10 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 	if err != nil {
 		return ApplicationView{}, err
 	}
+	var answerJobID int64
 	var answerJob, answerFailure string
 	if stored.State == StateRead && stored.System == SystemPage {
-		answerJob, answerFailure, err = runner.Latest(ctx, database, AnswerKind, JobSubject(account, vacancy))
+		answerJobID, answerJob, answerFailure, err = runner.LatestJob(ctx, database, AnswerKind, JobSubject(account, vacancy))
 		if err != nil {
 			return ApplicationView{}, err
 		}
@@ -62,8 +64,14 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 		v.State, v.Text = "unchecked", "Could not check the form for changes: "+stored.Reason
 	case have && stored.State == StateRead && (answerJob == "queued" || answerJob == "running"):
 		v.State, v.Text = "answering", "Preparing answers…"
-	case have && stored.State == StateRead && (answerJob == "failed" || answerJob == "interrupted"):
-		v.State, v.Text, v.Action = "unchecked", cmp.Or(answerFailure, "Failed; the log has the details under job #N"), "Retry preparation"
+	case have && stored.State == StateRead && answerJob == "interrupted":
+		v.State, v.Text, v.Action = "unchecked", "Preparing answers was interrupted.", "Retry preparation"
+	case have && stored.State == StateRead && answerJob == "failed":
+		text := "Could not prepare answers: " + answerFailure
+		if answerFailure == "" {
+			text = fmt.Sprintf("Failed; the log has the details under job #%d", answerJobID)
+		}
+		v.State, v.Text, v.Action = "unchecked", text, "Retry preparation"
 	case have && stored.State == StateRead && stored.System == SystemEmail:
 		v.State = "email"
 	case have && stored.State == StateRead:

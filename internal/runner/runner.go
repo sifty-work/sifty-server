@@ -349,6 +349,18 @@ func Latest(ctx context.Context, database *db.DB, kind, subject string) (state, 
 	return state, failure, nil
 }
 
+func LatestJob(ctx context.Context, database *db.DB, kind, subject string) (id int64, state, failure string, err error) {
+	err = database.QueryRowContext(ctx,
+		`SELECT id, state, error FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`, kind, subject).Scan(&id, &state, &failure)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", "", nil
+	}
+	if err != nil {
+		return 0, "", "", fmt.Errorf("runner: latest %s job: %w", kind, err)
+	}
+	return id, state, failure, nil
+}
+
 func LatestParams(ctx context.Context, database *db.DB, kind, subject string) (string, error) {
 	var params sql.NullString
 	err := database.QueryRowContext(ctx,

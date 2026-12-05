@@ -21,6 +21,7 @@ func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 		open("shortened", "Describe a hard problem you solved", formread.KindShortText),
 		open("wordy", "Where do you see yourself in five years", formread.KindShortText),
 		open("picked", "Which kind of team suits you", formread.KindChoice, "Small, quiet and focused on one product, with long stretches of deep work", "Large"),
+		open("essay", "What would you bring to this role?", formread.KindLongText),
 	}}
 	if err := formread.Save(ctx, f.d, harnessID, f.vacancy, form, formread.StateRead, "", time.Now()); err != nil {
 		t.Fatal(err)
@@ -30,7 +31,7 @@ func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 		return formread.Field{ID: id, Values: values, Source: formread.SourceDrafted}
 	}
 	for _, answers := range [][]formread.Field{
-		{drafted("shortened", long), drafted("wordy", long), drafted("picked", "Small, quiet and focused on one product, with long stretches of deep work")},
+		{drafted("shortened", long), drafted("wordy", long), drafted("picked", "Small, quiet and focused on one product, with long stretches of deep work"), drafted("essay", "I like the product.")},
 		{drafted("shortened", "I rebuilt a ledger.")},
 	} {
 		if err := formread.SaveAnswers(ctx, f.d, harnessID, f.vacancy, answers); err != nil {
@@ -63,12 +64,12 @@ func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 		}
 	}
 	check("drafted",
-		map[string]bool{"shortened": false, "wordy": true, "picked": false},
-		map[string]bool{"shortened": true, "wordy": false, "picked": true})
+		map[string]bool{"shortened": false, "wordy": true, "picked": false, "essay": true},
+		map[string]bool{"shortened": true, "wordy": false, "picked": true, "essay": true})
 
 	view := f.field(t, "shortened")
 	f.send(t, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/application/fields/shortened/ready", f.vacancy), map[string]any{"ready": true, "revision": view["revision"]})
 	check("after Confirm",
-		map[string]bool{"shortened": false, "wordy": true, "picked": false},
-		map[string]bool{"shortened": false, "wordy": false, "picked": true})
+		map[string]bool{"shortened": false, "wordy": true, "picked": false, "essay": true},
+		map[string]bool{"shortened": false, "wordy": false, "picked": true, "essay": true})
 }
