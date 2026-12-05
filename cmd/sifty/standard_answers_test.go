@@ -392,6 +392,8 @@ func TestRelocationAndRemoteComeFromTheProfilesHoldingTheVacancy(t *testing.T) {
 		}},
 		{"hybrid never answers a remote question", []stdQ{remote, yn("hybrid", "Are you open to hybrid work?")}, "Berlin, Germany", []phase{{
 			modes("preferred", "hybrid"), map[string]string{"hybrid": "Yes"}, map[string]string{"remote": "Left to you: no remote preference in your profile"}}}},
+		{"remote never answers a hybrid question", []stdQ{remote, yn("hybrid", "Are you open to hybrid work?")}, "Berlin, Germany", []phase{{
+			modes("preferred", "remote"), map[string]string{"remote": "Yes"}, map[string]string{"hybrid": "Left to you: no hybrid preference in your profile"}}}},
 	})
 }
 
@@ -641,6 +643,9 @@ func TestStandardAnswersAreYourDataRowsFilledByTheExtensionAndLeftOnesBlockSubmi
 		f.prepare(t)
 		if got := f.stored(t, "remote"); strings.Join(got.Values, ",") != "No" || got.Source != "qa" {
 			t.Errorf("remote = %v from %q, want the saved No", got.Values, got.Source)
+		}
+		if row := f.field(t, "remote"); row == nil || row["source"] != "qa" || fmt.Sprint(row["values"]) != "[No]" {
+			t.Errorf("Application row = %v, want the saved No listed from qa", row)
 		}
 	})
 }

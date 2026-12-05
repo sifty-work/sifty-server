@@ -213,7 +213,7 @@ func extOptionCodes(key string, options []string, known Known) []string {
 }
 
 func Listed(fl formread.Field, known Known, company string) bool {
-	if fl.Source == string(SourceMyData) || fl.Source == formread.SourceUser {
+	if fl.Source == string(SourceMyData) || fl.Source == string(SourceQA) || fl.Source == formread.SourceUser {
 		return true
 	}
 	_, _, open := answerField(fl, known, savedQA(known, company), setting{})
