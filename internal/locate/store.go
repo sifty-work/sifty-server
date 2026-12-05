@@ -70,8 +70,11 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 	if !ok {
 		return Vacancy{}, nil
 	}
-	atsU, _ := url.Parse(pageATS)
-	atsPath := atsU.Path
+	colonIdx := strings.IndexByte(pageATS, ':')
+	if colonIdx < 0 {
+		return Vacancy{}, nil
+	}
+	atsPath := pageATS[colonIdx+1:]
 	if atsPath == "" || atsPath == "/" {
 		return Vacancy{}, nil
 	}
@@ -95,11 +98,8 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 			return Vacancy{}, err
 		}
 		rowATS, ok := atsID(applyURL)
-		if ok {
-			rowU, _ := url.Parse(rowATS)
-			if rowU.Path == atsPath {
-				return v, nil
-			}
+		if ok && rowATS == pageATS {
+			return v, nil
 		}
 	}
 	return Vacancy{}, rows2.Err()

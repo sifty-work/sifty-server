@@ -171,5 +171,5 @@ func registerAllRoutes(
 	registerOAuth(mux, logger, accounts, site)
 	registerAdmin(mux, logger, accounts, filesDir)
 	registerFlags(mux, logger, accounts, flags)
-	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.ConcreteATS)
+	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.ATSIdentity)
 }

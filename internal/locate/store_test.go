@@ -104,7 +104,7 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := locate.FindVacancy(ctx, database, identity, source.ConcreteATS, 1, tc.page)
+			got, err := locate.FindVacancy(ctx, database, identity, source.ATSIdentity, 1, tc.page)
 			if err != nil {
 				t.Fatalf("FindVacancy: %v", err)
 			}
@@ -115,7 +115,7 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 	}
 
 	t.Run("no match when account has no profile decision on the vacancy", func(t *testing.T) {
-		got, err := locate.FindVacancy(ctx, database, identity, source.ConcreteATS, 2, "https://job-boards.greenhouse.io/acme/jobs/123")
+		got, err := locate.FindVacancy(ctx, database, identity, source.ATSIdentity, 2, "https://job-boards.greenhouse.io/acme/jobs/123")
 		if err != nil {
 			t.Fatalf("FindVacancy: %v", err)
 		}
@@ -125,12 +125,22 @@ func TestFindVacancyByATSIdentity(t *testing.T) {
 	})
 
 	t.Run("address match also refused without account visibility", func(t *testing.T) {
-		got, err := locate.FindVacancy(ctx, database, identity, source.ConcreteATS, 2, "https://boards.greenhouse.io/acme/jobs/123")
+		got, err := locate.FindVacancy(ctx, database, identity, source.ATSIdentity, 2, "https://boards.greenhouse.io/acme/jobs/123")
 		if err != nil {
 			t.Fatalf("FindVacancy: %v", err)
 		}
 		if got.ID != 0 {
 			t.Errorf("vacancy ID = %d, want 0 (step 1 must also check account visibility)", got.ID)
+		}
+	})
+
+	t.Run("ATS match also refused without account visibility", func(t *testing.T) {
+		got, err := locate.FindVacancy(ctx, database, identity, source.ATSIdentity, 2, "https://job-boards.greenhouse.io/acme/jobs/123")
+		if err != nil {
+			t.Fatalf("FindVacancy: %v", err)
+		}
+		if got.ID != 0 {
+			t.Errorf("vacancy ID = %d, want 0 (ATS step must also check account visibility)", got.ID)
 		}
 	})
 }

@@ -111,6 +111,18 @@ func ConcreteATS(raw string) (string, bool) {
 	return canon, ok
 }
 
+func ATSIdentity(raw string) (string, bool) {
+	system, canon, ok := Posting(raw)
+	if !ok {
+		return "", false
+	}
+	u, err := url.Parse(canon)
+	if err != nil {
+		return "", false
+	}
+	return system + ":" + u.Path, true
+}
+
 func canonHost(u *url.URL) string {
 	return strings.TrimPrefix(strings.ToLower(u.Host), "www.")
 }
