@@ -130,7 +130,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - J or ↓ and K or ↑ select the next and previous vacancy, wrapping around.
 - `/` focuses search. Escape closes the filters and leaves the field.
 - Y selects and N dismisses in Inbox. All keys work by physical key position (codes Y, N, A) so they also work on a non-Latin keyboard layout. Keys do nothing while a profile, Settings or a dialog is open, while a modifier is held, during IME input, or while a text field has focus.
-- With `dismiss_reasons_v1`: ReasonChecks shows below the action buttons in Inbox and Shortlist. Its keys (physical position, all layouts):
+- With `dismiss_reasons_v1`: the reason checkboxes show below the action buttons in Inbox and Shortlist. Their keys (physical position, all layouts):
   - Digit1–Digit5: toggle the five shared reasons (title, seniority, requirements, terms, company).
   - Digit6: "Closed or outdated" in Shortlist; "Can't find the listing" in Inbox.
   - Digit7: "Can't find the listing" in Shortlist only.
