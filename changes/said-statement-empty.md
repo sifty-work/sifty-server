@@ -1,0 +1,1 @@
+- Fixed: more facts in Profile › Facts show a short statement instead of their whole text.
