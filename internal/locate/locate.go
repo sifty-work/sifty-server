@@ -76,7 +76,16 @@ var (
 	embedToken  = regexp.MustCompile(`greenhouse\.io/embed/[^"'\s<>]*?[?&;]for=([A-Za-z0-9_-]+)`)
 	boardToken  = regexp.MustCompile(`"boardToken"\s*:\s*"([A-Za-z0-9_-]+)"`)
 	jobIDDigits = regexp.MustCompile(`^[0-9]+$`)
+	htmlTitle   = regexp.MustCompile(`(?is)<title[^>]*>([^<]+)</title>`)
 )
+
+func pageTitle(body []byte) string {
+	m := htmlTitle.FindSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return strings.TrimSpace(string(m[1]))
+}
 
 func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) {
 	var first error
@@ -122,6 +131,11 @@ func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
 	u, err := url.Parse(final)
 	if err != nil {
 		return Link{}, nil
+	}
+	if f.own(u.Hostname(), v.Company) {
+		if pt := pageTitle(resp.Body); f.head(pt) == f.Boards.Norm(v.Title) || f.Boards.Norm(pt) == f.Boards.Norm(v.Title) {
+			return Link{URL: final, System: "site", Way: WayListing}, nil
+		}
 	}
 	id := u.Query().Get("gh_jid")
 	if !jobIDDigits.MatchString(id) {
