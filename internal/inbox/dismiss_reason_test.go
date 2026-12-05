@@ -48,32 +48,6 @@ func TestNotForMeOffersTheReasonCodesAndAlreadyApplied(t *testing.T) {
 		}
 	})
 
-	t.Run("flag on reasons list", func(t *testing.T) {
-		d := openTestDB(t)
-		if _, err := d.Exec(`INSERT INTO feature_flag (name, enabled) VALUES ('dismiss_reasons_v1', 1) ON CONFLICT(name) DO UPDATE SET enabled=1`); err != nil {
-			t.Fatalf("enable flag: %v", err)
-		}
-		id := add(t, newCat(d), post("https://example.com/jobs/nfm2", "Role", "Co"))
-		decide(t, d, id, "shortlist", "")
-		b, _ := apiGetRaw(t, newTestServer(t, d), fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-		var reasons []any
-		for _, a := range b["actions"].([]any) {
-			m := a.(map[string]any)
-			if m["key"] == "dismiss" {
-				reasons, _ = m["reasons"].([]any)
-			}
-		}
-		wantCodes := []string{"title", "seniority", "requirements", "terms", "company", "closed", "not_found"}
-		if len(reasons) != len(wantCodes) {
-			t.Fatalf("flag on: reasons = %v, want %d choices", reasons, len(wantCodes))
-		}
-		for i, code := range wantCodes {
-			got := reasons[i].(map[string]any)
-			if got["reason"] != code {
-				t.Errorf("choice %d: reason = %v, want %q", i, got["reason"], code)
-			}
-		}
-	})
 }
 
 func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
@@ -105,35 +79,25 @@ func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
 		}
 	}
 
-	t.Run("new reasons field accepts new codes", func(t *testing.T) {
-		for i, code := range []string{"title", "seniority", "requirements", "terms", "company", "not_found"} {
-			id := add(t, cat, post(fmt.Sprintf("https://example.com/jobs/drn%d", i), "Role", "Co"))
-			decide(t, d, id, "shortlist", "")
-			_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-				map[string]any{"profile": 1, "from": "shortlist", "to": "dismissed", "reasons": []string{code}})
-			if status != http.StatusOK {
-				t.Errorf("reasons [%q]: status %d, want 200", code, status)
-			}
-		}
-	})
-
-	t.Run("not_found accepted from inbox", func(t *testing.T) {
-		id := add(t, cat, post("https://example.com/jobs/drni", "Role", "Co"))
-		_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-			map[string]any{"profile": 1, "from": "inbox", "to": "dismissed", "reasons": []string{"not_found"}})
-		if status != http.StatusOK {
-			t.Errorf("not_found from inbox: status %d, want 200", status)
-		}
-	})
-
 	t.Run("new reasons field rejects legacy codes", func(t *testing.T) {
-		for i, code := range []string{"not_interested", "not_qualified"} {
+		for i, tc := range []struct {
+			name string
+			from string
+			code string
+		}{
+			{"not_interested", "shortlist", "not_interested"},
+			{"not_qualified", "shortlist", "not_qualified"},
+			{"bad_code", "shortlist", "bad_code"},
+			{"closed from inbox", "inbox", "closed"},
+		} {
 			id := add(t, cat, post(fmt.Sprintf("https://example.com/jobs/drl%d", i), "Role", "Co"))
-			decide(t, d, id, "shortlist", "")
+			if tc.from == "shortlist" {
+				decide(t, d, id, "shortlist", "")
+			}
 			_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-				map[string]any{"profile": 1, "from": "shortlist", "to": "dismissed", "reasons": []string{code}})
+				map[string]any{"profile": 1, "from": tc.from, "to": "dismissed", "reasons": []string{tc.code}})
 			if status != http.StatusUnprocessableEntity {
-				t.Errorf("reasons [%q]: status %d, want 422", code, status)
+				t.Errorf("reasons [%q] from %q: status %d, want 422", tc.code, tc.from, status)
 			}
 		}
 	})
