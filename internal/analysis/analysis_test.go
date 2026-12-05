@@ -354,6 +354,10 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a worldwide phrase after a party word on a remote vacancy does not fire", "", "United States · Remote", `<p>Our clients are hiring globally.</p>`, "United States"},
 		{"a worldwide phrase immediately followed by a country qualifier is not worldwide", "", "United States · Remote", `<p>Work from anywhere in the US!</p>`, "United States"},
 		{"a worldwide phrase immediately followed by a time-limited perk is not worldwide", "", "Romania · Remote", `<p>Work from anywhere for a period of time per year defined according to local regulations.</p>`, "Romania"},
+		{"a worldwide phrase followed by in the United States is not worldwide", "", "United States · Remote", `<p>Working from anywhere, in the United States.</p>`, "United States"},
+		{"a worldwide phrase followed by within the EU is not worldwide", "", "Germany · Remote", `<p>Working from anywhere, within the EU.</p>`, "Germany"},
+		{"a worldwide phrase followed by in Europe is not worldwide", "", "Germany · Remote", `<p>Working from anywhere, in Europe.</p>`, "Germany"},
+		{"a worldwide phrase followed by in the world is worldwide", "", "Germany · Remote", `<p>Working from anywhere, in the world.</p>`, "Worldwide"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
