@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/features"
 )
 
 func TestNotForMeOffersTheReasonCodesAndAlreadyApplied(t *testing.T) {
@@ -45,6 +46,31 @@ func TestNotForMeOffersTheReasonCodesAndAlreadyApplied(t *testing.T) {
 		}
 		if marks != nil {
 			t.Errorf("marks should be absent when flag is off, got %v", marks)
+		}
+	})
+
+	t.Run("inbox marks exclude shortlist-only codes", func(t *testing.T) {
+		d := openTestDB(t)
+		if _, err := d.Exec(`INSERT INTO feature_flag (name, enabled) VALUES (?, 1) ON CONFLICT(name) DO UPDATE SET enabled=1`, features.DismissReasons); err != nil {
+			t.Fatalf("enable flag: %v", err)
+		}
+		id := add(t, newCat(d), post("https://example.com/jobs/inbox-marks", "Role", "Co"))
+		b, _ := apiGetRaw(t, newTestServer(t, d), fmt.Sprintf("/api/vacancies/%d?profile=1", id))
+		var marks []any
+		for _, a := range b["actions"].([]any) {
+			m := a.(map[string]any)
+			if m["key"] == "dismiss" {
+				marks, _ = m["marks"].([]any)
+			}
+		}
+		for _, mark := range marks {
+			m := mark.(map[string]any)
+			if m["code"] == "closed" {
+				t.Errorf("inbox vacancy detail must not include the 'closed' mark (shortlist-only), got marks %v", marks)
+			}
+		}
+		if len(marks) == 0 {
+			t.Error("inbox dismiss action should carry marks when flag is on")
 		}
 	})
 

@@ -809,7 +809,7 @@ func computeSignalNames(ctx context.Context, database *db.DB, profileID, vacancy
 	return out
 }
 
-func computeMarks(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, signals []fit.Signal) []Mark {
+func computeMarks(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, signals []fit.Signal, stage Stage) []Mark {
 	firedSignals := map[string]fit.Signal{}
 	for _, s := range signals {
 		firedSignals[s.Name] = s
@@ -829,6 +829,9 @@ func computeMarks(ctx context.Context, database *db.DB, profileID, vacancyID int
 	var out []Mark
 	for _, r := range Reasons {
 		if len(r.From) == 0 {
+			continue
+		}
+		if !reasonFromStage(r.Code, stage) {
 			continue
 		}
 		m := Mark{Code: r.Code, Label: r.Label, Tip: r.Tip}
@@ -1030,7 +1033,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		actions = slices.DeleteFunc(actions, func(a Action) bool { return a.Key == "delete" })
 	}
 	if flagEnabled != nil && flagEnabled(ctx, server.Account(ctx)) {
-		marks := computeMarks(ctx, database, profileID, vacancyID, row.company, f.Failed())
+		marks := computeMarks(ctx, database, profileID, vacancyID, row.company, f.Failed(), Stage(stage))
 		for i := range actions {
 			if actions[i].Key == "dismiss" {
 				actions[i].Marks = marks
