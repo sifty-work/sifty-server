@@ -160,18 +160,12 @@ func effective(all []facts.Fact) []facts.Fact {
 		return f.Kind == facts.Place && textPlace && f.Source.Way == facts.SiteField && f.End == f.Start && (len(cs) == 0 || restricts || len(listed) > max(len(named), 5) || slices.ContainsFunc(cs, func(c string) bool { return named[c] }))
 	}
 	if sitePlace {
-		kept := make([]facts.Fact, 0, len(all))
-		if remote && textWorldwide && !restricts && !worldwideRestricted {
-			for _, f := range all {
-				if f.Kind != facts.Place || f.Source.Way != facts.SiteField {
-					kept = append(kept, f)
-				}
-			}
-		} else {
-			for _, f := range all {
-				if f.Kind != facts.Place || f.Value != places.Worldwide || f.Source.Way != facts.Vocabulary {
-					kept = append(kept, f)
-				}
+		dropSite := remote && textWorldwide && !restricts && !worldwideRestricted
+		kept := all[:0]
+		for _, f := range all {
+			drop := f.Kind == facts.Place && (dropSite && f.Source.Way == facts.SiteField || !dropSite && f.Value == places.Worldwide && f.Source.Way == facts.Vocabulary)
+			if !drop {
+				kept = append(kept, f)
 			}
 		}
 		all = kept
