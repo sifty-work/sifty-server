@@ -879,7 +879,7 @@ test('the key is sent only to the provider\'s fixed address, never to a Sifty ad
       providerReply: (url) => ({ ok: true, status: 200, json: async () => ({}) }),
       checkProvider: (calls) => {
         const toEvil = calls.filter((c) => c.url.startsWith('https://evil.example.com/'));
-        assert.equal(toEvil.length, 1, 'exactly one call to the evil URL');
+        assert.equal(toEvil.length, 0, 'no call to unknown provider URL');
       },
     },
   ];

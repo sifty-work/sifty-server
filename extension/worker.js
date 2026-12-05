@@ -192,10 +192,8 @@ const PROVIDER_URL = {
 };
 
 const relayProviderCall = async (key, provider, model, prompt, schema, temperature) => {
-  const fixedUrl = PROVIDER_URL[provider];
-  const urlBase = fixedUrl || ((provider.startsWith('https://') || provider.startsWith('http://')) ? provider : null);
-  if (!urlBase) return { failClass: 'failed' };
-  const url = fixedUrl || (urlBase.endsWith('/') ? urlBase + 'chat/completions' : urlBase + '/chat/completions');
+  const url = PROVIDER_URL[provider];
+  if (!url) return { failClass: 'failed' };
   const ac = new AbortController();
   const abortTimer = setTimeout(() => ac.abort(), 4 * 60 * 1000);
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
@@ -206,16 +204,11 @@ const relayProviderCall = async (key, provider, model, prompt, schema, temperatu
       if (temperature !== undefined && temperature !== null) body.temperature = temperature;
       if (schema) body.response_format = { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } };
       r = await fetch(url, { method: 'POST', headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
-    } else if (provider === 'anthropic') {
+    } else {
       const body = { model, messages: [{ role: 'user', content: prompt }], max_tokens: 4096 };
       if (temperature !== undefined && temperature !== null) body.temperature = temperature;
       if (schema) { body.tools = [{ name: 'result', input_schema: schema }]; body.tool_choice = { type: 'tool', name: 'result' }; }
       r = await fetch(url, { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
-    } else {
-      const body = { model, messages: [{ role: 'user', content: prompt }], max_tokens: 4096 };
-      if (temperature !== undefined && temperature !== null) body.temperature = temperature;
-      if (schema) body.response_format = { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } };
-      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
     }
   } catch { return { failClass: 'failed' }; } finally { clearTimeout(abortTimer); clearInterval(keepAlive); }
   if (r.status === 401 || r.status === 403) {
@@ -227,7 +220,7 @@ const relayProviderCall = async (key, provider, model, prompt, schema, temperatu
   if (!r.ok) return { failClass: 'failed' };
   let data;
   try { data = await r.json(); } catch { return { failClass: 'failed' }; }
-  if (provider === 'openai' || !fixedUrl) {
+  if (provider === 'openai') {
     const c = data.choices && data.choices[0];
     if (!c) return { failClass: 'failed' };
     return { text: c.message.content || '', inTokens: (data.usage || {}).prompt_tokens || 0, outTokens: (data.usage || {}).completion_tokens || 0 };
