@@ -139,7 +139,7 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 1. The company, the title, and a line with "Original listing ↗" ("Listing expired", "No longer on the site" in bright red, and "Applied <date> from <profile>" when they apply). The sources are not named on the page. For a vacancy no longer on the site the rest of the overview is paler and Select is disabled, its note shown on hover.
 2. "You match" beside "Check yourself", then Skills.
 3. The Shortlist check, when a check exists.
-4. "Other requirements", unfolded, with "N of M answered".
+4. "Other details", unfolded, with "N of M answered".
 5. Warnings, while the feature `vacancy_warnings` is on for the account, above the description and only when the model that reads the company found one in the text: each is a label, "Possible scam", "Asks for a fee" or "Complaints mentioned", with the words of the text that show it in quotes, at most 3, in the order found. They are signs for the user to check, not a verdict, and they change neither Fit nor the lists.
 6. "Listing text", with its state in words: "Full text", "Listing summary only", "Blocked by site", "Not fetched" or "Text removed after 60 days unseen; it returns if the source shows the role again". It shows its first part and "Show full text ↓". The sanitised text is shown with its headings; without text: "A full description has not been retrieved…".
 

@@ -108,7 +108,7 @@ Two columns, one when the window is narrow. The page's header and the listing te
 
 3. **Shortlist check**, in Shortlist and Archive when a check exists (see below).
 
-4. **Other requirements**, unfolded, with "N of M answered". It lists the requirement rows, the lines that name no known skill, each with its verdict, the evidence from My data ("8 years", for a line that asks for years), and, while the line is undecided, under the text, the excerpt and the evidence, two answers in plain words without a frame, "✓ I have it" and "✕ I don't" in black with only the ✓ in green and the ✕ in red, the same on the computer and on a phone, which add the line to Confirmed by you as "You have: …" or "You do not have: …"; after that the row shows ✓ or ✕ and "Confirmed by you". It is left out when there are none.
+4. **"Other details"**, the heading over the other requirements, unfolded, with "N of M answered". It lists the requirement rows, the lines that name no known skill, each with its verdict, the evidence from My data ("8 years", for a line that asks for years), and, while the line is undecided, under the text, the excerpt and the evidence, two answers in plain words without a frame, "✓ I have it" and "✕ I don't" in black with only the ✓ in green and the ✕ in red, the same on the computer and on a phone, which add the line to Confirmed by you as "You have: …" or "You do not have: …"; after that the row shows ✓ or ✕ and "Confirmed by you". It is left out when there are none.
    - After an answer this vacancy is recomputed at once, on the page and in its Inbox row; other vacancies follow in the background.
 
 5. **Listing text**, described in `inbox.md`.
