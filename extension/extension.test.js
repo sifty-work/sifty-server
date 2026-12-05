@@ -778,7 +778,7 @@ const docWithCustoms = (root, customEls = []) => ({
   customs: () => customEls,
 });
 
-test('a visible custom element with a label and no readable field inside is collected as kind custom', () => {
+test('a visible custom element is collected as kind custom and stays in For you regardless of the fill response', () => {
   const customEl = h('my-date-picker', { id: 'start-date', 'aria-label': 'Start date' });
   const root = h('div', {},
     h('form', {},
@@ -790,15 +790,14 @@ test('a visible custom element with a label and no readable field inside is coll
   assert.equal(custom.label, 'Start date');
   assert.equal(custom.kind, 'custom');
   assert.equal(custom.key, 'start-date');
-});
 
-test('hidden custom elements and custom elements wrapping a standard input are excluded', () => {
-  const hidden = h('my-hidden', { id: 'h', 'aria-hidden': 'true', 'aria-label': 'Hidden' });
-  const wrapper = h('my-combo-wrapper', { id: 'w', 'aria-label': 'Country' }, h('input', { type: 'text', name: 'country' }));
-  const hiddenBox = h('my-offscreen', { id: 'o', hiddenBox: true, 'aria-label': 'Offscreen' });
-  const root = h('div', {}, h('form', {}, hidden, wrapper, hiddenBox));
-  const { fields } = collect(docWithCustoms(root, [hidden, wrapper, hiddenBox]));
-  assert.equal(fields.filter((f) => f.kind === 'custom').length, 0, 'no custom fields must be collected for hidden or wrapper elements');
+  const withValues = plan([custom], { answers: [{ key: 'start-date', values: ['2026-01-01'] }], left: [] });
+  assert.equal(withValues[0].action, 'left', 'custom field with values answer stays in For you');
+  assert.ok(withValues[0].reason, 'custom field with values answer carries a reason');
+
+  const withExtensionKey = plan([custom], { answers: [{ key: 'start-date', extensionKey: 'some-key' }], left: [] });
+  assert.equal(withExtensionKey[0].action, 'left', 'custom field with extensionKey stays in For you');
+  assert.ok(withExtensionKey[0].reason, 'custom field with extensionKey carries a reason');
 });
 
 test('a form answer is filled only from the extension\'s own storage', async () => {

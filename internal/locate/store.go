@@ -78,8 +78,12 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 	rows2, err := database.QueryContext(ctx,
 		`SELECT v.id, v.title, v.company, v.apply_url FROM vacancy v
 		 WHERE instr(v.apply_url, ?)>0
-		   AND EXISTS (SELECT 1 FROM profile p JOIN decision d ON d.profile=p.id WHERE p.account=? AND d.vacancy=v.id)
-		 ORDER BY v.id DESC`, atsPath, accountID)
+		   AND EXISTS (
+		     SELECT 1 FROM vacancy_seen vs WHERE vs.account=? AND vs.vacancy=v.id
+		     UNION ALL
+		     SELECT 1 FROM decision d JOIN profile p ON p.id=d.profile WHERE p.account=? AND d.vacancy=v.id
+		   )
+		 ORDER BY v.id DESC`, atsPath, accountID, accountID)
 	if err != nil {
 		return Vacancy{}, err
 	}
@@ -91,8 +95,11 @@ func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (s
 			return Vacancy{}, err
 		}
 		rowATS, ok := atsID(applyURL)
-		if ok && rowATS == pageATS {
-			return v, nil
+		if ok {
+			rowU, _ := url.Parse(rowATS)
+			if rowU.Path == atsPath {
+				return v, nil
+			}
 		}
 	}
 	return Vacancy{}, rows2.Err()
