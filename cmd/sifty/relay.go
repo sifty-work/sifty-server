@@ -163,7 +163,6 @@ type relayCallResp struct {
 	Prompt      string          `json:"prompt"`
 	Schema      json.RawMessage `json:"schema,omitempty"`
 	Temperature *float64        `json:"temperature,omitempty"`
-	Background  bool            `json:"background"`
 }
 
 type relayPostReq struct {
@@ -300,7 +299,6 @@ func writeRelayCallResp(w http.ResponseWriter, pc *pendingCall) {
 		Prompt:      pc.request.Prompt,
 		Schema:      pc.request.Schema,
 		Temperature: pc.request.Temperature,
-		Background:  pc.background,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

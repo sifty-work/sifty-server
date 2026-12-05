@@ -2721,6 +2721,65 @@ components:
                 - ready
                 - revision
             type: object
+        relayCallResp:
+            properties:
+                id:
+                    format: int64
+                    type: integer
+                kind:
+                    type: string
+                model:
+                    type: string
+                prompt:
+                    type: string
+                provider:
+                    type: string
+                schema:
+                    items:
+                        format: int64
+                        type: integer
+                    type: array
+                temperature:
+                    oneOf:
+                        - format: double
+                          type: number
+                        - type: "null"
+            required:
+                - id
+                - kind
+                - provider
+                - model
+                - prompt
+            type: object
+        relayKeyInfoResp:
+            properties:
+                keySavedAt:
+                    oneOf:
+                        - $ref: '#/components/schemas/Time'
+                        - type: "null"
+                keyState:
+                    type: string
+                provider:
+                    type: string
+            type: object
+        relayPostReq:
+            properties:
+                failClass:
+                    type: string
+                inTokens:
+                    format: int64
+                    type: integer
+                outTokens:
+                    format: int64
+                    type: integer
+                text:
+                    type: string
+            required:
+                - text
+                - inTokens
+                - outTokens
+                - failClass
+            type: object
         removeSourceReq:
             properties:
                 key:
@@ -3514,6 +3573,44 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/FillResponse'
                     description: OK
+    /api/extension/key-info:
+        get:
+            operationId: getApiExtensionKey-info
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/relayKeyInfoResp'
+                    description: OK
+    /api/extension/model-calls:
+        get:
+            operationId: getApiExtensionModel-calls
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/relayCallResp'
+                    description: OK
+    /api/extension/model-calls/{id}:
+        post:
+            operationId: postApiExtensionModel-callsId
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/relayPostReq'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
     /api/facts/classify:
         post:
             operationId: postApiFactsClassify
