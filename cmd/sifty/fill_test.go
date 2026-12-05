@@ -63,6 +63,9 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 	myData(t, base)
 	vacancy := insertFullVacancy(t, d, "https://boards.example.test/acme/jobs/4001", "Backend Engineer", "Acme")
 	insertFullVacancy(t, d, "https://boards.example.test/acme/jobs/4002", "Data Engineer", "Acme")
+	if _, err := d.Exec(`INSERT INTO vacancy_seen (account, vacancy, seen_at) VALUES (?, ?, ?)`, harnessID, vacancy, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
 	fields := []map[string]any{
 		fillField("email", "Email", "email"),
 		fillField("auth", "Are you legally authorized to work in Germany?", "yes_no", "Yes", "No"),

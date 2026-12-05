@@ -13,6 +13,9 @@ import (
 
 func TestViewAndFillAgreeOnAnswersToConfirm(t *testing.T) {
 	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", noDrafts{})
+	if _, err := f.d.Exec(`INSERT INTO vacancy_seen (account, vacancy, seen_at) VALUES (?, ?, ?)`, harnessID, f.vacancy, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	open := func(id, label, kind string, options ...string) formread.Field {
 		return formread.Field{ID: id, Label: label, Kind: kind, Options: append([]string{}, options...)}
