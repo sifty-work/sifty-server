@@ -1,0 +1,1 @@
+ALTER TABLE job ADD COLUMN serial_key TEXT;

@@ -37,18 +37,20 @@ type Spec struct {
 	Kind, Subject string
 	Priority      int
 	Params        json.RawMessage
+	SerialKey     string
 }
 
 type Kind struct {
-	Name    string
-	Run     func(ctx context.Context, j *Job) error
-	Resume  bool
-	Serial  bool
-	Patient bool
-	Direct  bool
-	After   []string
-	Then    []string
-	Follow  func(ctx context.Context, j *Job, enqueue func(Spec) (int64, error)) error
+	Name      string
+	Run       func(ctx context.Context, j *Job) error
+	Resume    bool
+	Serial    bool
+	SerialKey bool
+	Patient   bool
+	Direct    bool
+	After     []string
+	Then      []string
+	Follow    func(ctx context.Context, j *Job, enqueue func(Spec) (int64, error)) error
 }
 
 type progressJSON struct {
@@ -70,6 +72,7 @@ type Job struct {
 	Current   string
 	Error     string
 	Params    json.RawMessage
+	SerialKey string
 	Created   time.Time
 	Updated   time.Time
 	Started   time.Time
@@ -321,10 +324,14 @@ func (r *Runner) enqueue(s Spec, states string) (int64, error) {
 	if s.Params != nil {
 		params = string(s.Params)
 	}
+	var serialKey any
+	if s.SerialKey != "" {
+		serialKey = s.SerialKey
+	}
 	res, err := r.db.Exec(
-		`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, params, created, updated)
-		 VALUES (?, ?, ?, 'queued', 0, ?, '{}', '', ?, ?, ?)`,
-		s.Kind, s.Subject, s.Priority, now, params, now, now,
+		`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, params, serial_key, created, updated)
+		 VALUES (?, ?, ?, 'queued', 0, ?, '{}', '', ?, ?, ?, ?)`,
+		s.Kind, s.Subject, s.Priority, now, params, serialKey, now, now,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("runner: insert job: %w", err)
@@ -469,7 +476,7 @@ func (r *Runner) DonePace(since time.Time, minJobs int) (map[string]time.Duratio
 func (r *Runner) selectJobs(strict bool, tail string, args ...any) ([]Job, error) {
 	rows, err := r.db.Query(
 		`SELECT id, kind, subject, priority, state, attempts, not_before,
-		        progress, error, params, created, updated
+		        progress, error, params, serial_key, created, updated
 		 FROM job WHERE `+tail, args...)
 	if err != nil {
 		return nil, fmt.Errorf("runner: read jobs: %w", err)
@@ -566,16 +573,20 @@ func (r *Runner) pickOne(ctx context.Context) (*Job, error) {
 	names := make([]string, 0, len(r.kinds))
 	args := make([]any, 0, 1+len(r.kinds))
 	args = append(args, now)
+	hasSerialKey := false
 	for name, k := range r.kinds {
 		if paused && !k.Direct {
 			continue
 		}
-		if k.Serial {
+		if k.Serial && !k.SerialKey {
 			var n int
 			r.db.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND state='running' LIMIT 1`, name).Scan(&n)
 			if n > 0 {
 				continue
 			}
+		}
+		if k.SerialKey {
+			hasSerialKey = true
 		}
 		if len(k.After) > 0 {
 			ph := strings.Repeat("?,", len(k.After))
@@ -592,11 +603,32 @@ func (r *Runner) pickOne(ctx context.Context) (*Job, error) {
 	}
 	ph := strings.Join(names, ",")
 
+	serialClause := ""
+	if hasSerialKey {
+		rows, err := r.db.Query(`SELECT DISTINCT serial_key FROM job WHERE state='running' AND serial_key IS NOT NULL`)
+		if err == nil {
+			var keys []any
+			for rows.Next() {
+				var k string
+				if rows.Scan(&k) == nil {
+					keys = append(keys, k)
+				}
+			}
+			rows.Close()
+			if len(keys) > 0 {
+				kph := strings.Repeat("?,", len(keys))
+				serialClause = ` AND (serial_key IS NULL OR serial_key NOT IN (` + kph[:len(kph)-1] + `))`
+				args = append(args, keys...)
+			}
+		}
+	}
+
 	row := r.db.QueryRow(
 		`SELECT id, kind, subject, priority, state, attempts, not_before,
-		        progress, error, params, created, updated
+		        progress, error, params, serial_key, created, updated
 		 FROM job
-		 WHERE state = 'queued' AND not_before <= ? AND kind IN (`+ph+`)
+		 WHERE state = 'queued' AND not_before <= ? AND kind IN (`+ph+`)` +
+			serialClause+`
 		 ORDER BY priority DESC, created ASC, id ASC
 		 LIMIT 1`,
 		args...,
@@ -843,12 +875,12 @@ type scanner interface {
 func scanJob(s scanner) (Job, error) {
 	var j Job
 	var notBefore, created, updated, progress string
-	var params sql.NullString
+	var params, serialKey sql.NullString
 
 	err := s.Scan(
 		&j.ID, &j.Kind, &j.Subject, &j.Priority, &j.State,
 		&j.Attempts, &notBefore, &progress, &j.Error,
-		&params, &created, &updated,
+		&params, &serialKey, &created, &updated,
 	)
 	if err != nil {
 		return Job{}, err
@@ -869,6 +901,7 @@ func scanJob(s scanner) (Job, error) {
 	if params.Valid && params.String != "" {
 		j.Params = json.RawMessage(params.String)
 	}
+	j.SerialKey = serialKey.String
 
 	return j, nil
 }

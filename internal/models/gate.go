@@ -28,6 +28,9 @@ type Gate struct {
 	entries map[string]*providerEntry
 
 	lastUser atomic.Int64
+
+	broker    RelayBroker
+	getChoice func(ctx context.Context, accountID int64) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)
 }
 
 const userQuiet = 2 * time.Minute
@@ -86,8 +89,26 @@ func (g *Gate) For(kind, class string, vacancy ...int64) Model {
 	return c
 }
 
-func (g *Gate) ForAccount(_ string, _ string, _ int64, _ ...int64) Model {
-	return forbiddenCall{}
+func (g *Gate) SetBroker(broker RelayBroker, getChoice func(ctx context.Context, accountID int64) (provider, modelName string, allowPaidBulk bool, dailyLimit int, err error)) {
+	g.broker = broker
+	g.getChoice = getChoice
+}
+
+func (g *Gate) ForAccount(kind, class string, accountID int64, vacancy ...int64) Model {
+	if g.broker == nil || g.getChoice == nil || accountID == 0 {
+		return forbiddenCall{}
+	}
+	provider, modelName, allowPaidBulk, dailyLimit, err := g.getChoice(context.Background(), accountID)
+	if err != nil || provider == "" {
+		return forbiddenCall{}
+	}
+	background := class == "background" || class == "idle"
+	var vid sql.NullInt64
+	if len(vacancy) > 0 {
+		vid = sql.NullInt64{Int64: vacancy[0], Valid: true}
+	}
+	return NewRelayModel(accountID, kind, provider, modelName, background,
+		allowPaidBulk, dailyLimit, vid, g.broker, g)
 }
 
 type forbiddenCall struct{}

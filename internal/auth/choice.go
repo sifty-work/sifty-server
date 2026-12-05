@@ -45,8 +45,12 @@ func GetChoice(ctx context.Context, database *db.DB, accountID int64) (Choice, e
 	return c, rows.Err()
 }
 
-func HasOwnModel(_ context.Context, _ *db.DB, _ int64) bool {
-	return false
+func HasOwnModel(ctx context.Context, database *db.DB, accountID int64) bool {
+	var v string
+	err := database.QueryRowContext(ctx,
+		`SELECT value FROM account_setting WHERE account = ? AND key = 'model_provider'`,
+		accountID).Scan(&v)
+	return err == nil && v != ""
 }
 
 func SetChoice(ctx context.Context, database *db.DB, accountID int64, c Choice) error {

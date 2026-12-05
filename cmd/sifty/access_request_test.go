@@ -92,7 +92,7 @@ func newSignupServerOn(t *testing.T, d *db.DB, sender *mockSender, flags *featur
 			candidate.Readers{},
 			collect.New(nil, nil, nil, nil, nil, false, nil, logger),
 			r, nil, t.TempDir(), nil, nil, nil, nil,
-			accounts, testSite, sender, flags, nil)
+			accounts, testSite, sender, flags, nil, nil)
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

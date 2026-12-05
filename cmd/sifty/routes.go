@@ -80,6 +80,7 @@ func registerAllRoutes(
 	sender mail.Sender,
 	flags *features.Flags,
 	ownModel func(context.Context, int64) bool,
+	broker *relayBroker,
 ) {
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
@@ -173,8 +174,11 @@ func registerAllRoutes(
 	registerAdmin(mux, logger, accounts, filesDir)
 	registerFlags(mux, logger, accounts, flags)
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
-	server.Handle(mux, "GET /api/account/models", logger, accountModelsGetHandler(database, gate))
+	server.Handle(mux, "GET /api/account/models", logger, accountModelsGetHandler(database, gate, broker))
 	server.Handle(mux, "PATCH /api/account/models", logger, accountModelsPatchHandler(database))
+	if broker != nil {
+		registerRelayRoutes(mux, logger, broker)
+	}
 }
 
 type accountProviderOption struct {
@@ -195,6 +199,8 @@ type accountChoiceResp struct {
 	DailyLimit    int                     `json:"dailyLimit"`
 	TodayCalls    int                     `json:"todayCalls"`
 	Providers     []accountProviderOption `json:"providers"`
+	KeyState      string                  `json:"keyState,omitempty"`
+	KeySavedAt    *time.Time              `json:"keySavedAt,omitempty"`
 }
 
 type accountChoicePatch struct {
@@ -205,7 +211,7 @@ type accountChoicePatch struct {
 	DailyLimit    *int    `json:"dailyLimit,omitempty"`
 }
 
-func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Request, struct{}) (accountChoiceResp, error) {
+func accountModelsGetHandler(database *db.DB, gate *models.Gate, broker *relayBroker) func(*http.Request, struct{}) (accountChoiceResp, error) {
 	return func(r *http.Request, _ struct{}) (accountChoiceResp, error) {
 		accountID := server.Account(r.Context())
 		c, err := auth.GetChoice(r.Context(), database, accountID)
@@ -216,7 +222,7 @@ func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Requ
 		if gate != nil {
 			todayCalls = gate.TodayAccountCalls(r.Context(), accountID)
 		}
-		return accountChoiceResp{
+		resp := accountChoiceResp{
 			Provider:      c.Provider,
 			ModelCheck:    c.ModelCheck,
 			ModelAnswers:  c.ModelAnswers,
@@ -224,7 +230,12 @@ func accountModelsGetHandler(database *db.DB, gate *models.Gate) func(*http.Requ
 			DailyLimit:    c.DailyLimit,
 			TodayCalls:    todayCalls,
 			Providers:     accountProviderOptions,
-		}, nil
+		}
+		if broker != nil && c.Provider != "" {
+			resp.KeyState = broker.KeyState(accountID)
+			resp.KeySavedAt = broker.KeySavedAt(accountID)
+		}
+		return resp, nil
 	}
 }
 

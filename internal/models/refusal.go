@@ -35,6 +35,25 @@ func (r *refusal) words(work, item string) string {
 }
 
 var (
+	ErrBrowserNoAnswer = &refusal{
+		text: "browser did not answer",
+		say:  "Your browser did not answer.",
+	}
+	ErrNoBrowser = &refusal{
+		text:  "no browser with the extension available",
+		say:   "Open Chrome with the Sifty extension on this computer.",
+		final: true,
+	}
+	ErrRelayRefused = &refusal{
+		text:  "provider refused the key",
+		say:   "The provider refused your key. Update it in the Sifty extension.",
+		final: true,
+		wait:  paidBulkDelay,
+	}
+	ErrRelayFailed = &refusal{
+		text: "provider call failed in the browser",
+		say:  "The provider call failed.",
+	}
 	ErrOffline = &refusal{
 		text:  "model calls are not available in offline mode",
 		say:   "Models are off on this server (offline mode).",

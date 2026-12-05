@@ -163,6 +163,14 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	gate := models.NewGate(database, store, offline, secrets, logger)
 	defer gate.Stop(context.Background())
+	broker := newRelayBroker(time.Now)
+	gate.SetBroker(broker, func(ctx context.Context, accountID int64) (string, string, bool, int, error) {
+		c, err := auth.GetChoice(ctx, database, accountID)
+		if err != nil {
+			return "", "", false, 0, err
+		}
+		return c.Provider, c.ModelCheck, c.AllowPaidBulk, c.DailyLimit, nil
+	})
 
 	var fetcher fetch.Fetcher
 	if flags.replayDir != "" {
@@ -268,7 +276,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		}
 		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), func(ctx context.Context, accountID int64) bool {
 			return auth.HasOwnModel(ctx, database, accountID)
-		})
+		}, broker)
 	})
 
 	srv := &http.Server{
@@ -493,7 +501,14 @@ func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, 
 		return nil
 	}
 	return inbox.QueueDueChecks(ctx, database, allow, func(kind, subject string) (int64, error) {
-		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
+		profileID, _, _ := shortlistcheck.ParseSubject(subject)
+		var account int64
+		database.QueryRowContext(ctx, `SELECT account FROM profile WHERE id=?`, profileID).Scan(&account)
+		serialKey := ""
+		if account != 0 {
+			serialKey = "account:" + strconv.FormatInt(account, 10)
+		}
+		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject, SerialKey: serialKey})
 	})
 }
 
@@ -578,9 +593,9 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	r.Register(runner.Kind{
-		Name:   shortlistcheck.Kind,
-		Resume: true,
-		Serial: true,
+		Name:      shortlistcheck.Kind,
+		Resume:    true,
+		SerialKey: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
 			profileID, _, err := shortlistcheck.ParseSubject(j.Subject)
 			if err != nil {
