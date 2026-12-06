@@ -50,4 +50,6 @@ func CurrentCodes() []string {
 	return out
 }
 
+func SingleReasons() []string { return slices.Clone(singleReasons) }
+
 func Outcomes() []string { return slices.Clone(outcomes) }
