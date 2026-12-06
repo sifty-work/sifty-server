@@ -127,8 +127,9 @@ func (m *askLog) reset() {
 
 type stdFix struct {
 	formFix
-	model *askLog
-	form  []stdQ
+	model  *askLog
+	form   []stdQ
+	edited map[string]bool
 }
 
 func newStdFix(t *testing.T, form ...stdQ) stdFix {
@@ -136,7 +137,7 @@ func newStdFix(t *testing.T, form ...stdQ) stdFix {
 	m := &askLog{replies: map[string]string{}}
 	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
 	f.site.answer(200, ashbyJSON(form))
-	return stdFix{f, m, form}
+	return stdFix{f, m, form, map[string]bool{}}
 }
 
 func (f stdFix) at(t *testing.T, location string) {
@@ -219,6 +220,13 @@ func (f stdFix) assertAnswer(t *testing.T, reply map[string]any, key, want strin
 	}
 	if slices.Contains(f.model.asked(), key) {
 		t.Errorf("%s: answered by code but sent to the model", key)
+	}
+	source := map[bool]string{true: "user", false: "my_data"}[f.edited[key]]
+	if got := f.stored(t, key).Source; got != source {
+		t.Errorf("%s: stored source %q, want %q", key, got, source)
+	}
+	if row := f.field(t, key); row == nil || row["source"] != source {
+		t.Errorf("%s: Application row %v, want a row with source %q", key, row, source)
 	}
 }
 
@@ -323,7 +331,16 @@ func edit(key string, values ...string) func(*testing.T, stdFix) {
 		if row == nil {
 			t.Fatalf("%s is not on the Application page", key)
 		}
+		f.edited[key] = true
 		f.patch(t, fmt.Sprintf("/api/vacancies/%d/application/fields/%s", f.vacancy, key), map[string]any{"values": append([]string{}, values...), "revision": row["revision"]})
+	}
+}
+
+func adds(keys ...string) func(*testing.T, stdFix) {
+	return func(t *testing.T, f stdFix) {
+		for _, key := range keys {
+			f.model.replies[key] = draft([]string{"No"}, "Add: the fact that answers it", nil, "")
+		}
 	}
 }
 
@@ -369,6 +386,7 @@ func TestWorkAuthorizationAndSponsorshipFollowTheJobsCountries(t *testing.T) {
 			{together(eu, me(map[string]any{"currentLocation": map[string]any{"city": "Amsterdam", "country": "Netherlands"}})), map[string]string{"home": "Yes"}, nil},
 			{me(map[string]any{"currentLocation": nil}), nil, map[string]string{"home": noteNoMyData}},
 		}},
+		{"a sponsorship question worded as a real form words it", []stdQ{yn("real", "Will you require Acme to sponsor you for a work permit now or in the future?")}, "New York, NY, United States", []phase{{eu, map[string]string{"real": "Yes"}, nil}}},
 		{"a named country outside the authorizations is No and never goes to the model", []stdQ{yn("ca", "Are you authorized to work in Canada?")}, "Berlin, Germany", []phase{{eu, map[string]string{"ca": "No"}, nil}}},
 	})
 }
@@ -398,6 +416,13 @@ func TestCountriesTheUserExpectsToWorkInAnswerTheirFollowOnQuestions(t *testing.
 			{uk, map[string]string{"where": "United Kingdom", "auth": "Yes", "spons": "No"}, nil},
 			{edit("where", "EMEA"), map[string]string{"where": "EMEA"}, bothLeft("Left to you: a chosen location is not a country")},
 			{edit("where", "United Kingdom", "EMEA"), nil, bothLeft("Left to you: a chosen location is not a country")},
+		}},
+		{"the location(s) a form says were selected follow a changed countries answer", []stdQ{
+			choose("where", "Countries you anticipate working in", true, "United States", "Canada", "EMEA"),
+			yn("auth", "Are you authorized to work in the location(s) you selected in your previous response?"),
+			yn("spons", "Will you require Acme to sponsor you for a work permit now or in the future for the location(s) you selected in your previous response?")}, "New York, NY, United States", []phase{
+			{me(map[string]any{"workAuthorizations": auths("EU", "eligible")}), map[string]string{"where": "United States", "auth": "No", "spons": "Yes"}, nil},
+			{edit("where", "EMEA"), map[string]string{"where": "EMEA"}, bothLeft("Left to you: a chosen location is not a country")},
 		}},
 		{"a cleared countries answer leaves both follow-ons", form, "London, United Kingdom", []phase{
 			{uk, map[string]string{"where": "United Kingdom", "auth": "Yes", "spons": "No"}, nil},
@@ -469,6 +494,15 @@ func TestFormerEmployerComesFromTheExperience(t *testing.T) {
 			short("what", "What companies have you worked for?"), short("which", "Which companies have you worked for?"),
 			short("list", "List the employers you have worked for:"), short("years", "How many years have you worked at Google?")}, "Berlin, Germany", []phase{{
 			roles("Acme Corp"), map[string]string{"what": draftedByTheModel, "which": draftedByTheModel, "list": draftedByTheModel, "years": draftedByTheModel}, nil}}},
+		{"a question about someone else or several companies is not the user's own", []stdQ{
+			yn("ref", "Were you referred by a current or former employee?").needed(),
+			yn("referred", "Were you referred by a former employee of Acme?").needed(),
+			yn("knows", "Do you know anyone who previously worked at Acme?").needed(),
+			yn("several", "Have you worked for Google, Meta or Amazon?").needed()}, "Berlin, Germany", []phase{{
+			together(roles("Acme Corp"), adds("ref", "referred", "knows", "several")), map[string]string{"ref": askedToAdd, "referred": askedToAdd, "knows": askedToAdd, "several": askedToAdd}, nil}}},
+		{"the user's own forms are still recognised", []stdQ{
+			yn("either", "Are you a current or former employee of Acme?"), yn("former", "Former employee of Acme?"), yn("been", "Have you previously been employed by Acme?")}, "Berlin, Germany", []phase{{
+			roles("Acme Corp"), map[string]string{"either": "Yes", "former": "Yes", "been": "Yes"}, nil}}},
 		{"the label's company counts, and us is the vacancy's", []stdQ{yn("us", "Have you worked for us before?"), yn("other", "Have you ever been employed by Initech?")}, "Berlin, Germany", []phase{{
 			roles("Stackworks Inc."), map[string]string{"us": "Yes", "other": "No"}, nil}}},
 	})
@@ -493,6 +527,8 @@ func TestAppliedBeforeIsYesOnlyForAnotherAppliedVacancyOfThisAccount(t *testing.
 				f.model.replies["visa"] = draft([]string{"No"}, "Add: whether you applied for a US work visa", nil, "")
 				f.apply(t, another(t, f))
 			}, map[string]string{"visa": askedToAdd, "when": draftedByTheModel}, nil}}},
+		{"a family member's application is not this question", []stdQ{yn("family", "Has a family member previously applied to us?").needed()}, "Berlin, Germany", []phase{{
+			together(adds("family"), func(t *testing.T, f stdFix) { f.apply(t, another(t, f)) }), map[string]string{"family": askedToAdd}, nil}}},
 		{"us and a named other company are recognised", []stdQ{yn("us", "Have you applied to us before?"), yn("initech", "Have you previously applied to Initech?")}, "Berlin, Germany", []phase{{
 			func(t *testing.T, f stdFix) {
 				f.apply(t, another(t, f))
@@ -660,43 +696,6 @@ func TestAnExtensionPageMatchedToNoVacancyLeavesProfileAndUsQuestionsToTheUser(t
 }
 
 func TestStandardAnswersAreYourDataRowsFilledByTheExtensionAndLeftOnesBlockSubmit(t *testing.T) {
-	t.Run("answers are Your data rows and fill answers", func(t *testing.T) {
-		f := newStdFix(t,
-			yn("auth", "Are you legally authorized to work in the country of this role?"),
-			yn("spons", "Will you now or in the future require sponsorship?"),
-			yn("caAuth", "Are you authorized to work in Canada?"),
-			yn("caSpons", "Will you require visa sponsorship to work in Canada?"),
-			choose("where", "Countries you anticipate working in", true, "Germany", "France"),
-			yn("whereAuth", "Are you authorized to work in those locations?"),
-			yn("whereSpons", "Will you require sponsorship for those locations?"),
-			yn("reloc", "Open to relocation?"),
-			yn("former", "Have you ever been employed by Acme?"),
-			yn("applied", "Have you previously applied to Stackworks?"),
-		)
-		f.at(t, "Berlin, Germany")
-		f.patch(t, "/api/me", map[string]any{"workAuthorizations": auths("EU", "eligible"), "experience": []map[string]any{{"company": "Acme", "title": "Engineer", "start": "2020-01"}}})
-		f.patch(t, "/api/profiles/1", map[string]any{"relocation": "yes"})
-		f.apply(t, insertFullVacancy(t, f.d, "https://boards.example.test/stackworks/jobs/9001", "Senior Backend Engineer", "Stackworks"))
-		f.prepare(t)
-
-		want := map[string]string{"auth": "Yes", "spons": "No", "caAuth": "No", "caSpons": "Yes", "where": "Germany", "whereAuth": "Yes", "whereSpons": "No", "reloc": "Yes", "former": "Yes", "applied": "Yes"}
-		reply := f.fill(t)
-		for key, value := range want {
-			row := f.field(t, key)
-			if row == nil || row["source"] != "my_data" || fmt.Sprint(row["values"]) != "["+value+"]" {
-				t.Errorf("%s: Application row = %v, want %q from my_data", key, row, value)
-			}
-			if got, _ := filledValues(reply, key); got != value {
-				t.Errorf("%s: fill answered %q, want %q", key, got, value)
-			}
-		}
-	})
-	t.Run("a required field left to the user is listed as left with its note", func(t *testing.T) {
-		f := newStdFix(t, yn("reloc", "Open to relocation?").needed())
-		f.prepare(t)
-		reply := f.fill(t)
-		f.assertLeft(t, reply, "reloc", "Left to you: relocation is not set in your profile")
-	})
 	t.Run("an edited relocation answer is kept by the next preparation", func(t *testing.T) {
 		f := newStdFix(t, yn("reloc", "Open to relocation?"))
 		f.patch(t, "/api/profiles/1", map[string]any{"relocation": "yes"})
