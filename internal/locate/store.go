@@ -39,11 +39,8 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 
 func postingKey(posting func(string) (string, string, bool), raw string) (key, path string) {
 	system, canon, ok := posting(raw)
-	if !ok {
-		return "", ""
-	}
 	u, err := url.Parse(canon)
-	if err != nil {
+	if !ok || err != nil {
 		return "", ""
 	}
 	return system + u.Path, u.Path
