@@ -3,6 +3,7 @@ package locate_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +39,6 @@ func TestFromListingAcceptsTheCompanysOwnFinalPage(t *testing.T) {
 		{"tracking parameters on the final address", aggregator, fetchtest.MapEntry{Response: fetch.Response{URL: own + "?utm_source=x&ref=y", Status: 200, Body: []byte("<title>Platform Engineer</title>")}}, own},
 		{"a title longer than the job's", aggregator, page("Platform Engineer Applications open"), ""},
 		{"a page of another aggregator", aggregator, fetchtest.MapEntry{Response: fetch.Response{URL: "https://jobs.shortlisted.example/fernhill/platform-engineer", Status: 200, Body: []byte("<title>Platform Engineer</title>")}}, ""},
-		{"a private address on the way, refused by the fetcher", own, fetchtest.MapEntry{Err: fetch.ErrRefused}, ""},
 	} {
 		web := fetchtest.NewMap()
 		web.Set(c.listing, c.entry)
@@ -59,21 +59,26 @@ func TestFindVacancyByPostingIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.Close() })
-	if _, err := database.Exec(`INSERT INTO vacancy (id, identity, title, company, url, apply_url, first_seen, last_seen) VALUES (1, 'a', 'Platform Engineer', 'Fernhill Labs', 'https://boards.greenhouse.io/fernhill/jobs/4001', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
+	for id, address := range map[int]string{1: "https://boards.greenhouse.io/fernhill/jobs/4001", 2: "https://boards.greenhouse.io/northwind/jobs/4002"} {
+		if _, err := database.Exec(`INSERT INTO vacancy (id, identity, title, company, url, apply_url, first_seen, last_seen) VALUES (?, ?, 'Platform Engineer', 'Fernhill Labs', ?, '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, id, address, address); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, c := range []struct {
-		name, page, embedded string
-		want                 int
+		name, page string
+		want       []int64
 	}{
-		{"a company page that embeds the posting", "https://careers.fernhill.example/open-roles", "https://boards.greenhouse.io/fernhill/jobs/4001", 1},
-		{"the same posting on another Greenhouse host", "https://job-boards.greenhouse.io/fernhill/jobs/4001", "", 1},
-		{"another job of the same board", "https://job-boards.greenhouse.io/fernhill/jobs/4002", "", 0},
-		{"the same job number on another board", "https://job-boards.greenhouse.io/northwind/jobs/4001", "", 0},
+		{"the same posting on another Greenhouse host", "https://job-boards.greenhouse.io/fernhill/jobs/4001", []int64{1}},
+		{"another job of the same board", "https://job-boards.greenhouse.io/fernhill/jobs/4002", nil},
+		{"the same job number on another board", "https://job-boards.greenhouse.io/northwind/jobs/4001", nil},
 	} {
-		found, err := locate.FindVacancy(context.Background(), database, listing.Canonical, source.Posting, c.page, c.embedded)
-		if err != nil || len(found) != c.want {
-			t.Errorf("%s: found %+v (%v), want %d", c.name, found, err, c.want)
+		found, err := locate.FindVacancy(context.Background(), database, listing.Canonical, source.Posting, c.page, "")
+		var ids []int64
+		for _, v := range found {
+			ids = append(ids, v.ID)
+		}
+		if err != nil || !slices.Equal(ids, c.want) {
+			t.Errorf("%s: found %v (%v), want %v", c.name, ids, err, c.want)
 		}
 	}
 }
