@@ -148,7 +148,7 @@ func TestDismissMarkWhys(t *testing.T) {
 		for _, i := range slices.Sorted(maps.Keys(have)) {
 			parts = append(parts, fmt.Sprintf(`{"text":%q,"have":%t}`, texts[i], have[i]))
 		}
-		return `{"languages":[{"name":"English","level":"native"}],"confirmedFacts":[` + strings.Join(parts, ",") + `]}`
+		return `{"skills":[{"name":"Go","level":"Proficient"}],"languages":[{"name":"English","level":"native"}],"confirmedFacts":[` + strings.Join(parts, ",") + `]}`
 	}
 	oneMetTwoNot := confirmed(map[int]bool{0: true, 3: false, 4: false})
 	allMet := confirmed(map[int]bool{0: true, 1: true, 2: true, 3: true, 4: true})
@@ -166,6 +166,8 @@ func TestDismissMarkWhys(t *testing.T) {
 		{name: "Experience short of the years asked", title: "Role", goals: `{"name":"P"}`, me: `{"experience":[{"company":"A","title":"Engineer","start":"2023-01","end":"2024-01"}]}`,
 			facts: []facts.Fact{{Kind: facts.Years, Value: "10", Source: facts.Source{Way: facts.Vocabulary}}}, code: "seniority", whyTile: "Experience"},
 		{name: "Requirements with a current Shortlist check", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, check: answers, code: "requirements", why: "3 of 5 requirements met"},
+		{name: "Requirements counting a skill line", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot,
+			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Requirement, Value: "Go", Flag: facts.Preferred, Source: facts.Source{Way: facts.Vocabulary}}), check: answers, code: "requirements", why: "4 of 6 requirements met"},
 		{name: "Requirements without a current check", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, code: "requirements", why: "Requirements score 33"},
 		{name: "Requirements marked by a language alone", title: "Role", goals: `{"name":"P"}`, me: allMet,
 			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Language, Value: "Mandarin", Flag: facts.Required, Source: facts.Source{Way: facts.Vocabulary}}), code: "requirements", whyTile: "Languages"},
