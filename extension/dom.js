@@ -49,6 +49,10 @@ var SiftyDom = (() => {
         options: () => [...(el.options || [])].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected, defaultSelected: o.defaultSelected })),
         hasForm: () => !!el.form,
         hasControl: () => el.matches(OTHER_CONTROLS) || !!el.querySelector(OTHER_CONTROLS),
+        standIn: () => {
+          const next = el.nextElementSibling;
+          return !!next && boxVisible(next) && !isControl(next);
+        },
         prevNode: () => {
           const found = [];
           for (let s = el.previousElementSibling; s && found.length < 3; s = s.previousElementSibling) {

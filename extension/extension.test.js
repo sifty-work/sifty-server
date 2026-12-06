@@ -41,6 +41,10 @@ class El {
   byId(id) { return this.root().all().find((k) => k.attrs.id === id) || null; }
   labelsFor(id) { return this.root().all().filter((k) => k.tag === 'label' && k.attrs.for === id); }
   visible() { return !this.attrs.hiddenBox; }
+  standIn() {
+    const next = this.up.kids[this.up.kids.indexOf(this) + 1];
+    return next instanceof El && next.visible() && next.tag !== 'button' && !next.hasControl();
+  }
   value() { return this.attrs.value || ''; }
   checked() { return !!this.attrs.checked; }
   hasForm() { return this.parent() !== null && (this.parent().tag === 'form' || this.parent().hasForm()); }
@@ -838,6 +842,13 @@ test('a custom control is listed for the user and never filled', async () => {
   const only = collect(docOf(page(h('label', { for: 'a' }, 'Start date'), h('x-date', { id: 'a' }), h('label', { for: 'b' }, 'Level'), h('x-level', { id: 'b' }))));
   assert.deepEqual(only.fields.map((f) => f.label), ['Start date', 'Level']);
   assert.deepEqual(plan(only.fields, { answers: [], left: [] }).map((e) => e.action), ['left', 'left']);
+
+  const widget = (...siblings) => collect(docOf(page(h('div', { class: 'f' }, h('label', {}, 'Experience'), h('select', { name: 'application_experience', required: true, hiddenBox: true }, h('option', { value: 'a' }, '0-2 years')), ...siblings))));
+  const behind = widget(h('div', { class: 'nice-select' }, 'Select'));
+  assert.deepEqual(behind.fields.map((f) => [f.key, f.label, f.control, f.kind, f.required]), [['application_experience', 'Experience', 'custom', 'custom', true]]);
+  const asked = plan(behind.fields, { answers: [{ key: 'application_experience', value: '0-2 years', source: 'my_data' }], left: [{ key: 'application_experience', reason: note }] });
+  assert.deepEqual(asked.map((e) => [e.action, e.reason]), [['left', note]]);
+  assert.deepEqual([widget().fields.length, widget(h('div', { class: 'nice-select', hiddenBox: true }, 'Select')).fields.length], [0, 0]);
 
   const form = applyForm({ extra: [h('label', { for: 'level' }, 'Level'), h('x-level', { id: 'level' })] });
   const submitted = await runPage(form);
