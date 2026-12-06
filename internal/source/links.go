@@ -88,6 +88,7 @@ func parseLinks(body []byte, base string, s Site) ([]listing.Posting, bool) {
 				return c.Type == xhtml.TextNode && strings.TrimSpace(c.Data) != ""
 			})
 		}
+		title = restoreCutWords(title, u.Path)
 		lt := strings.ToLower(title)
 		if lt == "" || strings.HasPrefix(lt, "apply") || strings.HasPrefix(lt, "view") ||
 			strings.HasPrefix(lt, "see all") || strings.HasPrefix(lt, "learn") ||
@@ -99,4 +100,25 @@ func parseLinks(body []byte, base string, s Site) ([]listing.Posting, bool) {
 		return true
 	})
 	return out, len(out) > 0
+}
+
+func restoreCutWords(title, path string) string {
+	whole := map[string]string{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(path), func(r rune) bool { return r == '/' || r == '-' }) {
+		if cut := strings.ReplaceAll(w, "for", ""); cut != w && cut != "" {
+			whole[cut] = w
+		}
+	}
+	words := strings.Fields(title)
+	for i, w := range words {
+		full, ok := whole[strings.ToLower(w)]
+		if !ok {
+			continue
+		}
+		if w[:1] == strings.ToUpper(w[:1]) {
+			full = strings.ToUpper(full[:1]) + full[1:]
+		}
+		words[i] = full
+	}
+	return strings.Join(words, " ")
 }
