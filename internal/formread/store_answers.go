@@ -41,14 +41,14 @@ func Merge(ctx context.Context, database *db.DB, account, vacancy int64, page st
 	}
 	keys, out := matchKeys(old, fields), make([]Field, len(fields))
 	for i, key := range keys {
-		at, kept := byKey[key]
+		found, kept := byKey[key]
 		if !kept {
 			out[i] = fields[i]
 			form.Fields = append(form.Fields, fields[i])
 			continue
 		}
-		form.Fields[at].Kind, form.Fields[at].Options = fields[i].Kind, fields[i].Options
-		out[i] = form.Fields[at]
+		form.Fields[found].Kind, form.Fields[found].Options = fields[i].Kind, fields[i].Options
+		out[i] = form.Fields[found]
 	}
 	return out, Save(ctx, database, account, vacancy, form, StateRead, "", at)
 }

@@ -39,6 +39,10 @@ const (
 	noteUnclear          = "Left to you: unclear whether this asks about work authorization or sponsorship"
 )
 
+func leftNote(note string) bool {
+	return note == noteNotInMyData || strings.HasPrefix(note, "Left to you: ") || strings.HasPrefix(note, "Does not apply: ")
+}
+
 const (
 	kindAuthorization = "authorization"
 	kindUnclear       = "unclear"
@@ -223,12 +227,21 @@ func extOptionCodes(key string, options []string, known Known) []string {
 	return codes
 }
 
-func Listed(fl formread.Field, known Known, company string) bool {
+func Listed(fl formread.Field, known Known, company string, idle bool) (formread.Field, bool) {
 	if fl.Source == string(SourceMyData) || fl.Source == string(SourceQA) || fl.Source == formread.SourceUser {
-		return true
+		return fl, true
 	}
-	_, _, open, _ := answerField(fl, known, savedQA(known, company), setting{listing: true})
-	return open || len(fl.Values) == 0 && (fl.Note == noteNotInMyData || strings.HasPrefix(fl.Note, "Left to you: ") || strings.HasPrefix(fl.Note, "Does not apply: "))
+	fresh, _, open, _ := answerField(fl, known, savedQA(known, company), setting{listing: true})
+	switch {
+	case len(fl.Values) == 0 && leftNote(fl.Note) && len(fresh.Values) > 0:
+		fl.Values, fl.Source, fl.Note, fl.Basis = fresh.Values, string(fresh.Source), fresh.Note, fresh.Basis
+		return fl, true
+	case len(fl.Values) == 0 && leftNote(fl.Note):
+		return fl, true
+	case open && idle && len(fl.Values) == 0 && fl.Note == "" && fl.Source == "":
+		fl.Note = noteNoAnswerYet
+	}
+	return fl, open
 }
 
 func leftOpen(key string) bool { return key == "" || vocab.drafted[key] }
@@ -531,7 +544,7 @@ func followOnAnswer(fl formread.Field, key string, known Known, st setting) Answ
 		return authorizationAnswer(fl, key, known, st)
 	}
 	if len(st.chosen.Values) == 0 {
-		if strings.HasPrefix(st.chosen.Note, "Left to you") {
+		if leftNote(st.chosen.Note) {
 			return leftToUser(st.chosen.Note)
 		}
 		return leftToUser(noteNoLocation)
