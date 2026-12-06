@@ -28,6 +28,7 @@ const (
 	arrangement    = "Which work arrangement suits you?"
 	startMonth     = "Preferred start month"
 	joinQuestion   = "Why do you want to join us?"
+	noteNoAnswer   = "Sifty has no answer for this yet"
 )
 
 type blockedDrafting struct {
@@ -174,8 +175,8 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		}
 		for _, label := range []string{salaryQuestion, goQuestion, remoteQuestion} {
 			card := f.fieldNamed(t, label)
-			if vals, _ := card["values"].([]any); card["kind"] != "long_text" || card["long"] != true || len(vals) != 0 {
-				t.Errorf("%q while drafting = kind %v long %v values %v, want an empty card", label, card["kind"], card["long"], vals)
+			if vals, _ := card["values"].([]any); card["kind"] != "long_text" || card["long"] != true || len(vals) != 0 || card["note"] != "" {
+				t.Errorf("%q while drafting = kind %v long %v values %v note %q, want an empty card with no note", label, card["kind"], card["long"], vals, card["note"])
 			}
 		}
 
@@ -299,6 +300,10 @@ func TestFieldsLeftToTheUserAreRowsWithNoAnswer(t *testing.T) {
 		if len(reply["answers"].([]any)) != 0 {
 			t.Errorf("fill answers = %v, want none", reply["answers"])
 		}
+		f.send(t, http.MethodPatch, "/api/me", map[string]any{"phone": "+000 000 0000"})
+		if row := f.fieldNamed(t, "Phone number"); row["source"] != "my_data" || fmt.Sprint(row["values"]) != "[+000 000 0000]" || row["note"] != "" || row["confirm"] != false {
+			t.Errorf("Phone number after a phone is added to My data = %v, want a row with the value from My data", row)
+		}
 	})
 
 	t.Run("fields of a form read from an applicant tracking system", func(t *testing.T) {
@@ -366,8 +371,8 @@ func TestPastedPreparationFailureAndInterruptionOfferRetry(t *testing.T) {
 			t.Errorf("view after an unexplained failure = %v %q %v (job %s), want %q with Retry preparation", view["state"], view["text"], view["action"], state, want)
 		}
 		for _, label := range []string{salaryQuestion, goQuestion, remoteQuestion} {
-			if card := f.fieldNamed(t, label); card["kind"] != "long_text" || len(card["values"].([]any)) != 0 {
-				t.Errorf("%q after a failure = %v, want an empty card", label, card)
+			if card := f.fieldNamed(t, label); card["kind"] != "long_text" || len(card["values"].([]any)) != 0 || card["note"] != noteNoAnswer {
+				t.Errorf("%q after a failure = %v, want an empty card with the note %q", label, card, noteNoAnswer)
 			}
 		}
 
@@ -400,8 +405,8 @@ func TestPastedPreparationFailureAndInterruptionOfferRetry(t *testing.T) {
 			t.Errorf("view after a refused preparation = %v %q %v, want %q with Retry preparation", view["state"], view["text"], view["action"], want)
 		}
 		for _, label := range []string{salaryQuestion, goQuestion, remoteQuestion} {
-			if card := f.fieldNamed(t, label); card["kind"] != "long_text" || len(card["values"].([]any)) != 0 {
-				t.Errorf("%q after a failure = %v, want an empty card the page words as having no answer", label, card)
+			if card := f.fieldNamed(t, label); card["kind"] != "long_text" || len(card["values"].([]any)) != 0 || card["note"] != noteNoAnswer || card["source"] != "" || card["confirm"] != false {
+				t.Errorf("%q after a failure = %v, want an empty card with the note %q", label, card, noteNoAnswer)
 			}
 		}
 	})
@@ -435,8 +440,15 @@ func TestPastedPreparationFailureAndInterruptionOfferRetry(t *testing.T) {
 		if status != http.StatusOK || view["state"] != "unchecked" || view["text"] != "Preparing answers was interrupted." || view["action"] != "Retry preparation" {
 			t.Errorf("view after a restart = %d %v %q %v, want \"Preparing answers was interrupted.\" with Retry preparation", status, view["state"], view["text"], view["action"])
 		}
-		if got, _ := view["fields"].([]any); len(got) != 3 {
+		got, _ := view["fields"].([]any)
+		if len(got) != 3 {
 			t.Errorf("fields after a restart = %v, want the three cards", got)
+		}
+		for _, raw := range got {
+			card := raw.(map[string]any)
+			if vals, _ := card["values"].([]any); len(vals) != 0 || card["note"] != noteNoAnswer || card["source"] != "" || card["confirm"] != false {
+				t.Errorf("%q after a restart = %v, want an empty card with the note %q", card["label"], card, noteNoAnswer)
+			}
 		}
 	})
 }

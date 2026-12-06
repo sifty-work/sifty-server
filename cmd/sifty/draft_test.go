@@ -294,8 +294,8 @@ func TestModelNamedMyDataFieldIsTakenOnlyWhenTheQuestionNamesIt(t *testing.T) {
 
 	for _, key := range []string{"workplace", "workcity", "education", "motivation"} {
 		fl := f.field(t, key)
-		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "" && fl["note"] != nil {
-			t.Errorf("%s = %v, want an open question with no answer", key, fl)
+		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "Sifty has no answer for this yet" {
+			t.Errorf("%s = %v, want an open question with no answer and the note that says so", key, fl)
 		}
 	}
 	if fl := f.field(t, "employer"); fl == nil || fmt.Sprint(fl["values"]) != "[Quillworks]" || fl["source"] != "my_data" {
