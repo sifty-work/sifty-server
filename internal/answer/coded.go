@@ -39,8 +39,10 @@ const (
 	noteUnclear          = "Left to you: unclear whether this asks about work authorization or sponsorship"
 )
 
+const noteLeftPrefix = "Left to you"
+
 func leftNote(note string) bool {
-	return note == noteNotInMyData || strings.HasPrefix(note, "Left to you: ") || strings.HasPrefix(note, "Does not apply: ")
+	return note == noteNotInMyData || strings.HasPrefix(note, noteLeftPrefix+": ") || strings.HasPrefix(note, "Does not apply: ")
 }
 
 const (
@@ -544,7 +546,7 @@ func followOnAnswer(fl formread.Field, key string, known Known, st setting) Answ
 		return authorizationAnswer(fl, key, known, st)
 	}
 	if len(st.chosen.Values) == 0 {
-		if leftNote(st.chosen.Note) {
+		if strings.HasPrefix(st.chosen.Note, noteLeftPrefix) {
 			return leftToUser(st.chosen.Note)
 		}
 		return leftToUser(noteNoLocation)
