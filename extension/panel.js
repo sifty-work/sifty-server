@@ -11,6 +11,7 @@ var SiftyPanel = (() => {
     .brand{display:flex;align-items:center;gap:10px}
     .brand .mark{height:18px;width:auto;display:block}
     .word{font:600 15px/18px ${FONT};letter-spacing:.14em;background:linear-gradient(90deg,#b2b04f,#3db328 30%,#22aa6e 55%,#258f99 78%,#3a95d0);-webkit-background-clip:text;background-clip:text;color:transparent}
+    :host([data-brand]) .word{font:400 28.8px/18px 'Sifty Tiny5',ui-monospace,monospace;letter-spacing:0;padding-top:2px}
     .ib{width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#a1a1aa;flex:none}
     .ib:hover{background:#303035;color:#f4f4f5}
     .ib svg{width:20px;height:20px}
@@ -103,6 +104,16 @@ var SiftyPanel = (() => {
     style.textContent = CSS;
     root.appendChild(style);
     document.documentElement.appendChild(host);
+    const loadBrandFont = async () => {
+      if (!window.siftyBrandFont) {
+        const res = await chrome.runtime.sendMessage({ kind: 'font' });
+        const face = new FontFace('Sifty Tiny5', Uint8Array.from(atob(res.data), (c) => c.charCodeAt(0)));
+        document.fonts.add(await face.load());
+        window.siftyBrandFont = true;
+      }
+      host.setAttribute('data-brand', '');
+    };
+    loadBrandFont().catch(() => {});
     const marks = [];
     let model = null;
     let view = null;

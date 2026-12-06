@@ -186,9 +186,9 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const fetchOwn = async (url, init) => {
     if (!url.startsWith(OWN)) return hooks.fetch(url, init);
     const file = url.slice(OWN.length);
-    const body = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file), 'utf8');
-    if (body === null) throw new TypeError('Failed to fetch');
-    return { ok: true, status: 200, json: async () => JSON.parse(body) };
+    const bytes = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file));
+    if (bytes === null) throw new TypeError('Failed to fetch');
+    return { ok: true, status: 200, json: async () => JSON.parse(String(bytes)), arrayBuffer: async () => Uint8Array.from(bytes).buffer };
   };
   const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
@@ -855,7 +855,7 @@ test('a custom control is listed for the user and never filled', async () => {
   assert.deepEqual([submitted.result, form.log.presses, form.log.clicked], [{ pressed: true }, ['Submit application'], ['privacy']]);
 });
 
-const loadPanel = ({ width = 1440, height = 900 } = {}) => {
+const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
   const heard = {};
   const win = {
     innerWidth: width,
@@ -892,7 +892,7 @@ const loadPanel = ({ width = 1440, height = 900 } = {}) => {
     }
   }
   const doc = { createElement: (t) => new Fake(t), createElementNS: (_, t) => new Fake(t), documentElement: new Fake('html'), body: new Fake('body') };
-  const ctx = vm.createContext({ window: win, document: doc, URL });
+  const ctx = vm.createContext({ window: win, document: doc, URL, ...globals });
   for (const f of ['plan.js', 'pages.js', 'dom.js', 'fill.js', 'panel.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
   const Panel = vm.runInContext('SiftyPanel', ctx);
   const Dom = vm.runInContext('SiftyDom', ctx);
@@ -1063,6 +1063,33 @@ test('marks sit in the label\'s line and are never read as label text', () => {
   assert.deepEqual([label.children.length, tag[0].shadow.children.at(-1).className], [2, 'tag you']);
   panel.close();
   assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
+});
+
+test('the panel loads the brand font once, and a missing FontFace changes nothing', async () => {
+  const bytes = fs.readFileSync(path.join(__dirname, 'fonts', 'tiny5.woff2'));
+  const settle = () => new Promise((r) => setImmediate(r));
+  const missing = loadPanel();
+  missing.Panel.create(() => {}).render(sampleModel());
+  await settle();
+  assert.deepEqual([missing.host().getAttribute('data-brand'), missing.shown().map((v) => v.className)], [null, ['sp']]);
+
+  const asked = [];
+  const added = [];
+  const FontFace = class { constructor(family, data) { Object.assign(this, { family, data }); } async load() { return this; } };
+  const chrome = { runtime: { sendMessage: async (m) => { asked.push(m.kind); return { data: bytes.toString('base64') }; } } };
+  const loaded = loadPanel({ globals: { FontFace, chrome, atob } });
+  loaded.doc.fonts = { add: (f) => added.push(f) };
+  for (let i = 0; i < 2; i++) {
+    const panel = loaded.Panel.create(() => {});
+    panel.render(sampleModel());
+    await settle();
+    assert.equal(loaded.host().getAttribute('data-brand'), '');
+    panel.close();
+  }
+  assert.deepEqual([asked, added.map((f) => [f.family, Buffer.from(f.data).equals(bytes)])], [['font'], [['Sifty Tiny5', true]]]);
+
+  const w = startWorker();
+  assert.deepEqual(await w.fromPage({ kind: 'font' }, 7), { data: bytes.toString('base64') });
 });
 
 test('a form answer is filled only from the extension\'s own storage', async () => {

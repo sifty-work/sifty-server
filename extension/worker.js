@@ -217,6 +217,14 @@ const cv = async (sender) => {
   }
 };
 
+const font = async () => {
+  const res = await readable('fonts/tiny5.woff2');
+  if (!res) return { error: 'missing' };
+  let binary = '';
+  for (const b of new Uint8Array(await res.arrayBuffer())) binary += String.fromCharCode(b);
+  return { data: btoa(binary) };
+};
+
 const outcome = async (msg, sender) => {
   const run = await running();
   if (!ofRun(run, sender) || typeof msg.pressed !== 'boolean') return { error: 'refused' };
@@ -226,6 +234,6 @@ const outcome = async (msg, sender) => {
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const kind = msg && msg.kind;
-  (kind === 'cv' ? cv(sender) : kind === 'outcome' ? outcome(msg, sender) : call(msg, sender)).then(respond);
+  (kind === 'cv' ? cv(sender) : kind === 'font' ? font() : kind === 'outcome' ? outcome(msg, sender) : call(msg, sender)).then(respond);
   return true;
 });
