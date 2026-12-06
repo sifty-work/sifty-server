@@ -29,6 +29,7 @@ type repoRow struct {
 	unread         bool
 	stage          string
 	reason         string
+	reasons        []string
 	appliedAt      string
 	appliedName    string
 	expiresAt      string
@@ -393,11 +394,11 @@ type viewData struct {
 
 func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID int64) (stage string, row repoRow, vd viewData, err error) {
 	var unread int64
-	var appliedAt, appliedName sql.NullString
+	var appliedAt, appliedName, reasonsJSON sql.NullString
 	err = database.QueryRowContext(ctx, `
 		SELECT COALESCE(d.stage,'inbox'),
 		       v.id, v.company, v.title, v.location, v.published_at, v.published_basis,
-		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason,
+		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason, d.reasons,
 		       (SELECT applied_at `+ownApplication+`),
 		       (SELECT profile_name `+ownApplication+`),
 		       v.expires_at, `+unlistedSQL+`,
@@ -409,7 +410,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		append(accountArgs(ctx), profileID, profileID, vacancyID, profileID)...).Scan(append([]any{
 		&stage,
 		&row.id, &row.company, &row.title, &row.location, &row.publishedAt, &row.publishedBasis,
-		&unread, &row.reason,
+		&unread, &row.reason, &reasonsJSON,
 		&appliedAt, &appliedName,
 		&row.expiresAt, &row.unlisted,
 		&vd.url, &vd.applyURL, &vd.textState, &vd.body, &vd.onFill}, row.fit.Dest()...)...)
@@ -428,6 +429,11 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 	row.stage = stage
 	row.appliedAt = appliedAt.String
 	row.appliedName = appliedName.String
+	if reasonsJSON.Valid {
+		if err := json.Unmarshal([]byte(reasonsJSON.String), &row.reasons); err != nil {
+			return "", repoRow{}, viewData{}, fmt.Errorf("inbox: vacancy reasons: %w", err)
+		}
+	}
 
 	rows2, err2 := database.QueryContext(ctx,
 		`SELECT source FROM vacancy_source WHERE vacancy_id=? ORDER BY rowid`, vacancyID)
