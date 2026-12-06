@@ -38,6 +38,7 @@ var SiftyPlan = (() => {
     const base = { key: f.key, label: f.label };
     if (f.control === 'file') return { ...base, action: 'attach', reason: 'Attach this yourself' };
     if (isConsent(f)) return { ...base, action: 'consent', reason: 'Your consent' };
+    if (f.control === 'custom') return { ...base, action: 'left', reason: leftReason };
     if (hasValue(f)) return { ...base, action: 'kept', reason: 'left as the page filled it' };
     if (a && a.extensionKey) return { ...base, action: 'extension', extensionKey: a.extensionKey, extensionOptions: a.extensionOptions || [], note: a.note || '', source: a.source || '' };
     if (!a) return leftReason === undefined ? { ...base, action: 'pending' } : { ...base, action: 'left', reason: leftReason };

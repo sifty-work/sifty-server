@@ -48,6 +48,7 @@ var SiftyDom = (() => {
         checked: () => !!el.checked,
         options: () => [...(el.options || [])].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected })),
         hasForm: () => !!el.form,
+        hasControl: () => el.matches(OTHER_CONTROLS) || !!el.querySelector(OTHER_CONTROLS),
         prevText: () => {
           const found = [];
           for (let s = el.previousElementSibling; s && found.length < 3; s = s.previousElementSibling) {
@@ -63,7 +64,10 @@ var SiftyDom = (() => {
 
   const documents = (doc) => [doc].concat([...doc.querySelectorAll('iframe, frame')].flatMap((f) => (f.contentDocument ? documents(f.contentDocument) : [])));
 
-  const page = (doc) => ({ controls: () => documents(doc).flatMap((d) => [...d.querySelectorAll(CONTROLS)]).map(wrap) });
+  const page = (doc) => ({
+    controls: () => documents(doc).flatMap((d) => [...d.querySelectorAll(CONTROLS)]).map(wrap),
+    customs: () => documents(doc).flatMap((d) => [...d.querySelectorAll('*')].filter((el) => el.tagName.includes('-'))).map(wrap),
+  });
 
   const mainText = (doc) => ((doc.querySelector('main') || doc.body).innerText || '').slice(0, 20000);
 
