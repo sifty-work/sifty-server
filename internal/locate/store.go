@@ -1,6 +1,7 @@
 package locate
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -36,26 +37,56 @@ func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, e
 	return slices.DeleteFunc([]string{page, v.ApplyURL, v.URL}, func(a string) bool { return a == "" }), err
 }
 
-func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), page string) (Vacancy, error) {
+func postingKey(posting func(string) (string, string, bool), raw string) (key, path string) {
+	system, canon, ok := posting(raw)
+	if !ok {
+		return "", ""
+	}
+	u, err := url.Parse(canon)
+	if err != nil {
+		return "", ""
+	}
+	return system + u.Path, u.Path
+}
+
+func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), posting func(string) (string, string, bool), page, embedded string) ([]Vacancy, error) {
 	u, _ := url.Parse(page)
+	want, path := postingKey(posting, page)
+	if want == "" {
+		want, path = postingKey(posting, embedded)
+	}
 	rows, err := database.QueryContext(ctx,
 		`SELECT v.id, v.title, v.company, a.value FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id,
-		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 ORDER BY v.id DESC`, u.Hostname())
+		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 OR instr(a.value, ?)>0 ORDER BY v.id DESC`,
+		u.Hostname(), cmp.Or(path, u.Hostname()))
 	if err != nil {
-		return Vacancy{}, err
+		return nil, err
 	}
 	defer rows.Close()
+	type hit struct {
+		Vacancy
+		address string
+	}
+	var hits []hit
 	for rows.Next() {
-		var v Vacancy
-		var address string
-		if err := rows.Scan(&v.ID, &v.Title, &v.Company, &address); err != nil {
-			return Vacancy{}, err
+		var h hit
+		if err := rows.Scan(&h.ID, &h.Title, &h.Company, &h.address); err != nil {
+			return nil, err
 		}
-		if c, err := canonical(address); err == nil && c == page {
-			return v, nil
+		hits = append(hits, h)
+	}
+	var found []Vacancy
+	for _, same := range []func(string) bool{
+		func(a string) bool { c, err := canonical(a); return err == nil && c == page },
+		func(a string) bool { k, _ := postingKey(posting, a); return want != "" && k == want },
+	} {
+		for _, h := range hits {
+			if same(h.address) && !slices.ContainsFunc(found, func(v Vacancy) bool { return v.ID == h.ID }) {
+				found = append(found, h.Vacancy)
+			}
 		}
 	}
-	return Vacancy{}, rows.Err()
+	return found, rows.Err()
 }
 
 func save(ctx context.Context, database *db.DB, id int64, l Link, now time.Time) error {

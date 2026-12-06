@@ -509,15 +509,21 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	return out, hrows.Err()
 }
 
-func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacancyID int64) ([]int64, error) {
+type Holding struct {
+	Profile   int64
+	Stage     string
+	DecidedAt string
+}
+
+func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacancyID int64) ([]Holding, error) {
 	ids, err := database.IDs(ctx, `SELECT id FROM profile WHERE account=? ORDER BY id`, server.Account(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("inbox: account profiles: %w", err)
 	}
-	var held []int64
+	var held []Holding
 	for _, id := range ids {
-		stage := "inbox"
-		if err := database.QueryRowContext(ctx, `SELECT stage FROM decision WHERE profile=? AND vacancy=?`, id, vacancyID).Scan(&stage); err != nil && err != sql.ErrNoRows {
+		stage, decidedAt := "inbox", ""
+		if err := database.QueryRowContext(ctx, `SELECT stage, decided_at FROM decision WHERE profile=? AND vacancy=?`, id, vacancyID).Scan(&stage, &decidedAt); err != nil && err != sql.ErrNoRows {
 			return nil, fmt.Errorf("inbox: decision: %w", err)
 		}
 		var vis candidate.Filter
@@ -532,7 +538,7 @@ func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacanc
 			return nil, fmt.Errorf("inbox: holds vacancy: %w", err)
 		}
 		if n > 0 {
-			held = append(held, id)
+			held = append(held, Holding{id, stage, decidedAt})
 		}
 	}
 	return held, nil
