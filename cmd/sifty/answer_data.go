@@ -243,18 +243,18 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 	return facts, nil
 }
 
-func (d answerData) Holding(ctx context.Context, id int64) (answer.Holding, bool, error) {
+func (d answerData) Holding(ctx context.Context, id int64) (string, int64, bool, error) {
 	held, err := inbox.HoldingProfiles(ctx, d.database, time.Now(), id)
 	if err != nil || len(held) == 0 {
-		return answer.Holding{}, false, err
+		return "", 0, false, err
 	}
-	out, latest := answer.Holding{List: "Inbox"}, ""
+	list, profile, latest := "Inbox", int64(0), ""
 	for _, h := range held {
 		if h.DecidedAt > latest {
-			out, latest = answer.Holding{Profile: h.Profile, List: strings.ToUpper(h.Stage[:1]) + h.Stage[1:]}, h.DecidedAt
+			list, profile, latest = strings.ToUpper(h.Stage[:1])+h.Stage[1:], h.Profile, h.DecidedAt
 		}
 	}
-	return out, true, nil
+	return list, profile, true, nil
 }
 
 func modeStance(b candidate.Buckets, mode string) answer.Stance {
