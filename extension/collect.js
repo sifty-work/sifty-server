@@ -6,7 +6,7 @@ var SiftyCollect = (() => {
   const TEXT_TYPES = new Set(['email', 'tel', 'url', 'number']);
   const KINDS = {
     text: 'short_text', email: 'email', tel: 'phone', url: 'link', number: 'number', date: 'date', textarea: 'long_text',
-    select: 'choice', radio: 'choice', combobox: 'choice', checkboxes: 'multiple_choice', checkbox: 'yes_no', yesno: 'yes_no', file: 'file',
+    select: 'choice', radio: 'choice', combobox: 'choice', checkboxes: 'multiple_choice', checkbox: 'yes_no', yesno: 'yes_no', file: 'file', custom: 'custom',
   };
   const MARK = /\s*([*✱]+|\(required\))\s*$/i;
   const PLACEHOLDER_OPTION = /^(select|choose|please)\b|^[-–—.\s]+$/i;
@@ -105,12 +105,12 @@ var SiftyCollect = (() => {
     const handles = {};
     const consumed = new Set();
     const at = new Map();
-    const add = (n, field, handle) => {
+    const add = (n, field, handle, position = controls.indexOf(n)) => {
       const base = n.attr('name') || n.attr('id') || 'field-' + (fields.length + 1);
       let key = base;
       for (let i = 2; handles[key]; i++) key = base + '#' + i;
       fields.push({ key, ...field, kind: KINDS[field.kind], control: field.kind });
-      at.set(key, controls.indexOf(n));
+      at.set(key, position);
       handles[key] = handle;
     };
     const readable = (n) => {
@@ -174,6 +174,12 @@ var SiftyCollect = (() => {
       if (format) field.format = format;
       add(n, field, { kind, node: n, many: kind === 'combobox' && n.many() });
     }
+
+    const customs = (doc.customs ? doc.customs() : []).filter((n) => n.visible() && n.attr('aria-hidden') !== 'true' && !n.hasControl());
+    customs.filter((n) => !customs.some((o) => nearest(o.parent(), (p) => p === n))).forEach((n, i) => {
+      const text = cleaned(ownLabel(n) || preceding(n));
+      if (text.label) add(n, { label: text.label, kind: 'custom', required: text.required, options: [], value: '' }, { kind: 'custom', node: n }, controls.length + i);
+    });
 
     fields.sort((a, b) => at.get(a.key) - at.get(b.key));
     return { fields, handles };

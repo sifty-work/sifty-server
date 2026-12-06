@@ -51,6 +51,7 @@ class El {
 const h = (tag, attrs = {}, ...kids) => new El(tag, attrs, kids);
 const docOf = (root) => ({
   controls: () => root.all().filter((n) => ['input', 'textarea', 'select', 'button'].includes(n.tag) || n.attrs.role === 'combobox'),
+  customs: () => root.all().filter((n) => n.tag.includes('-')),
 });
 
 const field = (key, control, label, extra = {}) => ({ key, control, label, required: false, options: [], value: '', ...extra });
@@ -806,6 +807,31 @@ test('ping says the extension is broken when its folder holds another version or
   await w.loaded(board + '/apply');
   assert.deepEqual(await filled, { error: 'inject', message: 'The extension needs a reload: press the reload arrow on its card in chrome://extensions.' });
   assert.equal(w.calls.injected.length, 0);
+});
+
+test('a custom control is listed for the user and never filled', async () => {
+  const note = 'Fill this on the form; Sifty cannot read this control.';
+  const page = (...controls) => h('div', {}, h('form', {}, ...controls));
+  const experience = h('x-select', { id: 'experience' }, 'Choose');
+  const read = collect(docOf(page(
+    h('x-spacer', {}),
+    h('label', { for: 'experience' }, 'Experience *'), experience,
+    h('label', { for: 'hidden' }, 'Hidden one'), h('x-select', { id: 'hidden', hiddenBox: true }),
+    h('label', { for: 'wrapped' }, 'Has a field inside'), h('x-wrap', { id: 'wrapped' }, h('input', { type: 'text', name: 'inner' })))));
+  assert.deepEqual(read.fields.map((f) => [f.key, f.label, f.control, f.kind, f.required]), [['inner', 'Has a field inside', 'text', 'short_text', false], ['experience', 'Experience', 'custom', 'custom', true]]);
+  const left = plan(read.fields, { answers: [], left: [{ key: 'experience', reason: note }, { key: 'inner', reason: 'Sifty has no answer for this yet' }] });
+  assert.deepEqual(left.filter((e) => e.key === 'experience').map((e) => [e.action, e.reason]), [['left', note]]);
+
+  const answered = plan(read.fields, { answers: [{ key: 'experience', value: '5 years', source: 'my_data' }, { key: 'experience', extensionKey: 'gender', extensionOptions: ['a'] }], left: [] });
+  assert.deepEqual(answered.filter((e) => e.key === 'experience').map((e) => e.action), ['left']);
+
+  const only = collect(docOf(page(h('label', { for: 'a' }, 'Start date'), h('x-date', { id: 'a' }), h('label', { for: 'b' }, 'Level'), h('x-level', { id: 'b' }))));
+  assert.deepEqual(only.fields.map((f) => f.label), ['Start date', 'Level']);
+  assert.deepEqual(plan(only.fields, { answers: [], left: [] }).map((e) => e.action), ['left', 'left']);
+
+  const form = applyForm({ extra: [h('label', { for: 'level' }, 'Level'), h('x-level', { id: 'level' })] });
+  const submitted = await runPage(form);
+  assert.deepEqual([submitted.result, form.log.presses, form.log.clicked], [{ pressed: true }, ['Submit application'], ['privacy']]);
 });
 
 test('a form answer is filled only from the extension\'s own storage', async () => {
