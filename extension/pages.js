@@ -66,15 +66,15 @@ var SiftyPages = (() => {
     const at = text.lastIndexOf(' at ');
     const named = at > 0 ? text.slice(at + 4).split(/ [-–|] /)[0].trim() : '';
     const parts = text.split(/ [-–|] /).map((p) => p.trim());
-    const other = parts.length > 1 ? parts.reverse().find((p) => p && !/^(apply|application|careers|jobs)$/i.test(p) && !known.some((k) => k && k.toLowerCase() === p.toLowerCase())) : '';
+    const other = parts.length > 2 ? parts.reverse().find((p) => p && !/^(apply|application|careers|jobs)$/i.test(p) && !known.some((k) => k && k.toLowerCase() === p.toLowerCase())) : '';
     return named || other || '';
   };
 
   const companyOf = (siteName, href, structured = [], title = '') => {
     const site = String(siteName || '').trim();
     const u = parse(href);
-    const board = u && BOARDS.has(u.hostname) ? segments(u.pathname)[0] || '' : u ? hostLabel(u) : '';
-    return employerOf(structured) || titleCompany(title, [site, u ? hostLabel(u) : '']) || site || board;
+    const onBoard = u && BOARDS.has(u.hostname);
+    return employerOf(structured) || (onBoard && segments(u.pathname)[0]) || titleCompany(title, [site, u ? hostLabel(u) : '']) || site || (u && !onBoard ? hostLabel(u) : '');
   };
 
   const embeddedPosting = (sources, href) => {
