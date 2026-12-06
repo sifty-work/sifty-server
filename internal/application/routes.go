@@ -109,6 +109,7 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, cat
 	if err != nil {
 		return formread.ApplicationView{}, err
 	}
+	answer.ClassifyPasted(fields)
 	pages, err := locate.Addresses(ctx, database, vacancy)
 	if err != nil {
 		return formread.ApplicationView{}, err
@@ -123,15 +124,11 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, cat
 }
 
 func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), vacancy int64) error {
-	kind := formread.Kind
-	stored, have, err := formread.Load(ctx, database, server.Account(ctx), vacancy)
+	stored, _, err := formread.Load(ctx, database, server.Account(ctx), vacancy)
 	if err != nil {
 		return err
 	}
-	if have && stored.System == formread.SystemPage && stored.State == formread.StateRead {
-		kind = formread.AnswerKind
-	}
-	_, err = enqueue(runner.Spec{Kind: kind, Subject: formread.JobSubject(server.Account(ctx), vacancy)})
+	_, err = enqueue(runner.Spec{Kind: formread.JobKind(stored), Subject: formread.JobSubject(server.Account(ctx), vacancy)})
 	return err
 }
 

@@ -29,12 +29,15 @@ func Annotate(fields []formread.Field) {
 	}
 }
 
+func words(f formread.Field) int { return len(strings.Fields(strings.Join(f.Values, " "))) }
+
 func Long(f formread.Field) bool {
-	return f.Kind == formread.KindLongText || f.Kind == formread.KindShortText && len(strings.Fields(strings.Join(f.Values, " "))) > 12
+	return f.Kind == formread.KindLongText || f.Kind == formread.KindShortText && words(f) > 12
 }
 
 func ToConfirm(f formread.Field) bool {
-	return f.Source == formread.SourceDrafted && !f.Ready && !Long(f)
+	n := words(f)
+	return f.Source == formread.SourceDrafted && !f.Ready && n > 0 && (isChoice(f.Kind, f.Options) || n <= 12)
 }
 
 func Generic(values []string) []string {

@@ -228,7 +228,7 @@ func Listed(fl formread.Field, known Known, company string) bool {
 		return true
 	}
 	_, _, open, _ := answerField(fl, known, savedQA(known, company), setting{listing: true})
-	return open
+	return open || len(fl.Values) == 0 && (fl.Note == noteNotInMyData || strings.HasPrefix(fl.Note, "Left to you: ") || strings.HasPrefix(fl.Note, "Does not apply: "))
 }
 
 func leftOpen(key string) bool { return key == "" || vocab.drafted[key] }

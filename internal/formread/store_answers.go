@@ -32,19 +32,23 @@ func Merge(ctx context.Context, database *db.DB, account, vacancy int64, page st
 	if err != nil {
 		return nil, err
 	}
-	form, old, byKey := stored.Form, map[string]string{}, map[string]Field{}
+	form, old, byKey := stored.Form, map[string]string{}, map[string]int{}
 	if stored.State != StateRead || stored.System == SystemEmail {
 		form = Form{URL: page, System: SystemPage}
 	}
-	for _, f := range form.Fields {
-		old[f.ID], byKey[f.ID] = f.Label, f
+	for i, f := range form.Fields {
+		old[f.ID], byKey[f.ID] = f.Label, i
 	}
 	keys, out := matchKeys(old, fields), make([]Field, len(fields))
 	for i, key := range keys {
-		if out[i] = byKey[key]; out[i].ID == "" {
+		at, kept := byKey[key]
+		if !kept {
 			out[i] = fields[i]
 			form.Fields = append(form.Fields, fields[i])
+			continue
 		}
+		form.Fields[at].Kind, form.Fields[at].Options = fields[i].Kind, fields[i].Options
+		out[i] = form.Fields[at]
 	}
 	return out, Save(ctx, database, account, vacancy, form, StateRead, "", at)
 }
