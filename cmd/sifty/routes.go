@@ -145,7 +145,14 @@ func registerAllRoutes(
 	server.HandleAdmin(mux, "PATCH /api/vacancy-page", logger, fit.PatchVacancyPageHandler(gate.Store))
 	server.HandleAdmin(mux, "GET /api/web-search", logger, search.Handler())
 	server.HandleAdmin(mux, "PATCH /api/web-search", logger, search.PatchHandler())
-	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page)
+	inbox.RegisterRoutes(mux, database, now, logger, collectActive, sourceNames, rules, recomputeFit, enqueueWork, rd.opened, locate.RequestSearch, locate.Page,
+		func(ctx context.Context, accountID int64) bool {
+			ok, err := flags.Enabled(ctx, features.DismissReasons, accountID)
+			if err != nil {
+				logger.WarnContext(ctx, "inbox: flag read failed", "flag", features.DismissReasons, "account", accountID, "err", err)
+			}
+			return ok
+		})
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source.For(kind, class, vacancy...), database}
 	}, answerData{database}, vacancyCatalogue{database}, now)

@@ -131,7 +131,8 @@ type SkillsDecisionResp struct {
 }
 
 func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, logger *slog.Logger, collectActive func() bool, getSourceNames func() map[string]string, rules func() fit.Rules, changed func(), enqueue func(kind, subject string) (int64, error), opened func(ctx context.Context, vacancyID int64) error,
-	requestSearch func(ctx context.Context, database *db.DB, vacancyID int64) error, page func(ctx context.Context, database *db.DB, vacancyID int64) (url, note string, err error)) {
+	requestSearch func(ctx context.Context, database *db.DB, vacancyID int64) error, page func(ctx context.Context, database *db.DB, vacancyID int64) (url, note string, err error),
+	flagEnabled func(ctx context.Context, accountID int64) bool) {
 	cat := catalog.New(database, now)
 	if rules == nil {
 		rules = func() fit.Rules { d := config.Defaults(); return fit.Rules{Weights: d.Weights, Rates: d.Rates} }

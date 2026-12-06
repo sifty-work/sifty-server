@@ -70,7 +70,7 @@ func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 	h := server.New(server.Options{Version: "test", Port: 9999, Logger: logger, Session: func(*http.Request) (server.Who, error) { return server.Who{Account: 1, Admin: true}, nil }},
 		func(mux *http.ServeMux) {
 			inbox.RegisterRoutes(mux, d, testNowFn, logger,
-				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil)
+				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil, nil)
 			if o.withCandidate {
 				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false })
 			}
