@@ -212,6 +212,15 @@ type Signal struct {
 	Utility float64
 }
 
+func (f Fit) RequirementsScore() (int, bool) {
+	for _, c := range f.Criteria {
+		if c.Name == "requirements" && (c.Outcome == Match || c.Outcome == Mismatch) {
+			return int(c.Utility * 100), true
+		}
+	}
+	return 0, false
+}
+
 func (f Fit) Failed() []Signal {
 	var total float64
 	weight := map[string]float64{}
@@ -249,7 +258,8 @@ func (f Fit) Failed() []Signal {
 		case c.Name == "role" && c.Outcome == Mismatch && c.Utility == 0:
 			out = append(out, signal(c.Name, "Far from your target roles."))
 		case c.Name == "requirements" && c.Outcome == Mismatch && c.Utility < 0.5:
-			out = append(out, signal(c.Name, fmt.Sprintf("Requirements score %d", int(c.Utility*100))))
+			score, _ := f.RequirementsScore()
+			out = append(out, signal(c.Name, fmt.Sprintf("Requirements score %d", score)))
 		}
 	}
 	return out

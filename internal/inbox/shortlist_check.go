@@ -105,6 +105,20 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	return cs, nil
 }
 
+func (cs checkState) requirementsMet() string {
+	answers := cs.stored.Check.Answers
+	if !cs.current || len(answers) == 0 {
+		return ""
+	}
+	met := 0
+	for _, a := range answers {
+		if a.Verdict == "✓" {
+			met++
+		}
+	}
+	return fmt.Sprintf("%d of %d requirements met", met, len(answers))
+}
+
 func (cs checkState) view(open []fit.Open, queue []int64, now time.Time) *CheckView {
 	if !cs.shown {
 		return nil

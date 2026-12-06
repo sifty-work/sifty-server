@@ -568,6 +568,30 @@ func withCompanyHistory(ctx context.Context, database *db.DB, fired []fit.Signal
 	return append(fired, fit.Signal{Name: companySeenBefore, Why: fmt.Sprintf("You've passed on %d roles from %s before.", n, company)}), nil
 }
 
+func computeMarks(stage Stage, fired []fit.Signal, requirements string) []Mark {
+	var out []Mark
+	for _, r := range reasons {
+		if !r.offeredIn(stage) {
+			continue
+		}
+		m := Mark{Code: r.Code, Label: r.Label, Tip: r.Tip}
+		best := -1
+		for i, s := range fired {
+			if slices.Contains(r.Signals, s.Name) && (best < 0 || s.Utility > fired[best].Utility) {
+				best = i
+			}
+		}
+		if best >= 0 {
+			m.Marked, m.Why = true, fired[best].Why
+			if r.Code == "requirements" {
+				m.Why = requirements
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 func validateMove(from, to, reason string) error {
 	inv := apperr.Invalid{Message: "the role is no longer awaiting an application decision; reload and try again"}
 	if reason != "" && !(from == "shortlist" && to == "dismissed") {
@@ -669,6 +693,14 @@ type ReasonChoice struct {
 	To     Stage         `json:"to,omitempty"`
 }
 
+type Mark struct {
+	Code   string `json:"code"`
+	Label  string `json:"label"`
+	Tip    string `json:"tip,omitempty"`
+	Marked bool   `json:"marked"`
+	Why    string `json:"why,omitempty"`
+}
+
 type Action struct {
 	Key      string         `json:"key"`
 	Label    string         `json:"label"`
@@ -681,6 +713,7 @@ type Action struct {
 	Message  string         `json:"message,omitempty"`
 	Confirm  ConfirmDialog  `json:"confirm,omitempty"`
 	Reasons  []ReasonChoice `json:"reasons,omitempty"`
+	Marks    []Mark         `json:"marks,omitempty"`
 }
 
 type ListingView struct {
@@ -857,7 +890,7 @@ func buildApplyAction(vd viewData) Action {
 }
 
 func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error), page func(ctx context.Context, database *db.DB, vacancyID int64) (string, string, error),
-	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules) (VacancyView, error) {
+	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules, dismissReasons bool) (VacancyView, error) {
 
 	t := now()
 	stage, row, vd, err := loadVacancyFull(ctx, database, profileID, vacancyID)
@@ -939,6 +972,22 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 	actions := stageActions(stage, vd, apiRow.Company, apiRow.Unlisted)
 	if !server.Admin(ctx) {
 		actions = slices.DeleteFunc(actions, func(a Action) bool { return a.Key == "delete" })
+	}
+	if dismissReasons && (stage == string(StageInbox) || stage == string(StageShortlist)) {
+		fired, err := withCompanyHistory(ctx, database, f.Failed(), profileID, vacancyID, row.company)
+		if err != nil {
+			return VacancyView{}, err
+		}
+		requirements := cs.requirementsMet()
+		if score, ok := f.RequirementsScore(); requirements == "" && ok {
+			requirements = fmt.Sprintf("Requirements score %d", score)
+		}
+		marks := computeMarks(Stage(stage), fired, requirements)
+		for i := range actions {
+			if actions[i].Key == "dismiss" {
+				actions[i].Marks = marks
+			}
+		}
 	}
 	alsoOpen, history, err := companyBlock(ctx, database, t, profileID, vacancyID, row.company, inputs, rs)
 	if err != nil {
