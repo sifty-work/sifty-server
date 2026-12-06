@@ -36,8 +36,7 @@ func Long(f formread.Field) bool {
 }
 
 func ToConfirm(f formread.Field) bool {
-	n := words(f)
-	return f.Source == formread.SourceDrafted && !f.Ready && n > 0 && (isChoice(f.Kind, f.Options) || n <= 12)
+	return f.Source == formread.SourceDrafted && !f.Ready && (isChoice(f.Kind, f.Options) || words(f) <= 12)
 }
 
 func Generic(values []string) []string {
