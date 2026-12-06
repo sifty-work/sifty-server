@@ -7,7 +7,7 @@
   window.siftyRun = me;
   const submitting = window.siftyMode === 'submit';
   const posting = SiftyPages.postingAddress(location.href);
-  const model = { status: 'Reading the form…', tone: 'busy', entries: [], vacancy: null, open: '' };
+  const model = { status: 'Reading the form…', tone: 'busy', entries: [], vacancy: null, open: '', unmatched: false, company: SiftyPages.companyOf((document.querySelector('meta[property="og:site_name"]') || {}).content, location.href) };
   const show = () => panel.render(model);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ask = async (msg) => (await chrome.runtime.sendMessage(msg).catch(() => null)) || { error: 'unreachable' };
@@ -47,10 +47,12 @@
     return first;
   };
 
+  const caption = (key) => (handles[key].caption ? handles[key].caption.raw : null);
+
   const markOnce = (e, text, tone) => {
     if (marked.has(e.key)) return;
     marked.add(e.key);
-    panel.mark(target(e.key), text, tone);
+    panel.mark(target(e.key), caption(e.key), text, tone);
   };
 
   const absorb = async (data) => {
@@ -83,7 +85,7 @@
       const entry = model.entries.find((e) => e.key === key);
       if (!entry) continue;
       done.set(key, { key, label: entry.label, action: 'fill', source });
-      panel.mark(target(key), 'Sifty', 'filled');
+      panel.mark(target(key), caption(key), 'Sifty', 'filled');
     }
     model.entries = model.entries.map((e) => done.get(e.key) || e);
     show();
@@ -112,7 +114,7 @@
     show();
   };
 
-  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, value, values, ...f }) => f) } });
+  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), posting: SiftyPages.embeddedPosting([...document.querySelectorAll('iframe[src], script[src]')].map((e) => e.src), location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, value, values, ...f }) => f) } });
   if (closed) {
     if (submitting) await report({ pressed: false, reason: 'you closed the panel' });
     return;
@@ -124,6 +126,7 @@
   }
   const data = res.data;
   model.vacancy = data.vacancy;
+  model.unmatched = !data.vacancy;
   model.open = new URL('/', res.address).href;
   await absorb(data);
   model.entries = model.entries.map((e) => (e.action === 'pending' ? { ...e, action: 'left', reason: 'No answer' } : e));
