@@ -186,3 +186,23 @@ forms:
           eeo[race]: Race
           eeo[veteran]: Veteran status
           eeo[disability]: Disability status
+  - hosts: [.recruitee.com]
+    system: Recruitee
+    page: '^/o/(?P<slug>[^/?#]+)'
+    data: https://{host}/api/offers/{slug}
+    kinds:
+      string: short_text
+      text: long_text
+      salary: number
+      single_choice: choice
+      multi_choice: multiple_choice
+      video: skip
+      infobox: skip
+    questions:
+      - list: offer.open_questions
+        label: body
+        required: required
+        type: kind
+        options: open_question_options
+        option_label: body
+        id: id
