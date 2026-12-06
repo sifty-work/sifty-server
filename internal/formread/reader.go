@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
 )
@@ -98,7 +100,7 @@ func (t *Template) read(root any) ([]Field, bool) {
 				if l, ok := q.Labels[text(get(q.ID))]; ok {
 					f.Label = l
 				}
-				if get(q.Hidden) == true {
+				if get(q.Hidden) == true || slices.ContainsFunc(t.SkipLabels, func(l string) bool { return strings.EqualFold(l, f.Label) }) {
 					continue
 				}
 				if f.Label == "" {

@@ -42,16 +42,17 @@ type QuestionSet struct {
 }
 
 type Template struct {
-	Hosts     []string          `yaml:"hosts"`
-	System    string            `yaml:"system"`
-	Page      string            `yaml:"page"`
-	Data      string            `yaml:"data"`
-	Format    string            `yaml:"format"`
-	Decode    string            `yaml:"decode"`
-	Gone      string            `yaml:"gone"`
-	Text      string            `yaml:"text"`
-	Kinds     map[string]string `yaml:"kinds"`
-	Questions []QuestionSet     `yaml:"questions"`
+	Hosts      []string          `yaml:"hosts"`
+	System     string            `yaml:"system"`
+	Page       string            `yaml:"page"`
+	Data       string            `yaml:"data"`
+	Format     string            `yaml:"format"`
+	Decode     string            `yaml:"decode"`
+	Gone       string            `yaml:"gone"`
+	Text       string            `yaml:"text"`
+	Kinds      map[string]string `yaml:"kinds"`
+	Questions  []QuestionSet     `yaml:"questions"`
+	SkipLabels []string          `yaml:"skip_labels"`
 
 	page *regexp.Regexp
 }

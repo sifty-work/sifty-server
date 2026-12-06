@@ -4,6 +4,7 @@ forms:
     page: '^/(?P<token>[^/?#]+)/jobs/(?P<id>[0-9]+)'
     data: https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{id}?questions=true
     text: content
+    skip_labels: [Fingerprint]
     kinds:
       input_text: short_text
       textarea: long_text

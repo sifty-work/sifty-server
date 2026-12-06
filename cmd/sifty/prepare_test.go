@@ -357,6 +357,49 @@ const greenhouseSecond = `{"questions":[
 {"label":"Why Stackworks?","required":false,"fields":[{"name":"question_9","type":"textarea","values":[]}]}
 ]}`
 
+const greenhouseTracked = `{"questions":[
+{"label":"Why Stackworks?","required":false,"fields":[{"name":"question_64000001","type":"textarea","values":[]}]},
+{"label":"Which payment systems have you built?","required":true,"fields":[{"name":"question_64000002","type":"input_text","values":[]}]},
+{"label":"Fingerprint","required":false,"fields":[{"name":"question_64000003","type":"input_text","values":[]}]},
+{"label":"  FINGERPRINT ","required":false,"fields":[{"name":"question_64000004","type":"input_text","values":[]}]},
+{"label":"Do you use fingerprint sign-in at work?","required":true,"fields":[{"name":"question_64000005","type":"input_text","values":[]}]}
+]}`
+
+func TestAGreenhouseTrackingFieldIsLeftOutAndAQuestionNamingItIsKept(t *testing.T) {
+	m := &drafting{}
+	f := newFormFixWith(t, "https://job-boards.greenhouse.io/stackworks/jobs/4001", "https://boards-api.greenhouse.io/v1/boards/stackworks/jobs/4001?", m)
+	f.site.answer(200, greenhouseTracked)
+	f.send(t, http.MethodPatch, "/api/me", map[string]any{"email": "rowan@example.test"})
+	doc := f.send(t, http.MethodPost, "/api/documents", map[string]any{"name": "cv.txt", "text": "Rowan Quill\nPayment systems engineer with unique-evidence-marker."})
+	f.send(t, http.MethodPatch, fmt.Sprintf("/api/documents/%.0f", doc["id"]), map[string]any{"evidence": true})
+	f.shortlist(t)
+
+	view := f.settled(t)
+
+	want := []string{
+		"question_64000001|Why Stackworks?|long_text|false|",
+		"question_64000002|Which payment systems have you built?|short_text|true|",
+		"question_64000005|Do you use fingerprint sign-in at work?|short_text|true|",
+	}
+	if got := fieldLines(view); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("listed fields = %q, want the two questions and the one naming the word %q", got, want)
+	}
+	prompts := m.asked()
+	if len(prompts) == 0 {
+		t.Fatal("no drafting call was made")
+	}
+	if !strings.Contains(prompts[0], "Which payment systems have you built?") || !strings.Contains(prompts[0], "Do you use fingerprint sign-in at work?") {
+		t.Errorf("prompt lacks a question the form holds: %s", prompts[0])
+	}
+	for _, p := range prompts {
+		for _, id := range []string{"question_64000003", "question_64000004"} {
+			if strings.Contains(p, id) {
+				t.Errorf("a prompt holds the left-out field %s", id)
+			}
+		}
+	}
+}
+
 func TestReadingAgainKeepsAFieldByItsUniqueLabelAndDropsOneThatVanished(t *testing.T) {
 	f := newFormFix(t, "https://job-boards.greenhouse.io/stackworks/jobs/4001", "https://boards-api.greenhouse.io/v1/boards/stackworks/jobs/4001?")
 	f.site.answer(200, greenhouseFirst)
