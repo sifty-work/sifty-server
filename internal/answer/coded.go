@@ -36,10 +36,12 @@ const (
 	noteNoEarlierApplied = "Left to you: no earlier application to this company in Sifty"
 	noteNotACountry      = "Left to you: a chosen location is not a country"
 	noteNoLocation       = "Left to you: no location is chosen"
+	noteUnclear          = "Left to you: unclear whether this asks about work authorization or sponsorship"
 )
 
 const (
 	kindAuthorization = "authorization"
+	kindUnclear       = "unclear"
 	kindFollowOn      = "follow_on"
 	kindCountries     = "countries"
 	kindRelocation    = "relocation"
@@ -97,24 +99,21 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 		}
 		return nil
 	}
-	for _, fl := range f.Fields {
-		if kindOf(fl) != kindFollowOn {
-			if err := answerOne(fl); err != nil {
-				return nil, err
+	for pass := 0; pass < 2; pass++ {
+		if pass == 1 {
+			for _, fl := range f.Fields {
+				if kindOf(fl) == kindCountries {
+					chosen := out[fl.ID]
+					st.chosen = &chosen
+					break
+				}
 			}
 		}
-	}
-	for _, fl := range f.Fields {
-		if kindOf(fl) == kindCountries {
-			chosen := out[fl.ID]
-			st.chosen = &chosen
-			break
-		}
-	}
-	for _, fl := range f.Fields {
-		if kindOf(fl) == kindFollowOn {
-			if err := answerOne(fl); err != nil {
-				return nil, err
+		for _, fl := range f.Fields {
+			if followOn := kindOf(fl) == kindFollowOn; followOn == (pass == 1) {
+				if err := answerOne(fl); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -242,8 +241,11 @@ func kindOf(fl formread.Field) string {
 
 func standardOf(fl formread.Field, key string) standard {
 	padded := " " + text.Key(text.SplitCamelCase(fl.Label)) + " "
+	if key == "authorization_unclear" {
+		return standard{kind: kindUnclear}
+	}
 	if key == "work_authorization" || key == "sponsorship" {
-		if containsAny(padded, vocab.followOn) {
+		if containsAny(padded, vocab.contains["follow_on"]) {
 			return standard{kind: kindFollowOn}
 		}
 		return standard{kind: kindAuthorization}
@@ -281,7 +283,7 @@ func takesYesNo(fl formread.Field, anyChoice bool) bool {
 	case formread.KindShortText:
 		for _, w := range strings.Fields(text.Key(fl.Label)) {
 			if _, err := strconv.Atoi(w); err != nil {
-				return vocab.auxiliary[w]
+				return listed("auxiliaries", w)
 			}
 		}
 	}
@@ -301,7 +303,7 @@ func companyIn(rest string) (string, bool) {
 	}
 	rest = strings.Join(words, " ")
 	switch {
-	case vocab.companyWord[text.Key(rest)]:
+	case listed("company_words", text.Key(rest)):
 		return "", true
 	case rest != "" && ProperName(rest):
 		return rest, true
@@ -317,19 +319,24 @@ func askedAbout(re *regexp.Regexp, label string) (lead, rest string, ok bool) {
 	lead, rest = text.Key(label[m[2]:m[3]]), label[m[4]:m[5]]
 	before := strings.Fields(text.Key(label[:m[0]]))
 	if len(before) == 0 {
-		return lead, rest, slices.Contains(vocab.openings, lead)
+		return lead, rest, listed("openings", lead)
 	}
-	for i, w := range strings.Fields(lead) {
+	words := strings.Fields(lead)
+	for i, w := range words {
 		if most, verb := vocab.verbGap[w]; verb {
 			you := len(before) - 1
 			for you >= 0 && before[you] != "you" {
 				you--
 			}
-			return lead, rest, you >= 0 && len(before)-1-you+i <= most
+			if you < 0 {
+				return lead, rest, false
+			}
+			between := append(slices.Clone(before[you+1:]), words[:i]...)
+			return lead, rest, len(between) <= most && !slices.ContainsFunc(between, func(w string) bool { return !listed("user_fillers", w) })
 		}
 	}
 	asked := " " + strings.Join(before, " ")
-	return lead, rest, slices.ContainsFunc(vocab.formerAsks, func(a string) bool { return strings.HasSuffix(asked, a) })
+	return lead, rest, slices.ContainsFunc(vocab.contains["former_asks"], func(a string) bool { return strings.HasSuffix(asked+" ", a) })
 }
 
 func employerOf(label string) (string, bool) {
@@ -345,7 +352,7 @@ func employerOf(label string) (string, bool) {
 
 func appliedOf(label, padded string) (string, bool) {
 	_, rest, ok := askedAbout(vocab.applied, label)
-	if !ok || !containsAny(padded, vocab.appliedCue) {
+	if !ok || !containsAny(padded, vocab.contains["applied_cues"]) {
 		return "", false
 	}
 	return companyIn(rest)
@@ -473,6 +480,8 @@ func agreed(holders []Holder, stance func(Holder) Stance) (Stance, string) {
 
 func standardAnswer(fl formread.Field, key string, std standard, known Known, st setting) (Answer, error) {
 	switch std.kind {
+	case kindUnclear:
+		return leftToUser(noteUnclear), nil
 	case kindFollowOn:
 		return followOnAnswer(fl, key, known, st), nil
 	case kindAuthorization:

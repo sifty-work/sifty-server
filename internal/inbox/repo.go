@@ -510,22 +510,11 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 }
 
 func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacancyID int64) ([]int64, error) {
-	rows, err := database.QueryContext(ctx, `SELECT id FROM profile WHERE account=? ORDER BY id`, server.Account(ctx))
+	ids, err := database.IDs(ctx, `SELECT id FROM profile WHERE account=? ORDER BY id`, server.Account(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("inbox: account profiles: %w", err)
 	}
-	defer rows.Close()
-	var ids, held []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("inbox: account profiles scan: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	var held []int64
 	for _, id := range ids {
 		stage := "inbox"
 		if err := database.QueryRowContext(ctx, `SELECT stage FROM decision WHERE profile=? AND vacancy=?`, id, vacancyID).Scan(&stage); err != nil && err != sql.ErrNoRows {
