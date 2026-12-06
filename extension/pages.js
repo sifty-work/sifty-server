@@ -55,14 +55,26 @@ var SiftyPages = (() => {
     return '';
   };
 
-  const companyOf = (siteName, href, structured = []) => {
-    if (employerOf(structured)) return employerOf(structured);
-    const u = parse(href);
-    if (String(siteName || '').trim() || !u) return String(siteName || '').trim();
-    if (BOARDS.has(u.hostname)) return segments(u.pathname)[0] || '';
+  const hostLabel = (u) => {
     const labels = u.hostname.split('.');
     while (labels.length > 2 && GENERIC.has(labels[0])) labels.shift();
     return labels[0];
+  };
+
+  const titleCompany = (title, known) => {
+    const text = String(title || '').replace(/\s+/g, ' ').trim();
+    const at = text.lastIndexOf(' at ');
+    const named = at > 0 ? text.slice(at + 4).split(/ [-–|] /)[0].trim() : '';
+    const parts = text.split(/ [-–|] /).map((p) => p.trim());
+    const other = parts.length > 1 ? parts.reverse().find((p) => p && !/^(apply|application|careers|jobs)$/i.test(p) && !known.some((k) => k && k.toLowerCase() === p.toLowerCase())) : '';
+    return named || other || '';
+  };
+
+  const companyOf = (siteName, href, structured = [], title = '') => {
+    const site = String(siteName || '').trim();
+    const u = parse(href);
+    const board = u && BOARDS.has(u.hostname) ? segments(u.pathname)[0] || '' : u ? hostLabel(u) : '';
+    return employerOf(structured) || titleCompany(title, [site, u ? hostLabel(u) : '']) || site || board;
   };
 
   const embeddedPosting = (sources, href) => {

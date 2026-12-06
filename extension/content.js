@@ -7,7 +7,7 @@
   window.siftyRun = me;
   const submitting = window.siftyMode === 'submit';
   const posting = SiftyPages.postingAddress(location.href);
-  const model = { status: 'Reading the form…', tone: 'busy', entries: [], vacancy: null, open: '', unmatched: false, company: SiftyPages.companyOf((document.querySelector('meta[property="og:site_name"]') || {}).content, location.href, [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent)) };
+  const model = { status: 'Reading the form…', tone: 'busy', entries: [], vacancy: null, open: '', unmatched: false, company: SiftyPages.companyOf((document.querySelector('meta[property="og:site_name"]') || {}).content, location.href, [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent), document.title) };
   const show = () => panel.render(model);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ask = async (msg) => (await chrome.runtime.sendMessage(msg).catch(() => null)) || { error: 'unreachable' };
