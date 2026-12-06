@@ -50,9 +50,12 @@ func (f Finder) own(host, company string) bool {
 	return len(labels) >= 2 && key != "" && strings.ReplaceAll(labels[len(labels)-2], "-", "") == key
 }
 
+func (f Finder) titled(v Vacancy, title string) bool {
+	return f.head(title) == f.Boards.Norm(v.Title) || f.Boards.Norm(title) == f.Boards.Norm(v.Title)
+}
+
 func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
-	title := f.Boards.Norm(v.Title)
-	titled := f.head(r.Title) == title || f.Boards.Norm(r.Title) == title
+	titled := f.titled(v, r.Title)
 	if system, canon, ok := f.Boards.Posting(r.URL); ok {
 		named := strings.Contains(" "+f.Boards.Norm(canon+" "+r.Title)+" ", " "+strings.Join(text.CompanyWords(v.Company), " ")+" ")
 		return Link{URL: canon, System: system, Way: WayWeb}, titled && named

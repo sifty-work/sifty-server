@@ -90,3 +90,5 @@ func queueUnsearched(ctx context.Context, database *db.DB, r *runner.Runner, log
 		}
 	}
 }
+
+func (boardLists) ApplyLink(body []byte, base string) string { return source.ApplyLink(body, base) }

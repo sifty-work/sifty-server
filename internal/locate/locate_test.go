@@ -21,8 +21,61 @@ func (boards) Jobs(context.Context, string, string) ([]locate.Job, error) { retu
 func (boards) Posting(raw string) (string, string, bool)                  { return source.Posting(raw) }
 func (boards) Norm(s string) string                                       { return strings.TrimSpace(listing.FTSNorm(s)) }
 func (boards) Canonical(raw string) (string, error)                       { return listing.Canonical(raw) }
-func (boards) Role(string) string                                         { return "" }
+func (boards) Role(host string) string                                    { return source.Role(host) }
 func (boards) HostJob(context.Context, string) (string, error)            { return "", fetch.ErrNotFound }
+func (boards) ApplyLink(body []byte, base string) string                  { return source.ApplyLink(body, base) }
+
+func page(final, title, body string) fetchtest.MapEntry {
+	return fetchtest.MapEntry{Response: fetch.Response{URL: final, Status: 200, Body: []byte("<html><head><title>" + title + "</title></head><body>" + body + "</body></html>")}}
+}
+
+func finder(t *testing.T, web *fetchtest.Map) locate.Finder {
+	return locate.Finder{Fetcher: web, Boards: boards{}, Count: func(context.Context, string, int64) error {
+		t.Error("a web search was counted")
+		return nil
+	}}
+}
+
+func TestFromListingTriesApplyAddressThenOwnLink(t *testing.T) {
+	const (
+		own      = "https://jobs.boardsample.example/listing/9"
+		recruit  = "https://acme.recruitee.com/o/platform-engineer"
+		comeet   = "https://hire.comeetlike.example/co/fernhill/AB.123/platform-engineer"
+		linkedIn = "https://www.linkedin.com/jobs/view/12345"
+	)
+	for _, c := range []struct {
+		name, apply string
+		pages       map[string]fetchtest.MapEntry
+		want        string
+		wantTried   []string
+	}{
+		{"a Recruitee address titled with the job", recruit, map[string]fetchtest.MapEntry{recruit: page(recruit, "Platform Engineer - Acme", "")}, recruit, nil},
+		{"a host with no site description titled with the job", comeet, map[string]fetchtest.MapEntry{comeet: page(comeet, "Platform Engineer", "")}, comeet, nil},
+		{"the same host with a longer title, the own link next", comeet, map[string]fetchtest.MapEntry{comeet: page(comeet, "Senior Platform Engineer", ""), own: page(own, "Listing", "")}, "", []string{comeet, own}},
+		{"the same host with another title, the own link next", comeet, map[string]fetchtest.MapEntry{comeet: page(comeet, "Office Manager", ""), own: page(own, "Listing", "")}, "", []string{comeet, own}},
+		{"an aggregator's address with the job's title", linkedIn, map[string]fetchtest.MapEntry{linkedIn: page(linkedIn, "Platform Engineer", ""), own: page(own, "Listing", "")}, "", []string{linkedIn, own}},
+		{"no stored address, the listing page shows an Apply link, and the page would itself be accepted", "", map[string]fetchtest.MapEntry{
+			own:    page("https://boards.greenhouse.io/fernhill/jobs/4001", "Listing", `<a href="`+comeet+`">Apply now</a>`),
+			comeet: page(comeet, "Platform Engineer", ""),
+		}, comeet, nil},
+		{"no stored address, the Apply link leads to another title, the page itself is accepted", "", map[string]fetchtest.MapEntry{
+			own:    page("https://boards.greenhouse.io/fernhill/jobs/4001", "Listing", `<a href="`+comeet+`">Apply now</a>`),
+			comeet: page(comeet, "Office Manager", ""),
+		}, "https://boards.greenhouse.io/fernhill/jobs/4001", nil},
+	} {
+		web := fetchtest.NewMap()
+		for u, e := range c.pages {
+			web.Set(u, e)
+		}
+		link, err := finder(t, web).Locate(context.Background(), locate.Vacancy{Title: "Platform Engineer", Company: "Fernhill Labs", URL: own, ApplyURL: c.apply}, false)
+		if err != nil || link.URL != c.want || (c.want != "" && link.Way != locate.WayListing) {
+			t.Errorf("%s: link %+v (%v), want address %q", c.name, link, err, c.want)
+		}
+		if c.wantTried != nil && !slices.Equal(web.Requests(), c.wantTried) {
+			t.Errorf("%s: requests %v, want %v", c.name, web.Requests(), c.wantTried)
+		}
+	}
+}
 
 func TestFromListingAcceptsTheCompanysOwnFinalPage(t *testing.T) {
 	const own = "https://careers.fernhilllabs.example/jobs/platform-engineer"
