@@ -6,7 +6,7 @@ var SiftyDom = (() => {
   const textOf = (node, skip) => {
     if (node === skip) return '';
     if (node.nodeType === 3) return node.nodeValue;
-    if (node.nodeType !== 1 || SKIPPED.has(node.tagName)) return '';
+    if (node.nodeType !== 1 || SKIPPED.has(node.tagName) || node.getAttribute('data-sifty') !== null) return '';
     return [...node.childNodes].map((c) => textOf(c, skip)).join(' ');
   };
 
@@ -46,16 +46,19 @@ var SiftyDom = (() => {
         value: () => (el.getAttribute('role') === 'combobox' ? comboValue(el) : el.value),
         many: () => !!el.closest('[class*="is-multi"]'),
         checked: () => !!el.checked,
-        options: () => [...(el.options || [])].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected })),
+        options: () => [...(el.options || [])].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected, defaultSelected: o.defaultSelected })),
         hasForm: () => !!el.form,
         hasControl: () => el.matches(OTHER_CONTROLS) || !!el.querySelector(OTHER_CONTROLS),
-        prevText: () => {
+        prevNode: () => {
           const found = [];
           for (let s = el.previousElementSibling; s && found.length < 3; s = s.previousElementSibling) {
             if (!isControl(s) && squash(s.textContent)) found.push(s);
           }
-          const best = found.find((s) => /^(LABEL|LEGEND|H[1-6])$/.test(s.tagName) || LABELISH.test(s.getAttribute('class') || '')) || found[0];
-          return best ? textOf(best) : '';
+          return wrap(found.find((s) => /^(LABEL|LEGEND|H[1-6])$/.test(s.tagName) || LABELISH.test(s.getAttribute('class') || '')) || found[0]);
+        },
+        prevText: () => {
+          const best = wrap(el).prevNode();
+          return best ? textOf(best.raw) : '';
         },
       });
     }

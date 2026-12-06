@@ -35,7 +35,36 @@ var SiftyPages = (() => {
     return u.href;
   };
 
-  return { formAddress, postingAddress };
+  const BOARDS = new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards.eu.greenhouse.io', 'job-boards.eu.greenhouse.io', 'jobs.ashbyhq.com', 'jobs.gem.com', 'apply.workable.com', 'jobs.lever.co', 'jobs.eu.lever.co']);
+  const GENERIC = new Set(['www', 'jobs', 'careers']);
+
+  const companyOf = (siteName, href) => {
+    const u = parse(href);
+    if (String(siteName || '').trim() || !u) return String(siteName || '').trim();
+    if (BOARDS.has(u.hostname)) return segments(u.pathname)[0] || '';
+    const labels = u.hostname.split('.');
+    while (labels.length > 2 && GENERIC.has(labels[0])) labels.shift();
+    return labels[0];
+  };
+
+  const embeddedPosting = (sources, href) => {
+    const frames = sources.map(parse).filter((u) => u && /(^|\.)greenhouse\.io$/.test(u.hostname) && u.searchParams.get('for'));
+    const page = parse(href);
+    const board = frames.length ? frames[0].searchParams.get('for') : '';
+    const job = (frames.length && frames[0].searchParams.get('token')) || (page && page.searchParams.get('gh_jid')) || '';
+    return /^[\w-]+$/.test(board) && /^\d+$/.test(job) ? 'https://boards.greenhouse.io/' + board + '/jobs/' + job : '';
+  };
+
+  const siftyLink = (base, vacancy, company) => {
+    const u = new URL('/', base);
+    if (vacancy) {
+      u.searchParams.set('vacancy', vacancy.id);
+      if (vacancy.profile) u.searchParams.set('profile', vacancy.profile);
+    } else if (company) u.searchParams.set('search', company);
+    return u.href;
+  };
+
+  return { formAddress, postingAddress, companyOf, embeddedPosting, siftyLink };
 })();
 
 if (typeof module !== 'undefined') module.exports = SiftyPages;

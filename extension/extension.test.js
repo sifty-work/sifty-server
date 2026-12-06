@@ -26,14 +26,15 @@ class El {
   text() { return this.kids.map((k) => k.text()).join(' '); }
   textWithout(x) { return this === x ? '' : this.kids.map((k) => k.textWithout(x)).join(' '); }
   hasControl() { return ['input', 'select', 'textarea'].includes(this.tag) || this.kids.some((k) => k.hasControl()); }
-  prevText() {
-    if (!this.up) return '';
+  prevNode() {
+    if (!this.up) return null;
     const sibs = this.up.kids;
     for (let i = sibs.indexOf(this) - 1; i >= 0; i--) {
-      if (!sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i].text();
+      if (!sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i];
     }
-    return '';
+    return null;
   }
+  prevText() { return this.prevNode() ? this.prevNode().text() : ''; }
   all() { return this.kids.flatMap((k) => (k instanceof El ? [k, ...k.all()] : [])); }
   find(tag) { return this.all().find((k) => k.tag === tag) || null; }
   root() { return this.up ? this.up.root() : this; }
@@ -44,7 +45,7 @@ class El {
   checked() { return !!this.attrs.checked; }
   hasForm() { return this.parent() !== null && (this.parent().tag === 'form' || this.parent().hasForm()); }
   options() {
-    return this.kids.filter((k) => k.tag === 'option').map((o) => ({ value: o.attrs.value, label: o.text(), selected: !!o.attrs.selected }));
+    return this.kids.filter((k) => k.tag === 'option').map((o) => ({ value: o.attrs.value, label: o.text(), selected: !!(o.attrs.selected || o.attrs.chosen), defaultSelected: !!o.attrs.selected }));
   }
 }
 
@@ -82,7 +83,7 @@ test('fill plan never touches a file, a consent box, a prefilled field or a subm
   assert.equal(byKey.go, undefined);
   assert.equal(byKey.cv.reason, 'Attach this yourself');
   assert.equal(byKey.c1.reason, 'Your consent');
-  assert.equal(byKey.city.reason, 'left as the page filled it');
+  assert.deepEqual([byKey.city.action, byKey.city.source], ['kept', 'page']);
   assert.deepEqual([byKey.name.action, byKey.name.value], ['fill', 'Yes']);
   assert.equal(byKey.start.value, '09.03.2026');
   assert.deepEqual([byKey.country.action, byKey.country.options], ['select', ['de']]);
@@ -307,6 +308,15 @@ test('the form page is reported to Sifty as its posting', () => {
   assert.equal(formAddress(ashby + '/application'), ashby + '/application');
   assert.equal(formAddress(greenhouse), greenhouse);
   assert.equal(formAddress(unknown), unknown);
+
+  const { embeddedPosting } = require('./pages.js');
+  const company = 'https://careers.example.com/open-roles';
+  const board = 'https://boards.greenhouse.io/acme/jobs/4001';
+  assert.equal(embeddedPosting(['https://cdn.example.com/app.js', 'https://job-boards.greenhouse.io/embed/job_app?for=acme&token=4001'], company), board);
+  assert.equal(embeddedPosting(['https://boards.greenhouse.io/embed/job_board/js?for=acme'], company + '?gh_jid=4001'), board);
+  for (const none of [[[], company + '?gh_jid=4001'], [['https://boards.greenhouse.io/embed/job_board/js?for=acme'], company], [['https://boards.greenhouse.io/embed/job_app?for=acme&token=x'], company], [['https://evil.example/embed/job_app?for=acme&token=4001'], company]]) {
+    assert.equal(embeddedPosting(...none), '', JSON.stringify(none));
+  }
 });
 
 test('the standard answers of the server fill the yes and no groups and the countries list of the page', () => {
@@ -832,6 +842,206 @@ test('a custom control is listed for the user and never filled', async () => {
   const form = applyForm({ extra: [h('label', { for: 'level' }, 'Level'), h('x-level', { id: 'level' })] });
   const submitted = await runPage(form);
   assert.deepEqual([submitted.result, form.log.presses, form.log.clicked], [{ pressed: true }, ['Submit application'], ['privacy']]);
+});
+
+const loadPanel = ({ width = 1440, height = 900 } = {}) => {
+  const heard = {};
+  const win = {
+    innerWidth: width,
+    innerHeight: height,
+    addEventListener: (type, f) => { (heard[type] = heard[type] || []).push(f); },
+    removeEventListener: (type, f) => { heard[type] = (heard[type] || []).filter((g) => g !== f); },
+    fire: (type, event = {}) => (heard[type] || []).slice().forEach((f) => f(event)),
+  };
+  class Text { constructor(s) { this.nodeType = 3; this.nodeValue = s; this.textContent = s; } }
+  class Fake {
+    constructor(tag) {
+      Object.assign(this, { tagName: tag.toUpperCase(), nodeType: 1, childNodes: [], parentElement: null, attrs: {}, on: {}, className: '' });
+      const props = {};
+      this.style = { props, outline: '', outlineOffset: '', cssText: '', setProperty: (k, v) => { props[k] = v; } };
+    }
+    get textContent() { return this.childNodes.map((c) => c.textContent).join(''); }
+    set textContent(t) { this.childNodes = t === '' ? [] : [new Text(t)]; }
+    get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+    getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
+    setAttribute(n, v) { this.attrs[n] = String(v); }
+    appendChild(c) { if (c.remove) c.remove(); this.childNodes.push(c); c.parentElement = this; return c; }
+    append(...cs) { cs.forEach((c) => this.appendChild(c)); }
+    remove() { if (this.parentElement) this.parentElement.childNodes = this.parentElement.childNodes.filter((c) => c !== this); this.parentElement = null; }
+    attachShadow() { this.shadow = new Fake('#shadow'); this.shadow.host = this; return this.shadow; }
+    closest(tag) { for (let p = this; p; p = p.parentElement) if (p.tagName === tag.toUpperCase()) return p; return null; }
+    addEventListener(type, f) { (this.on[type] = this.on[type] || []).push(f); }
+    click() { (this.on.click || []).forEach((f) => f({})); }
+    getBoundingClientRect() {
+      const place = this.parentElement.host.style.props;
+      const [width, height] = this.className === 'bar' ? [150, 40] : [360, 420];
+      const right = win.innerWidth - parseFloat(place['--r'] || 16);
+      const top = parseFloat(place['--t'] || 16);
+      return { left: right - width, right, top, bottom: top + height, width, height };
+    }
+  }
+  const doc = { createElement: (t) => new Fake(t), createElementNS: (_, t) => new Fake(t), documentElement: new Fake('html'), body: new Fake('body') };
+  const ctx = vm.createContext({ window: win, document: doc, URL });
+  for (const f of ['plan.js', 'pages.js', 'dom.js', 'fill.js', 'panel.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
+  const Panel = vm.runInContext('SiftyPanel', ctx);
+  const Dom = vm.runInContext('SiftyDom', ctx);
+  const host = () => doc.documentElement.childNodes[0];
+  const shown = () => host().shadow.children.filter((c) => c.tagName !== 'STYLE');
+  return { win, doc, Panel, Dom, Fake, host, shown };
+};
+
+const everything = (n) => [n, ...(n.childNodes || []).flatMap(everything), ...(n.shadow ? everything(n.shadow) : [])];
+const withClass = (n, cls) => everything(n).filter((x) => x.className && x.className.split(' ').includes(cls));
+const labelled = (root, label) => everything(root).find((n) => n.attrs && n.attrs['aria-label'] === label);
+const entry = (label, action, extra = {}) => ({ key: label, label, action, ...extra });
+const sampleModel = (extra = {}) => ({
+  status: '',
+  tone: '',
+  entries: [entry('Full name', 'fill', { source: 'my_data' }), entry('Country', 'kept', { source: 'page' }), entry('Resume', 'attach', { reason: 'Attach this yourself' }),
+    entry('Experience', 'left', { reason: 'Fill this on the form; Sifty cannot read this control.' }), entry('Privacy notice', 'consent', { reason: 'Your consent' })],
+  vacancy: null,
+  open: 'http://localhost:5173/',
+  unmatched: false,
+  company: '',
+  ...extra,
+});
+const openPanel = (model, options) => {
+  const b = loadPanel(options);
+  const panel = b.Panel.create(() => {});
+  panel.render(model);
+  return { b, panel, view: b.shown()[0] };
+};
+
+test('the panel links a matched page to its vacancy and an unmatched page to an Inbox search', () => {
+  const { companyOf } = require('./pages.js');
+  const matched = openPanel(sampleModel({ vacancy: { id: 7, profile: 2, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Shortlist' } })).view;
+  const link = withClass(matched, 'btn')[0];
+  assert.deepEqual([link.textContent, link.href, link.target], ['Open in Sifty ↗', 'http://localhost:5173/?vacancy=7&profile=2', '_blank']);
+  assert.equal(withClass(matched, 'vc')[0].textContent, 'Fernhill Labs · Shortlist');
+  assert.equal(withClass(openPanel(sampleModel({ vacancy: { id: 7, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Inbox' } })).view, 'btn')[0].href, 'http://localhost:5173/?vacancy=7');
+
+  const pages = [['Northwind Games', 'https://x.example/jobs/1', 'Northwind Games'], ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill'], ['', 'https://careers.fernhilllabs.example/jobs/1', 'fernhilllabs']];
+  for (const [site, href, want] of pages) {
+    const company = companyOf(site, href);
+    const view = openPanel(sampleModel({ unmatched: true, company })).view;
+    const find = withClass(view, 'btn')[0];
+    assert.deepEqual([company, find.textContent, new URL(find.href).searchParams.get('search')], [want, 'Find in Sifty ↗', want], href);
+    assert.ok(view.textContent.includes('This page is not linked to a vacancy in Sifty'), href);
+    assert.ok(!/copy/i.test(view.textContent), href);
+  }
+  assert.ok(!/copy|not linked/i.test(matched.textContent));
+});
+
+test('a field the page filled is listed as Already on the page', () => {
+  const opt = (value, label, extra = {}) => h('option', { value, ...extra }, label);
+  const root = h('div', {}, h('form', {},
+    h('label', {}, 'City', h('input', { type: 'text', name: 'city', value: 'Lisbon' })),
+    h('label', {}, 'Country', h('select', { name: 'country' }, opt('', 'Select'), opt('de', 'Germany', { selected: true }), opt('fr', 'France'))),
+    h('label', {}, 'Level', h('select', { name: 'level' }, opt('', 'Select'), opt('a', 'Junior'), opt('b', 'Senior', { chosen: true }))),
+    h('label', {}, 'Region', h('select', { name: 'region' }, opt('eu', 'Europe', { chosen: true }), opt('na', 'America'))),
+    h('label', {}, 'Phone', h('input', { type: 'text', name: 'phone' }))));
+  const { fields } = collect(docOf(root));
+  const by = Object.fromEntries(fields.map((f) => [f.key, f.value]));
+  assert.deepEqual(by, { city: 'Lisbon', country: 'Germany', level: 'Senior', region: '', phone: '' });
+
+  const entries = plan(fields, { answers: [{ key: 'region', value: 'Europe', source: 'my_data' }], left: [{ key: 'phone', reason: 'Sifty has no answer for this yet' }] });
+  const view = openPanel(sampleModel({ entries })).view;
+  const rows = (title) => labelled(view, title);
+  const lines = (title) => withClass(rows(title), 'rows')[0].children.map((li) => li.textContent);
+  assert.deepEqual(lines('Filled'), ['CityAlready on the page', 'CountryAlready on the page', 'LevelAlready on the page', 'RegionMy data']);
+  assert.deepEqual(lines('For you'), ['PhoneSifty has no answer for this yet']);
+  for (const title of ['Filled', 'For you']) assert.equal(withClass(rows(title), 'n')[0].textContent, String(lines(title).length), title);
+  assert.deepEqual(entries.filter((e) => e.action === 'kept').map((e) => e.key), ['city', 'country', 'level']);
+});
+
+test('the panel folds to a bar, moves, and leaves the page usable', () => {
+  const b = loadPanel();
+  const panel = b.Panel.create(() => {});
+  panel.render(sampleModel());
+  const classes = () => b.shown().map((v) => v.className);
+  const button = (label) => labelled(b.shown()[0], label);
+  const corner = () => { const r = b.shown()[0].getBoundingClientRect(); return [r.right, r.top]; };
+  const drag = (from, to) => {
+    const head = withClass(b.shown()[0], 'sp-head')[0];
+    head.on.pointerdown[0]({ button: 0, clientX: from[0], clientY: from[1], target: head, preventDefault() {} });
+    b.win.fire('pointermove', { clientX: to[0], clientY: to[1] });
+    b.win.fire('pointerup');
+  };
+
+  assert.deepEqual(classes(), ['sp']);
+  button('Fold to a bar').click();
+  assert.deepEqual(classes(), ['bar']);
+  assert.deepEqual(withClass(b.shown()[0], 'cnt').map((c) => c.textContent), ['3 for you', '2 filled']);
+  withClass(b.shown()[0], 'open')[0].click();
+  assert.deepEqual(classes(), ['sp']);
+
+  drag([1000, 100], [900, 150]);
+  assert.deepEqual([b.host().style.props['--r'], b.host().style.props['--t']], ['116px', '66px']);
+  const placed = corner();
+  button('Fold to a bar').click();
+  assert.deepEqual(corner(), placed);
+  withClass(b.shown()[0], 'open')[0].click();
+  assert.deepEqual([classes(), corner()], [['sp'], placed]);
+
+  drag([900, 150], [-2000, 150]);
+  assert.equal(b.host().style.props['--r'], '1080px');
+  b.win.innerWidth = 800;
+  b.win.innerHeight = 450;
+  b.win.fire('resize');
+  assert.deepEqual([b.host().style.props['--r'], b.host().style.props['--t']], ['440px', '30px']);
+
+  const phone = loadPanel({ width: 390, height: 800 });
+  const sheet = phone.Panel.create(() => {});
+  sheet.render(sampleModel());
+  const room = () => phone.doc.body.children.filter((n) => n.getAttribute('data-sifty') === 'room').map((n) => n.style.cssText);
+  assert.deepEqual(room(), ['height:calc(52vh + 16px);pointer-events:none']);
+  const head = withClass(phone.shown()[0], 'sp-head')[0];
+  head.on.pointerdown[0]({ button: 0, clientX: 300, clientY: 700, target: head, preventDefault() {} });
+  phone.win.fire('pointermove', { clientX: 100, clientY: 100 });
+  assert.equal(phone.host().style.props['--r'], undefined);
+  labelled(phone.shown()[0], 'Fold to a bar').click();
+  assert.deepEqual([phone.shown()[0].className, room()], ['bar', []]);
+  withClass(phone.shown()[0], 'open')[0].click();
+  assert.equal(room().length, 1);
+  labelled(phone.shown()[0], 'Close').click();
+  assert.deepEqual([room(), phone.doc.documentElement.childNodes.length], [[], 0]);
+});
+
+test('marks sit in the label\'s line and are never read as label text', () => {
+  const caption = (key) => { const c = handles[key].caption; return c ? c.raw : null; };
+  const legend = h('legend', {}, 'Work authorisation');
+  const own = h('label', { for: 'a' }, 'Full name');
+  const wrapping = h('label', {}, 'Email', h('input', { type: 'email', name: 'b' }));
+  const question = h('div', { class: 'q' }, 'Resume');
+  const root = h('div', {}, h('form', {}, own, h('input', { id: 'a', type: 'text', name: 'a' }), wrapping,
+    h('fieldset', {}, legend, h('label', {}, h('input', { type: 'radio', name: 'c', value: 'yes' }), h('span', {}, 'Yes')), h('label', {}, h('input', { type: 'radio', name: 'c', value: 'no' }), h('span', {}, 'No'))),
+    question, h('input', { type: 'file', name: 'd' }),
+    h('input', { type: 'text', name: 'e', 'aria-label': 'Nickname' })));
+  const { handles } = collect(docOf(root));
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e'].map(caption), [own, wrapping, legend, question, null]);
+
+  const b = loadPanel();
+  const panel = b.Panel.create(() => {});
+  const label = new b.Fake('label');
+  label.textContent = 'Full name';
+  const input = new b.Fake('input');
+  const lone = new b.Fake('input');
+  label.appendChild(input);
+  const read = () => b.Dom.wrap(label).textWithout(b.Dom.wrap(input)).replace(/\s+/g, ' ').trim();
+  const before = read();
+  panel.mark(input, label, 'Sifty', 'filled');
+  panel.mark(lone, null, 'Your consent', 'left');
+  const tag = label.children.filter((c) => c.getAttribute('data-sifty') === 'tag');
+  assert.deepEqual([label.childNodes.at(-1), tag.length], [tag[0], 1]);
+  assert.equal(read(), before);
+  assert.deepEqual(tag[0].shadow.children.filter((c) => c.tagName === 'SPAN').map((c) => [c.textContent, c.className]), [['Sifty', 'tag']]);
+  assert.doesNotMatch(tag[0].style.cssText, /position/);
+  assert.deepEqual([input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], ['2px solid #3db328', '2px solid #6b5300', 1]);
+
+  panel.mark(input, label, 'Your consent', 'left');
+  assert.deepEqual([label.children.length, tag[0].shadow.children.at(-1).className], [2, 'tag you']);
+  panel.close();
+  assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
 });
 
 test('a form answer is filled only from the extension\'s own storage', async () => {
