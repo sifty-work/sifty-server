@@ -105,18 +105,24 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	return cs, nil
 }
 
-func (cs checkState) requirementsMet() string {
-	answers := cs.stored.Check.Answers
-	if !cs.current || len(answers) == 0 {
+func (cs checkState) requirementsMet(f fit.Fit) string {
+	if !cs.current || len(f.Requirements) == 0 {
 		return ""
 	}
+	open := f.Open()
+	answered := map[int]bool{}
+	for _, a := range cs.stored.Check.Answers {
+		if l, ok := shortlistcheck.FindLine(open, a.Requirement); ok && a.Verdict == "✓" {
+			answered[l.Index] = true
+		}
+	}
 	met := 0
-	for _, a := range answers {
-		if a.Verdict == "✓" {
+	for _, l := range f.Requirements {
+		if l.Verdict == "✓" || l.Verdict == "?" && answered[l.Index] {
 			met++
 		}
 	}
-	return fmt.Sprintf("%d of %d requirements met", met, len(answers))
+	return fmt.Sprintf("%d of %d requirements met", met, len(f.Requirements))
 }
 
 func (cs checkState) view(open []fit.Open, queue []int64, now time.Time) *CheckView {
