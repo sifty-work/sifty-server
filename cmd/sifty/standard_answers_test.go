@@ -366,11 +366,15 @@ const (
 	noteNoOption = "Left to you: none of the options is this job's country"
 	noteNoMyData = "Not in My data"
 	noteNoHolder = "Left to you: no profile holds this job"
+	noteMixed    = "Left to you: unclear whether this asks about work authorization or sponsorship"
 )
 
 func TestWorkAuthorizationAndSponsorshipFollowTheJobsCountries(t *testing.T) {
 	both := []stdQ{yn("spons", "Will you now or in the future require sponsorship?"), yn("auth", "Are you legally authorized to work in the country of this role?")}
 	eu := me(map[string]any{"workAuthorizations": auths("EU", "eligible")})
+	mixed := []stdQ{
+		yn("either", "Are you authorized to work in the United States, or will you require sponsorship?").needed(),
+		yn("start", "Can you start without visa sponsorship?").needed()}
 	residence := yn("home", "Are you authorized to work in the country where you currently reside?")
 	runCases(t, []stdCase{
 		{"a European authorization does not cover a New York role", both, "New York, NY, United States", []phase{{eu, map[string]string{"spons": "Yes", "auth": "No"}, nil}}},
@@ -387,6 +391,21 @@ func TestWorkAuthorizationAndSponsorshipFollowTheJobsCountries(t *testing.T) {
 			{me(map[string]any{"currentLocation": nil}), nil, map[string]string{"home": noteNoMyData}},
 		}},
 		{"a sponsorship question worded as a real form words it", []stdQ{yn("real", "Will you require Acme to sponsor you for a work permit now or in the future?")}, "New York, NY, United States", []phase{{eu, map[string]string{"real": "Yes"}, nil}}},
+		{"authorized without needing sponsorship is an authorization question for a covered user", []stdQ{
+			yn("without", "Are you legally authorized to work in the United States without the need for visa sponsorship?"),
+			yn("requiring", "Are you legally authorized to work in the United States without requiring visa sponsorship?")}, "New York, NY, United States", []phase{{
+			me(map[string]any{"workAuthorizations": auths("US", "eligible")}), map[string]string{"without": "Yes", "requiring": "Yes"}, nil}}},
+		{"authorized without needing sponsorship is an authorization question for an uncovered user", []stdQ{
+			yn("without", "Are you legally authorized to work in the United States without the need for visa sponsorship?"),
+			yn("requiring", "Are you legally authorized to work in the United States without requiring visa sponsorship?"),
+			yn("germany", "Are you eligible to work in Germany without requiring sponsorship?")}, "New York, NY, United States", []phase{{
+			eu, map[string]string{"without": "No", "requiring": "No", "germany": "Yes"}, nil}}},
+		{"sponsorship words before authorization words are a sponsorship question for an uncovered user", []stdQ{yn("both", "Will you need sponsorship to obtain or maintain work authorization?")}, "New York, NY, United States", []phase{{
+			eu, map[string]string{"both": "Yes"}, nil}}},
+		{"sponsorship words before authorization words are a sponsorship question for a covered user", []stdQ{yn("both", "Will you need sponsorship to obtain or maintain work authorization?")}, "New York, NY, United States", []phase{{
+			me(map[string]any{"workAuthorizations": auths("US", "eligible")}), map[string]string{"both": "No"}, nil}}},
+		{"any other mixed label is left whatever My data states", mixed, "New York, NY, United States", []phase{{eu, nil, map[string]string{"either": noteMixed, "start": noteMixed}}}},
+		{"any other mixed label is left when My data states no authorization", mixed, "New York, NY, United States", []phase{{nil, nil, map[string]string{"either": noteMixed, "start": noteMixed}}}},
 		{"a named country outside the authorizations is No and never goes to the model", []stdQ{yn("ca", "Are you authorized to work in Canada?")}, "Berlin, Germany", []phase{{eu, map[string]string{"ca": "No"}, nil}}},
 	})
 }
@@ -500,6 +519,13 @@ func TestFormerEmployerComesFromTheExperience(t *testing.T) {
 			yn("knows", "Do you know anyone who previously worked at Acme?").needed(),
 			yn("several", "Have you worked for Google, Meta or Amazon?").needed()}, "Berlin, Germany", []phase{{
 			together(roles("Acme Corp"), adds("ref", "referred", "knows", "several")), map[string]string{"ref": askedToAdd, "referred": askedToAdd, "knows": askedToAdd, "several": askedToAdd}, nil}}},
+		{"relatives, someone known and a present job are not the user's own past work", []stdQ{
+			yn("relatives", "Do you have relatives employed by Acme?").needed(),
+			yn("anyone", "Do you know anyone employed by Acme?").needed(),
+			yn("known", "Is anyone you know employed by Acme?").needed(),
+			yn("now", "Are you currently employed by Acme?").needed(),
+			yn("been", "Have you been employed by Acme?")}, "Berlin, Germany", []phase{{
+			together(roles("Acme Corp"), adds("relatives", "anyone", "known", "now")), map[string]string{"relatives": askedToAdd, "anyone": askedToAdd, "known": askedToAdd, "now": askedToAdd, "been": "Yes"}, nil}}},
 		{"the user's own forms are still recognised", []stdQ{
 			yn("either", "Are you a current or former employee of Acme?"), yn("former", "Former employee of Acme?"), yn("been", "Have you previously been employed by Acme?")}, "Berlin, Germany", []phase{{
 			roles("Acme Corp"), map[string]string{"either": "Yes", "former": "Yes", "been": "Yes"}, nil}}},
