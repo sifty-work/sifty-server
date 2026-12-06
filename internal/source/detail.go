@@ -2,11 +2,13 @@ package source
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/publicsuffix"
 	"net/url"
 	"strings"
 )
@@ -183,23 +185,57 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 		}
 	}
 	if p.ApplyURL == "" {
-		doc, _ := xhtml.Parse(bytes.NewReader(resp.Body))
-		htmlWalk(doc, func(n *xhtml.Node) bool {
-			if p.ApplyURL != "" || n.Type != xhtml.ElementNode || n.Data != "a" {
-				return p.ApplyURL == ""
-			}
-			for _, a := range n.Attr {
-				if a.Key == "href" {
-					if u, ok := ConcreteATS(resolveURL(a.Val, base)); ok {
-						p.ApplyURL = u
-						return false
-					}
-				}
-			}
-			return true
-		})
+		p.ApplyURL = ApplyLink(resp.Body, base)
 	}
 	return p, nil
+}
+
+func ApplyLink(body []byte, base string) string {
+	doc, _ := xhtml.Parse(bytes.NewReader(body))
+	var ats, apply string
+	htmlWalk(doc, func(n *xhtml.Node) bool {
+		if ats != "" || n.Type != xhtml.ElementNode || n.Data != "a" {
+			return ats == ""
+		}
+		for _, a := range n.Attr {
+			if a.Key != "href" {
+				continue
+			}
+			abs := resolveURL(a.Val, base)
+			if c, ok := ConcreteATS(abs); ok {
+				ats = c
+				break
+			}
+			if apply == "" && strings.HasPrefix(strings.ToLower(firstText(n, func(c *xhtml.Node) bool { return c == n })), "apply") {
+				apply = ApplyAddress(abs, base)
+			}
+		}
+		return ats == ""
+	})
+	return cmp.Or(ats, apply)
+}
+
+func ApplyAddress(raw, base string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || strings.Trim(u.Path, "/") == "" || Role(u.Hostname()) == "aggregator" {
+		return ""
+	}
+	if b, err := url.Parse(base); err == nil && registrable(b.Hostname()) == registrable(u.Hostname()) {
+		return ""
+	}
+	canon, err := listing.Canonical(raw)
+	if err != nil {
+		return ""
+	}
+	return canon
+}
+
+func registrable(host string) string {
+	host = strings.ToLower(host)
+	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return d
+	}
+	return host
 }
 
 func mergeDetail(p, m listing.Posting) listing.Posting {

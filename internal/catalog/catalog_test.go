@@ -388,7 +388,44 @@ func TestUpsert_ApplyURLRules(t *testing.T) {
 	id3, _, _ := cat.Upsert(context.Background(), p3, "src")
 	var got3 string
 	if d.QueryRow(`SELECT apply_url FROM vacancy WHERE id = ?`, id3).Scan(&got3); got3 != "" {
-		t.Errorf("apply_url kept for a non-ATS address: %q", got3)
+		t.Errorf("apply_url kept for the root of a board: %q", got3)
+	}
+	p4 := posting("https://example.com/jobs/73", "Illustrator", "Acme")
+	p4.ApplyURL = "https://apply.acmecorp.example/roles/illustrator-3?utm_source=feed"
+	id4, _, _ := cat.Upsert(context.Background(), p4, "src")
+	var got4 string
+	if d.QueryRow(`SELECT apply_url FROM vacancy WHERE id = ?`, id4).Scan(&got4); got4 != "https://apply.acmecorp.example/roles/illustrator-3" {
+		t.Errorf("apply_url for a concrete page on another host = %q, want it kept without tracking parameters", got4)
+	}
+	p4.ApplyURL = "https://boards.greenhouse.io/acme/jobs/4471"
+	cat.Upsert(context.Background(), p4, "src")
+	if d.QueryRow(`SELECT apply_url FROM vacancy WHERE id = ?`, id4).Scan(&got4); got4 != "https://boards.greenhouse.io/acme/jobs/4471" {
+		t.Errorf("apply_url after a later concrete ATS vacancy = %q, want the ATS address to replace the stored one", got4)
+	}
+	p5 := posting("https://example.com/jobs/74", "Copywriter", "Acme")
+	p5.ApplyURL = "https://example.com/apply/74"
+	id5, _, _ := cat.Upsert(context.Background(), p5, "src")
+	var got5 string
+	if d.QueryRow(`SELECT apply_url FROM vacancy WHERE id = ?`, id5).Scan(&got5); got5 != "" {
+		t.Errorf("apply_url kept for the source's own host: %q", got5)
+	}
+}
+
+func TestNonATSApplyAddressDoesNotJoinVacancies(t *testing.T) {
+	d := openTestDB(t)
+	cat := catalog.New(d, fixedNow())
+	const shared = "https://apply.acmecorp.example/roles/open-application"
+	a := posting("https://board-one.example/jobs/1", "Data Analyst", "Acme")
+	a.ApplyURL = shared
+	b := posting("https://board-two.example/jobs/2", "Support Lead", "Acme")
+	b.ApplyURL = shared
+	ida, _, err := cat.Upsert(context.Background(), a, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idb, out, err := cat.Upsert(context.Background(), b, "two")
+	if err != nil || out != catalog.OutcomeNew || ida == idb {
+		t.Errorf("second listing: id %d (first %d), outcome %v, %v; want a separate new vacancy", idb, ida, out, err)
 	}
 }
 

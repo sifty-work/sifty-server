@@ -590,3 +590,25 @@ func TestDetail_gem_vacancy_reads_its_job_post(t *testing.T) {
 		t.Errorf("post Gem blocks: error %v, want blocked", err)
 	}
 }
+
+func TestDetailKeepsApplyLinkOnAnyHostButNotRootOwnOrAggregator(t *testing.T) {
+	const pageURL = "https://jobs.boardsample.example/listing/platform-engineer-9"
+	for _, c := range []struct {
+		name, links, want string
+	}{
+		{"an applicant tracking system's vacancy under the apply text", `<a href="https://acme.recruitee.com/o/platform-engineer">Apply for this position</a>`, "https://acme.recruitee.com/o/platform-engineer"},
+		{"the root of a board", `<a href="https://careers.fernhill.example/">Apply now</a>`, ""},
+		{"the page's own host", `<a href="https://jobs.boardsample.example/apply/9">Apply now</a>`, ""},
+		{"a subdomain of the page's own site", `<a href="https://go.boardsample.example/apply/9">Apply now</a>`, ""},
+		{"an aggregator", `<a href="https://www.linkedin.com/jobs/view/12345">Apply on LinkedIn</a>`, ""},
+		{"a link that is not an apply link", `<a href="https://careers.fernhill.example/jobs/9">See the company</a>`, ""},
+		{"both an applicant tracking system vacancy and an apply link", `<a href="https://careers.fernhill.example/open/9?utm_source=x">Apply now</a><a href="https://boards.greenhouse.io/fernhill/jobs/4001">Details</a>`, "https://boards.greenhouse.io/fernhill/jobs/4001"},
+	} {
+		m := fetchtest.NewMap()
+		m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: []byte("<html><body><main><h1>Platform Engineer</h1>" + c.links + "</main></body></html>")}})
+		got, err := source.Detail(context.Background(), m, listing.Posting{URL: pageURL, Title: "Platform Engineer", Company: "Fernhill"}, source.Site{Address: pageURL})
+		if err != nil || got.ApplyURL != c.want {
+			t.Errorf("%s: apply address %q (%v), want %q", c.name, got.ApplyURL, err, c.want)
+		}
+	}
+}
