@@ -4,7 +4,7 @@ Every change of a budget in the Budgets table of `docs/ARCHITECTURE.md`, newest 
 
 ## 2026-12-06 — the backend gets room for dismiss reasons, signals and marks
 
-The backend code budget goes from 28,700 lines to 28,893, counted the way `scripts/budget.sh` counts. The 193 lines over the old budget are part of the 278 this work adds to the 28,615 lines already on main: the signals that failed, with their why and utility, and the requirements score in `internal/fit` (+58); the reason registry in `internal/inbox` (+44); the checks, storage and reading of reasons, outcome and signals of a dismissal, with the company history count (about +90); the marks on the vacancy page, with the "N of M requirements met" text (about +74); and the flag and the API enums (+12). Accepted because the owner approved this work with room for it and the code cannot land below the current budget.
+The backend code budget goes from 28,700 lines to 28,912, counted the way `scripts/budget.sh` counts. The 212 lines over the old budget are part of the 297 this work adds to the 28,615 lines already on main: the signals that failed, with their why and utility, and the requirements score in `internal/fit` (+58); the reason registry in `internal/inbox` (+44); the checks, storage and reading of reasons, outcome and signals of a dismissal, with the company history count and the history lines that name the chosen reasons (about +103); the marks on the vacancy page, with the "N of M requirements met" text over every requirement line (about +80); and the flag and the API enums (+12). Accepted because the owner approved this work with room for it and the code cannot land below the current budget.
 
 ## 2026-12-04 — the backend gets room for per-account browser relay keys
 
