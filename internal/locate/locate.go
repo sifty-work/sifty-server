@@ -53,6 +53,7 @@ type Job struct {
 type Boards interface {
 	Jobs(ctx context.Context, system, board string) ([]Job, error)
 	Posting(raw string) (system, address string, ok bool)
+	Canonical(raw string) (string, error)
 	Norm(s string) string
 	Role(host string) string
 	HostJob(ctx context.Context, raw string) (board string, err error)
@@ -135,8 +136,10 @@ func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
 			return link, err
 		}
 	}
-	if _, ok := f.accept(v, websearch.Result{URL: final, Title: pageTitle(resp.Body)}); ok {
-		return Link{URL: final, System: "site", Way: WayListing}, nil
+	if clean, err := f.Boards.Canonical(final); err == nil {
+		if _, ok := f.accept(v, websearch.Result{URL: clean, Title: pageTitle(resp.Body)}); ok {
+			return Link{URL: clean, System: "site", Way: WayListing}, nil
+		}
 	}
 	return Link{}, nil
 }

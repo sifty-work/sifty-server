@@ -66,6 +66,8 @@ func (b boardLists) HostJob(ctx context.Context, raw string) (string, error) {
 
 func (boardLists) Posting(raw string) (string, string, bool) { return source.Posting(raw) }
 
+func (boardLists) Canonical(raw string) (string, error) { return listing.Canonical(raw) }
+
 func (boardLists) Norm(s string) string { return strings.TrimSpace(listing.FTSNorm(s)) }
 
 func (boardLists) Role(host string) string { return source.Role(host) }
