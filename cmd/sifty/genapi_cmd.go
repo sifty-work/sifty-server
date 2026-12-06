@@ -12,6 +12,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"gopkg.in/yaml.v3"
 )
@@ -21,6 +22,8 @@ var typeEnums = map[string][]string{
 	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
 	"DismissReason": {"not_interested", "not_qualified", "closed"},
+	"ReasonCode":    inbox.CurrentCodes(),
+	"OutcomeCode":   inbox.Outcomes(),
 	"WarningKind":   {"scam", "fee", "complaint"},
 }
 
