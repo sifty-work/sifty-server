@@ -740,6 +740,7 @@ type CompanyDecision struct {
 	Title    string `json:"title"`
 	Decision string `json:"decision"`
 	Reason   string `json:"reason,omitempty"`
+	Status   string `json:"status,omitempty"`
 	Date     string `json:"date"`
 }
 
@@ -1036,7 +1037,7 @@ func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID
 	}
 	history := make([]CompanyDecision, 0, len(cr.history))
 	for _, h := range cr.history {
-		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Date: h.decidedAt})
+		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Status: statusText(h.stage, h.reason, h.reasons), Date: h.decidedAt})
 	}
 	return open, history, nil
 }

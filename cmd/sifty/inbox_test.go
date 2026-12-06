@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,6 +156,14 @@ func TestNotForMeStoresReasonsAndOutcome(t *testing.T) {
 				t.Errorf("status = %q, want %q", got, c.status)
 			}
 		})
+	}
+	var history []string
+	entries, _ := f.view(t, 1, f.vacancy(t, "Engineer", "Corp"))["history"].([]any)
+	for _, e := range entries {
+		history = append(history, e.(map[string]any)["status"].(string))
+	}
+	if got, want := strings.Join(history, " | "), "Dismissed | Dismissed | Dismissed — Title, Terms | Dismissed — Title, Terms"; got != want {
+		t.Errorf("Your history of the company = %q, want %q (newest first)", got, want)
 	}
 }
 
