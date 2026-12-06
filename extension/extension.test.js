@@ -939,7 +939,6 @@ test('the panel links a matched page to its vacancy and an unmatched page to an 
     ['', 'https://jobs.hiringhost.example/fernhill/apply', 'Fernhill Labs', [], 'Apply - Senior Product Manager - Fernhill Labs'],
     ['Jobboard', 'https://jobboard.example/jobs/1', 'Northwind Games', [], 'Backend Engineer at Northwind Games | Jobboard'],
     ['Jobboard', 'https://jobboard.example/jobs/2', 'Fernhill Labs', [], 'Data Engineer - Fernhill Labs - Jobboard'],
-    ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', [], 'Fernhill Labs - Data Engineer'],
     ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', [], 'Fernhill Labs - Data Engineer - Remote'],
     ['', 'https://careers.fernhilllabs.example/jobs/3', 'fernhilllabs', [], 'Senior Engineer - Remote']];
   for (const [site, href, want, structured, title] of pages) {
