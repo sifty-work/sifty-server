@@ -1,0 +1,1 @@
+- Added: behind the dismiss_reasons_v1 flag, the server stores the reasons and signals of each dismissal and suggests reasons on the vacancy page.
