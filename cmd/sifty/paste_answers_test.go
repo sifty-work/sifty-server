@@ -179,6 +179,13 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 			}
 		}
 
+		if city := f.fieldNamed(t, "City"); city["source"] != "my_data" || fmt.Sprint(city["values"]) != "[Amsterdam]" {
+			t.Errorf("City while drafting is held = %v, want a row with My data's value", city)
+		}
+		if phone := f.fieldNamed(t, "Phone number"); len(phone["values"].([]any)) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" || phone["confirm"] != false {
+			t.Errorf("Phone number while drafting is held = %v, want a row with no value and the note %q", phone, noteNoMyData)
+		}
+
 		m.release()
 		f.prepared(t)
 		for label, draft := range map[string]string{salaryQuestion: "A drafted answer for: " + salaryQuestion, goQuestion: "5", remoteQuestion: "A drafted answer for: " + remoteQuestion} {

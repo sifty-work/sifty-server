@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -74,10 +75,30 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 			have[fl.ID] = Answer{Values: fl.Values, Source: Source(fl.Source), Note: fl.Note, Basis: fl.Basis}
 		}
 	}
+	if c, ok := a.(Coded); ok && c.Rest != nil && vacancy > 0 {
+		c.Rest = nil
+		early, err := c.Answer(ctx, v, f, have)
+		if err != nil {
+			return 0, nil, err
+		}
+		_, rows := answerRows(f, early)
+		rows = slices.DeleteFunc(rows, func(r formread.Field) bool { return len(r.Values) == 0 && r.Note == noteNoAnswerYet })
+		if err := saveRows(ctx, database, vacancy, rows); err != nil {
+			return 0, nil, err
+		}
+	}
 	got, askErr := a.Answer(ctx, v, f, have)
 	if got == nil && askErr != nil {
 		return 0, nil, askErr
 	}
+	answered, out := answerRows(f, got)
+	if err := saveRows(ctx, database, vacancy, out); err != nil {
+		return answered, out, err
+	}
+	return answered, out, askErr
+}
+
+func answerRows(f formread.Form, got Answers) (int, []formread.Field) {
 	answered, out := 0, make([]formread.Field, len(f.Fields))
 	for i, fl := range f.Fields {
 		g := got[fl.ID]
@@ -86,18 +107,14 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 		}
 		out[i] = formread.Field{ID: fl.ID, Values: g.Values, Source: string(g.Source), Note: g.Note, Basis: g.Basis, ExtensionKey: g.ExtensionKey, ExtensionOptions: g.ExtensionOptions}
 	}
-	if vacancy > 0 {
-		var toSave []formread.Field
-		for _, fl := range out {
-			if fl.ExtensionKey == "" {
-				toSave = append(toSave, fl)
-			}
-		}
-		if err := formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, toSave); err != nil {
-			return answered, out, err
-		}
+	return answered, out
+}
+
+func saveRows(ctx context.Context, database *db.DB, vacancy int64, rows []formread.Field) error {
+	if vacancy <= 0 {
+		return nil
 	}
-	return answered, out, askErr
+	return formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, slices.DeleteFunc(slices.Clone(rows), func(r formread.Field) bool { return r.ExtensionKey != "" }))
 }
 
 func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error)) {
