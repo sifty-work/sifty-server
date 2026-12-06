@@ -274,7 +274,7 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 28,700 lines (28,028 on main before stage 4; +672 reserved for per-account browser relay keys — `account-model-choice` +290, `browser-relay` +195, `free-search` +75, `instance-keys-credentials` −110, serial-per-account +10, critic range and buffer for the rest), without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
+| Backend code | at most 28,918 lines (28,028 on main before stage 4; +672 reserved for per-account browser relay keys — `account-model-choice` +290, `browser-relay` +195, `free-search` +75, `instance-keys-credentials` −110, serial-per-account +10, critic range and buffer for the rest; +218 for dismiss reasons, signals and marks), without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
 | Frontend code | at most 9,508 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |

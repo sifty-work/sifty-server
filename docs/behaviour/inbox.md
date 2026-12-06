@@ -92,8 +92,8 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 
 | Stage | Actions |
 |---|---|
-| Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. |
-| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not interested", "I don't qualify" or "Closed or outdated", stored as the codes `not_interested`, `not_qualified` and `closed`; or "Already applied", which is no reason but the move to Applied; a reason of any other text is refused, and an earlier free-text reason is shown as it was written, while the earlier "Vacancy is closed" and "Vacancy is stale" now read "Closed or outdated" and "Not suitable" stays shown as "Not suitable"). "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" do not move the vacancy, which moves to Applied only by a Submit the extension reports pressed or by "I've applied" (see `application.md`). |
+| Inbox | "Select Y", "Dismiss N". After a decision in this session: "Moved to Shortlist" or "Dismissed — hidden after this session", with Undo. With `dismiss_reasons_v1`: "Select Y" first; then "Dismiss N", which dismisses at once with no reasons; then the line "What didn't fit? It helps Sifty tune recommendations for this profile." and the reason checkboxes "Title", "Seniority", "Requirements", "Terms", "Company" and "Can't find the listing", always shown. A reason Sifty predicts is ticked when the vacancy opens and has an arrow "→" before its box and its why in grey beside the label; the user may untick it and tick others. Then one button, "Not for me", which dismisses with the boxes ticked now, which may be none. Opening another vacancy sets the ticks again from that vacancy's prediction. The outcome stored with the reasons is accepted when at least one reason was predicted and the ticks are exactly the predicted ones, adjusted when at least one was predicted and the ticks differ, and own when none was predicted. |
+| Shortlist | "Apply →" (opens the Application page), "Not for me N" (asks one reason: "Not interested", "I don't qualify" or "Closed or outdated", stored as the codes `not_interested`, `not_qualified` and `closed`; or "Already applied", which is no reason but the move to Applied; a reason of any other text is refused, and an earlier free-text reason is shown as it was written, while the earlier "Vacancy is closed" and "Vacancy is stale" now read "Closed or outdated" and "Not suitable" stays shown as "Not suitable"). With `dismiss_reasons_v1`: "Apply →" first, then the same line, the same checkboxes with "Closed or outdated" before "Can't find the listing", the same ticks and arrows, and the one button "Not for me". N presses "Not for me". "I've applied" stays the way to Applied. "Open employer site ↗" is on the Application page, where "Continue & fill form" and "Fill the form" do not move the vacancy, which moves to Applied only by a Submit the extension reports pressed or by "I've applied" (see `application.md`). |
 | Applied | "Applied <date>", Undo (back to Shortlist); while the move was made by a fill press of an earlier version and no Submit press has been reported, also "Apply →" (opens the Application page) |
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
 
@@ -110,9 +110,17 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 
 - moving to the same stage does nothing;
 - a reason is accepted only for Dismissed and only from Shortlist; otherwise "the role is no longer awaiting an application decision; reload and try again";
+- with `dismiss_reasons_v1`, a dismiss may carry `reasons`, a list of current reason codes for the stage: `title`, `seniority`, `requirements`, `terms`, `company` and `not_found` from Inbox and Shortlist, and `closed` from Shortlist only;
+- `outcome` is `accepted`, `adjusted` or `own` (their meaning is in the Inbox row text above; the web client sets it), and is accepted only with a `reasons` list, which may be empty;
+- an unknown code, a legacy code in `reasons`, `closed` from Inbox, `reasons` or an `outcome` on a move that is not a dismiss, an outcome other than the three, and an outcome without a `reasons` list are each refused with a sentence and nothing is stored;
+- the single `reason` field keeps working as above for the menu without `dismiss_reasons_v1`: `not_interested`, `not_qualified` and `closed`, from Shortlist only;
+- a dismiss shows "Dismissed — " followed by the labels of its `reasons` in the registry's order, joined by ", ", for example "Dismissed — Title, Terms", both on the vacancy page and in the "Your history" lines of the company block; "Dismissed" alone when the list is empty or was not sent; a row that has only the single `reason` shows it as before;
 - Applied is reached only from Shortlist;
 - Dismissed goes back to Inbox ("Restore to Inbox") or to Shortlist (Undo of "Not for me"), and the reason is cleared;
-- a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again".
+- a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again";
+- every dismiss stores the names of the signals that fired for the vacancy at that moment (see "Marks" on the vacancy page), including a fast "Dismiss" and the phone's swipe, and `[]` when none fired; a dismiss of a vacancy that cannot be scored is still saved, with no signals stored;
+- "Not for me" stores the ticked codes, `[]` when none are ticked, and its outcome; a fast "Dismiss" and the swipe store no `reasons` and no `outcome`, so they stay distinguishable from "Not for me" with no ticks;
+- nothing stored earlier is altered: the single `reason` column stays and is read when `reasons` is absent.
 
 **Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).
 
@@ -129,6 +137,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - `/` focuses search. Escape closes the filters and leaves the field.
 - Y selects and N dismisses in Inbox; A applies in Shortlist. All three keys work by physical key position, so they also work on a non-Latin keyboard layout.
 - Keys do nothing while a profile, Settings or a dialog is open, while a modifier is held, during IME input, or while a text field has focus.
+- With `dismiss_reasons_v1`: Digit1–Digit5 toggle Title, Seniority, Requirements, Terms and Company; Digit6 toggles "Can't find the listing" in Inbox and "Closed or outdated" in Shortlist; Digit7 toggles "Can't find the listing" in Shortlist; Enter presses "Not for me"; Escape clears the ticks, and when nothing is ticked it goes on to the message bar. A screen reader names the group "What didn't fit?" and announces an arrow as "Sifty suggests:".
 
 ## The vacancy page
 
@@ -145,13 +154,19 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 
 **Right column**, which stays in view while the left one scrolls: the Fit number with its word, the rows Money, Location, Work mode, Contract and Published ("<d Mon[ yyyy]> · <N days> ago", the year only when it is not the current one; "Source date" with "(unverified)" when the date is the source's own; the age is orange when the vacancy is older than two weeks and red when older than a month), the stage's two actions as buttons, then the company block.
 
+**Marks**, with `dismiss_reasons_v1` on, in Inbox and Shortlist only: the dismiss action carries one entry `{code, label, tip, marked, why}` for each current reason offered in the vacancy's stage, in the registry's order.
+
+- A reason is marked when one of its signals fired. The signals come from the Fit assessment's failed tiles and criteria, each with a name, a why and a utility (the criterion's share of the weights), plus `company_seen_before` from the profile's decision history.
+- Title is marked with "Far from your target roles.", never the vacancy's title in quotes. Terms shows the why of its highest-utility failing signal (Money, Location, Work mode, Contract, Time zone, Hours or Work authorization). Requirements is marked by a failing requirements score (below 50) or a failing Languages tile and shows the why of the higher-utility one: for Languages its tile line, for the requirements score "N of M requirements met", where M counts every requirement line of the vacancy and N those met (✓), by code or by the current Shortlist check for the lines code left open, with ≈ and ✕ counted as not met, else "Requirements score N" when no current check exists. A why never counts only the requirements the check was asked about, and never reads "Requirements score 100" for a Languages failure. Seniority is marked from the Experience tile and shows its line.
+- Company is marked when this profile dismissed the same company with the reason Company at least twice before, with the why "You've passed on N roles from <company> before."; another profile's or another account's dismissals do not count.
+
 **The Application page** opens from "Apply →" in Shortlist and starts with "← <title> · <company>", which returns to the overview. The page has no tabs (see `application.md`).
 
 **The company block**, at the bottom of the right column, shows what the profile has with the same company (the company is matched the way a company exclusion matches it, and a vacancy with no company has no block):
 
 - the company name, and "Block company" as a link;
 - "Also open here": the company's other roles in Inbox or Shortlist of this profile that are not expired and still listed, best Fit first, at most 5, each with its title, its Fit number ("Not scored" when it has none), its stage and its location as the list shows it; the role being viewed is never among them;
-- "Your history": the company's other roles this profile dismissed or applied to, newest decision first, at most 5, each with its title, "Dismissed — <reason>" or "Applied", and the date of the decision.
+- "Your history": the company's other roles this profile dismissed or applied to, newest decision first, at most 5, each with its title, "Dismissed — <reasons>" (as above, for example "Dismissed — Title, Terms"; "Dismissed" when the list is empty or absent; an old row shows its single reason as before) or "Applied", and the date of the decision.
 
 A list with no roles is not shown. Roles an exclusion hides do not appear in either list.
 

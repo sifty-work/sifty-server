@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/url"
 	"slices"
@@ -395,14 +397,14 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 	return rows, buildCounts(cm), srcCounts, total, matching, nil
 }
 
-func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
+func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, now func() time.Time, enqueue func(kind, subject string) (int64, error),
+	vacancyID, profileID int64, from, to, reason string, reasons []string, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
-	var currentStage string
+	var currentStage, company string
 	var unlisted bool
 	err := database.QueryRowContext(ctx,
-		`SELECT COALESCE(d.stage,'inbox'), `+unlistedSQL+` FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
-		profileID, vacancyID).Scan(&currentStage, &unlisted)
+		`SELECT COALESCE(d.stage,'inbox'), `+unlistedSQL+`, v.company FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
+		profileID, vacancyID).Scan(&currentStage, &unlisted, &company)
 	if err == sql.ErrNoRows {
 		return Row{}, Counts{}, apperr.NotFound{Message: "Role not found."}
 	}
@@ -430,8 +432,20 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	if err := validateMove(from, to, reason); err != nil {
 		return Row{}, Counts{}, err
 	}
+	if err := validateReasons(from, to, reasons, outcome); err != nil {
+		return Row{}, Counts{}, err
+	}
 	if _, err := fit.LoadProfile(ctx, database, profileID, r); err != nil {
 		return Row{}, Counts{}, err
+	}
+	var signals any
+	if to == string(StageDismissed) {
+		fired, err := firedSignals(ctx, database, profileID, vacancyID, company, r)
+		if err != nil {
+			logger.WarnContext(ctx, "dismissal saved without signals", "vacancy", vacancyID, "err", err)
+		} else {
+			signals = jsonList(names(fired))
+		}
 	}
 
 	nowStr := now().UTC().Format(time.RFC3339)
@@ -448,9 +462,16 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 			return Row{}, Counts{}, fmt.Errorf("inbox: decision: delete: %w", err)
 		}
 	default:
+		var reasonsVal, outcomeVal any
+		if reasons != nil {
+			reasonsVal = jsonList(reasons)
+		}
+		if outcome != "" {
+			outcomeVal = outcome
+		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT OR REPLACE INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?,?,?,?,?)`,
-			profileID, vacancyID, to, reason, nowStr); err != nil {
+			`INSERT OR REPLACE INTO decision (profile, vacancy, stage, reason, reasons, signals, outcome, decided_at) VALUES (?,?,?,?,?,?,?,?)`,
+			profileID, vacancyID, to, reason, reasonsVal, signals, outcomeVal, nowStr); err != nil {
 			return Row{}, Counts{}, fmt.Errorf("inbox: decision: upsert: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM application WHERE vacancy=? AND profile=? AND on_fill=1 AND ?`, vacancyID, profileID, from == "applied"); err != nil {
@@ -477,15 +498,107 @@ func applyDecision(ctx context.Context, database *db.DB, now func() time.Time, e
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 }
 
+func validateReasons(from, to string, reasons []string, outcome string) error {
+	if reasons == nil && outcome == "" {
+		return nil
+	}
+	if to != string(StageDismissed) {
+		return apperr.Invalid{Message: "Reasons and an outcome go only with a dismissal."}
+	}
+	if outcome != "" {
+		if reasons == nil {
+			return apperr.Invalid{Message: "An outcome needs a list of reasons, which may be empty."}
+		}
+		if !slices.Contains(outcomes, outcome) {
+			return apperr.Invalid{Message: "Outcome must be one of: " + strings.Join(outcomes, ", ") + "."}
+		}
+	}
+	for _, code := range reasons {
+		r, ok := reasonByCode(code)
+		switch {
+		case !ok:
+			return apperr.Invalid{Message: "Unknown reason: " + code + "."}
+		case r.Legacy:
+			return apperr.Invalid{Message: "Reason " + code + " is no longer offered; use the current reasons."}
+		case !r.offeredIn(Stage(from)):
+			return apperr.Invalid{Message: "Reason " + code + " is not offered for a role in " + from + "."}
+		}
+	}
+	return nil
+}
+
+func jsonList(items []string) string {
+	b, _ := json.Marshal(items)
+	return string(b)
+}
+
+func names(signals []fit.Signal) []string {
+	out := make([]string, len(signals))
+	for i, s := range signals {
+		out[i] = s.Name
+	}
+	return out
+}
+
+func firedSignals(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, r fit.Rules) ([]fit.Signal, error) {
+	f, err := fit.Band(ctx, database, profileID, vacancyID, r)
+	if err != nil {
+		return nil, err
+	}
+	return withCompanyHistory(ctx, database, f.Failed(), profileID, vacancyID, company)
+}
+
+func withCompanyHistory(ctx context.Context, database *db.DB, fired []fit.Signal, profileID, vacancyID int64, company string) ([]fit.Signal, error) {
+	cond, args := sameCompany(vacancyID, company)
+	if cond == "" {
+		return fired, nil
+	}
+	var n int
+	err := database.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM decision d JOIN vacancy v ON v.id=d.vacancy
+		WHERE d.profile=? AND d.stage='dismissed' AND `+cond+`
+		AND EXISTS (SELECT 1 FROM json_each(d.reasons) WHERE value='company')`,
+		append([]any{profileID}, args...)...).Scan(&n)
+	if err != nil {
+		return nil, fmt.Errorf("inbox: company dismissals: %w", err)
+	}
+	if n < 2 {
+		return fired, nil
+	}
+	return append(fired, fit.Signal{Name: companySeenBefore, Why: fmt.Sprintf("You've passed on %d roles from %s before.", n, company)}), nil
+}
+
+func computeMarks(stage Stage, fired []fit.Signal, requirements string) []Mark {
+	var out []Mark
+	for _, r := range reasons {
+		if !r.offeredIn(stage) {
+			continue
+		}
+		m := Mark{Code: r.Code, Label: r.Label, Tip: r.Tip}
+		best := -1
+		for i, s := range fired {
+			if slices.Contains(r.Signals, s.Name) && (best < 0 || s.Utility > fired[best].Utility) {
+				best = i
+			}
+		}
+		if best >= 0 {
+			m.Marked, m.Why = true, fired[best].Why
+			if fired[best].Name == "requirements" {
+				m.Why = requirements
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 func validateMove(from, to, reason string) error {
 	inv := apperr.Invalid{Message: "the role is no longer awaiting an application decision; reload and try again"}
 	if reason != "" && !(from == "shortlist" && to == "dismissed") {
 		return inv
 	}
-	switch DismissReason(reason) {
-	case "", ReasonNotInterested, ReasonNotQualified, ReasonClosed:
-	default:
-		return apperr.Invalid{Message: "Reason must be one of: not_interested, not_qualified, closed."}
+	if reason != "" && !slices.Contains(singleReasons, reason) {
+		return apperr.Invalid{Message: "Reason must be one of: " + strings.Join(singleReasons, ", ") + "."}
 	}
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
@@ -580,6 +693,14 @@ type ReasonChoice struct {
 	To     Stage         `json:"to,omitempty"`
 }
 
+type Mark struct {
+	Code   string `json:"code"`
+	Label  string `json:"label"`
+	Tip    string `json:"tip,omitempty"`
+	Marked bool   `json:"marked"`
+	Why    string `json:"why,omitempty"`
+}
+
 type Action struct {
 	Key      string         `json:"key"`
 	Label    string         `json:"label"`
@@ -592,6 +713,7 @@ type Action struct {
 	Message  string         `json:"message,omitempty"`
 	Confirm  ConfirmDialog  `json:"confirm,omitempty"`
 	Reasons  []ReasonChoice `json:"reasons,omitempty"`
+	Marks    []Mark         `json:"marks,omitempty"`
 }
 
 type ListingView struct {
@@ -618,6 +740,7 @@ type CompanyDecision struct {
 	Title    string `json:"title"`
 	Decision string `json:"decision"`
 	Reason   string `json:"reason,omitempty"`
+	Status   string `json:"status,omitempty"`
 	Date     string `json:"date"`
 }
 
@@ -672,13 +795,23 @@ func toVacancySource(src string, names map[string]string) VacancySource {
 	return VacancySource{Name: name, URL: srcURL}
 }
 
-func statusText(stage, reason string) string {
+func statusText(stage, reason string, chosen []string) string {
 	switch {
 	case stage != "dismissed":
 		return ""
+	case chosen != nil:
+		var labels []string
+		for _, r := range reasons {
+			if slices.Contains(chosen, r.Code) {
+				labels = append(labels, r.Label)
+			}
+		}
+		if len(labels) > 0 {
+			return "Dismissed — " + strings.Join(labels, ", ")
+		}
 	case reason != "":
-		if label, ok := reasonLabels[DismissReason(reason)]; ok {
-			return "Dismissed — " + label
+		if r, ok := reasonByCode(reason); ok {
+			return "Dismissed — " + r.Label
 		}
 		return "Dismissed — " + reason
 	}
@@ -696,26 +829,16 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
-const (
-	ReasonNotInterested DismissReason = "not_interested"
-	ReasonNotQualified  DismissReason = "not_qualified"
-	ReasonClosed        DismissReason = "closed"
-	reasonNotSuitable   DismissReason = "not_suitable"
-)
+var singleReasons = []string{"not_interested", "not_qualified", "closed"}
 
-var reasonLabels = map[DismissReason]string{
-	ReasonNotInterested: "Not interested",
-	ReasonNotQualified:  "I don't qualify",
-	ReasonClosed:        "Closed or outdated",
-	reasonNotSuitable:   "Not suitable",
-}
-
-var dismissReasons = []ReasonChoice{
-	{Label: reasonLabels[ReasonNotInterested], Reason: ReasonNotInterested},
-	{Label: reasonLabels[ReasonNotQualified], Reason: ReasonNotQualified},
-	{Label: reasonLabels[ReasonClosed], Reason: ReasonClosed},
-	{Label: "Already applied", To: StageApplied},
-}
+var dismissReasons = func() []ReasonChoice {
+	var out []ReasonChoice
+	for _, code := range singleReasons {
+		r, _ := reasonByCode(code)
+		out = append(out, ReasonChoice{Label: r.Label, Reason: DismissReason(code)})
+	}
+	return append(out, ReasonChoice{Label: "Already applied", To: StageApplied})
+}()
 
 const notSelectable = "This role is no longer on the site, so it cannot be selected."
 
@@ -778,7 +901,7 @@ func buildApplyAction(vd viewData) Action {
 }
 
 func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error), page func(ctx context.Context, database *db.DB, vacancyID int64) (string, string, error),
-	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules) (VacancyView, error) {
+	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules, dismissReasons bool) (VacancyView, error) {
 
 	t := now()
 	stage, row, vd, err := loadVacancyFull(ctx, database, profileID, vacancyID)
@@ -861,6 +984,22 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 	if !server.Admin(ctx) {
 		actions = slices.DeleteFunc(actions, func(a Action) bool { return a.Key == "delete" })
 	}
+	if dismissReasons && (stage == string(StageInbox) || stage == string(StageShortlist)) {
+		fired, err := withCompanyHistory(ctx, database, f.Failed(), profileID, vacancyID, row.company)
+		if err != nil {
+			return VacancyView{}, err
+		}
+		requirements := cs.requirementsMet(f)
+		if score, ok := f.RequirementsScore(); requirements == "" && ok {
+			requirements = fmt.Sprintf("Requirements score %d", score)
+		}
+		marks := computeMarks(Stage(stage), fired, requirements)
+		for i := range actions {
+			if actions[i].Key == "dismiss" {
+				actions[i].Marks = marks
+			}
+		}
+	}
 	alsoOpen, history, err := companyBlock(ctx, database, t, profileID, vacancyID, row.company, inputs, rs)
 	if err != nil {
 		return VacancyView{}, err
@@ -871,7 +1010,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		History:  history,
 		Sources:  sources,
 		Original: vd.url,
-		Status:   statusText(stage, row.reason),
+		Status:   statusText(stage, row.reason, row.reasons),
 		Actions:  actions,
 		Warnings: warnings,
 		Listing:  lv,
@@ -898,7 +1037,7 @@ func companyBlock(ctx context.Context, database *db.DB, now time.Time, profileID
 	}
 	history := make([]CompanyDecision, 0, len(cr.history))
 	for _, h := range cr.history {
-		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Date: h.decidedAt})
+		history = append(history, CompanyDecision{ID: h.id, Title: h.title, Decision: h.stage, Reason: h.reason, Status: statusText(h.stage, h.reason, h.reasons), Date: h.decidedAt})
 	}
 	return open, history, nil
 }

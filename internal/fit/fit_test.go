@@ -857,3 +857,43 @@ func TestCountryBoundRemoteRunsLocationAndRestriction(t *testing.T) {
 		}
 	})
 }
+
+func TestFitFailed(t *testing.T) {
+	weights := fit.Rules{Weights: map[string]float64{"role": 1, "money": 2, "time_zone": 3, "requirements": 2, "languages": 2}, Rates: rules().Rates}
+	haveOne := []candidate.ConfirmedFact{{Text: "Zephyr SDK experience", Have: true}, {Text: "Quorvane framework knowledge"}, {Text: "Brakkit systems background"}}
+	required := []fit.Requirement{{Text: "Zephyr SDK experience", Level: "required"}, {Text: "Quorvane framework knowledge", Level: "required"}, {Text: "Brakkit systems background", Level: "required"}}
+	steady, steadyVacancy := matchingConditions()
+	cases := []struct {
+		name string
+		p    fit.ProfileView
+		v    fit.Vacancy
+		want []fit.Signal
+	}{
+		{"money below the minimum", goals(candidate.GoalsView{Compensation: eur}), fromCode(vacancy{Text: "Salary: EUR 60k - 72k per year"}),
+			[]fit.Signal{{Name: "money", Why: "Pays €60–72k a year — 20% below your minimum of EUR 90,000 a year", Utility: 0.2}}},
+		{"time zone outside the wanted bands", goals(candidate.GoalsView{TimeZones: []string{"europe_africa"}}), fromCode(vacancy{Text: "Timezone: PST"}),
+			[]fit.Signal{{Name: "time_zone", Why: "Time zone is outside Europe & Africa", Utility: 0.3}}},
+		{"title far from every target role", goals(candidate.GoalsView{TargetRoles: []string{"Gardener"}}), fromCode(vacancy{Title: "Staff Engineer"}),
+			[]fit.Signal{{Name: "role", Why: "Far from your target roles.", Utility: 0.1}}},
+		{"requirements below half met", fit.ProfileView{Confirmed: haveOne}, fit.Vacancy{Full: true, Analysed: true, Requirements: required},
+			[]fit.Signal{{Name: "requirements", Utility: 0.2}}},
+		{"required language not held", fit.ProfileView{Languages: []candidate.Language{{Name: "English"}}}, fit.Vacancy{Full: true, Languages: []string{"Mandarin"}},
+			[]fit.Signal{{Name: "languages", Why: "Requires Mandarin — not in your languages", Utility: 0.2}}},
+		{"experience far short of the years asked", fit.ProfileView{DerivedYears: candidate.DerivedYears{Total: 2}}, fit.Vacancy{Full: true, Analysed: true, Years: 7},
+			[]fit.Signal{{Name: "experience", Why: "You have 2 years"}}},
+		{"nothing fails", steady, steadyVacancy, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := fit.Score(c.p, c.v, weights).Failed()
+			if len(got) != len(c.want) {
+				t.Fatalf("Failed() = %+v, want %+v", got, c.want)
+			}
+			for i, w := range c.want {
+				if got[i] != w {
+					t.Errorf("Failed()[%d] = %+v, want %+v", i, got[i], w)
+				}
+			}
+		})
+	}
+}
