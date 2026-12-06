@@ -482,10 +482,8 @@ func validateMove(from, to, reason string) error {
 	if reason != "" && !(from == "shortlist" && to == "dismissed") {
 		return inv
 	}
-	switch DismissReason(reason) {
-	case "", ReasonNotInterested, ReasonNotQualified, ReasonClosed:
-	default:
-		return apperr.Invalid{Message: "Reason must be one of: not_interested, not_qualified, closed."}
+	if reason != "" && !slices.Contains(singleReasons, reason) {
+		return apperr.Invalid{Message: "Reason must be one of: " + strings.Join(singleReasons, ", ") + "."}
 	}
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
@@ -677,8 +675,8 @@ func statusText(stage, reason string) string {
 	case stage != "dismissed":
 		return ""
 	case reason != "":
-		if label, ok := reasonLabels[DismissReason(reason)]; ok {
-			return "Dismissed — " + label
+		if r, ok := reasonByCode(reason); ok {
+			return "Dismissed — " + r.Label
 		}
 		return "Dismissed — " + reason
 	}
@@ -696,26 +694,16 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
-const (
-	ReasonNotInterested DismissReason = "not_interested"
-	ReasonNotQualified  DismissReason = "not_qualified"
-	ReasonClosed        DismissReason = "closed"
-	reasonNotSuitable   DismissReason = "not_suitable"
-)
+var singleReasons = []string{"not_interested", "not_qualified", "closed"}
 
-var reasonLabels = map[DismissReason]string{
-	ReasonNotInterested: "Not interested",
-	ReasonNotQualified:  "I don't qualify",
-	ReasonClosed:        "Closed or outdated",
-	reasonNotSuitable:   "Not suitable",
-}
-
-var dismissReasons = []ReasonChoice{
-	{Label: reasonLabels[ReasonNotInterested], Reason: ReasonNotInterested},
-	{Label: reasonLabels[ReasonNotQualified], Reason: ReasonNotQualified},
-	{Label: reasonLabels[ReasonClosed], Reason: ReasonClosed},
-	{Label: "Already applied", To: StageApplied},
-}
+var dismissReasons = func() []ReasonChoice {
+	var out []ReasonChoice
+	for _, code := range singleReasons {
+		r, _ := reasonByCode(code)
+		out = append(out, ReasonChoice{Label: r.Label, Reason: DismissReason(code)})
+	}
+	return append(out, ReasonChoice{Label: "Already applied", To: StageApplied})
+}()
 
 const notSelectable = "This role is no longer on the site, so it cannot be selected."
 
