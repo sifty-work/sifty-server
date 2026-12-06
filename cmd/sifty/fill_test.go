@@ -148,6 +148,7 @@ func TestExtensionFillNamesTheVacancyAndItsList(t *testing.T) {
 		profile                          float64
 	}{
 		{"a vacancy decided in two profiles names the latest decision", "https://boards.example.test/fernhill/jobs/5001", "", "Backend Engineer", "Shortlist", decided, 2},
+		{"a form opened by the page's own Apply button keeps the vacancy", "https://boards.example.test/fernhill/jobs/5001?autoOpenApplication=true", "", "Backend Engineer", "Shortlist", decided, 2},
 		{"an undecided vacancy is in Inbox with no profile", "https://boards.example.test/fernhill/jobs/5002", "", "Data Engineer", "Inbox", inbox, 0},
 		{"a company page that embeds a Greenhouse form finds the vacancy collected from the board", "https://careers.fernhill.example/open-roles", "https://boards.greenhouse.io/fernhill/jobs/4001", "Platform Engineer", "Inbox", collected, 0},
 		{"a page of the same host that is no posting of any vacancy", "https://boards.example.test/fernhill/jobs/5999", "", "", "", 0, 0},

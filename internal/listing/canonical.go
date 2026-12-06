@@ -50,5 +50,5 @@ var utmRE = regexp.MustCompile(`(?i)^utm_`)
 
 func dropParam(key string) bool {
 	lower := strings.ToLower(key)
-	return utmRE.MatchString(lower) || lower == "ref" || lower == "source" || lower == "gh_src"
+	return utmRE.MatchString(lower) || lower == "ref" || lower == "source" || lower == "gh_src" || lower == "autoopenapplication"
 }
