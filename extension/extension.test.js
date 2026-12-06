@@ -308,6 +308,36 @@ test('the form page is reported to Sifty as its posting', () => {
   assert.equal(formAddress(unknown), unknown);
 });
 
+test('the standard answers of the server fill the yes and no groups and the countries list of the page', () => {
+  const group = (type, legend, name, labels) => h('fieldset', {},
+    h('legend', {}, legend),
+    ...labels.map((l) => h('label', {}, h('input', { type, name, value: l.toLowerCase() }), h('span', {}, l))));
+  const page = () => h('div', {}, h('form', {},
+    group('radio', 'Will you now or in the future require sponsorship?', 'spons', ['Yes', 'No']),
+    group('radio', 'Are you legally authorized to work in the country of this role?', 'auth', ['Yes', 'No']),
+    group('checkbox', 'Countries you anticipate working in', 'where', ['United Kingdom', 'France']),
+    group('radio', 'Are you authorized to work in those locations?', 'whereAuth', ['Yes', 'No']),
+    group('radio', 'Will you require sponsorship for those locations?', 'whereSpons', ['Yes', 'No']),
+    group('radio', 'Open to relocation?', 'reloc', ['Yes', 'No']),
+    group('radio', 'Have you ever been employed by Acme?', 'former', ['Yes', 'No']),
+    group('radio', 'Have you previously applied to Acme?', 'applied', ['Yes', 'No'])));
+  const rows = [
+    { answers: { spons: ['Yes'], auth: ['No'] }, chosen: { spons: 'yes', auth: 'no' } },
+    { answers: { spons: ['No'], auth: ['Yes'] }, chosen: { spons: 'no', auth: 'yes' } },
+    { answers: { where: ['United Kingdom'], whereAuth: ['Yes'], whereSpons: ['No'] }, chosen: { where: 'united kingdom', whereAuth: 'yes', whereSpons: 'no' } },
+    { answers: { where: ['United Kingdom', 'France'] }, chosen: { where: 'united kingdom,france' } },
+    { answers: { reloc: ['Yes'] }, chosen: { reloc: 'yes' } },
+    { answers: { former: ['Yes'] }, chosen: { former: 'yes' } },
+    { answers: { applied: ['Yes'] }, chosen: { applied: 'yes' } },
+  ];
+  for (const row of rows) {
+    const answers = Object.entries(row.answers).map(([key, values]) => ({ key, value: values[0], values, source: 'my_data', note: '' }));
+    const entries = plan(collect(docOf(page())).fields, { answers, left: [] }).filter((e) => e.key in row.answers);
+    assert.deepEqual(Object.fromEntries(entries.map((e) => [e.key, e.options.join(',')])), row.chosen);
+    for (const e of entries) assert.equal(e.action, e.key === 'where' ? 'check' : 'select', e.key);
+  }
+});
+
 const startSearchField = (optionTexts, many = false) => {
   const clock = { elapsed: 0, typedAt: null };
   const clicked = [];
@@ -608,6 +638,11 @@ test('a submit request presses nothing while a required field is empty, and only
   const drafted = applyForm();
   const unsure = await runPage(drafted, { data: serverAnswer({ answers: [{ key: 'name', value: 'Ada Example', source: 'drafted', note: '', confirm: true }] }) });
   assert.deepEqual([unsure.result, drafted.log.presses], [{ pressed: false, reason: 'Full name need you' }, []]);
+
+  const relocation = applyForm({ extra: [h('label', {}, 'Open to relocation?', h('input', { type: 'text', name: 'reloc', required: true }))] });
+  const reason = 'Left to you: relocation is not set in your profile';
+  const unset = await runPage(relocation, { data: serverAnswer({ left: serverAnswer().left.concat([{ key: 'reloc', reason }]) }) });
+  assert.deepEqual([unset.result, unset.outcomes, relocation.log.presses], [{ pressed: false, reason: 'Open to relocation? need you' }, [{ pressed: false, reason: 'Open to relocation? need you' }], []]);
 
   const statement = applyForm({ statement: true });
   const stopped = await runPage(statement);

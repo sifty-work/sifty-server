@@ -462,12 +462,12 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	vis candidate.Filter, inputs int64) (companyRoles, error) {
 
 	var out companyRoles
-	key := normFor("company", company)
-	if key == "" {
+	cond, condArgs := sameCompany(vacancyID, company)
+	if cond == "" {
 		return out, nil
 	}
-	same := ` v.id!=? AND v.identity>=? AND v.identity<? AND ` + notExcludedFor
-	sameArgs := []any{vacancyID, key + "|", key + "}", profileID}
+	same := ` ` + cond + ` AND ` + notExcludedFor
+	sameArgs := append(condArgs, profileID)
 
 	visible := ""
 	var visArgs []any
@@ -507,6 +507,59 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 		out.history = append(out.history, h)
 	}
 	return out, hrows.Err()
+}
+
+func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacancyID int64) ([]int64, error) {
+	ids, err := database.IDs(ctx, `SELECT id FROM profile WHERE account=? ORDER BY id`, server.Account(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("inbox: account profiles: %w", err)
+	}
+	var held []int64
+	for _, id := range ids {
+		stage := "inbox"
+		if err := database.QueryRowContext(ctx, `SELECT stage FROM decision WHERE profile=? AND vacancy=?`, id, vacancyID).Scan(&stage); err != nil && err != sql.ErrNoRows {
+			return nil, fmt.Errorf("inbox: decision: %w", err)
+		}
+		var vis candidate.Filter
+		if stage == "inbox" {
+			if vis, err = visibleIDs(ctx, database, id); err != nil {
+				return nil, err
+			}
+		}
+		join, where, args := scopeClause(now, id, stage, "", vis, Filters{IncludeUnlisted: true}, false)
+		var n int
+		if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM vacancy v `+join+` WHERE `+where+` AND v.id=?`, append(args, vacancyID)...).Scan(&n); err != nil {
+			return nil, fmt.Errorf("inbox: holds vacancy: %w", err)
+		}
+		if n > 0 {
+			held = append(held, id)
+		}
+	}
+	return held, nil
+}
+
+func sameCompany(vacancyID int64, company string) (string, []any) {
+	key := normFor("company", company)
+	if key == "" {
+		return "", nil
+	}
+	return `v.id!=? AND v.identity>=? AND v.identity<?`, []any{vacancyID, key + "|", key + "}"}
+}
+
+func AppliedBefore(ctx context.Context, database *db.DB, vacancyID int64, company string) (bool, error) {
+	cond, args := sameCompany(vacancyID, company)
+	if cond == "" {
+		return false, nil
+	}
+	var found bool
+	err := database.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM decision d JOIN vacancy v ON v.id=d.vacancy
+		WHERE d.stage='applied' AND d.profile IN (SELECT id FROM profile WHERE account=?) AND `+cond+`)`,
+		append([]any{server.Account(ctx)}, args...)...).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("inbox: applied before: %w", err)
+	}
+	return found, nil
 }
 
 func titleCounts(ctx context.Context, database *db.DB, now time.Time, word string) (out []RoleTitle, err error) {

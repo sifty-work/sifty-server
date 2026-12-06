@@ -170,35 +170,6 @@ func TestSecondPreparationDoesNotDraftAgainAndKeepsTheUsersEdit(t *testing.T) {
 	}
 }
 
-const residenceForm = `{"data":{"jobPosting":{"applicationForm":{"sections":[{"fieldEntries":[
-{"id":"e1","field":{"path":"sponsor","title":"Will you require employer sponsorship to work in the country where you currently reside?","type":"Boolean"},"isRequired":true,"isHidden":null}
-]}]}}}}`
-
-func TestSponsorshipQuestionAboutTheCountryOfResidenceUsesTheLocationInMyData(t *testing.T) {
-	for _, c := range []struct {
-		residence string
-		want      string
-	}{{"Germany", "No"}, {"Japan", ""}, {"Canada", ""}} {
-		t.Run(c.residence, func(t *testing.T) {
-			f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", noDrafts{})
-			f.site.answer(200, residenceForm)
-			f.send(t, http.MethodPatch, "/api/me", map[string]any{
-				"currentLocation":    map[string]any{"country": c.residence},
-				"workAuthorizations": []map[string]any{{"country": "DE", "status": "eligible"}, {"country": "CA", "status": "need_visa"}},
-			})
-			f.shortlist(t)
-			f.settled(t)
-			vals, _ := f.field(t, "sponsor")["values"].([]any)
-			if c.want == "No" && (len(vals) != 1 || vals[0] != "No") {
-				t.Errorf("living in %s: answer = %v, want No", c.residence, vals)
-			}
-			if c.want == "" && len(vals) == 1 && vals[0] == "No" {
-				t.Errorf("living in %s with no authorization there: answered No", c.residence)
-			}
-		})
-	}
-}
-
 func TestPreparationOnPaidProviderIsRefusedBeforeAnyRequestWhileBulkWorkIsNotAllowed(t *testing.T) {
 	var requests atomic.Int64
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

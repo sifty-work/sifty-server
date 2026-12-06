@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/sifty-works/sifty-server/internal/answer"
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -16,6 +15,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
@@ -186,13 +186,19 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		}
 		k.put("salary", joinFilled(" ", strconv.FormatFloat(*c.CashTarget, 'f', -1, 64), c.Currency, per))
 	}
-	residence := ""
-	if loc := me.CurrentLocation; loc != nil {
-		residence = loc.Country
-	}
 	known := privateTerms(me)
-	known.Values, known.Evidence, known.Authorized = k, candidate.EvidenceText(me, prof, docs), authorized(me.WorkAuthorizations, residence)
+	known.Values, known.Evidence = k, candidate.EvidenceText(me, prof, docs)
 	known.ExtensionValues = extensionValues()
+	have := eligibleOrVisa(me.WorkAuthorizations)
+	known.Countries, known.Covered, known.Authorizations = countriesIn, covered(have), len(have) > 0
+	known.AppliedTo = func(company string, except int64) (bool, error) {
+		return inbox.AppliedBefore(ctx, d.database, except, company)
+	}
+	for _, e := range me.Experience {
+		if e.Company = strings.TrimSpace(e.Company); e.Company != "" {
+			known.Employers = append(known.Employers, e.Company)
+		}
+	}
 	for _, q := range items {
 		known.QA = append(known.QA, answer.QA{Question: q.Question, Answer: q.Answer, Company: q.Company})
 	}
@@ -200,6 +206,75 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		known.Said = append(known.Said, answer.Said{Text: s.Text, Company: s.Company})
 	}
 	return known, nil
+}
+
+func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts, error) {
+	account, err := d.account(ctx)
+	if err != nil {
+		return answer.VacancyFacts{}, err
+	}
+	var facts answer.VacancyFacts
+	v, _, _, ok, err := fit.LoadVacancy(ctx, d.database, id)
+	if err != nil {
+		return facts, err
+	}
+	if ok {
+		facts.Countries = fit.Countries(v)
+	}
+	held, err := inbox.HoldingProfiles(ctx, d.database, time.Now(), id)
+	if err != nil {
+		return facts, err
+	}
+	for _, profile := range held {
+		p, err := candidate.EffectiveProfile(ctx, d.database, account, profile)
+		if err != nil {
+			return facts, err
+		}
+		h := answer.Holder{Remote: modeStance(p.WorkMode, "remote"), Hybrid: modeStance(p.WorkMode, "hybrid")}
+		h.Relocation = map[string]answer.Stance{"yes": answer.StanceYes, "no": answer.StanceNo}[p.Relocation]
+		if p.Relocation == "places" {
+			h.Relocation = answer.StanceOutside
+			if fit.RelocatesTo(p.RelocationPlaces, facts.Countries) {
+				h.Relocation = answer.StanceYes
+			}
+		}
+		facts.Holders = append(facts.Holders, h)
+	}
+	return facts, nil
+}
+
+func modeStance(b candidate.Buckets, mode string) answer.Stance {
+	switch b.Of(mode) {
+	case candidate.Preferred, candidate.Possible:
+		return answer.StanceYes
+	case candidate.Unwanted, candidate.Never:
+		return answer.StanceNo
+	}
+	return answer.StanceNone
+}
+
+func eligibleOrVisa(auths []candidate.WorkAuthorization) []places.Authorization {
+	have := []places.Authorization{}
+	for _, a := range auths {
+		if a.Status == "eligible" || a.Status == "need_visa" {
+			have = append(have, places.Authorization{Country: a.Country, Eligible: a.Status == "eligible"})
+		}
+	}
+	return have
+}
+
+func covered(have []places.Authorization) func(codes []string) (all, any bool) {
+	return func(codes []string) (all, any bool) {
+		all = len(codes) > 0
+		for _, c := range codes {
+			if eligible, _ := places.Authorized(have, []string{c}); eligible {
+				any = true
+			} else {
+				all = false
+			}
+		}
+		return all, any
+	}
 }
 
 func extensionValues() map[string][]answer.Value {
@@ -237,39 +312,7 @@ func orElse(a, b string) string {
 	return b
 }
 
-func authorized(auths []candidate.WorkAuthorization, residence string) func(label string) (bool, string, bool) {
-	return func(label string) (bool, string, bool) {
-		auths := slices.DeleteFunc(slices.Clone(auths), func(a candidate.WorkAuthorization) bool {
-			return a.Status != "eligible" && a.Status != "need_visa"
-		})
-		name, named := placesIn(label)
-		if name == "" && answer.AsksResidence(label) {
-			if name, named = strings.TrimSpace(residence), places.Codes(residence); len(named) == 0 {
-				return false, "", false
-			}
-		}
-		if name == "" {
-			return len(auths) == 1 && auths[0].Status == "eligible", "", len(auths) == 1
-		}
-		if len(auths) == 0 {
-			return false, "", false
-		}
-		have := make([]places.Authorization, len(auths))
-		for i, a := range auths {
-			have[i] = places.Authorization{Country: a.Country, Eligible: a.Status == "eligible"}
-		}
-		eligible, listed := places.Authorized(have, named)
-		if eligible {
-			return true, "", true
-		}
-		if listed {
-			return false, "", true
-		}
-		return false, "My data has no work authorization for " + name, true
-	}
-}
-
-func placesIn(label string) (first string, codes []string) {
+func countriesIn(label string) (codes []string) {
 	words := strings.Fields(label)
 	for i := 0; i < len(words); i++ {
 		for n := min(4, len(words)-i); n > 0; n-- {
@@ -279,25 +322,13 @@ func placesIn(label string) (first string, codes []string) {
 				phrase = strings.TrimSuffix(phrase, ".")
 				cs = places.Codes(phrase)
 			}
-			if len(cs) == 0 || !properName(phrase) || (len(strings.ReplaceAll(phrase, ".", "")) <= 3 && phrase != strings.ToUpper(phrase)) {
+			if len(cs) == 0 || !answer.ProperName(phrase) || (len(strings.ReplaceAll(phrase, ".", "")) <= 3 && phrase != strings.ToUpper(phrase)) {
 				continue
 			}
 			codes = append(codes, cs...)
-			if first == "" {
-				first = phrase
-			}
 			i += n - 1
 			break
 		}
 	}
-	return first, codes
-}
-
-func properName(phrase string) bool {
-	for i, w := range strings.Fields(phrase) {
-		if r := []rune(w)[0]; !unicode.IsUpper(r) && (i == 0 || (w != "of" && w != "and" && w != "the")) {
-			return false
-		}
-	}
-	return true
+	return codes
 }

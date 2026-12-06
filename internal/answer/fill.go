@@ -123,7 +123,7 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 		}
 		fields[i] = formread.Field{ID: pf.Key, Label: pf.Label, Kind: cmp.Or(pf.Kind, formread.KindShortText), Required: pf.Required, Options: options}
 	}
-	vac := Vacancy{Title: subject.Title, Company: subject.Company}
+	vac := Vacancy{ID: subject.ID, Title: subject.Title, Company: subject.Company}
 	if subject.ID > 0 {
 		if fields, err = formread.Merge(ctx, database, server.Account(ctx), subject.ID, page, fields, time.Now()); err != nil {
 			return FillResponse{}, err

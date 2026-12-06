@@ -3,8 +3,10 @@ package answer
 import (
 	_ "embed"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -28,6 +30,10 @@ var vocab = func() (v struct {
 	raceOptions []string
 	generic     []string
 	controls    map[string]bool
+	condition   *regexp.Regexp
+	employer    *regexp.Regexp
+	applied     *regexp.Regexp
+	verbGap     map[string]int
 }) {
 	var raw struct {
 		Leads            []string
@@ -36,8 +42,13 @@ var vocab = func() (v struct {
 		Loose            []string
 		Sensitive        []string
 		Drafted          []string
-		EthnicityOptions []string `yaml:"ethnicity_options"`
-		RaceOptions      []string `yaml:"race_options"`
+		Conditions       []string
+		EmployerLeads    []string       `yaml:"employer_leads"`
+		AppliedLeads     []string       `yaml:"applied_leads"`
+		FormerAsks       []string       `yaml:"former_asks"`
+		UserVerbs        map[string]int `yaml:"user_verbs"`
+		EthnicityOptions []string       `yaml:"ethnicity_options"`
+		RaceOptions      []string       `yaml:"race_options"`
 		Generic          []string
 		Controls         []string
 		Contains         map[string][]string
@@ -79,6 +90,17 @@ var vocab = func() (v struct {
 		v.drafted[k] = true
 	}
 	v.generic = raw.Generic
+	alternatives := func(list []string) string {
+		sorted := slices.SortedFunc(slices.Values(list), func(a, b string) int { return len(b) - len(a) })
+		for i, p := range sorted {
+			sorted[i] = strings.ReplaceAll(regexp.QuoteMeta(p), " ", `\s+`)
+		}
+		return strings.Join(sorted, "|")
+	}
+	v.condition = regexp.MustCompile(`(?i)^\s*(?:` + alternatives(raw.Conditions) + `)\s+([^,]+)`)
+	v.employer = regexp.MustCompile(`(?is)\b(` + alternatives(raw.EmployerLeads) + `)\b\s*(.*)$`)
+	v.applied = regexp.MustCompile(`(?is)\b(` + alternatives(raw.AppliedLeads) + `)\b\s*(.*)$`)
+	v.verbGap = raw.UserVerbs
 	v.controls = map[string]bool{}
 	for _, c := range raw.Controls {
 		v.controls[text.Key(c)] = true
@@ -88,6 +110,10 @@ var vocab = func() (v struct {
 
 func AsksResidence(label string) bool {
 	return containsAny(" "+text.Key(label)+" ", vocab.residence)
+}
+
+func listed(list, word string) bool {
+	return slices.Contains(vocab.contains[list], " "+word+" ")
 }
 
 func containsAny(padded string, phrases []string) bool {
@@ -142,12 +168,31 @@ func KeyOf(label, kind string, options []string) string {
 	switch {
 	case found["how_heard"]:
 		return "how_heard"
-	case found["work_authorization"] && !found["sponsorship"]:
-		return "work_authorization"
-	case found["sponsorship"] && !found["work_authorization"]:
-		return "sponsorship"
+	case found["sponsorship"] || found["work_authorization"]:
+		return authorizationKey(padded, found["work_authorization"], found["sponsorship"])
 	}
 	return ""
+}
+
+func authorizationKey(padded string, authorization, sponsorship bool) string {
+	at := func(key string) int {
+		first := len(padded)
+		for _, p := range vocab.contains[key] {
+			if i := strings.Index(padded, p); i >= 0 {
+				first = min(first, i)
+			}
+		}
+		return first
+	}
+	without := strings.Index(padded, " without ")
+	before := without >= 0 && without < at("sponsorship")
+	switch {
+	case !sponsorship, authorization && before:
+		return "work_authorization"
+	case !authorization && !before, authorization && without < 0 && at("sponsorship") < at("work_authorization"):
+		return "sponsorship"
+	}
+	return "authorization_unclear"
 }
 
 func IsSensitiveKey(key string) bool {
@@ -202,4 +247,13 @@ func joinTexts(vals []Value) string {
 		texts[i] = v.Text
 	}
 	return strings.Join(texts, ", ")
+}
+
+func ProperName(phrase string) bool {
+	for i, w := range strings.Fields(phrase) {
+		if r := []rune(w)[0]; !unicode.IsUpper(r) && (i == 0 || (w != "of" && w != "and" && w != "the")) {
+			return false
+		}
+	}
+	return true
 }

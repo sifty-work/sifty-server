@@ -57,6 +57,7 @@ func vacancyForAnswers(ctx context.Context, database *db.DB, cat Catalogue, id i
 	if err != nil {
 		return answer.Vacancy{}, err
 	}
+	v.ID = id
 	stored, err := formread.EmployerText(ctx, database, server.Account(ctx), id)
 	if err != nil {
 		return answer.Vacancy{}, err

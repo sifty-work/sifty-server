@@ -7,6 +7,7 @@ import (
 )
 
 type Vacancy struct {
+	ID      int64
 	Title   string
 	Company string
 	Text    string
@@ -46,6 +47,26 @@ type Said struct {
 	Company string
 }
 
+type Stance int
+
+const (
+	StanceNone Stance = iota
+	StanceYes
+	StanceNo
+	StanceOutside
+)
+
+type Holder struct {
+	Relocation Stance
+	Remote     Stance
+	Hybrid     Stance
+}
+
+type VacancyFacts struct {
+	Countries []string
+	Holders   []Holder
+}
+
 type Known struct {
 	Values          map[string][]Value
 	QA              []QA
@@ -53,12 +74,17 @@ type Known struct {
 	Evidence        string
 	Contacts        []string
 	Names           []string
-	Authorized      func(label string) (eligible bool, note string, ok bool)
+	Countries       func(text string) []string
+	Covered         func(codes []string) (all, any bool)
+	Authorizations  bool
+	Employers       []string
+	AppliedTo       func(company string, except int64) (bool, error)
 	ExtensionValues map[string][]Value
 }
 
 type Data interface {
 	Known(ctx context.Context) (Known, error)
+	Vacancy(ctx context.Context, id int64) (VacancyFacts, error)
 }
 
 type Rest interface {
