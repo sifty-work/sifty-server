@@ -38,7 +38,25 @@ var SiftyPages = (() => {
   const BOARDS = new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards.eu.greenhouse.io', 'job-boards.eu.greenhouse.io', 'jobs.ashbyhq.com', 'jobs.gem.com', 'apply.workable.com', 'jobs.lever.co', 'jobs.eu.lever.co']);
   const GENERIC = new Set(['www', 'jobs', 'careers']);
 
-  const companyOf = (siteName, href) => {
+  const employerOf = (scripts) => {
+    const find = (node) => {
+      if (Array.isArray(node)) return node.map(find).find(Boolean) || '';
+      if (!node || typeof node !== 'object') return '';
+      const org = [].concat(node.hiringOrganization)[0];
+      const name = [].concat(node['@type']).includes('JobPosting') && (typeof org === 'string' ? org : org && org.name);
+      return (typeof name === 'string' && name.trim()) || find(node['@graph']);
+    };
+    for (const text of scripts) {
+      try {
+        const name = find(JSON.parse(text));
+        if (name) return name;
+      } catch {}
+    }
+    return '';
+  };
+
+  const companyOf = (siteName, href, structured = []) => {
+    if (employerOf(structured)) return employerOf(structured);
     const u = parse(href);
     if (String(siteName || '').trim() || !u) return String(siteName || '').trim();
     if (BOARDS.has(u.hostname)) return segments(u.pathname)[0] || '';

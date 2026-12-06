@@ -931,9 +931,13 @@ test('the panel links a matched page to its vacancy and an unmatched page to an 
   assert.equal(withClass(matched, 'vc')[0].textContent, 'Fernhill Labs · Shortlist');
   assert.equal(withClass(openPanel(sampleModel({ vacancy: { id: 7, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Inbox' } })).view, 'btn')[0].href, 'http://localhost:5173/?vacancy=7');
 
-  const pages = [['Northwind Games', 'https://x.example/jobs/1', 'Northwind Games'], ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill'], ['', 'https://careers.fernhilllabs.example/jobs/1', 'fernhilllabs']];
-  for (const [site, href, want] of pages) {
-    const company = companyOf(site, href);
+  const posting = (organization) => ({ '@type': 'JobPosting', title: 'Platform Engineer', hiringOrganization: organization });
+  const graph = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: 'Jobboard' }, posting({ '@type': 'Organization', name: 'Fernhill Labs' })] });
+  const listed = JSON.stringify([posting('Northwind Games')]);
+  const pages = [['Northwind Games', 'https://x.example/jobs/1', 'Northwind Games', []], ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', ['not json']], ['', 'https://careers.fernhilllabs.example/jobs/1', 'fernhilllabs', []],
+    ['Jobboard', 'https://jobboard.example/jobs/1583809-engineer', 'Fernhill Labs', [graph]], ['', 'https://jobs.hiringhost.example/northwind/engineer', 'Northwind Games', ['not json', listed]]];
+  for (const [site, href, want, structured] of pages) {
+    const company = companyOf(site, href, structured);
     const view = openPanel(sampleModel({ unmatched: true, company })).view;
     const find = withClass(view, 'btn')[0];
     assert.deepEqual([company, find.textContent, new URL(find.href).searchParams.get('search')], [want, 'Find in Sifty ↗', want], href);
