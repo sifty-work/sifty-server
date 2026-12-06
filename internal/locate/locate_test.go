@@ -19,6 +19,7 @@ type boards struct{}
 func (boards) Jobs(context.Context, string, string) ([]locate.Job, error) { return nil, nil }
 func (boards) Posting(raw string) (string, string, bool)                  { return source.Posting(raw) }
 func (boards) Norm(s string) string                                       { return strings.TrimSpace(listing.FTSNorm(s)) }
+func (boards) Canonical(raw string) (string, error)                       { return listing.Canonical(raw) }
 func (boards) Role(string) string                                         { return "" }
 func (boards) HostJob(context.Context, string) (string, error)            { return "", fetch.ErrNotFound }
 
@@ -34,6 +35,7 @@ func TestFromListingAcceptsTheCompanysOwnFinalPage(t *testing.T) {
 		want          string
 	}{
 		{"the company's own page titled with the job", aggregator, page("Platform Engineer"), own},
+		{"tracking parameters on the final address", aggregator, fetchtest.MapEntry{Response: fetch.Response{URL: own + "?utm_source=x&ref=y", Status: 200, Body: []byte("<title>Platform Engineer</title>")}}, own},
 		{"a title longer than the job's", aggregator, page("Platform Engineer Applications open"), ""},
 		{"a page of another aggregator", aggregator, fetchtest.MapEntry{Response: fetch.Response{URL: "https://jobs.shortlisted.example/fernhill/platform-engineer", Status: 200, Body: []byte("<title>Platform Engineer</title>")}}, ""},
 		{"a private address on the way, refused by the fetcher", own, fetchtest.MapEntry{Err: fetch.ErrRefused}, ""},
