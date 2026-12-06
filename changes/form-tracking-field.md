@@ -1,0 +1,1 @@
+- Fixed: a Greenhouse tracking field is no longer read as a question of the application form.
