@@ -40,6 +40,13 @@ func (s Stored) FromSite() bool {
 	return s.State == StateRead && s.System != SystemPage && s.System != SystemEmail
 }
 
+func JobKind(s Stored) string {
+	if s.System == SystemPage && s.State == StateRead {
+		return AnswerKind
+	}
+	return Kind
+}
+
 func Unchecked(ctx context.Context, database *db.DB, account, vacancy int64, reason string) error {
 	_, err := database.ExecContext(ctx, `UPDATE application_form SET reason=? WHERE account=? AND vacancy=?`, reason, account, vacancy)
 	return err

@@ -94,7 +94,13 @@ func load(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue
 	if a.company, err = cat.Company(ctx, vacancy); err != nil {
 		return loaded{}, err
 	}
-	a.view.Fields = slices.DeleteFunc(slices.Clone(v.Fields), func(f formread.Field) bool { return !answer.Listed(f, a.known, a.company) })
+	idle := !slices.Contains([]string{"answering", "reading", "checking"}, v.State)
+	a.view.Fields = make([]formread.Field, 0, len(v.Fields))
+	for _, f := range v.Fields {
+		if row, ok := answer.Listed(f, a.known, a.company, idle); ok {
+			a.view.Fields = append(a.view.Fields, row)
+		}
+	}
 	answer.Annotate(a.view.Fields)
 	return a, nil
 }

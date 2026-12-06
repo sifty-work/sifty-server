@@ -133,12 +133,13 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBes
 	view := f.settled(t)
 
 	want := []string{
+		"_systemfield_name|Name|short_text|true|",
 		"team|Team preference|choice|false|Platform,Product",
 		"story|Tell us about a hard project|long_text|true|",
 		"mailbox|Which email address can we write to?|short_text|false|",
 	}
 	if got := fieldLines(view); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("listed fields = %q, want the open questions and the answers from My data %q", got, want)
+		t.Errorf("listed fields = %q, want the open questions, the answers from My data and the fields left to the user %q", got, want)
 	}
 	team := f.field(t, "team")
 	if vals, _ := team["values"].([]any); len(vals) != 0 || team["source"] != "" || team["note"] == "" {
@@ -293,8 +294,8 @@ func TestModelNamedMyDataFieldIsTakenOnlyWhenTheQuestionNamesIt(t *testing.T) {
 
 	for _, key := range []string{"workplace", "workcity", "education", "motivation"} {
 		fl := f.field(t, key)
-		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "" && fl["note"] != nil {
-			t.Errorf("%s = %v, want an open question with no answer", key, fl)
+		if vals, _ := fl["values"].([]any); fl == nil || len(vals) != 0 || fl["note"] != "Sifty has no answer for this yet" {
+			t.Errorf("%s = %v, want an open question with no answer and the note that says so", key, fl)
 		}
 	}
 	if fl := f.field(t, "employer"); fl == nil || fmt.Sprint(fl["values"]) != "[Quillworks]" || fl["source"] != "my_data" {

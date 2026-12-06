@@ -24,14 +24,15 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 	if err != nil {
 		return ApplicationView{}, err
 	}
-	job, failure, err := runner.Latest(ctx, database, Kind, JobSubject(account, vacancy))
+	kind := JobKind(stored)
+	job, failure, err := runner.Latest(ctx, database, kind, JobSubject(account, vacancy))
 	if err != nil {
 		return ApplicationView{}, err
 	}
 	if job == "" && searching {
 		job = "running"
 	}
-	params, err := runner.LatestParams(ctx, database, Kind, JobSubject(account, vacancy))
+	params, err := runner.LatestParams(ctx, database, kind, JobSubject(account, vacancy))
 	if err != nil {
 		return ApplicationView{}, err
 	}
@@ -42,7 +43,17 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 			return ApplicationView{}, err
 		}
 	}
+	answering := kind == AnswerKind
 	switch {
+	case answering && (job == "queued" || job == "running"):
+		v.State, v.Text = "answering", "Preparing answers…"
+	case answering && job == "interrupted":
+		v.State, v.Text, v.Action = "unchecked", "Preparing answers was interrupted.", "Retry preparation"
+	case answering && job == "failed":
+		v.State, v.Text, v.Action = "unchecked", "Could not prepare answers: "+failure, "Retry preparation"
+		if runner.IsGenericSentence(failure) {
+			v.Text = failure
+		}
 	case (job == "queued" || job == "running") && stored.FromSite():
 		v.State, v.Text = "checking", "Checking the form for changes…"
 	case job == "queued" || job == "running":

@@ -252,9 +252,13 @@ func sentence(j *Job, err error) string {
 	return genericSentence(j.ID)
 }
 
+const genericPrefix = "Failed; the log has the details under job #"
+
 func genericSentence(id int64) string {
-	return fmt.Sprintf("Failed; the log has the details under job #%d", id)
+	return fmt.Sprintf("%s%d", genericPrefix, id)
 }
+
+func IsGenericSentence(s string) bool { return strings.HasPrefix(s, genericPrefix) }
 
 func (r *Runner) Start(ctx context.Context) error {
 	r.deleteOldJobs()

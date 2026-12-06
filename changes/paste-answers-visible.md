@@ -1,0 +1,2 @@
+- A pasted question that code does not know is an answer card from the start, with "Preparing answers…" and "Drafting…" while it is prepared and "Retry preparation" if that fails or is interrupted; pasting a question again takes its new kind and options and keeps its answer.
+- Fields left to you are shown as "—" rows with their note, and the Answers line counts only answers with a value; a drafted choice or a short drafted text, on a row or a card, is an assumption to confirm.

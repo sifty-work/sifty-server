@@ -238,8 +238,8 @@ func (f stdFix) assertLeft(t *testing.T, reply map[string]any, key, note string)
 	if slices.Contains(f.model.asked(), key) {
 		t.Errorf("%s: left to the user but sent to the model", key)
 	}
-	if shown := f.field(t, key); shown != nil {
-		t.Errorf("%s: shown on the Application page as %v", key, shown)
+	if shown := f.field(t, key); shown == nil || len(shown["values"].([]any)) != 0 || shown["note"] != note || shown["source"] != "" || shown["confirm"] != false {
+		t.Errorf("%s: shown on the Application page as %v, want a row with no value and the note %q", key, shown, note)
 	}
 	if got, ok := leftKeys(reply)[key]; !ok || got != note {
 		t.Errorf("%s: fill left it with %q (listed %v), want %q", key, got, ok, note)

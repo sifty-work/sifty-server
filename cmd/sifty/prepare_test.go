@@ -186,6 +186,7 @@ func TestShortlistedAshbyVacancyGetsItsFormReadWithRequiredMarksAndOptions(t *te
 		t.Fatalf("state = %v, view %v", view["state"], view)
 	}
 	want := []string{
+		"_systemfield_name|Name|short_text|true|",
 		"team|Team preference|choice|false|Platform,Product",
 		"story|Tell us about a hard project|long_text|true|",
 	}
@@ -287,9 +288,9 @@ func TestShortlistedLeverVacancyGetsItsFormReadFromTheApplyPage(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("fields = %q\nwant     %q", got, want)
 	}
-	open := want[9:13]
-	if lines := fieldLines(view); !reflect.DeepEqual(lines, open) {
-		t.Errorf("open questions = %q\nwant           %q", lines, open)
+	listed := want[1:13]
+	if lines := fieldLines(view); !reflect.DeepEqual(lines, listed) {
+		t.Errorf("listed fields = %q\nwant           %q", lines, listed)
 	}
 	if len(m.asked()) == 0 {
 		t.Fatal("the model was not asked to draft the open questions")
