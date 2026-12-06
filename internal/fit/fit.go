@@ -1,6 +1,7 @@
 package fit
 
 import (
+	"fmt"
 	"math"
 	"net/http"
 	"regexp"
@@ -200,6 +201,55 @@ func (f Fit) Open() []Open {
 		}
 		for _, s := range e.Skills {
 			out[at].Skills = append(out[at].Skills, s.Name)
+		}
+	}
+	return out
+}
+
+type Signal struct {
+	Name    string
+	Why     string
+	Utility float64
+}
+
+func (f Fit) Failed() []Signal {
+	var total float64
+	weight := map[string]float64{}
+	for _, c := range f.Criteria {
+		if c.Weight > 0 {
+			total += c.Weight
+			weight[c.Name] = c.Weight
+		}
+	}
+	signal := func(name, why string) Signal {
+		s := Signal{Name: name, Why: why}
+		if total > 0 {
+			s.Utility = weight[name] / total
+		}
+		return s
+	}
+	var out []Signal
+	for _, tile := range f.Tiles {
+		if tile.Verdict != "✕" {
+			continue
+		}
+		if tile.Name == experienceName {
+			out = append(out, signal("experience", tile.Line))
+			continue
+		}
+		for _, t := range tiles {
+			if t.name == tile.Name {
+				out = append(out, signal(t.criterion, tile.Line))
+				break
+			}
+		}
+	}
+	for _, c := range f.Criteria {
+		switch {
+		case c.Name == "role" && c.Outcome == Mismatch && c.Utility == 0:
+			out = append(out, signal(c.Name, "Far from your target roles."))
+		case c.Name == "requirements" && c.Outcome == Mismatch && c.Utility < 0.5:
+			out = append(out, signal(c.Name, fmt.Sprintf("Requirements score %d", int(c.Utility*100))))
 		}
 	}
 	return out
