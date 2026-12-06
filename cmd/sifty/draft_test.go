@@ -133,12 +133,13 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBes
 	view := f.settled(t)
 
 	want := []string{
+		"_systemfield_name|Name|short_text|true|",
 		"team|Team preference|choice|false|Platform,Product",
 		"story|Tell us about a hard project|long_text|true|",
 		"mailbox|Which email address can we write to?|short_text|false|",
 	}
 	if got := fieldLines(view); strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("listed fields = %q, want the open questions and the answers from My data %q", got, want)
+		t.Errorf("listed fields = %q, want the open questions, the answers from My data and the fields left to the user %q", got, want)
 	}
 	team := f.field(t, "team")
 	if vals, _ := team["values"].([]any); len(vals) != 0 || team["source"] != "" || team["note"] == "" {
