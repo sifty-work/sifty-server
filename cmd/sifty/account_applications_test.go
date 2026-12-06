@@ -61,6 +61,7 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 	d, _ := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
 	defer d.Close()
 	vacancy := insertFullVacancy(t, d, "https://example.com/jobs/1", "Backend Engineer", "Acme")
+	collected := insertFullVacancy(t, d, "https://boards.greenhouse.io/fernhill/jobs/4001", "Platform Engineer", "Fernhill Labs")
 	for _, q := range []string{
 		`UPDATE profile SET data='{"name":"ada-marker"}' WHERE account=1`,
 		`INSERT INTO me (account, data) VALUES (1, '{"displayName":"ada-marker"}')`,
@@ -70,6 +71,7 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 		`INSERT INTO said (id, account, text, original, state, created_at) VALUES (7, 1, 'ada-marker', '', 'kept', 'then')`,
 		`INSERT INTO exclusion (id, account, kind, value, norm, created) VALUES (7, 1, 'company', 'Acme', 'acme', 'then')`,
 		`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ` + fmt.Sprint(vacancy) + `, 'applied', 'ada-marker', 'then')`,
+		`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ` + fmt.Sprint(collected) + `, 'shortlist', '', 'then')`,
 		`INSERT INTO application (vacancy, applied_at, profile, profile_name) VALUES (` + fmt.Sprint(vacancy) + `, 'then', 1, 'ada-marker')`,
 		`INSERT INTO shortlist_check (profile, vacancy, digest, result, created_at) VALUES (1, ` + fmt.Sprint(vacancy) + `, 'd', '{"answers":[]}', 'then')`,
 		`INSERT INTO vacancy_seen (account, vacancy, seen_at) VALUES (1, ` + fmt.Sprint(vacancy) + `, 'then')`,
@@ -178,6 +180,18 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 	for _, c := range []struct{ method, path string }{{"POST", "/api/extension/fill"}, {"GET", "/api/extension/cv"}} {
 		if text, _ := callAs(t, base, grace, c.method, c.path, fill); strings.Contains(text, "ada-marker") {
 			t.Errorf("%s by the second account = %s, want none of the first account's data", c.path, text)
+		}
+	}
+	for _, c := range []struct{ name, address, posting, title string }{
+		{"its address", "https://boards.greenhouse.io/fernhill/jobs/4001", "", "Platform Engineer"},
+		{"its posting identity", "https://careers.fernhill.example/open-roles", "https://boards.greenhouse.io/fernhill/jobs/4001", "Platform Engineer"},
+	} {
+		req := map[string]any{"url": c.address, "posting": c.posting, "fields": fill["fields"]}
+		if text, status := callAs(t, base, grace, "POST", "/api/extension/fill", req); status != 200 || !strings.Contains(text, `"vacancy":null`) {
+			t.Errorf("a form matching only the first account's vacancy by %s, filled by the second account = %d %s, want no vacancy", c.name, status, text)
+		}
+		if text, _ := callAs(t, base, ada, "POST", "/api/extension/fill", req); !strings.Contains(text, `"title":"`+c.title+`"`) {
+			t.Errorf("the same form filled by the first account by %s = %s, want its own vacancy", c.name, text)
 		}
 	}
 	if text, _ := callAs(t, base, ada, "GET", page, nil); !strings.Contains(text, "ada-marker answer") {

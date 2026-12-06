@@ -61,6 +61,7 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 	d := openTestDB(t)
 	base := newRouteServer(t, d, runner.New(d, nil, time.Now, nil))
 	myData(t, base)
+	insertProfile(t, d, 1, "Backend Engineer")
 	vacancy := insertFullVacancy(t, d, "https://boards.example.test/acme/jobs/4001", "Backend Engineer", "Acme")
 	insertFullVacancy(t, d, "https://boards.example.test/acme/jobs/4002", "Data Engineer", "Acme")
 	fields := []map[string]any{
@@ -121,6 +122,50 @@ func TestExtensionFillAnswersFromMyDataForTheVacancyOfAPageAndNeverForAnotherPag
 	}
 	if kept, _ := apiGet(t, base, fmt.Sprintf("/api/vacancies/%d/application", vacancy)); len(kept["fields"].([]any)) != 3 {
 		t.Errorf("a preparation without a template dropped the form the page sent: %v", kept)
+	}
+}
+
+func TestExtensionFillNamesTheVacancyAndItsList(t *testing.T) {
+	d := openTestDB(t)
+	base := newRouteServer(t, d, runner.New(d, nil, time.Now, nil))
+	insertProfile(t, d, 1, "Backend Engineer", "Data Engineer", "Platform Engineer")
+	insertProfile(t, d, 2, "Backend Engineer")
+	decided := insertFullVacancy(t, d, "https://boards.example.test/fernhill/jobs/5001", "Backend Engineer", "Fernhill Labs")
+	inbox := insertFullVacancy(t, d, "https://boards.example.test/fernhill/jobs/5002", "Data Engineer", "Fernhill Labs")
+	collected := insertFullVacancy(t, d, "https://boards.greenhouse.io/fernhill/jobs/4001", "Platform Engineer", "Fernhill Labs")
+	for _, profile := range []struct {
+		id    int
+		stage string
+		at    string
+	}{{1, "dismissed", "2026-02-01T00:00:00Z"}, {2, "shortlist", "2026-03-01T00:00:00Z"}} {
+		if _, err := d.Exec(`INSERT INTO decision (profile, vacancy, stage, decided_at) VALUES (?, ?, ?, ?)`, profile.id, decided, profile.stage, profile.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name, page, posting, title, list string
+		id                               int64
+		profile                          float64
+	}{
+		{"a vacancy decided in two profiles names the latest decision", "https://boards.example.test/fernhill/jobs/5001", "", "Backend Engineer", "Shortlist", decided, 2},
+		{"an undecided vacancy is in Inbox with no profile", "https://boards.example.test/fernhill/jobs/5002", "", "Data Engineer", "Inbox", inbox, 0},
+		{"a company page that embeds a Greenhouse form finds the vacancy collected from the board", "https://careers.fernhill.example/open-roles", "https://boards.greenhouse.io/fernhill/jobs/4001", "Platform Engineer", "Inbox", collected, 0},
+		{"a page of the same host that is no posting of any vacancy", "https://boards.example.test/fernhill/jobs/5999", "", "", "", 0, 0},
+	} {
+		out, status := apiSend(t, http.MethodPost, base, "/api/extension/fill", map[string]any{"url": c.page, "posting": c.posting, "fields": []map[string]any{fillField("story", "Story", "long_text")}})
+		if status != http.StatusOK {
+			t.Fatalf("%s: status %d: %v", c.name, status, out)
+		}
+		v, _ := out["vacancy"].(map[string]any)
+		if c.id == 0 {
+			if v != nil {
+				t.Errorf("%s: vacancy %v, want none", c.name, v)
+			}
+			continue
+		}
+		if profile, _ := v["profile"].(float64); v["id"] != float64(c.id) || v["title"] != c.title || v["company"] != "Fernhill Labs" || v["list"] != c.list || profile != c.profile {
+			t.Errorf("%s: vacancy %v, want %q (%d) of Fernhill Labs in %s of profile %v", c.name, v, c.title, c.id, c.list, c.profile)
+		}
 	}
 }
 

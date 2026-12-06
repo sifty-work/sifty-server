@@ -31,16 +31,24 @@ type FillField struct {
 }
 
 type FillRequest struct {
-	URL    string      `json:"url"`
-	Title  string      `json:"title"`
-	Text   string      `json:"text"`
-	Fields []FillField `json:"fields"`
+	URL     string      `json:"url"`
+	Posting string      `json:"posting,omitempty"`
+	Title   string      `json:"title"`
+	Text    string      `json:"text"`
+	Fields  []FillField `json:"fields"`
+}
+
+type Holding struct {
+	Profile int64
+	List    string
 }
 
 type FillVacancy struct {
 	ID      int64  `json:"id"`
 	Title   string `json:"title"`
 	Company string `json:"company"`
+	List    string `json:"list"`
+	Profile int64  `json:"profile,omitempty"`
 }
 
 type FillAnswer struct {
@@ -100,20 +108,32 @@ func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy 
 	return answered, out, askErr
 }
 
-func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error)) {
+func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (Holding, bool, error)) {
 	server.Handle(mux, "POST /api/extension/fill", logger, func(r *http.Request, req FillRequest) (FillResponse, error) {
-		return fill(r.Context(), database, a, canonical, req)
+		return fill(r.Context(), database, a, canonical, posting, holding, req)
 	})
 }
 
-func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(string) (string, error), req FillRequest) (FillResponse, error) {
+func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (Holding, bool, error), req FillRequest) (FillResponse, error) {
 	page, err := canonical(req.URL)
 	if err != nil || len(req.Fields) == 0 {
 		return FillResponse{}, apperr.Invalid{Message: "The page has no address or no form fields."}
 	}
-	subject, err := locate.FindVacancy(ctx, database, canonical, page)
+	candidates, err := locate.FindVacancy(ctx, database, canonical, posting, page, req.Posting)
 	if err != nil {
 		return FillResponse{}, err
+	}
+	var subject locate.Vacancy
+	var held Holding
+	for _, c := range candidates {
+		h, ok, err := holding(ctx, c.ID)
+		if err != nil {
+			return FillResponse{}, err
+		}
+		if ok {
+			subject, held = c, h
+			break
+		}
 	}
 	fields := make([]formread.Field, len(req.Fields))
 	for i, pf := range req.Fields {
@@ -149,13 +169,13 @@ func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(strin
 		answers[i].Kind, answers[i].Ready = fields[i].Kind, stored[answers[i].ID].Ready
 		answers[i].ID = req.Fields[i].Key
 	}
-	return reply(subject, answers), nil
+	return reply(subject, held, answers), nil
 }
 
-func reply(subject locate.Vacancy, fields []formread.Field) FillResponse {
+func reply(subject locate.Vacancy, held Holding, fields []formread.Field) FillResponse {
 	out := FillResponse{Form: subject.ID, Answers: []FillAnswer{}, Left: []FillLeft{}}
 	if subject.ID > 0 {
-		out.Vacancy = &FillVacancy{ID: subject.ID, Title: subject.Title, Company: subject.Company}
+		out.Vacancy = &FillVacancy{ID: subject.ID, Title: subject.Title, Company: subject.Company, List: held.List, Profile: held.Profile}
 	}
 	for _, fl := range fields {
 		if fl.ExtensionKey != "" {

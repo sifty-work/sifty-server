@@ -809,6 +809,8 @@ components:
                     items:
                         $ref: '#/components/schemas/FillField'
                     type: array
+                posting:
+                    type: string
                 text:
                     type: string
                 title:
@@ -851,12 +853,18 @@ components:
                 id:
                     format: int64
                     type: integer
+                list:
+                    type: string
+                profile:
+                    format: int64
+                    type: integer
                 title:
                     type: string
             required:
                 - id
                 - title
                 - company
+                - list
             type: object
         FitMark:
             properties:
