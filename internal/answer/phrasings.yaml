@@ -30,7 +30,7 @@ contains:
   criminal_record: [criminal, convicted, conviction, felony]
   transgender: [transgender]
   sexual_orientation: [sexual orientation, sexual identity]
-  sponsorship: [sponsorship, sponsor you, sponsor me, sponsor your, require a visa, need a visa, require visa, need visa, visa to work]
+  sponsorship: [sponsorship, sponsor you, sponsor me, sponsor your, require a work permit, need a work permit, require work permit, need work permit, require a visa, need a visa, require visa, need visa, visa to work]
   expected_countries: [countries you anticipate working in, countries you expect to work in, work locations for this role]
   relocation: [open to relocation, open to relocating, willing to relocate, willingness to relocate, relocate for this role]
   remote: [open to remote, work remotely, work from home]
