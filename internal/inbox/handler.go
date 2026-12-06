@@ -51,11 +51,17 @@ type LocateReq struct {
 	Profile int64 `json:"profile"`
 }
 
+type ReasonCode string
+
+type OutcomeCode string
+
 type DecisionReq struct {
 	Profile         int64         `json:"profile"`
 	From            Stage         `json:"from"`
 	To              Stage         `json:"to"`
 	Reason          DismissReason `json:"reason,omitempty"`
+	Reasons         *[]ReasonCode `json:"reasons,omitempty"`
+	Outcome         OutcomeCode   `json:"outcome,omitempty"`
 	IncludeUnlisted bool          `json:"includeUnlisted,omitempty"`
 }
 
@@ -276,7 +282,14 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DecisionResp{}, err
 		}
-		row, counts, err := applyDecision(r.Context(), database, now, enqueue, vacancyID, pid, string(req.From), string(req.To), string(req.Reason), req.IncludeUnlisted, rules())
+		var reasons []string
+		if req.Reasons != nil {
+			reasons = make([]string, len(*req.Reasons))
+			for i, code := range *req.Reasons {
+				reasons[i] = string(code)
+			}
+		}
+		row, counts, err := applyDecision(r.Context(), database, logger, now, enqueue, vacancyID, pid, string(req.From), string(req.To), string(req.Reason), reasons, string(req.Outcome), req.IncludeUnlisted, rules())
 		if err != nil {
 			return DecisionResp{}, err
 		}
