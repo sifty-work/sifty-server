@@ -390,6 +390,15 @@ func TestUpsert_ApplyURLRules(t *testing.T) {
 	if d.QueryRow(`SELECT apply_url FROM vacancy WHERE id = ?`, id3).Scan(&got3); got3 != "" {
 		t.Errorf("apply_url kept for the root of a board: %q", got3)
 	}
+	for i, root := range []string{"https://boards.greenhouse.io/acme", "https://jobs.lever.co/acme", "https://jobs.ashbyhq.com/acme", "https://apply.workable.com/acme/"} {
+		pr := posting(fmt.Sprintf("https://example.com/jobs/8%d", i), "Archivist", "Acme")
+		pr.ApplyURL = root
+		idr, _, _ := cat.Upsert(context.Background(), pr, "src")
+		var gotr string
+		if d.QueryRow(`SELECT apply_url FROM vacancy WHERE id = ?`, idr).Scan(&gotr); gotr != "" {
+			t.Errorf("apply_url kept for the board root %s: %q", root, gotr)
+		}
+	}
 	p4 := posting("https://example.com/jobs/73", "Illustrator", "Acme")
 	p4.ApplyURL = "https://apply.acmecorp.example/roles/illustrator-3?utm_source=feed"
 	id4, _, _ := cat.Upsert(context.Background(), p4, "src")

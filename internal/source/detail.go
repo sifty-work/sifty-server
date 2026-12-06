@@ -10,10 +10,11 @@ import (
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/publicsuffix"
 	"net/url"
+	"slices"
 	"strings"
 )
 
-func extractBodyText(body []byte, attrs []Attr) string {
+func extractBodyText(body []byte, attrs []Attr, fallback bool) string {
 	doc, _ := xhtml.Parse(bytes.NewReader(body))
 	inner := func(n *xhtml.Node) string {
 		var b strings.Builder
@@ -43,6 +44,9 @@ func extractBodyText(body []byte, attrs []Attr) string {
 		if len(blocks) > 0 {
 			return strings.Join(blocks, "\n")
 		}
+	}
+	if !fallback {
+		return ""
 	}
 	for _, tag := range []string{"main", "article", "body"} {
 		var found *xhtml.Node
@@ -169,7 +173,7 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 		tryPageTitle = true
 	}
 	if useBody {
-		if raw := extractBodyText(resp.Body, s.Content); listing.PlainText(raw) != "" {
+		if raw := extractBodyText(resp.Body, s.Content, true); listing.PlainText(raw) != "" {
 			p.Text = raw
 			p.TextState = listing.TextFull
 		}
@@ -184,58 +188,76 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 			p.Company = co
 		}
 	}
-	if p.ApplyURL == "" {
-		p.ApplyURL = ApplyLink(resp.Body, base)
-	}
+	p.ApplyURL = cmp.Or(p.ApplyURL, ApplyLink(resp.Body, base))
 	return p, nil
 }
 
-func ApplyLink(body []byte, base string) string {
+type anchor struct{ href, text string }
+
+func anchors(body []byte, base string) (out []anchor) {
 	doc, _ := xhtml.Parse(bytes.NewReader(body))
-	var ats, apply string
 	htmlWalk(doc, func(n *xhtml.Node) bool {
-		if ats != "" || n.Type != xhtml.ElementNode || n.Data != "a" {
-			return ats == ""
-		}
 		for _, a := range n.Attr {
-			if a.Key != "href" {
-				continue
-			}
-			abs := resolveURL(a.Val, base)
-			if c, ok := ConcreteATS(abs); ok {
-				ats = c
-				break
-			}
-			if apply == "" && strings.HasPrefix(strings.ToLower(firstText(n, func(c *xhtml.Node) bool { return c == n })), "apply") {
-				apply = ApplyAddress(abs, base)
+			if n.Data == "a" && a.Key == "href" {
+				out = append(out, anchor{resolveURL(a.Val, base), firstText(n, func(c *xhtml.Node) bool { return c == n })})
 			}
 		}
-		return ats == ""
+		return true
 	})
-	return cmp.Or(ats, apply)
+	return out
+}
+
+func ApplyLink(body []byte, base string) string {
+	var apply string
+	for _, a := range anchors(body, base) {
+		if c, ok := ConcreteATS(a.href); ok {
+			return c
+		}
+		if apply == "" && strings.HasPrefix(strings.ToLower(a.text), "apply") {
+			apply = ApplyAddress(a.href, base)
+		}
+	}
+	return apply
+}
+
+type Blocker interface{ Block() []Attr }
+
+func PageLinks(body []byte, base string) (apply string, links []string, text string) {
+	apply = ApplyLink(body, base)
+	u, _ := url.Parse(base)
+	mod, site := For(u)
+	attrs := site.Content
+	if b, ok := mod.(Blocker); ok {
+		attrs = b.Block()
+	}
+	block := extractBodyText(body, attrs, false)
+	for _, a := range anchors([]byte(block), base) {
+		if strings.HasPrefix(a.href, "http") && !slices.Contains(links, a.href) {
+			links = append(links, a.href)
+		}
+	}
+	return apply, links, listing.PlainText(block)
 }
 
 func ApplyAddress(raw, base string) string {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || strings.Trim(u.Path, "/") == "" || Role(u.Hostname()) == "aggregator" {
-		return ""
-	}
-	if b, err := url.Parse(base); err == nil && registrable(b.Hostname()) == registrable(u.Hostname()) {
-		return ""
-	}
 	canon, err := listing.Canonical(raw)
-	if err != nil {
+	u, _ := url.Parse(canon)
+	b, berr := url.Parse(base)
+	if err != nil || berr != nil || strings.Trim(u.Path, "/") == "" || Role(u.Hostname()) == "aggregator" || registrable(u.Hostname()) == registrable(b.Hostname()) {
 		return ""
+	}
+	for _, m := range apiModules {
+		if o, ok := m.(interface{ owns(*url.URL) bool }); ok && o.owns(u) {
+			return ""
+		}
 	}
 	return canon
 }
 
 func registrable(host string) string {
 	host = strings.ToLower(host)
-	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
-		return d
-	}
-	return host
+	d, _ := publicsuffix.EffectiveTLDPlusOne(host)
+	return cmp.Or(d, host)
 }
 
 func mergeDetail(p, m listing.Posting) listing.Posting {

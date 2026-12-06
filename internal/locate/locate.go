@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/models"
@@ -19,6 +20,7 @@ import (
 const (
 	WayListing = "listing"
 	WayBoard   = "board"
+	WayText    = "text"
 )
 
 type Vacancy struct {
@@ -57,7 +59,7 @@ type Boards interface {
 	Norm(s string) string
 	Role(host string) string
 	HostJob(ctx context.Context, raw string) (board string, err error)
-	ApplyLink(body []byte, base string) string
+	Links(body []byte, base string) (apply string, links []string, text string)
 }
 
 type Locator interface {
@@ -84,11 +86,13 @@ var (
 
 func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) {
 	var first error
+	var email string
 	for _, step := range []func(context.Context, Vacancy) (Link, error){f.fromListing, f.fromBoards} {
 		link, err := step(ctx, v)
 		if link.URL != "" {
 			return link, nil
 		}
+		email = cmp.Or(email, link.Email)
 		if first == nil {
 			first = err
 		}
@@ -96,112 +100,100 @@ func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) 
 	if deep {
 		link, err := f.fromWeb(ctx, v)
 		if link != (Link{}) {
+			if link.URL == "" {
+				link.Email = cmp.Or(link.Email, email)
+			}
 			return link, err
 		}
 		first = cmp.Or(err, first)
 	}
-	return Link{}, first
+	return Link{Email: email}, first
 }
 
 func absent(err error) bool {
 	return errors.Is(err, fetch.ErrNotFound) || errors.Is(err, fetch.ErrBlocked) || errors.Is(err, fetch.ErrRefused)
 }
 
-type siteRule func(final string, body []byte) (Link, bool)
-
-type follow struct {
-	site siteRule
-	lead func(fetch.Response) Link
-}
-
 func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
-	var first error
+	var applyErr error
 	if v.ApplyURL != "" {
-		link, _, err := f.follow(ctx, v, v.ApplyURL, follow{site: f.applyRule(v)})
-		if link.URL != "" {
+		var link Link
+		if link, applyErr = f.follow(ctx, v, v.ApplyURL, true, nil); link.URL != "" {
 			return link, nil
 		}
-		first = err
 	}
-	link, _, err := f.follow(ctx, v, v.URL, follow{site: f.ownRule(v), lead: func(resp fetch.Response) Link {
-		if v.ApplyURL != "" {
-			return Link{}
+	var links []string
+	var text string
+	link, err := f.follow(ctx, v, v.URL, false, func(resp fetch.Response) Link {
+		var apply string
+		apply, links, text = f.Boards.Links(resp.Body, cmp.Or(resp.URL, v.URL))
+		if _, _, ok := f.Boards.Posting(apply); ok {
+			links = append([]string{apply}, links...)
+		} else if v.ApplyURL == "" && apply != "" {
+			link, err := f.follow(ctx, v, apply, true, nil)
+			applyErr = err
+			return link
 		}
-		apply := f.Boards.ApplyLink(resp.Body, cmp.Or(resp.URL, v.URL))
-		if apply == "" {
-			return Link{}
-		}
-		link, _, _ := f.follow(ctx, v, apply, follow{site: f.applyRule(v)})
-		return link
-	}})
-	return link, cmp.Or(err, first)
+		return Link{}
+	})
+	if link.URL == "" && err == nil {
+		link = f.fromText(ctx, v, links, text)
+	}
+	return link, cmp.Or(err, applyErr)
 }
 
-func (f Finder) ownRule(v Vacancy) siteRule {
-	return func(final string, body []byte) (Link, bool) {
-		clean, err := f.Boards.Canonical(final)
-		if err != nil {
-			return Link{}, false
-		}
-		if _, ok := f.accept(v, websearch.Result{URL: clean, Title: pageTitle(body)}); !ok {
-			return Link{}, false
-		}
-		return Link{URL: clean, System: "site", Way: WayListing}, true
-	}
-}
-
-func (f Finder) applyRule(v Vacancy) siteRule {
-	return func(final string, body []byte) (Link, bool) {
-		u, err := url.Parse(final)
-		if err != nil || f.Boards.Role(u.Hostname()) != "" || !f.titled(v, pageTitle(body)) {
-			return Link{}, false
-		}
-		canon, err := f.Boards.Canonical(final)
-		return Link{URL: cmp.Or(canon, final), System: "site", Way: WayListing}, true
-	}
-}
-
-func (f Finder) follow(ctx context.Context, v Vacancy, raw string, o follow) (Link, fetch.Response, error) {
+func (f Finder) follow(ctx context.Context, v Vacancy, raw string, apply bool, lead func(fetch.Response) Link) (Link, error) {
 	if system, address, ok := f.Boards.Posting(raw); ok {
-		return Link{URL: address, System: system, Way: WayListing}, fetch.Response{}, nil
+		return Link{URL: address, System: system, Way: WayListing}, nil
 	}
 	resp, err := f.Fetcher.Get(ctx, raw, fetch.Opt{})
 	if err != nil {
 		if !absent(err) {
-			return Link{}, fetch.Response{}, err
+			return Link{}, err
 		}
-		link, err := f.hostBoard(ctx, raw)
-		return link, fetch.Response{}, err
+		return f.hostBoard(ctx, raw)
 	}
-	if o.lead != nil {
-		if link := o.lead(resp); link.URL != "" {
-			return link, resp, nil
+	if lead != nil {
+		if link := lead(resp); link.URL != "" {
+			return link, nil
 		}
 	}
 	final := cmp.Or(resp.URL, raw)
 	if system, address, ok := f.Boards.Posting(final); ok {
-		return Link{URL: address, System: system, Way: WayListing}, resp, nil
+		return Link{URL: address, System: system, Way: WayListing}, nil
 	}
 	u, err := url.Parse(final)
 	if err != nil {
-		return Link{}, resp, nil
+		return Link{}, nil
 	}
 	if id := u.Query().Get("gh_jid"); jobIDDigits.MatchString(id) {
 		for _, re := range []*regexp.Regexp{embedToken, boardToken} {
 			if m := re.FindSubmatch(resp.Body); m != nil {
-				return greenhouseLink(string(m[1]), id), resp, nil
+				return greenhouseLink(string(m[1]), id), nil
 			}
 		}
 		if link, err := f.hostBoard(ctx, final); link.URL != "" || err != nil {
-			return link, resp, err
+			return link, err
 		}
 	}
-	if o.site != nil {
-		if link, ok := o.site(final, resp.Body); ok {
-			return link, resp, nil
-		}
+	if link, ok := f.page(v, final, resp.Body, apply); ok {
+		link.Way = WayListing
+		return link, nil
 	}
-	return Link{}, resp, nil
+	return Link{}, nil
+}
+
+func (f Finder) page(v Vacancy, final string, body []byte, apply bool) (Link, bool) {
+	u, err := url.Parse(final)
+	clean, cerr := f.Boards.Canonical(final)
+	if err != nil || cerr != nil {
+		return Link{}, false
+	}
+	title := pageTitle(body)
+	if apply {
+		return Link{URL: clean, System: "site"}, f.Boards.Role(u.Hostname()) != "aggregator" && f.titled(v, title)
+	}
+	return f.accept(v, websearch.Result{URL: clean, Title: title})
 }
 
 func pageTitle(body []byte) string {
@@ -210,6 +202,31 @@ func pageTitle(body []byte) string {
 		return ""
 	}
 	return strings.Join(strings.Fields(html.UnescapeString(string(m[1]))), " ")
+}
+
+func (f Finder) fromText(ctx context.Context, v Vacancy, links []string, text string) Link {
+	listing, _ := url.Parse(v.URL)
+	tried := 0
+	for _, raw := range links {
+		ref, err := url.Parse(raw)
+		if err != nil || !f.foreign(listing, ref) {
+			continue
+		}
+		if tried++; tried > 5 {
+			break
+		}
+		short, stop := context.WithTimeout(ctx, 5*time.Second)
+		resp, err := f.Fetcher.Get(short, raw, fetch.Opt{})
+		stop()
+		if err != nil {
+			continue
+		}
+		if link, ok := f.page(v, cmp.Or(resp.URL, raw), resp.Body, false); ok {
+			link.Way = WayText
+			return link
+		}
+	}
+	return Link{Email: f.email(v, []byte(text), false)}
 }
 
 func greenhouseLink(token, id string) Link {
