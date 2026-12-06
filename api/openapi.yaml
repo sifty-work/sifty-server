@@ -321,6 +321,8 @@ components:
                     type: integer
                 reason:
                     type: string
+                status:
+                    type: string
                 title:
                     type: string
             required:
