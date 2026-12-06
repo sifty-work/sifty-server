@@ -794,10 +794,20 @@ func toVacancySource(src string, names map[string]string) VacancySource {
 	return VacancySource{Name: name, URL: srcURL}
 }
 
-func statusText(stage, reason string) string {
+func statusText(stage, reason string, chosen []string) string {
 	switch {
 	case stage != "dismissed":
 		return ""
+	case chosen != nil:
+		var labels []string
+		for _, r := range reasons {
+			if slices.Contains(chosen, r.Code) {
+				labels = append(labels, r.Label)
+			}
+		}
+		if len(labels) > 0 {
+			return "Dismissed — " + strings.Join(labels, ", ")
+		}
 	case reason != "":
 		if r, ok := reasonByCode(reason); ok {
 			return "Dismissed — " + r.Label
@@ -999,7 +1009,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		History:  history,
 		Sources:  sources,
 		Original: vd.url,
-		Status:   statusText(stage, row.reason),
+		Status:   statusText(stage, row.reason, row.reasons),
 		Actions:  actions,
 		Warnings: warnings,
 		Listing:  lv,
