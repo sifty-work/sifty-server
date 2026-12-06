@@ -241,13 +241,40 @@ func (f stdFix) assertLeft(t *testing.T, reply map[string]any, key, note string)
 	}
 }
 
-func (f stdFix) expect(t *testing.T, answers, left map[string]string) {
+func (f stdFix) assertModelHad(t *testing.T, key string) formread.Field {
 	t.Helper()
-	reply := f.fill(t)
-	for key, want := range answers {
-		f.assertAnswer(t, reply, key, want)
+	if !slices.Contains(f.model.asked(), key) {
+		t.Errorf("%s: not sent to the model, asked %v", key, f.model.asked())
 	}
-	for key, note := range left {
+	return f.stored(t, key)
+}
+
+const (
+	draftedByTheModel = "<drafted by the model>"
+	askedToAdd        = "<no value, an Add note>"
+)
+
+func (f stdFix) expect(t *testing.T, p phase) {
+	t.Helper()
+	for key, want := range p.answers {
+		switch want {
+		case draftedByTheModel:
+			if got := f.assertModelHad(t, key); got.Source != "drafted" || strings.Join(got.Values, ",") != "Drafted text" {
+				t.Errorf("%s: stored %v from %q, want the model's draft and no Yes or No from code", key, got.Values, got.Source)
+			}
+		case askedToAdd:
+			if got := f.assertModelHad(t, key); len(got.Values) != 0 || !strings.HasPrefix(got.Note, "Add:") {
+				t.Errorf("%s: stored %v with note %q, want no value and an Add note", key, got.Values, got.Note)
+			}
+		}
+	}
+	reply := f.fill(t)
+	for key, want := range p.answers {
+		if want != draftedByTheModel && want != askedToAdd {
+			f.assertAnswer(t, reply, key, want)
+		}
+	}
+	for key, note := range p.left {
 		f.assertLeft(t, reply, key, note)
 	}
 }
@@ -279,7 +306,7 @@ func (c stdCase) run(t *testing.T) {
 		} else {
 			f.retry(t)
 		}
-		f.expect(t, p.answers, p.left)
+		f.expect(t, p)
 	}
 }
 
@@ -287,6 +314,16 @@ func runCases(t *testing.T, cases []stdCase) {
 	t.Helper()
 	for _, c := range cases {
 		t.Run(c.name, c.run)
+	}
+}
+
+func edit(key string, values ...string) func(*testing.T, stdFix) {
+	return func(t *testing.T, f stdFix) {
+		row := f.field(t, key)
+		if row == nil {
+			t.Fatalf("%s is not on the Application page", key)
+		}
+		f.patch(t, fmt.Sprintf("/api/vacancies/%d/application/fields/%s", f.vacancy, key), map[string]any{"values": append([]string{}, values...), "revision": row["revision"]})
 	}
 }
 
@@ -343,6 +380,12 @@ func TestCountriesTheUserExpectsToWorkInAnswerTheirFollowOnQuestions(t *testing.
 		yn("spons", "Will you require sponsorship for those locations?"),
 	}
 	uk := me(map[string]any{"workAuthorizations": auths("GB", "eligible")})
+	withOther := []stdQ{
+		choose("where", "Countries you anticipate working in", true, "United Kingdom", "France", "EMEA"),
+		yn("auth", "Are you authorized to work in those locations?"),
+		yn("spons", "Will you require sponsorship for those locations?"),
+	}
+	bothLeft := func(note string) map[string]string { return map[string]string{"auth": note, "spons": note} }
 	allLeft := func(note string) map[string]string {
 		return map[string]string{"where": note, "auth": note, "spons": note}
 	}
@@ -351,6 +394,15 @@ func TestCountriesTheUserExpectsToWorkInAnswerTheirFollowOnQuestions(t *testing.
 		{"a visa-bound country among the chosen ones flips the follow-on answers", form, "London, United Kingdom; Paris, France", []phase{{
 			me(map[string]any{"workAuthorizations": auths("GB", "eligible", "FR", "need_visa")}), map[string]string{"where": "United Kingdom, France", "auth": "No", "spons": "Yes"}, nil}}},
 		{"a vacancy with no known country leaves all three", form, "Narnia", []phase{{uk, nil, allLeft(noteNoPlace)}}},
+		{"a chosen value that names no country leaves both follow-ons", withOther, "London, United Kingdom", []phase{
+			{uk, map[string]string{"where": "United Kingdom", "auth": "Yes", "spons": "No"}, nil},
+			{edit("where", "EMEA"), map[string]string{"where": "EMEA"}, bothLeft("Left to you: a chosen location is not a country")},
+			{edit("where", "United Kingdom", "EMEA"), nil, bothLeft("Left to you: a chosen location is not a country")},
+		}},
+		{"a cleared countries answer leaves both follow-ons", form, "London, United Kingdom", []phase{
+			{uk, map[string]string{"where": "United Kingdom", "auth": "Yes", "spons": "No"}, nil},
+			{edit("where"), nil, bothLeft("Left to you: no location is chosen")},
+		}},
 		{"no option naming the job's country leaves all three", form, "Lisbon, Portugal", []phase{{
 			me(map[string]any{"workAuthorizations": auths("EU", "eligible")}), nil, allLeft(noteNoOption)}}},
 	})
@@ -390,6 +442,9 @@ func TestRelocationAndRemoteComeFromTheProfilesHoldingTheVacancy(t *testing.T) {
 			{profile(map[string]any{"workMode": map[string]any{"unwanted": []string{"remote"}}}), map[string]string{"remote": "No"}, nil},
 			{profile(map[string]any{"workMode": map[string]any{}}), nil, map[string]string{"remote": "Left to you: no remote preference in your profile"}},
 		}},
+		{"short texts that are not yes or no questions are not answered by the profile", []stdQ{
+			short("cities", "Which cities are you willing to relocate to?"), short("days", "How many days a week can you work from home?")}, "Berlin, Germany", []phase{{
+			together(relocation("yes"), modes("preferred", "remote")), map[string]string{"cities": draftedByTheModel, "days": draftedByTheModel}, nil}}},
 		{"hybrid never answers a remote question", []stdQ{remote, yn("hybrid", "Are you open to hybrid work?")}, "Berlin, Germany", []phase{{
 			modes("preferred", "hybrid"), map[string]string{"hybrid": "Yes"}, map[string]string{"remote": "Left to you: no remote preference in your profile"}}}},
 		{"remote never answers a hybrid question", []stdQ{remote, yn("hybrid", "Are you open to hybrid work?")}, "Berlin, Germany", []phase{{
@@ -410,6 +465,10 @@ func TestFormerEmployerComesFromTheExperience(t *testing.T) {
 		{"a role at the named company after normalisation answers Yes", []stdQ{acme}, "Berlin, Germany", []phase{{roles("Acme Corp"), map[string]string{"acme": "Yes"}, nil}}},
 		{"roles elsewhere answer No", []stdQ{acme}, "Berlin, Germany", []phase{{roles("Initech"), map[string]string{"acme": "No"}, nil}}},
 		{"an empty experience is not No", []stdQ{acme}, "Berlin, Germany", []phase{{nil, nil, map[string]string{"acme": noteNoMyData}}}},
+		{"short texts that are not yes or no questions get no Yes or No", []stdQ{
+			short("what", "What companies have you worked for?"), short("which", "Which companies have you worked for?"),
+			short("list", "List the employers you have worked for:"), short("years", "How many years have you worked at Google?")}, "Berlin, Germany", []phase{{
+			roles("Acme Corp"), map[string]string{"what": draftedByTheModel, "which": draftedByTheModel, "list": draftedByTheModel, "years": draftedByTheModel}, nil}}},
 		{"the label's company counts, and us is the vacancy's", []stdQ{yn("us", "Have you worked for us before?"), yn("other", "Have you ever been employed by Initech?")}, "Berlin, Germany", []phase{{
 			roles("Stackworks Inc."), map[string]string{"us": "Yes", "other": "No"}, nil}}},
 	})
@@ -428,6 +487,17 @@ func TestAppliedBeforeIsYesOnlyForAnotherAppliedVacancyOfThisAccount(t *testing.
 			{nil, nil, map[string]string{"applied": none}},
 			{func(t *testing.T, f stdFix) { f.decide(t, f.vacancy, "shortlist", "applied") }, nil, map[string]string{"applied": none}},
 		}},
+		{"a question about applying for something else is not this question", []stdQ{
+			yn("visa", "Have you previously applied for a US work visa?").needed(), short("when", "If you previously applied, when?")}, "Berlin, Germany", []phase{{
+			func(t *testing.T, f stdFix) {
+				f.model.replies["visa"] = draft([]string{"No"}, "Add: whether you applied for a US work visa", nil, "")
+				f.apply(t, another(t, f))
+			}, map[string]string{"visa": askedToAdd, "when": draftedByTheModel}, nil}}},
+		{"us and a named other company are recognised", []stdQ{yn("us", "Have you applied to us before?"), yn("initech", "Have you previously applied to Initech?")}, "Berlin, Germany", []phase{{
+			func(t *testing.T, f stdFix) {
+				f.apply(t, another(t, f))
+				f.apply(t, insertFullVacancy(t, f.d, "https://boards.example.test/initech/jobs/9002", "Senior Backend Engineer", "Initech"))
+			}, map[string]string{"us": "Yes", "initech": "Yes"}, nil}}},
 		{"shortlisting another vacancy is not", []stdQ{applied}, "Berlin, Germany", []phase{{
 			func(t *testing.T, f stdFix) { f.decide(t, another(t, f), "inbox", "shortlist") }, nil, map[string]string{"applied": none}}}},
 		{"another account's applications are not this account's", []stdQ{applied}, "Berlin, Germany", []phase{{
@@ -558,6 +628,10 @@ func TestAnExtensionPageMatchedToNoVacancyLeavesProfileAndUsQuestionsToTheUser(t
 	d := openTestDB(t)
 	base := newRouteServer(t, d, runner.New(d, nil, time.Now, nil))
 	insertFullVacancy(t, d, "https://boards.example.test/stackworks/jobs/4001", "Backend Engineer", "Stackworks")
+	earlier := insertFullVacancy(t, d, "https://boards.example.test/acme/jobs/1", "Backend Engineer", "Acme")
+	if _, err := d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) SELECT id, ?, 'applied', '', 'then' FROM profile WHERE account=?`, earlier, harnessID); err != nil {
+		t.Fatal(err)
+	}
 	if _, status := apiSend(t, http.MethodPatch, base, "/api/me", map[string]any{"experience": []map[string]any{{"company": "Acme", "title": "Engineer", "start": "2020-01"}}}); status != http.StatusOK {
 		t.Fatal("my data refused")
 	}
@@ -566,12 +640,13 @@ func TestAnExtensionPageMatchedToNoVacancyLeavesProfileAndUsQuestionsToTheUser(t
 		fillField("remote", "Do you plan to work remotely?", "yes_no"),
 		fillField("us", "Have you worked for us before?", "yes_no"),
 		fillField("acme", "Have you ever been employed by Acme?", "yes_no"),
+		fillField("applied", "Have you previously applied to Acme?", "yes_no"),
 	)
 	if reply["vacancy"] != nil {
 		t.Fatalf("the page matched %v", reply["vacancy"])
 	}
 	left := leftKeys(reply)
-	for _, key := range []string{"reloc", "remote", "us"} {
+	for _, key := range []string{"reloc", "remote", "us", "applied"} {
 		if left[key] != noteNoHolder {
 			t.Errorf("%s: left with %q, want %q", key, left[key], noteNoHolder)
 		}
