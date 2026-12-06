@@ -114,7 +114,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - `outcome` is `accepted`, `adjusted` or `own`, and is accepted only with a `reasons` list, which may be empty;
 - an unknown code, a legacy code in `reasons`, `closed` from Inbox, `reasons` or an `outcome` on a move that is not a dismiss, an outcome other than the three, and an outcome without a `reasons` list are each refused with a sentence and nothing is stored;
 - the single `reason` field keeps working as above for the menu without `dismiss_reasons_v1`: `not_interested`, `not_qualified` and `closed`, from Shortlist only;
-- a dismiss shows "Dismissed — " followed by the labels of its `reasons` in the registry's order, joined by ", ", for example "Dismissed — Title, Terms"; "Dismissed" alone when the list is empty or was not sent; a row that has only the single `reason` shows it as before;
+- a dismiss shows "Dismissed — " followed by the labels of its `reasons` in the registry's order, joined by ", ", for example "Dismissed — Title, Terms", both on the vacancy page and in the "Your history" lines of the company block; "Dismissed" alone when the list is empty or was not sent; a row that has only the single `reason` shows it as before;
 - Applied is reached only from Shortlist;
 - Dismissed goes back to Inbox ("Restore to Inbox") or to Shortlist (Undo of "Not for me"), and the reason is cleared;
 - a decision on a vacancy whose stage changed in the meantime is refused with "job N changed while this outcome was being saved; reload and try again";
@@ -157,7 +157,7 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 **Marks**, with `dismiss_reasons_v1` on, in Inbox and Shortlist only: the dismiss action carries one entry `{code, label, tip, marked, why}` for each current reason offered in the vacancy's stage, in the registry's order.
 
 - A reason is marked when one of its signals fired. The signals come from the Fit assessment's failed tiles and criteria, each with a name, a why and a utility (the criterion's share of the weights), plus `company_seen_before` from the profile's decision history.
-- Title is marked with "Far from your target roles.", never the vacancy's title in quotes. Terms shows the why of its highest-utility failing signal (Money, Location, Work mode, Contract, Time zone, Hours or Work authorization). Requirements shows "N of M requirements met" from the Shortlist check when there is one, else "Requirements score N". Seniority is marked from the Experience tile and shows its line.
+- Title is marked with "Far from your target roles.", never the vacancy's title in quotes. Terms shows the why of its highest-utility failing signal (Money, Location, Work mode, Contract, Time zone, Hours or Work authorization). Requirements is marked by a failing requirements score (below 50) or a failing Languages tile and shows the why of the higher-utility one: for Languages its tile line, for the requirements score "N of M requirements met", where M counts every requirement line of the vacancy and N those met (✓), by code or by the current Shortlist check for the lines code left open, with ≈ and ✕ counted as not met, else "Requirements score N" when no current check exists. A why never counts only the requirements the check was asked about, and never reads "Requirements score 100" for a Languages failure. Seniority is marked from the Experience tile and shows its line.
 - Company is marked when this profile dismissed the same company with the reason Company at least twice before, with the why "You've passed on N roles from <company> before."; another profile's or another account's dismissals do not count.
 
 **The Application page** opens from "Apply →" in Shortlist and starts with "← <title> · <company>", which returns to the overview. The page has no tabs (see `application.md`).
@@ -166,7 +166,7 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 
 - the company name, and "Block company" as a link;
 - "Also open here": the company's other roles in Inbox or Shortlist of this profile that are not expired and still listed, best Fit first, at most 5, each with its title, its Fit number ("Not scored" when it has none), its stage and its location as the list shows it; the role being viewed is never among them;
-- "Your history": the company's other roles this profile dismissed or applied to, newest decision first, at most 5, each with its title, "Dismissed — <reason>" or "Applied", and the date of the decision.
+- "Your history": the company's other roles this profile dismissed or applied to, newest decision first, at most 5, each with its title, "Dismissed — <reasons>" (as above, for example "Dismissed — Title, Terms"; "Dismissed" when the list is empty or absent; an old row shows its single reason as before) or "Applied", and the date of the decision.
 
 A list with no roles is not shown. Roles an exclusion hides do not appear in either list.
 
