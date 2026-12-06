@@ -404,8 +404,18 @@ func TestWorkAuthorizationAndSponsorshipFollowTheJobsCountries(t *testing.T) {
 			eu, map[string]string{"both": "Yes"}, nil}}},
 		{"sponsorship words before authorization words are a sponsorship question for a covered user", []stdQ{yn("both", "Will you need sponsorship to obtain or maintain work authorization?")}, "New York, NY, United States", []phase{{
 			me(map[string]any{"workAuthorizations": auths("US", "eligible")}), map[string]string{"both": "No"}, nil}}},
-		{"any other mixed label is left whatever My data states", mixed, "New York, NY, United States", []phase{{eu, nil, map[string]string{"either": noteMixed, "start": noteMixed}}}},
-		{"any other mixed label is left when My data states no authorization", mixed, "New York, NY, United States", []phase{{nil, nil, map[string]string{"either": noteMixed, "start": noteMixed}}}},
+		{"any other mixed label is left whatever My data states", mixed, "New York, NY, United States", []phase{
+			{me(map[string]any{"workAuthorizations": auths("US", "eligible")}), nil, map[string]string{"either": noteMixed, "start": noteMixed}},
+			{me(map[string]any{"workAuthorizations": auths("EU", "eligible")}), nil, map[string]string{"either": noteMixed, "start": noteMixed}},
+			{me(map[string]any{"workAuthorizations": []map[string]any{}}), nil, map[string]string{"either": noteMixed, "start": noteMixed}},
+		}},
+		{"a question whether a work permit is needed is a sponsorship question", []stdQ{
+			yn("require", "Do you require a work permit to work in Germany?"), yn("need", "Do you need a work permit to work in Germany?"),
+			yn("visa", "Do you require a visa or work permit to work in Germany?")}, "Berlin, Germany", []phase{
+			{eu, map[string]string{"require": "No", "need": "No", "visa": "No"}, nil},
+			{me(map[string]any{"workAuthorizations": auths("US", "eligible")}), map[string]string{"require": "Yes", "need": "Yes", "visa": "Yes"}, nil},
+		}},
+		{"holding a valid work permit is an authorization question", []stdQ{yn("valid", "Do you have a valid work permit?")}, "Berlin, Germany", []phase{{eu, map[string]string{"valid": "Yes"}, nil}}},
 		{"a named country outside the authorizations is No and never goes to the model", []stdQ{yn("ca", "Are you authorized to work in Canada?")}, "Berlin, Germany", []phase{{eu, map[string]string{"ca": "No"}, nil}}},
 	})
 }
