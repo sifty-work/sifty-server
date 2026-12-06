@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -137,14 +138,23 @@ func TestDismissMarkWhys(t *testing.T) {
 	money := facts.Fact{Kind: facts.Money, Value: `{"max":50000,"currency":"EUR","period":"year"}`, Source: facts.Source{Way: facts.Vocabulary}}
 	zone := facts.Fact{Kind: facts.TimeZone, Value: "PST", Source: facts.Source{Way: facts.Vocabulary}}
 	pay := `"compensation":{"cashMin":100000,"currency":"EUR","period":"year"}`
+	texts := []string{"Zephyr SDK experience", "Quorvane framework knowledge", "Brakkit systems background", "Vellum pipeline operations", "Orrery scheduling tooling"}
 	lines := []facts.Fact{}
-	for _, text := range []string{"Zephyr SDK experience", "Quorvane framework knowledge", "Brakkit systems background"} {
+	for _, text := range texts {
 		lines = append(lines, facts.Fact{Kind: facts.Requirement, Value: text, Flag: facts.Required, Source: facts.Source{Way: facts.Vocabulary}})
 	}
-	haveOne := `{"confirmedFacts":[{"text":"Zephyr SDK experience","have":true},{"text":"Quorvane framework knowledge","have":false},{"text":"Brakkit systems background","have":false}]}`
+	confirmed := func(have map[int]bool) string {
+		var parts []string
+		for _, i := range slices.Sorted(maps.Keys(have)) {
+			parts = append(parts, fmt.Sprintf(`{"text":%q,"have":%t}`, texts[i], have[i]))
+		}
+		return `{"languages":[{"name":"English","level":"native"}],"confirmedFacts":[` + strings.Join(parts, ",") + `]}`
+	}
+	oneMetTwoNot := confirmed(map[int]bool{0: true, 3: false, 4: false})
+	allMet := confirmed(map[int]bool{0: true, 1: true, 2: true, 3: true, 4: true})
 	answers := []shortlistcheck.Answer{}
-	for i, verdict := range []string{"✓", "✓", "✓", "✕", "✕"} {
-		answers = append(answers, shortlistcheck.Answer{Requirement: fmt.Sprintf("Requirement %d", i), Verdict: verdict, Reason: "Because.", Excerpt: "text"})
+	for _, text := range texts[1:3] {
+		answers = append(answers, shortlistcheck.Answer{Requirement: text, Verdict: "✓", Reason: "Because.", Excerpt: "text"})
 	}
 	cases := []markCase{
 		{name: "Title far from the target roles", title: "Staff Engineer", goals: `{"name":"P","targetRoles":["Gardener"]}`, code: "title", why: "Far from your target roles."},
@@ -155,11 +165,10 @@ func TestDismissMarkWhys(t *testing.T) {
 			weights: map[string]float64{"money": 3, "time_zone": 1}, code: "terms", whyTile: "Money"},
 		{name: "Experience short of the years asked", title: "Role", goals: `{"name":"P"}`, me: `{"experience":[{"company":"A","title":"Engineer","start":"2023-01","end":"2024-01"}]}`,
 			facts: []facts.Fact{{Kind: facts.Years, Value: "10", Source: facts.Source{Way: facts.Vocabulary}}}, code: "seniority", whyTile: "Experience"},
-		{name: "Requirements with a Shortlist check", title: "Role", goals: `{"name":"P"}`, me: haveOne, facts: lines, check: answers, code: "requirements", why: "3 of 5 requirements met"},
-		{name: "Requirements marked by a language alone", title: "Role", goals: `{"name":"P"}`,
-			me:    `{"languages":[{"name":"English","level":"native"}],"confirmedFacts":[{"text":"Zephyr SDK experience","have":true},{"text":"Quorvane framework knowledge","have":true},{"text":"Brakkit systems background","have":true}]}`,
-			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Language, Value: "Mandarin", Flag: facts.Required, Source: facts.Source{Way: facts.Vocabulary}}), code: "requirements", why: "Requirements score 100"},
-		{name: "Requirements without a check", title: "Role", goals: `{"name":"P"}`, me: haveOne, facts: lines, code: "requirements", why: "Requirements score 33"},
+		{name: "Requirements with a current Shortlist check", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, check: answers, code: "requirements", why: "3 of 5 requirements met"},
+		{name: "Requirements without a current check", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, code: "requirements", why: "Requirements score 33"},
+		{name: "Requirements marked by a language alone", title: "Role", goals: `{"name":"P"}`, me: allMet,
+			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Language, Value: "Mandarin", Flag: facts.Required, Source: facts.Source{Way: facts.Vocabulary}}), code: "requirements", whyTile: "Languages"},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

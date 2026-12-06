@@ -1,7 +1,6 @@
 package fit
 
 import (
-	"fmt"
 	"math"
 	"net/http"
 	"regexp"
@@ -258,8 +257,7 @@ func (f Fit) Failed() []Signal {
 		case c.Name == "role" && c.Outcome == Mismatch && c.Utility == 0:
 			out = append(out, signal(c.Name, "Far from your target roles."))
 		case c.Name == "requirements" && c.Outcome == Mismatch && c.Utility < 0.5:
-			score, _ := f.RequirementsScore()
-			out = append(out, signal(c.Name, fmt.Sprintf("Requirements score %d", score)))
+			out = append(out, signal(c.Name, ""))
 		}
 	}
 	return out

@@ -583,7 +583,7 @@ func computeMarks(stage Stage, fired []fit.Signal, requirements string) []Mark {
 		}
 		if best >= 0 {
 			m.Marked, m.Why = true, fired[best].Why
-			if r.Code == "requirements" {
+			if fired[best].Name == "requirements" {
 				m.Why = requirements
 			}
 		}
@@ -988,7 +988,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		if err != nil {
 			return VacancyView{}, err
 		}
-		requirements := cs.requirementsMet()
+		requirements := cs.requirementsMet(f)
 		if score, ok := f.RequirementsScore(); requirements == "" && ok {
 			requirements = fmt.Sprintf("Requirements score %d", score)
 		}
