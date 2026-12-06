@@ -34,6 +34,9 @@ var vocab = func() (v struct {
 	companyWord map[string]bool
 	condition   *regexp.Regexp
 	employer    *regexp.Regexp
+	applied     *regexp.Regexp
+	appliedCue  []string
+	auxiliary   map[string]bool
 }) {
 	var raw struct {
 		Leads            []string
@@ -46,6 +49,9 @@ var vocab = func() (v struct {
 		Conditions       []string
 		CompanyWords     []string `yaml:"company_words"`
 		EmployerLeads    []string `yaml:"employer_leads"`
+		AppliedLeads     []string `yaml:"applied_leads"`
+		AppliedCues      []string `yaml:"applied_cues"`
+		Auxiliaries      []string
 		EthnicityOptions []string `yaml:"ethnicity_options"`
 		RaceOptions      []string `yaml:"race_options"`
 		Generic          []string
@@ -102,7 +108,13 @@ var vocab = func() (v struct {
 		return strings.Join(sorted, "|")
 	}
 	v.condition = regexp.MustCompile(`(?i)^\s*(?:` + alternatives(raw.Conditions) + `)\s+([^,]+)`)
-	v.employer = regexp.MustCompile(`(?is)\b(?:` + alternatives(raw.EmployerLeads) + `)\b\s*(.*)$`)
+	v.employer = regexp.MustCompile(`(?is)\b(` + alternatives(raw.EmployerLeads) + `)\b\s*(.*)$`)
+	v.applied = regexp.MustCompile(`(?is)\b(?:` + alternatives(raw.AppliedLeads) + `)\b\s*(.*)$`)
+	v.appliedCue = norms(raw.AppliedCues)
+	v.auxiliary = map[string]bool{}
+	for _, w := range raw.Auxiliaries {
+		v.auxiliary[w] = true
+	}
 	v.controls = map[string]bool{}
 	for _, c := range raw.Controls {
 		v.controls[text.Key(c)] = true

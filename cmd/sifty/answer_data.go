@@ -189,7 +189,10 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	known := privateTerms(me)
 	known.Values, known.Evidence = k, candidate.EvidenceText(me, prof, docs)
 	known.ExtensionValues = extensionValues()
-	known.Countries, known.Covered = countriesIn, covered(me.WorkAuthorizations)
+	known.Countries, known.Covered, known.Authorizations = countriesIn, covered(me.WorkAuthorizations), stated(me.WorkAuthorizations)
+	known.AppliedTo = func(company string, except int64) (bool, error) {
+		return inbox.AppliedBefore(ctx, d.database, except, company)
+	}
 	for _, e := range me.Experience {
 		if e.Company = strings.TrimSpace(e.Company); e.Company != "" {
 			known.Employers = append(known.Employers, e.Company)
@@ -216,13 +219,6 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 	}
 	if ok {
 		facts.Countries = fit.Countries(v)
-	}
-	_, company, err := catalog.New(d.database, nil).TitleCompany(ctx, id)
-	if err != nil {
-		return facts, err
-	}
-	if facts.AppliedBefore, err = inbox.AppliedBefore(ctx, d.database, id, company); err != nil {
-		return facts, err
 	}
 	held, err := inbox.HoldingProfiles(ctx, d.database, time.Now(), id)
 	if err != nil {
@@ -265,14 +261,21 @@ func countriesIn(text string) []string {
 	return codes
 }
 
-func covered(auths []candidate.WorkAuthorization) func(codes []string) (all, any, stated bool) {
+func eligibleOrVisa(auths []candidate.WorkAuthorization) []places.Authorization {
 	have := []places.Authorization{}
 	for _, a := range auths {
 		if a.Status == "eligible" || a.Status == "need_visa" {
 			have = append(have, places.Authorization{Country: a.Country, Eligible: a.Status == "eligible"})
 		}
 	}
-	return func(codes []string) (all, any, stated bool) {
+	return have
+}
+
+func stated(auths []candidate.WorkAuthorization) bool { return len(eligibleOrVisa(auths)) > 0 }
+
+func covered(auths []candidate.WorkAuthorization) func(codes []string) (all, any bool) {
+	have := eligibleOrVisa(auths)
+	return func(codes []string) (all, any bool) {
 		all = len(codes) > 0
 		for _, c := range codes {
 			if eligible, _ := places.Authorized(have, []string{c}); eligible {
@@ -281,7 +284,7 @@ func covered(auths []candidate.WorkAuthorization) func(codes []string) (all, any
 				all = false
 			}
 		}
-		return all, any, len(have) > 0
+		return all, any
 	}
 }
 

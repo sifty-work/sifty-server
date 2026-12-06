@@ -63,9 +63,8 @@ type Holder struct {
 }
 
 type VacancyFacts struct {
-	Countries     []string
-	Holders       []Holder
-	AppliedBefore bool
+	Countries []string
+	Holders   []Holder
 }
 
 type Known struct {
@@ -76,8 +75,10 @@ type Known struct {
 	Contacts        []string
 	Names           []string
 	Countries       func(text string) []string
-	Covered         func(codes []string) (all, any, stated bool)
+	Covered         func(codes []string) (all, any bool)
+	Authorizations  bool
 	Employers       []string
+	AppliedTo       func(company string, except int64) (bool, error)
 	ExtensionValues map[string][]Value
 }
 

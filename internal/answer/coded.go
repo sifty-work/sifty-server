@@ -5,6 +5,7 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/formread"
@@ -33,6 +34,8 @@ const (
 	noteNoProfile        = "Left to you: no profile holds this job"
 	noteNotYesNo         = "Left to you: the options are not a yes or no"
 	noteNoEarlierApplied = "Left to you: no earlier application to this company in Sifty"
+	noteNotACountry      = "Left to you: a chosen location is not a country"
+	noteNoLocation       = "Left to you: no location is chosen"
 )
 
 const (
@@ -56,9 +59,10 @@ type Coded struct {
 }
 
 type setting struct {
-	v      Vacancy
-	facts  VacancyFacts
-	chosen *Answer
+	v       Vacancy
+	facts   VacancyFacts
+	chosen  *Answer
+	listing bool
 }
 
 func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answers) (Answers, error) {
@@ -75,12 +79,15 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 	picked := savedQA(known, v.Company)
 	out := Answers{}
 	var left []formread.Field
-	answerOne := func(fl formread.Field) {
+	answerOne := func(fl formread.Field) error {
 		if h, ok := have[fl.ID]; ok && h.Source == formread.SourceUser {
 			out[fl.ID] = h
-			return
+			return nil
 		}
-		a, toRest, _ := answerField(fl, known, picked, st)
+		a, toRest, _, err := answerField(fl, known, picked, st)
+		if err != nil {
+			return err
+		}
 		if h, ok := have[fl.ID]; toRest && ok && len(h.Values) > 0 && (h.Source == formread.SourceDrafted || h.Source == SourceMyData) {
 			a, toRest = h, false
 		}
@@ -88,10 +95,13 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 		if toRest {
 			left = append(left, fl)
 		}
+		return nil
 	}
 	for _, fl := range f.Fields {
 		if kindOf(fl) != kindFollowOn {
-			answerOne(fl)
+			if err := answerOne(fl); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, fl := range f.Fields {
@@ -103,7 +113,9 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 	}
 	for _, fl := range f.Fields {
 		if kindOf(fl) == kindFollowOn {
-			answerOne(fl)
+			if err := answerOne(fl); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if c.Rest == nil || len(left) == 0 {
@@ -216,7 +228,7 @@ func Listed(fl formread.Field, known Known, company string) bool {
 	if fl.Source == string(SourceMyData) || fl.Source == string(SourceQA) || fl.Source == formread.SourceUser {
 		return true
 	}
-	_, _, open := answerField(fl, known, savedQA(known, company), setting{})
+	_, _, open, _ := answerField(fl, known, savedQA(known, company), setting{listing: true})
 	return open
 }
 
@@ -236,7 +248,6 @@ func standardOf(fl formread.Field, key string) standard {
 		}
 		return standard{kind: kindAuthorization}
 	}
-	plain := slices.Contains([]string{formread.KindYesNo, formread.KindChoice, formread.KindShortText}, fl.Kind)
 	var found []standard
 	add := func(kind string, ok bool) {
 		if ok {
@@ -244,12 +255,16 @@ func standardOf(fl formread.Field, key string) standard {
 		}
 	}
 	add(kindCountries, (fl.Kind == formread.KindChoice || fl.Kind == formread.KindMultipleChoice) && containsAny(padded, vocab.contains["expected_countries"]))
-	add(kindRelocation, plain && containsAny(padded, vocab.contains["relocation"]))
-	add(kindRemote, plain && containsAny(padded, vocab.contains["remote"]))
-	add(kindHybrid, plain && containsAny(padded, vocab.contains["hybrid"]))
-	add(kindApplied, plain && containsAny(padded, vocab.contains["applied_before"]))
-	if company, ok := employerOf(fl.Label); ok && plain {
-		found = append(found, standard{kindEmployer, company})
+	add(kindRelocation, takesYesNo(fl, true) && containsAny(padded, vocab.contains["relocation"]))
+	add(kindRemote, takesYesNo(fl, true) && containsAny(padded, vocab.contains["remote"]))
+	add(kindHybrid, takesYesNo(fl, true) && containsAny(padded, vocab.contains["hybrid"]))
+	if takesYesNo(fl, false) {
+		if company, ok := employerOf(fl.Label); ok {
+			found = append(found, standard{kindEmployer, company})
+		}
+		if company, ok := appliedOf(fl.Label, padded); ok {
+			found = append(found, standard{kindApplied, company})
+		}
 	}
 	if len(found) != 1 {
 		return standard{}
@@ -257,12 +272,23 @@ func standardOf(fl formread.Field, key string) standard {
 	return found[0]
 }
 
-func employerOf(label string) (string, bool) {
-	m := vocab.employer.FindStringSubmatch(label)
-	if m == nil {
-		return "", false
+func takesYesNo(fl formread.Field, anyChoice bool) bool {
+	switch fl.Kind {
+	case formread.KindYesNo:
+		return true
+	case formread.KindChoice:
+		return anyChoice || plainYesNo(fl)
+	case formread.KindShortText:
+		for _, w := range strings.Fields(text.Key(fl.Label)) {
+			if _, err := strconv.Atoi(w); err != nil {
+				return vocab.auxiliary[w]
+			}
+		}
 	}
-	rest := m[1]
+	return false
+}
+
+func companyIn(rest string) (string, bool) {
 	if i := strings.IndexAny(rest, "?,;:!"); i >= 0 {
 		rest = rest[:i]
 	}
@@ -272,12 +298,31 @@ func employerOf(label string) (string, bool) {
 	}
 	rest = strings.Join(words, " ")
 	switch {
-	case rest == "" || vocab.companyWord[text.Key(rest)]:
+	case vocab.companyWord[text.Key(rest)]:
 		return "", true
-	case ProperName(rest):
+	case rest != "" && ProperName(rest):
 		return rest, true
 	}
 	return "", false
+}
+
+func employerOf(label string) (string, bool) {
+	m := vocab.employer.FindStringSubmatch(label)
+	if m == nil {
+		return "", false
+	}
+	if strings.TrimSpace(strings.Trim(m[2], "?.!: ")) == "" {
+		return "", text.Key(m[1]) == "former employee"
+	}
+	return companyIn(m[2])
+}
+
+func appliedOf(label, padded string) (string, bool) {
+	m := vocab.applied.FindStringSubmatch(label)
+	if m == nil || !containsAny(padded, vocab.appliedCue) {
+		return "", false
+	}
+	return companyIn(m[1])
 }
 
 func placeCondition(label string, known Known) []string {
@@ -288,12 +333,16 @@ func placeCondition(label string, known Known) []string {
 	return known.Countries(m[1])
 }
 
-func conditionNote(condition []string, known Known) string {
+func residence(known Known) (string, []string) {
 	where := ""
 	if vals := known.Values["country"]; len(vals) > 0 {
 		where = vals[0].Text
 	}
-	here := known.Countries(where)
+	return where, known.Countries(where)
+}
+
+func conditionNote(condition []string, known Known) string {
+	where, here := residence(known)
 	switch {
 	case len(here) == 0:
 		return noteNotInMyData
@@ -319,47 +368,51 @@ func fromSaved(fl formread.Field, saved map[string]QA) (Answer, bool) {
 	return Answer{}, false
 }
 
-func answerField(fl formread.Field, known Known, saved map[string]QA, st setting) (a Answer, toRest, open bool) {
+func answerField(fl formread.Field, known Known, saved map[string]QA, st setting) (a Answer, toRest, open bool, err error) {
 	key := KeyOf(fl.Label, fl.Kind, fl.Options)
 	switch {
 	case extensionAnswerKeys[key]:
-		return Answer{ExtensionKey: key, ExtensionOptions: extOptionCodes(key, fl.Options, known), Note: noteExtensionFill}, false, false
+		return Answer{ExtensionKey: key, ExtensionOptions: extOptionCodes(key, fl.Options, known), Note: noteExtensionFill}, false, false, nil
 	case vocab.sensitive[key]:
-		return Answer{Note: noteAnswerInForm}, false, false
+		return Answer{Note: noteAnswerInForm}, false, false, nil
 	case key == "resume":
-		return Answer{Note: noteCV}, false, false
+		return Answer{Note: noteCV}, false, false, nil
 	case fl.Kind == formread.KindFile:
-		return Answer{Note: noteFile}, false, false
+		return Answer{Note: noteFile}, false, false, nil
 	case key == "consent":
-		return Answer{Note: noteConsent}, false, false
+		return Answer{Note: noteConsent}, false, false, nil
 	case key == "how_heard":
-		return Answer{Note: noteHowHeard}, false, false
+		return Answer{Note: noteHowHeard}, false, false, nil
 	}
 	std := standardOf(fl, key)
 	condition := placeCondition(fl.Label, known)
 	if std.kind != "" || len(condition) > 0 {
 		if a, ok := fromSaved(fl, saved); ok {
-			return a, false, false
+			return a, false, false, nil
 		}
 	}
 	if len(condition) > 0 {
 		if note := conditionNote(condition, known); note != "" {
-			return Answer{Note: note}, false, false
+			return Answer{Note: note}, false, false, nil
 		}
 	}
 	if std.kind != "" {
-		return standardAnswer(fl, key, std, known, st), false, false
+		if st.listing {
+			return Answer{}, false, false, nil
+		}
+		a, err := standardAnswer(fl, key, std, known, st)
+		return a, false, false, err
 	}
 	if vals := known.Values[key]; len(vals) > 0 {
-		return fromMyData(fl, key, vals, ""), false, false
+		return fromMyData(fl, key, vals, ""), false, false, nil
 	}
 	if a, ok := fromSaved(fl, saved); ok {
-		return a, false, leftOpen(key)
+		return a, false, leftOpen(key), nil
 	}
 	if leftOpen(key) {
-		return Answer{Note: noteNoAnswerYet}, true, true
+		return Answer{Note: noteNoAnswerYet}, true, true, nil
 	}
-	return Answer{Note: noteNotInMyData}, false, false
+	return Answer{Note: noteNotInMyData}, false, false, nil
 }
 
 func leftToUser(note string) Answer { return Answer{Note: note} }
@@ -392,41 +445,38 @@ func agreed(holders []Holder, stance func(Holder) Stance) (Stance, string) {
 	return first, ""
 }
 
-func standardAnswer(fl formread.Field, key string, std standard, known Known, st setting) Answer {
+func standardAnswer(fl formread.Field, key string, std standard, known Known, st setting) (Answer, error) {
 	switch std.kind {
 	case kindFollowOn:
-		return followOnAnswer(fl, key, known, st)
+		return followOnAnswer(fl, key, known, st), nil
 	case kindAuthorization:
-		return authorizationAnswer(fl, key, known, st)
+		return authorizationAnswer(fl, key, known, st), nil
 	case kindCountries:
-		return countriesAnswer(fl, known, st)
+		return countriesAnswer(fl, known, st), nil
 	case kindRelocation, kindRemote, kindHybrid:
-		return profileAnswer(fl, std.kind, st)
+		return profileAnswer(fl, std.kind, st), nil
 	case kindEmployer:
-		return employerAnswer(fl, std, known, st)
+		return employerAnswer(fl, std, known, st), nil
 	}
-	if st.facts.AppliedBefore {
-		return yesNo(fl, "applied_before", true)
+	if st.v.ID == 0 {
+		return leftToUser(noteNoProfile), nil
 	}
-	return leftToUser(noteNoEarlierApplied)
+	applied, err := known.AppliedTo(cmp.Or(std.company, st.v.Company), st.v.ID)
+	if err != nil || !applied {
+		return leftToUser(noteNoEarlierApplied), err
+	}
+	return yesNo(fl, "applied_before", true), nil
 }
 
 func authorizationAnswer(fl formread.Field, key string, known Known, st setting) Answer {
-	if known.Covered == nil {
-		return leftToUser(noteNotInMyData)
-	}
-	if _, _, stated := known.Covered(nil); !stated {
+	if !known.Authorizations {
 		return leftToUser(noteNotInMyData)
 	}
 	codes := known.Countries(fl.Label)
 	switch {
 	case len(codes) > 0:
 	case AsksResidence(fl.Label):
-		where := ""
-		if vals := known.Values["country"]; len(vals) > 0 {
-			where = vals[0].Text
-		}
-		if codes = known.Countries(where); len(codes) == 0 {
+		if _, codes = residence(known); len(codes) == 0 {
 			return leftToUser(noteNotInMyData)
 		}
 	default:
@@ -434,7 +484,7 @@ func authorizationAnswer(fl formread.Field, key string, known Known, st setting)
 			return leftToUser(noteNoCountry)
 		}
 	}
-	all, any, _ := known.Covered(codes)
+	all, any := known.Covered(codes)
 	if all || !any {
 		return yesNo(fl, key, all == (key == "work_authorization"))
 	}
@@ -446,20 +496,33 @@ func followOnAnswer(fl formread.Field, key string, known Known, st setting) Answ
 		return authorizationAnswer(fl, key, known, st)
 	}
 	if len(st.chosen.Values) == 0 {
-		return leftToUser(cmp.Or(st.chosen.Note, noteNoCountry))
-	}
-	if known.Covered == nil {
-		return leftToUser(noteNotInMyData)
-	}
-	if _, _, stated := known.Covered(nil); !stated {
-		return leftToUser(noteNotInMyData)
+		if strings.HasPrefix(st.chosen.Note, "Left to you") {
+			return leftToUser(st.chosen.Note)
+		}
+		return leftToUser(noteNoLocation)
 	}
 	var codes []string
 	for _, v := range st.chosen.Values {
-		codes = append(codes, known.Countries(v)...)
+		got := countryOf(known, v)
+		if len(got) == 0 {
+			return leftToUser(noteNotACountry)
+		}
+		codes = append(codes, got...)
 	}
-	all, _, _ := known.Covered(codes)
+	if !known.Authorizations {
+		return leftToUser(noteNotInMyData)
+	}
+	all, _ := known.Covered(codes)
 	return yesNo(fl, key, all == (key == "work_authorization"))
+}
+
+func countryOf(known Known, text string) []string {
+	codes := slices.Clone(known.Countries(text))
+	slices.Sort(codes)
+	if codes = slices.Compact(codes); len(codes) == 1 {
+		return codes
+	}
+	return nil
 }
 
 func countriesAnswer(fl formread.Field, known Known, st setting) Answer {
@@ -468,7 +531,7 @@ func countriesAnswer(fl formread.Field, known Known, st setting) Answer {
 	}
 	var picked []string
 	for _, o := range fl.Options {
-		if slices.ContainsFunc(known.Countries(o), func(c string) bool { return slices.Contains(st.facts.Countries, c) }) {
+		if slices.ContainsFunc(countryOf(known, o), func(c string) bool { return slices.Contains(st.facts.Countries, c) }) {
 			picked = append(picked, o)
 		}
 	}

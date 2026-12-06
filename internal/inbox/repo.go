@@ -462,12 +462,12 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	vis candidate.Filter, inputs int64) (companyRoles, error) {
 
 	var out companyRoles
-	key := normFor("company", company)
-	if key == "" {
+	cond, condArgs := sameCompany(vacancyID, company)
+	if cond == "" {
 		return out, nil
 	}
-	same := ` v.id!=? AND v.identity>=? AND v.identity<? AND ` + notExcludedFor
-	sameArgs := []any{vacancyID, key + "|", key + "}", profileID}
+	same := ` ` + cond + ` AND ` + notExcludedFor
+	sameArgs := append(condArgs, profileID)
 
 	visible := ""
 	var visArgs []any
@@ -549,17 +549,24 @@ func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacanc
 	return held, nil
 }
 
-func AppliedBefore(ctx context.Context, database *db.DB, vacancyID int64, company string) (bool, error) {
+func sameCompany(vacancyID int64, company string) (string, []any) {
 	key := normFor("company", company)
 	if key == "" {
+		return "", nil
+	}
+	return `v.id!=? AND v.identity>=? AND v.identity<?`, []any{vacancyID, key + "|", key + "}"}
+}
+
+func AppliedBefore(ctx context.Context, database *db.DB, vacancyID int64, company string) (bool, error) {
+	cond, args := sameCompany(vacancyID, company)
+	if cond == "" {
 		return false, nil
 	}
 	var found bool
 	err := database.QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM decision d JOIN vacancy v ON v.id=d.vacancy
-		WHERE d.stage='applied' AND d.profile IN (SELECT id FROM profile WHERE account=?)
-		AND v.id!=? AND v.identity>=? AND v.identity<?)`,
-		server.Account(ctx), vacancyID, key+"|", key+"}").Scan(&found)
+		WHERE d.stage='applied' AND d.profile IN (SELECT id FROM profile WHERE account=?) AND `+cond+`)`,
+		append([]any{server.Account(ctx)}, args...)...).Scan(&found)
 	if err != nil {
 		return false, fmt.Errorf("inbox: applied before: %w", err)
 	}
