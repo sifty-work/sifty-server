@@ -189,7 +189,8 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	known := privateTerms(me)
 	known.Values, known.Evidence = k, candidate.EvidenceText(me, prof, docs)
 	known.ExtensionValues = extensionValues()
-	known.Countries, known.Covered, known.Authorizations = countriesIn, covered(me.WorkAuthorizations), stated(me.WorkAuthorizations)
+	have := eligibleOrVisa(me.WorkAuthorizations)
+	known.Countries, known.Covered, known.Authorizations = countriesIn, covered(have), len(have) > 0
 	known.AppliedTo = func(company string, except int64) (bool, error) {
 		return inbox.AppliedBefore(ctx, d.database, except, company)
 	}
@@ -230,12 +231,8 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 			return facts, err
 		}
 		h := answer.Holder{Remote: modeStance(p.WorkMode, "remote"), Hybrid: modeStance(p.WorkMode, "hybrid")}
-		switch p.Relocation {
-		case "yes":
-			h.Relocation = answer.StanceYes
-		case "no":
-			h.Relocation = answer.StanceNo
-		case "places":
+		h.Relocation = map[string]answer.Stance{"yes": answer.StanceYes, "no": answer.StanceNo}[p.Relocation]
+		if p.Relocation == "places" {
 			h.Relocation = answer.StanceOutside
 			if fit.RelocatesTo(p.RelocationPlaces, facts.Countries) {
 				h.Relocation = answer.StanceYes
@@ -256,11 +253,6 @@ func modeStance(b candidate.Buckets, mode string) answer.Stance {
 	return answer.StanceNone
 }
 
-func countriesIn(text string) []string {
-	_, codes := placesIn(text)
-	return codes
-}
-
 func eligibleOrVisa(auths []candidate.WorkAuthorization) []places.Authorization {
 	have := []places.Authorization{}
 	for _, a := range auths {
@@ -271,10 +263,7 @@ func eligibleOrVisa(auths []candidate.WorkAuthorization) []places.Authorization 
 	return have
 }
 
-func stated(auths []candidate.WorkAuthorization) bool { return len(eligibleOrVisa(auths)) > 0 }
-
-func covered(auths []candidate.WorkAuthorization) func(codes []string) (all, any bool) {
-	have := eligibleOrVisa(auths)
+func covered(have []places.Authorization) func(codes []string) (all, any bool) {
 	return func(codes []string) (all, any bool) {
 		all = len(codes) > 0
 		for _, c := range codes {
@@ -323,7 +312,7 @@ func orElse(a, b string) string {
 	return b
 }
 
-func placesIn(label string) (first string, codes []string) {
+func countriesIn(label string) (codes []string) {
 	words := strings.Fields(label)
 	for i := 0; i < len(words); i++ {
 		for n := min(4, len(words)-i); n > 0; n-- {
@@ -337,12 +326,9 @@ func placesIn(label string) (first string, codes []string) {
 				continue
 			}
 			codes = append(codes, cs...)
-			if first == "" {
-				first = phrase
-			}
 			i += n - 1
 			break
 		}
 	}
-	return first, codes
+	return codes
 }

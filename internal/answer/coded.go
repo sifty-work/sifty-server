@@ -289,12 +289,15 @@ func takesYesNo(fl formread.Field, anyChoice bool) bool {
 }
 
 func companyIn(rest string) (string, bool) {
-	if i := strings.IndexAny(rest, "?,;:!"); i >= 0 {
+	if i := strings.IndexAny(rest, "?!;:"); i >= 0 {
 		rest = rest[:i]
 	}
 	words := strings.Fields(rest)
 	if n := len(words); n > 0 && strings.EqualFold(words[n-1], "before") {
 		words = words[:n-1]
+	}
+	if strings.Contains(rest, ",") || slices.ContainsFunc(words, func(w string) bool { w = strings.ToLower(w); return w == "or" || w == "and" }) {
+		return "", false
 	}
 	rest = strings.Join(words, " ")
 	switch {
@@ -306,23 +309,46 @@ func companyIn(rest string) (string, bool) {
 	return "", false
 }
 
-func employerOf(label string) (string, bool) {
-	m := vocab.employer.FindStringSubmatch(label)
+func askedAbout(re *regexp.Regexp, label string) (lead, rest string, ok bool) {
+	m := re.FindStringSubmatchIndex(label)
 	if m == nil {
+		return "", "", false
+	}
+	lead, rest = text.Key(label[m[2]:m[3]]), label[m[4]:m[5]]
+	before := strings.Fields(text.Key(label[:m[0]]))
+	if len(before) == 0 {
+		return lead, rest, slices.Contains(vocab.openings, lead)
+	}
+	for i, w := range strings.Fields(lead) {
+		if most, verb := vocab.verbGap[w]; verb {
+			you := len(before) - 1
+			for you >= 0 && before[you] != "you" {
+				you--
+			}
+			return lead, rest, you >= 0 && len(before)-1-you+i <= most
+		}
+	}
+	asked := " " + strings.Join(before, " ")
+	return lead, rest, slices.ContainsFunc(vocab.formerAsks, func(a string) bool { return strings.HasSuffix(asked, a) })
+}
+
+func employerOf(label string) (string, bool) {
+	lead, rest, ok := askedAbout(vocab.employer, label)
+	switch {
+	case !ok:
 		return "", false
+	case strings.Trim(rest, "?.!: ") == "":
+		return "", lead == "former employee"
 	}
-	if strings.TrimSpace(strings.Trim(m[2], "?.!: ")) == "" {
-		return "", text.Key(m[1]) == "former employee"
-	}
-	return companyIn(m[2])
+	return companyIn(rest)
 }
 
 func appliedOf(label, padded string) (string, bool) {
-	m := vocab.applied.FindStringSubmatch(label)
-	if m == nil || !containsAny(padded, vocab.appliedCue) {
+	_, rest, ok := askedAbout(vocab.applied, label)
+	if !ok || !containsAny(padded, vocab.appliedCue) {
 		return "", false
 	}
-	return companyIn(m[1])
+	return companyIn(rest)
 }
 
 func placeCondition(label string, known Known) []string {

@@ -35,6 +35,9 @@ var vocab = func() (v struct {
 	condition   *regexp.Regexp
 	employer    *regexp.Regexp
 	applied     *regexp.Regexp
+	openings    []string
+	formerAsks  []string
+	verbGap     map[string]int
 	appliedCue  []string
 	auxiliary   map[string]bool
 }) {
@@ -51,6 +54,9 @@ var vocab = func() (v struct {
 		EmployerLeads    []string `yaml:"employer_leads"`
 		AppliedLeads     []string `yaml:"applied_leads"`
 		AppliedCues      []string `yaml:"applied_cues"`
+		Openings         []string
+		FormerAsks       []string       `yaml:"former_asks"`
+		UserVerbs        map[string]int `yaml:"user_verbs"`
 		Auxiliaries      []string
 		EthnicityOptions []string `yaml:"ethnicity_options"`
 		RaceOptions      []string `yaml:"race_options"`
@@ -109,7 +115,14 @@ var vocab = func() (v struct {
 	}
 	v.condition = regexp.MustCompile(`(?i)^\s*(?:` + alternatives(raw.Conditions) + `)\s+([^,]+)`)
 	v.employer = regexp.MustCompile(`(?is)\b(` + alternatives(raw.EmployerLeads) + `)\b\s*(.*)$`)
-	v.applied = regexp.MustCompile(`(?is)\b(?:` + alternatives(raw.AppliedLeads) + `)\b\s*(.*)$`)
+	v.applied = regexp.MustCompile(`(?is)\b(` + alternatives(raw.AppliedLeads) + `)\b\s*(.*)$`)
+	for _, o := range raw.Openings {
+		v.openings = append(v.openings, text.Key(o))
+	}
+	for _, a := range raw.FormerAsks {
+		v.formerAsks = append(v.formerAsks, " "+text.Key(a))
+	}
+	v.verbGap = raw.UserVerbs
 	v.appliedCue = norms(raw.AppliedCues)
 	v.auxiliary = map[string]bool{}
 	for _, w := range raw.Auxiliaries {
@@ -178,10 +191,10 @@ func KeyOf(label, kind string, options []string) string {
 	switch {
 	case found["how_heard"]:
 		return "how_heard"
-	case found["work_authorization"] && !found["sponsorship"]:
-		return "work_authorization"
-	case found["sponsorship"] && !found["work_authorization"]:
+	case found["sponsorship"]:
 		return "sponsorship"
+	case found["work_authorization"]:
+		return "work_authorization"
 	}
 	return ""
 }
