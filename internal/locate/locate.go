@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"html"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -52,6 +53,7 @@ type Job struct {
 type Boards interface {
 	Jobs(ctx context.Context, system, board string) ([]Job, error)
 	Posting(raw string) (system, address string, ok bool)
+	Canonical(raw string) (string, error)
 	Norm(s string) string
 	Role(host string) string
 	HostJob(ctx context.Context, raw string) (board string, err error)
@@ -76,6 +78,7 @@ var (
 	embedToken  = regexp.MustCompile(`greenhouse\.io/embed/[^"'\s<>]*?[?&;]for=([A-Za-z0-9_-]+)`)
 	boardToken  = regexp.MustCompile(`"boardToken"\s*:\s*"([A-Za-z0-9_-]+)"`)
 	jobIDDigits = regexp.MustCompile(`^[0-9]+$`)
+	titleTag    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 )
 
 func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) {
@@ -123,16 +126,30 @@ func (f Finder) fromListing(ctx context.Context, v Vacancy) (Link, error) {
 	if err != nil {
 		return Link{}, nil
 	}
-	id := u.Query().Get("gh_jid")
-	if !jobIDDigits.MatchString(id) {
-		return Link{}, nil
-	}
-	for _, re := range []*regexp.Regexp{embedToken, boardToken} {
-		if m := re.FindSubmatch(resp.Body); m != nil {
-			return greenhouseLink(string(m[1]), id), nil
+	if id := u.Query().Get("gh_jid"); jobIDDigits.MatchString(id) {
+		for _, re := range []*regexp.Regexp{embedToken, boardToken} {
+			if m := re.FindSubmatch(resp.Body); m != nil {
+				return greenhouseLink(string(m[1]), id), nil
+			}
+		}
+		if link, err := f.hostBoard(ctx, final); link.URL != "" || err != nil {
+			return link, err
 		}
 	}
-	return f.hostBoard(ctx, final)
+	if clean, err := f.Boards.Canonical(final); err == nil {
+		if _, ok := f.accept(v, websearch.Result{URL: clean, Title: pageTitle(resp.Body)}); ok {
+			return Link{URL: clean, System: "site", Way: WayListing}, nil
+		}
+	}
+	return Link{}, nil
+}
+
+func pageTitle(body []byte) string {
+	m := titleTag.FindSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(html.UnescapeString(string(m[1]))), " ")
 }
 
 func greenhouseLink(token, id string) Link {

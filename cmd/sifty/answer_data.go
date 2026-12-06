@@ -225,8 +225,8 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 	if err != nil {
 		return facts, err
 	}
-	for _, profile := range held {
-		p, err := candidate.EffectiveProfile(ctx, d.database, account, profile)
+	for _, holder := range held {
+		p, err := candidate.EffectiveProfile(ctx, d.database, account, holder.Profile)
 		if err != nil {
 			return facts, err
 		}
@@ -241,6 +241,20 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 		facts.Holders = append(facts.Holders, h)
 	}
 	return facts, nil
+}
+
+func (d answerData) Holding(ctx context.Context, id int64) (string, int64, bool, error) {
+	held, err := inbox.HoldingProfiles(ctx, d.database, time.Now(), id)
+	if err != nil || len(held) == 0 {
+		return "", 0, false, err
+	}
+	list, profile, latest := "Inbox", int64(0), ""
+	for _, h := range held {
+		if h.DecidedAt > latest {
+			list, profile, latest = strings.ToUpper(h.Stage[:1])+h.Stage[1:], h.Profile, h.DecidedAt
+		}
+	}
+	return list, profile, true, nil
 }
 
 func modeStance(b candidate.Buckets, mode string) answer.Stance {

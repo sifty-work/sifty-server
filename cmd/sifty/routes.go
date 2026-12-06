@@ -25,6 +25,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
+	srcsource "github.com/sifty-works/sifty-server/internal/source"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
@@ -170,5 +171,5 @@ func registerAllRoutes(
 	registerOAuth(mux, logger, accounts, site)
 	registerAdmin(mux, logger, accounts, filesDir)
 	registerFlags(mux, logger, accounts, flags)
-	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical)
+	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.Posting, answerData{database}.Holding)
 }

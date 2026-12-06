@@ -22,6 +22,7 @@ const (
 	anotherCompany    = "[another company]"
 	noteAnswerInForm  = "Answer this one in the form yourself"
 	noteExtensionFill = "Filled by the Sifty extension from your application form answers"
+	noteCustomControl = "Fill this on the form; Sifty cannot read this control."
 
 	noteSomeCountries    = "Left to you: you can work in some of this job's countries, not all"
 	noteNoCountry        = "Left to you: this job names no country"
@@ -404,6 +405,8 @@ func fromSaved(fl formread.Field, saved map[string]QA) (Answer, bool) {
 func answerField(fl formread.Field, known Known, saved map[string]QA, st setting) (a Answer, toRest, open bool, err error) {
 	key := KeyOf(fl.Label, fl.Kind, fl.Options)
 	switch {
+	case fl.Kind == formread.KindCustom:
+		return Answer{Note: noteCustomControl}, false, false, nil
 	case extensionAnswerKeys[key]:
 		return Answer{ExtensionKey: key, ExtensionOptions: extOptionCodes(key, fl.Options, known), Note: noteExtensionFill}, false, false, nil
 	case vocab.sensitive[key]:

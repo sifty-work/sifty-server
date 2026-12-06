@@ -3,6 +3,7 @@ package answer_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,5 +135,31 @@ func TestChoiceWhoseStoredValueMatchesNoOptionGetsNoAnswerAndNote(t *testing.T) 
 	}
 	if !strings.Contains(got.Note, "Profile says Narnia") || !strings.Contains(got.Note, "none of the options match") {
 		t.Errorf("note = %q", got.Note)
+	}
+}
+
+func TestCustomControlIsLeftToTheUser(t *testing.T) {
+	const note = "Fill this on the form; Sifty cannot read this control."
+	custom := func(id, label string) formread.Field {
+		return formread.Field{ID: id, Label: label, Kind: formread.KindCustom}
+	}
+	for _, c := range []struct {
+		name      string
+		fields    []formread.Field
+		drafted   []string
+		wantCalls int
+	}{
+		{"a custom control beside a field the model drafts", []formread.Field{custom("exp", "Experience"), {ID: "story", Label: "Tell us about a hard project", Kind: "long_text"}}, []string{"story"}, 1},
+		{"a form of custom controls only", []formread.Field{custom("exp", "Experience"), custom("start", "Tell us about your start date")}, nil, 0},
+	} {
+		out, rest := run(t, person(), c.fields, nil)
+		if rest.calls != c.wantCalls || !slices.Equal(rest.fields, c.drafted) {
+			t.Errorf("%s: the model was asked %d times about %v, want %d about %v", c.name, rest.calls, rest.fields, c.wantCalls, c.drafted)
+		}
+		for _, f := range c.fields {
+			if f.Kind == formread.KindCustom && (len(out[f.ID].Values) != 0 || out[f.ID].Note != note) {
+				t.Errorf("%s: %s answered %+v, want only the note %q", c.name, f.Label, out[f.ID], note)
+			}
+		}
 	}
 }
