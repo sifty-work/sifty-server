@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,6 +91,7 @@ type formFix struct {
 	base    string
 	site    *formSite
 	vacancy int64
+	hold    *atomic.Bool
 }
 
 type noDrafts struct{}
@@ -115,11 +117,13 @@ func newFormFixOn(t *testing.T, pageURL, dataPrefix string, source func(*db.DB, 
 	site := &formSite{prefix: dataPrefix, status: 200}
 	src := registerKindsOn(t, r, d, source, settings, catalog.New(d, time.Now), time.Now, site)
 	base := newRouteServerOn(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, src)
+	hold := &atomic.Bool{}
+	r.SetPause(func(context.Context) (bool, error) { return hold.Load(), nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer")
-	return formFix{d: d, r: r, base: base, site: site, vacancy: insertFullVacancy(t, d, pageURL, "Backend Engineer", "Stackworks")}
+	return formFix{d: d, r: r, base: base, site: site, hold: hold, vacancy: insertFullVacancy(t, d, pageURL, "Backend Engineer", "Stackworks")}
 }
 
 func (f formFix) shortlist(t *testing.T) {
