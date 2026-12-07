@@ -1,0 +1,1 @@
+- Fixed: the extension's panel no longer marks or counts a field the page did not keep, gives every demographic field it could not fill a true reason instead of "Choose: undefined", names a field by its own text rather than a tab row above it, and lists a location box with a text input inside it once.
