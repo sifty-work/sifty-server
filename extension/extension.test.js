@@ -886,6 +886,17 @@ test('the panel button is 36 px tall and the unmatched note keeps the fragment m
   assert.equal(rule('.msg').margin, '14px 0');
 });
 
+test('the panel clips a long list to its rounded shape and keeps a 20 px band under the scroll area', () => {
+  const css = openPanel(sampleModel({ unmatched: true })).b.host().shadow.children.find((c) => c.tagName === 'STYLE').textContent;
+  const rule = (selector) => {
+    const body = css.split('}').map((r) => r.trim()).find((r) => r.startsWith(selector + '{')) || selector + '{';
+    return Object.fromEntries(body.slice(selector.length + 1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
+  };
+  const [panel, scroll] = [rule('.sp'), rule('.sp-body')];
+  const inside = parseFloat(scroll.padding.split(/\s+/)[2] || 0);
+  assert.deepEqual([panel.overflow, scroll.overflow, inside, parseFloat(panel['padding-bottom']) + inside], ['hidden', 'auto', 0, 20]);
+});
+
 const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
   const heard = {};
   const win = {

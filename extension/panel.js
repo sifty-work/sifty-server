@@ -4,7 +4,7 @@ var SiftyPanel = (() => {
   const SHEET_WIDTH = 768;
   const CSS = `
     *,*::before,*::after{box-sizing:border-box}
-    .sp{position:fixed;top:var(--t,16px);right:var(--r,16px);width:360px;max-height:min(680px,calc(100vh - 32px));display:flex;flex-direction:column;background:#26262b;color:#f4f4f5;border-radius:14px;font:500 14px/20px ${FONT};-webkit-font-smoothing:antialiased}
+    .sp{position:fixed;top:var(--t,16px);right:var(--r,16px);width:360px;max-height:min(680px,calc(100vh - 32px));display:flex;flex-direction:column;padding-bottom:20px;overflow:hidden;background:#26262b;color:#f4f4f5;border-radius:14px;font:500 14px/20px ${FONT};-webkit-font-smoothing:antialiased}
     .sp button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:pointer}
     .sp-head{flex:none;display:flex;align-items:center;gap:8px;height:56px;padding:0 8px 0 10px;cursor:grab;user-select:none;touch-action:none}
     .grip{width:20px;height:20px;color:#a1a1aa;flex:none}
@@ -17,7 +17,7 @@ var SiftyPanel = (() => {
     .ib:hover{background:#303035;color:#f4f4f5}
     .ib svg{width:20px;height:20px}
     .ib.first{margin-left:auto}
-    .sp-body{overflow:auto;padding:4px 20px 20px;overscroll-behavior:contain}
+    .sp-body{overflow:auto;padding:4px 20px 0;overscroll-behavior:contain}
     .vt{margin:0;font:600 17px/24px ${FONT};color:#f4f4f5}
     .vc{margin:2px 0 0;font:400 12px/16px ${FONT};color:#a1a1aa}
     .btn{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:8px 14px;min-height:36px;border-radius:8px;background:#3a3a40;color:#f4f4f5;font:500 14px/20px ${FONT};text-decoration:none}
