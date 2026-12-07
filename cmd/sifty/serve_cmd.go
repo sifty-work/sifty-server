@@ -181,7 +181,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	search := websearch.New(store, func(env string) string {
 		return cmp.Or(os.Getenv(env), gate.Secrets().Get(env))
-	}, offline)
+	}, offline, logger)
 
 	cat := catalog.New(database, time.Now)
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)

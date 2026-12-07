@@ -125,7 +125,7 @@ func TestStartupReSearchRunsOnceAfterMigration(t *testing.T) {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	r := runner.New(d, nil, time.Now, logger)
-	search := websearch.New(store, func(string) string { return "invented-search-key" }, false)
+	search := websearch.New(store, func(string) string { return "invented-search-key" }, false, slog.Default())
 	registerJobKinds(r, d, store, fixedModel{model}, catalog.New(d, time.Now), web, logger, false, time.Now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
 	go r.Start(t.Context())
 

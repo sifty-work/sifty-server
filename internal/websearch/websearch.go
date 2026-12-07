@@ -2,19 +2,19 @@ package websearch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 )
@@ -28,9 +28,9 @@ type WebSearch interface {
 	Search(ctx context.Context, q string) ([]Result, error)
 }
 
-type QuotaError struct{ Provider string }
+type QuotaError struct{}
 
-func (e QuotaError) Error() string { return "Web search: the " + e.Provider + " quota is used up" }
+func (QuotaError) Error() string { return "Web search: the shared search quota is used up for today" }
 
 var ErrNotConfigured = errors.New("No web search provider is set.")
 
@@ -38,110 +38,175 @@ const (
 	maxResults  = 10
 	maxBody     = 4 << 20
 	callTimeout = 30 * time.Second
-	queryGap    = time.Second
 )
 
-var quotaStatuses = []int{402, 429, 432, 433}
+var (
+	keyStatuses   = []int{http.StatusUnauthorized, http.StatusForbidden}
+	quotaStatuses = []int{402, 432, 433}
+	untilRestart  = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
+var errRefused = errors.New("refused")
+
+type refusal struct {
+	at    time.Time
+	kind  string
+	until time.Time
+}
 
 type Client struct {
 	store   *config.Store
 	key     func(env string) string
 	offline bool
+	log     *slog.Logger
 	http    *http.Client
 	urls    map[string]string
+	now     func() time.Time
+	gap     time.Duration
 
-	mu    sync.Mutex
-	quota map[string]int
-	next  time.Time
+	mu      sync.Mutex
+	refused map[string]refusal
+	next    time.Time
 }
 
-func New(store *config.Store, key func(env string) string, offline bool) *Client {
+func New(store *config.Store, key func(env string) string, offline bool, log *slog.Logger) *Client {
 	return &Client{
 		store:   store,
 		key:     key,
 		offline: offline,
+		log:     log,
 		http: &http.Client{
 			Timeout:       callTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		urls: map[string]string{
-			"brave":     "https://api.search.brave.com/res/v1/web/search",
-			"firecrawl": "https://api.firecrawl.dev/v2/search",
-			"tavily":    "https://api.tavily.com/search",
+			"tavily":     "https://api.tavily.com/search",
+			"firecrawl":  "https://api.firecrawl.dev/v2/search",
+			"langsearch": "https://api.langsearch.com/v1/web-search",
 		},
-		quota: map[string]int{},
+		now:     time.Now,
+		gap:     time.Second,
+		refused: map[string]refusal{},
 	}
 }
 
 type item struct {
 	Title string `json:"title"`
+	Name  string `json:"name"`
 	URL   string `json:"url"`
 }
 
 type answer struct {
-	Web     struct{ Results []item } `json:"web"`
-	Results []item                   `json:"results"`
-	Data    struct{ Web []item }     `json:"data"`
+	Results []item `json:"results"`
+	Data    struct {
+		Web      []item
+		WebPages struct{ Value []item } `json:"webPages"`
+	}
+}
+
+type answeredKey struct{}
+
+func Answering(ctx context.Context) (context.Context, *string) {
+	name := new(string)
+	return context.WithValue(ctx, answeredKey{}, name), name
 }
 
 func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
 	if c.offline {
 		return nil, fetch.ErrOffline
 	}
-	var name string
-	if on := c.store.Get().WebSearch; len(on) > 0 {
-		name = on[0]
+	on := c.store.Get().WebSearch
+	var failed error
+	usable := false
+	for _, p := range config.SearchProviders {
+		key := c.key(p.KeyEnv)
+		if !slices.Contains(on, p.Name) || key == "" {
+			continue
+		}
+		usable = true
+		if c.skipped(p.Name) {
+			continue
+		}
+		out, err := c.ask(ctx, p, q, key)
+		switch {
+		case err == nil:
+			if name, ok := ctx.Value(answeredKey{}).(*string); ok {
+				*name = p.Name
+			}
+			return out, nil
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case !errors.Is(err, errRefused):
+			failed = err
+		}
 	}
-	i := slices.IndexFunc(config.SearchProviders, func(p config.SearchProvider) bool { return p.Name == name })
-	if i < 0 {
+	switch {
+	case !usable:
 		return nil, ErrNotConfigured
+	case failed != nil:
+		return nil, failed
 	}
-	p := config.SearchProviders[i]
-	key := c.key(p.KeyEnv)
-	if key == "" {
-		return nil, fmt.Errorf("The %s key is not set.", p.Label)
-	}
+	return nil, QuotaError{}
+}
+
+func (c *Client) ask(ctx context.Context, p config.SearchProvider, q, key string) ([]Result, error) {
 	if err := c.waitSlot(ctx); err != nil {
 		return nil, err
 	}
-	req, err := c.request(ctx, p.Name, q, key)
+	limit := map[string]string{"tavily": "max_results", "firecrawl": "limit", "langsearch": "count"}[p.Name]
+	payload, _ := json.Marshal(map[string]any{"query": q, limit: maxResults})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.urls[p.Name], bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Web search with %s failed: %w", p.Label, err)
 	}
 	defer resp.Body.Close()
-	monthly := false
-	if p.Name == "brave" {
-		remaining := resp.Header.Get("X-RateLimit-Remaining")
-		c.noteBraveQuota(remaining)
-		n, ok := lastInt(remaining)
-		monthly = ok && n > 0
-	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	switch {
-	case resp.StatusCode == http.StatusTooManyRequests && monthly:
-		return nil, fmt.Errorf("Web search with %s is rate limited; try again shortly.", p.Label)
-	case slices.Contains(quotaStatuses, resp.StatusCode):
-		return nil, QuotaError{Provider: p.Label}
+	case slices.Contains(keyStatuses, resp.StatusCode) || slices.Contains(quotaStatuses, resp.StatusCode):
+		c.refuse(p.Name, resp.StatusCode)
+		return nil, errRefused
 	case err != nil:
 		return nil, fmt.Errorf("Web search with %s failed: reading the answer.", p.Label)
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return nil, fmt.Errorf("Web search with %s is rate limited; try again shortly.", p.Label)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("Web search with %s answered HTTP %d.", p.Label, resp.StatusCode)
 	}
 	var a answer
-	if json.Unmarshal(body, &a) != nil {
+	if json.Unmarshal(body, &a) != nil || p.Name == "langsearch" && a.Data.WebPages.Value == nil {
 		return nil, fmt.Errorf("Web search with %s gave an answer that is not understood.", p.Label)
 	}
 	var out []Result
-	for _, it := range slices.Concat(a.Web.Results, a.Results, a.Data.Web) {
+	for _, it := range slices.Concat(a.Results, a.Data.Web, a.Data.WebPages.Value) {
 		if it.URL != "" && len(out) < maxResults {
-			out = append(out, Result{Title: it.Title, URL: it.URL})
+			out = append(out, Result{Title: cmp.Or(it.Title, it.Name), URL: it.URL})
 		}
 	}
 	return out, nil
+}
+
+func (c *Client) skipped(name string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.refused[name].until.After(c.now())
+}
+
+func (c *Client) refuse(name string, status int) {
+	now := c.now()
+	r := refusal{at: now, kind: "quota", until: now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)}
+	if slices.Contains(keyStatuses, status) {
+		r.kind, r.until = "key", untilRestart
+		c.log.Warn("shared search key refused", "provider", name, "status", status)
+	}
+	c.mu.Lock()
+	c.refused[name] = r
+	c.mu.Unlock()
 }
 
 func (c *Client) waitSlot(ctx context.Context) error {
@@ -151,7 +216,7 @@ func (c *Client) waitSlot(ctx context.Context) error {
 	if at.Before(now) {
 		at = now
 	}
-	c.next = at.Add(queryGap)
+	c.next = at.Add(c.gap)
 	c.mu.Unlock()
 	if !at.After(now) {
 		return nil
@@ -166,66 +231,37 @@ func (c *Client) waitSlot(ctx context.Context) error {
 	}
 }
 
-func lastInt(header string) (int, bool) {
-	_, last, found := strings.Cut(header, ",")
-	if !found {
-		last = header
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(last))
-	return n, err == nil
-}
-
-func (c *Client) request(ctx context.Context, provider, q, key string) (*http.Request, error) {
-	endpoint := c.urls[provider]
-	if provider == "brave" {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?count="+strconv.Itoa(maxResults)+"&q="+url.QueryEscape(q), nil)
-		if err == nil {
-			req.Header.Set("X-Subscription-Token", key)
-			req.Header.Set("Accept", "application/json")
-		}
-		return req, err
-	}
-	limit := map[string]string{"firecrawl": "limit", "tavily": "max_results"}[provider]
-	body, _ := json.Marshal(map[string]any{"query": q, limit: maxResults})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err == nil {
-		req.Header.Set("Authorization", "Bearer "+key)
-		req.Header.Set("Content-Type", "application/json")
-	}
-	return req, err
-}
-
-func (c *Client) noteBraveQuota(header string) {
-	if n, ok := lastInt(header); ok {
-		c.mu.Lock()
-		c.quota["brave"] = n
-		c.mu.Unlock()
-	}
+type searchRefusal struct {
+	At   string `json:"at"`
+	Kind string `json:"kind"`
 }
 
 type searchProvider struct {
-	Name      string `json:"name"`
-	Label     string `json:"label"`
-	QuotaLeft *int   `json:"quotaLeft,omitempty"`
+	Name    string         `json:"name"`
+	Label   string         `json:"label"`
+	On      bool           `json:"on"`
+	KeySet  bool           `json:"keySet"`
+	Refusal *searchRefusal `json:"refusal,omitempty"`
 }
 
 type webSearchResp struct {
-	Provider  string           `json:"provider"`
 	Providers []searchProvider `json:"providers"`
 }
 
 type webSearchPatch struct {
-	Provider string `json:"provider"`
+	Name string `json:"name"`
+	On   bool   `json:"on"`
 }
 
 func (c *Client) view() webSearchResp {
-	out := webSearchResp{Provider: strings.Join(c.store.Get().WebSearch, ",")}
+	on := c.store.Get().WebSearch
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	out := webSearchResp{Providers: []searchProvider{}}
 	for _, p := range config.SearchProviders {
-		v := searchProvider{Name: p.Name, Label: p.Label}
-		if n, ok := c.quota[p.Name]; ok {
-			v.QuotaLeft = &n
+		v := searchProvider{Name: p.Name, Label: p.Label, On: slices.Contains(on, p.Name), KeySet: c.key(p.KeyEnv) != ""}
+		if r, ok := c.refused[p.Name]; ok {
+			v.Refusal = &searchRefusal{At: r.at.UTC().Format(time.RFC3339), Kind: r.kind}
 		}
 		out.Providers = append(out.Providers, v)
 	}
@@ -238,8 +274,18 @@ func (c *Client) Handler() func(*http.Request, struct{}) (webSearchResp, error) 
 
 func (c *Client) PatchHandler() func(*http.Request, webSearchPatch) (webSearchResp, error) {
 	return func(_ *http.Request, req webSearchPatch) (webSearchResp, error) {
+		i := slices.IndexFunc(config.SearchProviders, func(p config.SearchProvider) bool { return p.Name == req.Name })
+		switch {
+		case i < 0:
+			return webSearchResp{}, apperr.Invalid{Message: "That is not a search provider."}
+		case req.On && c.key(config.SearchProviders[i].KeyEnv) == "":
+			return webSearchResp{}, apperr.Conflict{Message: "This provider cannot be switched on without its key in the server's credential store."}
+		}
 		err := c.store.Update(func(cfg *config.Config) error {
-			cfg.WebSearch = []string{req.Provider}
+			cfg.WebSearch = slices.DeleteFunc(slices.Clone(cfg.WebSearch), func(n string) bool { return n == req.Name })
+			if req.On {
+				cfg.WebSearch = append(cfg.WebSearch, req.Name)
+			}
 			return nil
 		})
 		return c.view(), err

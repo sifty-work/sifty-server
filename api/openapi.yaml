@@ -2733,18 +2733,33 @@ components:
             type: object
         searchProvider:
             properties:
+                keySet:
+                    type: boolean
                 label:
                     type: string
                 name:
                     type: string
-                quotaLeft:
+                "on":
+                    type: boolean
+                refusal:
                     oneOf:
-                        - format: int64
-                          type: integer
+                        - $ref: '#/components/schemas/searchRefusal'
                         - type: "null"
             required:
                 - name
                 - label
+                - "on"
+                - keySet
+            type: object
+        searchRefusal:
+            properties:
+                at:
+                    type: string
+                kind:
+                    type: string
+            required:
+                - at
+                - kind
             type: object
         settingsFile:
             properties:
@@ -2836,21 +2851,21 @@ components:
             type: object
         webSearchPatch:
             properties:
-                provider:
+                name:
                     type: string
+                "on":
+                    type: boolean
             required:
-                - provider
+                - name
+                - "on"
             type: object
         webSearchResp:
             properties:
-                provider:
-                    type: string
                 providers:
                     items:
                         $ref: '#/components/schemas/searchProvider'
                     type: array
             required:
-                - provider
                 - providers
             type: object
         workFailed:
