@@ -36,7 +36,7 @@ var SiftyCollect = (() => {
 
   const preceding = (start) => {
     let p = start;
-    for (let i = 0; i < 5 && p; i++, p = p.parent()) {
+    for (let i = 0; i < 5 && p && p.tag !== 'body' && p.tag !== 'html'; i++, p = p.parent()) {
       const t = squash(p.prevText());
       if (t) return t;
     }
@@ -99,11 +99,13 @@ var SiftyCollect = (() => {
     return groupName(n) || (controls.some((c) => c !== n && ownLabel(c) === before) ? '' : before);
   };
 
-  const controlLabel = (n) => {
+  const controlName = (n) => {
     const fieldset = nearest(n, (p) => p.tag === 'fieldset');
     const legend = fieldset ? fieldset.find('legend') : null;
-    return ownLabel(n) || (legend ? squash(legend.text()) : '') || preceding(n) || squash(n.attr('placeholder'));
+    return ownLabel(n) || (legend ? squash(legend.text()) : '') || preceding(n);
   };
+
+  const controlLabel = (n) => controlName(n) || squash(n.attr('placeholder'));
 
   const isRequired = (n, fromLabel) => n.attr('required') !== null || n.attr('aria-required') === 'true' || fromLabel;
 
@@ -220,7 +222,7 @@ var SiftyCollect = (() => {
     const addCustom = (n, text, required, caption, position, widget = n) => {
       if (text.label) add(n, { label: text.label, kind: 'custom', required, options: [], value: '' }, { kind: 'custom', node: n, widget, caption }, position);
     };
-    const customs = (doc.customs ? doc.customs() : []).filter((n) => n.visible() && n.attr('aria-hidden') !== 'true' && !n.hasControl());
+    const customs = (doc.customs ? doc.customs() : []).filter((n) => n.solid() && n.attr('aria-hidden') !== 'true' && !n.hasControl());
     customs.filter((n) => !customs.some((o) => nearest(o.parent(), (p) => p === n))).forEach((n, i) => {
       const text = cleaned(ownLabel(n) || preceding(n));
       addCustom(n, text, text.required, ownLabel(n) ? ownCaption(n) : precedingCaption(n, alone([n])), controls.length + i);
@@ -233,7 +235,7 @@ var SiftyCollect = (() => {
     for (const n of controls) {
       const widget = behindWidget(n);
       if (!widget) continue;
-      const text = cleaned(controlLabel(n));
+      const text = cleaned(controlName(n));
       addCustom(n, text, isRequired(n, text.required), controlCaption(n, alone([n])), controls.indexOf(n), widget);
     }
 

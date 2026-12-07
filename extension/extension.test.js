@@ -41,6 +41,7 @@ class El {
   byId(id) { return this.root().all().find((k) => k.attrs.id === id) || null; }
   labelsFor(id) { return this.root().all().filter((k) => k.tag === 'label' && k.attrs.for === id); }
   visible() { return !this.attrs.hiddenBox; }
+  solid() { return this.visible(); }
   standIn() {
     const next = this.up.kids[this.up.kids.indexOf(this) + 1];
     return next instanceof El && next.visible() && next.tag !== 'button' && !next.hasControl() ? next : null;
@@ -871,6 +872,64 @@ test('a custom control is outlined in amber on its visible widget, never on the 
   assert.deepEqual([widget.style.outline, widget.style.outlineOffset, hidden.style.outline, widget.children.length], ['2px solid #6b5300', '2px', '', 0]);
   panel.close();
   assert.deepEqual([widget.style.outline, widget.style.outlineOffset], ['', '']);
+});
+
+class Box {
+  constructor(tag, attrs, kids) {
+    Object.assign(this, { tagName: tag.toUpperCase(), nodeType: 1, attrs, parentElement: null });
+    this.childNodes = kids.map((k) => (typeof k === 'string' ? Object.assign(new Box('#text', {}, []), { nodeType: 3, nodeValue: k }) : k));
+    this.childNodes.forEach((k) => { k.parentElement = this; });
+  }
+  getAttribute(n) { return n in this.attrs ? String(this.attrs[n]) : null; }
+  get textContent() { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(''); }
+  get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+  get ownerDocument() { return this.parentElement ? this.parentElement.ownerDocument : this.doc; }
+  get nextElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] || null; }
+  get previousElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) - 1] || null; }
+  get size() { return this.attrs.box || [100, 20]; }
+  get offsetWidth() { return this.size[0]; }
+  get offsetHeight() { return this.size[1]; }
+  getClientRects() { return [{ width: this.size[0], height: this.size[1] }]; }
+  matches(sel) {
+    const control = ['INPUT', 'TEXTAREA', 'SELECT'].includes(this.tagName) || this.getAttribute('role') === 'combobox';
+    return sel.startsWith('input, textarea') ? control || this.tagName === 'BUTTON' : sel.startsWith('input:not') ? control : sel === '*';
+  }
+  querySelectorAll(sel) { return this.children.flatMap((c) => (c.matches(sel) ? [c] : []).concat(c.querySelectorAll(sel))); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  get value() { return this.attrs.value || ''; }
+}
+const boxes = (...inBody) => {
+  const body = new Box('body', {}, inBody);
+  const root = new Box('html', {}, [new Box('head', {}, [new Box('title', {}, ['Careers at Example Co'])]), body]);
+  root.doc = {
+    documentElement: root,
+    defaultView: { getComputedStyle: (e) => ({ visibility: e.attrs.invisible ? 'hidden' : 'visible' }) },
+    getElementById: (id) => root.querySelectorAll('*').find((e) => e.attrs.id === id) || null,
+    querySelectorAll: (sel) => (sel === 'iframe, frame' ? [] : root.querySelectorAll(sel)),
+  };
+  return { doc: root.doc, body };
+};
+const bx = (tag, attrs, ...kids) => new Box(tag, attrs, kids);
+
+test('a hidden native list or custom element is listed only with a visible widget and a label of its own, never under the page title, and the outline never lands on the page body', () => {
+  const labels = (...inBody) => collect(SiftyDom.page(boxes(...inBody, bx('form', {}, bx('label', {}, 'Name', bx('input', { type: 'text', name: 'name' })))).doc)).fields.map((f) => f.label);
+  const native = (attrs, ...after) => bx('div', { class: 'banner' }, bx('select', { id: 'lang', invisible: true, ...attrs }, bx('option', { value: 'en' }, 'English')), ...after);
+
+  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'sr-only', box: [0, 0] }))), ['Name']);
+  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'sr-only', box: [1, 1] }))), ['Name']);
+  assert.deepEqual(labels(native({}, bx('div', { class: 'pick' }, 'English'))), ['Name']);
+  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'pick' }, 'English'))), ['Language', 'Name']);
+
+  assert.deepEqual(labels(bx('x-pick', { box: [0, 0], 'aria-label': 'Level' })), ['Name']);
+  assert.deepEqual(labels(bx('x-pick', {})), ['Name']);
+  assert.deepEqual(labels(bx('x-pick', { 'aria-label': 'Level' })), ['Name', 'Level']);
+
+  const empty = bx('div', { class: 'sr-only', box: [0, 0] });
+  const lone = bx('div', { box: [4, 4] });
+  const card = bx('div', {}, lone);
+  const shown = bx('div', { class: 'pick' });
+  boxes(empty, card, shown);
+  assert.deepEqual([SiftyDom.outlineTarget(empty, empty), SiftyDom.outlineTarget(lone, lone) === card, SiftyDom.outlineTarget(shown, shown) === shown], [null, true, true]);
 });
 
 test('the panel button is 36 px tall and the unmatched note keeps the fragment margins on any host page', () => {

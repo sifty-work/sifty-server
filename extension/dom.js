@@ -16,6 +16,16 @@ var SiftyDom = (() => {
 
   const boxVisible = (x) => x.getClientRects().length > 0 && x.ownerDocument.defaultView.getComputedStyle(x).visibility !== 'hidden';
 
+  const sized = (x) => [...x.getClientRects()].some((r) => r.width > 1 && r.height > 1);
+
+  const outlineTarget = (start, fallback) => {
+    for (let p = start; p; p = p.parentElement) {
+      if (p.tagName === 'BODY' || p.tagName === 'HTML') return null;
+      if (p.offsetWidth > 8 && p.offsetHeight > 8) return p;
+    }
+    return fallback;
+  };
+
   const CHOSEN = '[class*="multi-value__label"], [class*="single-value"], [class*="singleValue"]';
 
   const OTHER_CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="combobox"]';
@@ -43,6 +53,7 @@ var SiftyDom = (() => {
         byId: (id) => wrap(el.ownerDocument.getElementById(id)),
         labelsFor: (id) => [...el.ownerDocument.querySelectorAll('label[for]')].filter((l) => l.htmlFor === id).map(wrap),
         visible: () => boxVisible(el) || (!!el.labels && [...el.labels].some(boxVisible)),
+        solid: () => boxVisible(el) && sized(el),
         value: () => (el.getAttribute('role') === 'combobox' ? comboValue(el) : el.value),
         many: () => !!el.closest('[class*="is-multi"]'),
         checked: () => !!el.checked,
@@ -51,7 +62,7 @@ var SiftyDom = (() => {
         hasControl: () => el.matches(OTHER_CONTROLS) || !!el.querySelector(OTHER_CONTROLS),
         standIn: () => {
           const next = el.nextElementSibling;
-          return next && boxVisible(next) && !isControl(next) ? wrap(next) : null;
+          return next && boxVisible(next) && sized(next) && !isControl(next) ? wrap(next) : null;
         },
         prevNode: () => {
           const found = [];
@@ -78,5 +89,5 @@ var SiftyDom = (() => {
 
   const mainText = (doc) => ((doc.querySelector('main') || doc.body).innerText || '').slice(0, 20000);
 
-  return { wrap, page, mainText };
+  return { wrap, page, mainText, outlineTarget };
 })();

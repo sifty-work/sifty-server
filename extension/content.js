@@ -43,8 +43,7 @@
     const h = handles[key];
     const first = (h.widget || h.node || h.nodes[0] || h.nodes.yes).raw;
     const group = h.nodes ? first.closest('fieldset, [role="radiogroup"], [role="group"]') || first.parentElement : first;
-    for (let p = group; p; p = p.parentElement) if (p.offsetWidth > 8 && p.offsetHeight > 8) return p;
-    return first;
+    return SiftyDom.outlineTarget(group, first);
   };
 
   const caption = (key) => (handles[key].caption ? handles[key].caption.raw : null);
@@ -52,7 +51,8 @@
   const markOnce = (e, text, tone, tagged = true) => {
     if (marked.has(e.key)) return;
     marked.add(e.key);
-    panel.mark(target(e.key), tagged ? caption(e.key) : null, text, tone);
+    const box = target(e.key);
+    if (box) panel.mark(box, tagged ? caption(e.key) : null, text, tone);
   };
 
   const absorb = async (data) => {
@@ -86,7 +86,8 @@
       const entry = model.entries.find((e) => e.key === key);
       if (!entry) continue;
       done.set(key, { key, label: entry.label, action: 'fill', source });
-      panel.mark(target(key), caption(key), 'Sifty', 'filled');
+      const box = target(key);
+      if (box) panel.mark(box, caption(key), 'Sifty', 'filled');
     }
     model.entries = model.entries.map((e) => done.get(e.key) || e);
     show();
