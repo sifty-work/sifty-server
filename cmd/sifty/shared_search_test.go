@@ -148,6 +148,35 @@ func (f sharedFix) waiting(t *testing.T, id int64, account int64) string {
 }
 
 func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
+	t.Run("step 4 is not made after step 3 used the tenth", func(t *testing.T) {
+		f := newSharedFix(t, allProviders, sharedKeys)
+		f.seed(t, "web_search", 1, 9, time.Now())
+		f.search.set(false, 0)
+		before := len(f.stub.asked())
+		waitingAtTenth := f.vacancy(t, 0)
+		f.shortlist(t, waitingAtTenth)
+		until := f.waiting(t, waitingAtTenth, 1)
+		if midnight := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour); !strings.HasPrefix(until, midnight.Format("2006-01-02T15:04:05")) {
+			t.Errorf("step 4 of an automatic search waits until %s, want UTC midnight %s", until, midnight.Format(time.RFC3339))
+		}
+		if asked := f.stub.asked()[before:]; !slices.Equal(asked, []string{tavilyHost + ` "Backend Engineer" Acme Robotics`}) || f.count(t, "account=1") != 10 {
+			t.Errorf("requests %q and %d rows after an automatic search whose step 3 used the tenth, want step 3's query only and 10 rows", asked, f.count(t, "account=1"))
+		}
+
+		f.d.Exec(`DELETE FROM model_call`)
+		f.seed(t, "web_search", 1, 9, time.Now())
+		before = len(f.stub.asked())
+		cappedAtTenth := f.vacancy(t, 1)
+		f.searchedBefore(t, cappedAtTenth)
+		f.searchAgain(t, cappedAtTenth)
+		waitFor(t, 5*time.Second, func() bool {
+			return scalar(t, f.d, fmt.Sprintf(`SELECT quota FROM employer_page WHERE vacancy=%d`, cappedAtTenth)) == models.CapText
+		})
+		if asked := f.stub.asked()[before:]; !slices.Equal(asked, []string{tavilyHost + ` "Backend Engineer" Birchwood Analytics`}) || f.count(t, "account=1") != 10 {
+			t.Errorf("requests %q and %d rows after a manual search whose step 3 used the tenth, want step 3's query only and 10 rows", asked, f.count(t, "account=1"))
+		}
+	})
+
 	f := newSharedFix(t, allProviders, sharedKeys)
 	grace, graceProfile := f.member(t)
 	v := []int64{f.vacancy(t, 0), f.vacancy(t, 1), f.vacancy(t, 2), f.vacancy(t, 3), f.vacancy(t, 4), f.vacancy(t, 5)}
