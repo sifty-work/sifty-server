@@ -12,7 +12,6 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
-	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/locate"
@@ -184,7 +183,7 @@ func workHandler(database *db.DB, gate *models.Gate, r *runner.Runner, now func(
 			return admin || err == nil && owner == account
 		}
 		var err error
-		if admin && (gate == nil || gate.Store().Get().WebSearch != config.NoSearch) {
+		if admin && (gate == nil || len(gate.Store().Get().WebSearch) > 0) {
 			if out.Search, err = locate.Notice(ctx, database); err != nil {
 				return workResp{}, err
 			}

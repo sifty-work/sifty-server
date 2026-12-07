@@ -88,7 +88,10 @@ func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
 	if c.offline {
 		return nil, fetch.ErrOffline
 	}
-	name := c.store.Get().WebSearch
+	var name string
+	if on := c.store.Get().WebSearch; len(on) > 0 {
+		name = on[0]
+	}
 	i := slices.IndexFunc(config.SearchProviders, func(p config.SearchProvider) bool { return p.Name == name })
 	if i < 0 {
 		return nil, ErrNotConfigured
@@ -216,7 +219,7 @@ type webSearchPatch struct {
 }
 
 func (c *Client) view() webSearchResp {
-	out := webSearchResp{Provider: c.store.Get().WebSearch}
+	out := webSearchResp{Provider: strings.Join(c.store.Get().WebSearch, ",")}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, p := range config.SearchProviders {
@@ -226,7 +229,6 @@ func (c *Client) view() webSearchResp {
 		}
 		out.Providers = append(out.Providers, v)
 	}
-	out.Providers = append(out.Providers, searchProvider{Name: config.NoSearch, Label: "None"})
 	return out
 }
 
@@ -237,7 +239,7 @@ func (c *Client) Handler() func(*http.Request, struct{}) (webSearchResp, error) 
 func (c *Client) PatchHandler() func(*http.Request, webSearchPatch) (webSearchResp, error) {
 	return func(_ *http.Request, req webSearchPatch) (webSearchResp, error) {
 		err := c.store.Update(func(cfg *config.Config) error {
-			cfg.WebSearch = req.Provider
+			cfg.WebSearch = []string{req.Provider}
 			return nil
 		})
 		return c.view(), err

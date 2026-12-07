@@ -127,7 +127,7 @@ type Config struct {
 	DailyModelLimit int                       `yaml:"daily_model_limit,omitempty"`
 	PreciseReading  *bool                     `yaml:"precise_reading,omitempty"`
 	OnlyWhenStated  []string                  `yaml:"only_when_stated"`
-	WebSearch       string                    `yaml:"web_search"`
+	WebSearch       []string                  `yaml:"web_search"`
 	Features        map[string]bool           `yaml:"features,omitempty"`
 	Controller      ControllerConfig          `yaml:"controller,omitempty"`
 }
@@ -135,12 +135,10 @@ type Config struct {
 type SearchProvider struct{ Name, Label, KeyEnv string }
 
 var SearchProviders = []SearchProvider{
-	{"brave", "Brave", "BRAVE_API_KEY"},
-	{"firecrawl", "Firecrawl", "FIRECRAWL_API_KEY"},
 	{"tavily", "Tavily", "TAVILY_API_KEY"},
+	{"firecrawl", "Firecrawl", "FIRECRAWL_API_KEY"},
+	{"langsearch", "LangSearch", "LANGSEARCH_API_KEY"},
 }
-
-const NoSearch = "none"
 
 func Defaults() Config {
 	return Config{
@@ -155,7 +153,6 @@ func Defaults() Config {
 			"time_zone": 0.10, "work_mode": 0.04, "engagement": 0.03, "domain": 0.10, "hours": 0.03, "requirements": 0.15},
 		Rates:          defaultRates(),
 		OnlyWhenStated: []string{"Languages", "Work authorization"},
-		WebSearch:      NoSearch,
 	}
 }
 
@@ -312,8 +309,15 @@ func parse(data []byte) (Config, []string, error) {
 				}
 			}
 		case "web_search":
-			if v.Kind == yaml.MappingNode {
+			switch v.Kind {
+			case yaml.MappingNode:
 				return c, nil, errors.New("A key is never kept in the settings file. Web search must take its key from an environment variable or from the server's credential store.")
+			case yaml.ScalarNode:
+				var names []*yaml.Node
+				if v.Tag != "!!null" && !slices.Contains([]string{"", "none", "brave"}, v.Value) {
+					names = []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: v.Value}}
+				}
+				*v = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: names}
 			}
 		case "work":
 			if v.Kind == yaml.MappingNode {
@@ -443,8 +447,10 @@ func Validate(c Config) error {
 			return fmt.Errorf("The rate for %s must be a number above 0.", k)
 		}
 	}
-	if c.WebSearch != NoSearch && !slices.ContainsFunc(SearchProviders, func(p SearchProvider) bool { return p.Name == c.WebSearch }) {
-		return fmt.Errorf("The web search provider is one of brave, firecrawl, tavily or none.")
+	for _, name := range c.WebSearch {
+		if !slices.ContainsFunc(SearchProviders, func(p SearchProvider) bool { return p.Name == name }) {
+			return fmt.Errorf("The web search provider %q is not one of tavily, firecrawl or langsearch.", name)
+		}
 	}
 	validCosts := map[string]bool{"local": true, "free": true, "paid": true, "": true}
 	for _, name := range slices.Sorted(maps.Keys(c.Providers)) {

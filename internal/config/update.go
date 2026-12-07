@@ -160,8 +160,10 @@ func applyDiff(root *yaml.Node, old, new Config) {
 		doc.Encode(append([]string{}, new.OnlyWhenStated...))
 		setNodeValue(root, "only_when_stated", &doc)
 	}
-	if old.WebSearch != new.WebSearch {
-		setScalar(root, "web_search", new.WebSearch, "!!str")
+	if !slices.Equal(old.WebSearch, new.WebSearch) || scalarAt(root, "web_search") {
+		var doc yaml.Node
+		doc.Encode(append([]string{}, new.WebSearch...))
+		setNodeValue(root, "web_search", &doc)
 	}
 	if old.DailyModelLimit != new.DailyModelLimit {
 		setScalar(root, "daily_model_limit", strconv.Itoa(new.DailyModelLimit), "!!int")
@@ -201,6 +203,15 @@ func setNodeValue(parent *yaml.Node, key string, value *yaml.Node) {
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
 		value,
 	)
+}
+
+func scalarAt(parent *yaml.Node, key string) bool {
+	for i := 0; i+1 < len(parent.Content); i += 2 {
+		if parent.Content[i].Value == key {
+			return parent.Content[i+1].Kind == yaml.ScalarNode
+		}
+	}
+	return false
 }
 
 func setScalar(parent *yaml.Node, key, value, tag string) {

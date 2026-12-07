@@ -217,7 +217,7 @@ func TestOldLogFilesWithoutKeysAreNotRewritten(t *testing.T) {
 
 func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
 	const key = "search-key-invented-0123456789"
-	t.Setenv("BRAVE_API_KEY", key)
+	t.Setenv("TAVILY_API_KEY", key)
 	dir := t.TempDir()
 	port, cancel := startServer(t, dir, false)
 	t.Cleanup(cancel)

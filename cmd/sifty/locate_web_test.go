@@ -139,7 +139,7 @@ func TestWebSearchAcceptsOnlyThePageOfThisJobAtThisCompany(t *testing.T) {
 
 func TestNoWebSearchRequestIsMadeWithoutAProvider(t *testing.T) {
 	posting := [2]string{"Backend Engineer at Acme Robotics", "https://boards.greenhouse.io/acme-robotics/jobs/4401"}
-	f, stub := newWebFix(t, config.NoSearch, map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}})
+	f, stub := newWebFix(t, "none", map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}})
 	id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
 	f.shortlist(t, id)

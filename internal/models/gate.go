@@ -198,10 +198,11 @@ func (g *Gate) admit(ctx context.Context, background bool) error {
 }
 
 func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) error {
-	name := g.store.Get().WebSearch
-	if g.offline || name == config.NoSearch {
+	on := g.store.Get().WebSearch
+	if g.offline || len(on) == 0 {
 		return nil
 	}
+	name := on[0]
 	background := class == "background"
 	if err := g.admit(ctx, background); err != nil {
 		return err
