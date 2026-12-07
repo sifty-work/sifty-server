@@ -259,7 +259,7 @@ func Rows(ctx context.Context, data Data, v Vacancy, fields []formread.Field, kn
 				}
 			}
 			a := got[fl.ID]
-			row.Values, row.Source, row.Note, row.Basis = a.Values, string(a.Source), a.Note, a.Basis
+			row.Values, row.Source, row.Note, row.Basis = append([]string{}, a.Values...), string(a.Source), a.Note, a.Basis
 			ok = len(a.Values) > 0 || leftNote(a.Note)
 		}
 		if ok {

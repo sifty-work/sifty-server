@@ -149,9 +149,13 @@ func (f formFix) fieldNamed(t *testing.T, label string) map[string]any {
 	return f.field(t, f.keyOf(t, label))
 }
 
-func valueCount(row map[string]any) int {
-	values, _ := row["values"].([]any)
-	return len(values)
+func valuesArray(t *testing.T, row map[string]any) []any {
+	t.Helper()
+	values, ok := row["values"].([]any)
+	if !ok {
+		t.Errorf("%q has values %v, want a JSON array", row["label"], row["values"])
+	}
+	return values
 }
 
 func countOf(fields []any, label string) int {
@@ -196,7 +200,7 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		if city := f.fieldNamed(t, "City"); city["source"] != "my_data" || fmt.Sprint(city["values"]) != "[Amsterdam]" {
 			t.Errorf("City while drafting is held = %v, want a row with My data's value", city)
 		}
-		if phone := f.fieldNamed(t, "Phone number"); valueCount(phone) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" || phone["confirm"] != false {
+		if phone := f.fieldNamed(t, "Phone number"); len(valuesArray(t, phone)) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" || phone["confirm"] != false {
 			t.Errorf("Phone number while drafting is held = %v, want a row with no value and the note %q", phone, noteNoMyData)
 		}
 
@@ -205,7 +209,7 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		}
 		for _, raw := range held["fields"].([]any) {
 			fl := raw.(map[string]any)
-			if want := slices.Contains([]any{"City", relocationQuestion}, fl["label"]); fl["confirm"] != false || (valueCount(fl) > 0) != want {
+			if want := slices.Contains([]any{"City", relocationQuestion}, fl["label"]); fl["confirm"] != false || (len(valuesArray(t, fl)) > 0) != want {
 				t.Errorf("%q while drafting is held = values %v confirm %v, want a value only on the code-answered rows and no confirmation", fl["label"], fl["values"], fl["confirm"])
 			}
 		}
@@ -232,7 +236,7 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		if city := f.fieldNamed(t, "City"); city["kind"] != "short_text" || city["source"] != "my_data" || fmt.Sprint(city["values"]) != "[Amsterdam]" {
 			t.Errorf("City = %v, want a row answered from My data", city)
 		}
-		if phone := f.fieldNamed(t, "Phone number"); valueCount(phone) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" {
+		if phone := f.fieldNamed(t, "Phone number"); len(valuesArray(t, phone)) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" {
 			t.Errorf("Phone number after preparation = %v, want the row held shows, unchanged", phone)
 		}
 		choice := f.fieldNamed(t, arrangement)
