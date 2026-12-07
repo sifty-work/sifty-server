@@ -92,12 +92,45 @@ func save(ctx context.Context, database *db.DB, id int64, l Link, now time.Time)
 		`INSERT INTO employer_page (vacancy, url, system, way, searched_at, email, quota)
 		 SELECT id, ?, ?, ?, ?, ?, ? FROM vacancy WHERE id=?
 		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, way=excluded.way, searched_at=excluded.searched_at,
-		   email=CASE WHEN employer_page.typed=1 THEN employer_page.email ELSE excluded.email END, quota=excluded.quota, manual=0`,
+		   email=CASE WHEN employer_page.typed=1 OR excluded.email='' THEN employer_page.email ELSE excluded.email END, quota=excluded.quota, manual=0
+		 WHERE employer_page.url=''`,
 		l.URL, l.System, l.Way, now.UTC().Format(time.RFC3339), l.Email, l.Quota, id)
 	if err != nil {
 		return fmt.Errorf("locate: save: %w", err)
 	}
 	return nil
+}
+
+func shortlistedWithoutPage(ctx context.Context, database *db.DB, account int64) ([]Vacancy, error) {
+	rows, err := database.QueryContext(ctx,
+		`SELECT DISTINCT v.id, v.title, v.company FROM decision d JOIN profile p ON p.id=d.profile JOIN vacancy v ON v.id=d.vacancy
+		 WHERE p.account=? AND d.stage='shortlist' AND NOT EXISTS (SELECT 1 FROM employer_page e WHERE e.vacancy=v.id AND e.url<>'') ORDER BY v.id`, account)
+	if err != nil {
+		return nil, fmt.Errorf("locate: shortlisted: %w", err)
+	}
+	defer rows.Close()
+	var out []Vacancy
+	for rows.Next() {
+		var v Vacancy
+		if err := rows.Scan(&v.ID, &v.Title, &v.Company); err != nil {
+			return nil, fmt.Errorf("locate: shortlisted: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func Held(ctx context.Context, database *db.DB, account, vacancy int64) (Vacancy, string, error) {
+	var held bool
+	err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM decision d JOIN profile p ON p.id=d.profile WHERE p.account=? AND d.vacancy=?)`, account, vacancy).Scan(&held)
+	if err != nil {
+		return Vacancy{}, "", fmt.Errorf("locate: held: %w", err)
+	}
+	v, page, exists, err := load(ctx, database, vacancy)
+	if err == nil && !(held && exists) {
+		err = apperr.NotFound{Message: "Role not found."}
+	}
+	return v, page, err
 }
 
 func Email(ctx context.Context, database *db.DB, vacancy int64) (string, error) {

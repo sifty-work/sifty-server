@@ -63,6 +63,8 @@ components:
                     type: string
                 disabled:
                     type: boolean
+                employer:
+                    type: boolean
                 key:
                     type: string
                 label:
@@ -837,6 +839,8 @@ components:
                     items:
                         $ref: '#/components/schemas/FillField'
                     type: array
+                heading:
+                    type: string
                 posting:
                     type: string
                 text:
@@ -864,6 +868,8 @@ components:
                     items:
                         $ref: '#/components/schemas/FillLeft'
                     type: array
+                linked:
+                    type: boolean
                 vacancy:
                     oneOf:
                         - $ref: '#/components/schemas/FillVacancy'
@@ -2623,6 +2629,13 @@ components:
                 - todayCalls
                 - preciseReading
             type: object
+        pageEdit:
+            properties:
+                address:
+                    type: string
+            required:
+                - address
+            type: object
         passwordReq:
             properties:
                 current:
@@ -4143,6 +4156,24 @@ paths:
                     application/json:
                         schema:
                             $ref: '#/components/schemas/emailEdit'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ApplicationView'
+                    description: OK
+    /api/vacancies/{id}/application/employer-page:
+        post:
+            operationId: postApiVacanciesIdApplicationEmployer-page
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/pageEdit'
                 required: true
             responses:
                 4XX:

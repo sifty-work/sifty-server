@@ -1,0 +1,1 @@
+- Added: the extension links an open page to your one Shortlist vacancy with the same title and company, and the Application page takes the address of the employer's page for a vacancy that has none.

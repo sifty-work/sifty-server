@@ -707,6 +707,7 @@ type Action struct {
 	URL      string         `json:"url,omitempty"`
 	Via      string         `json:"via,omitempty"`
 	Search   bool           `json:"search,omitempty"`
+	Employer bool           `json:"employer,omitempty"`
 	Note     string         `json:"note,omitempty"`
 	Shared   bool           `json:"sharedSearch,omitempty"`
 	Disabled bool           `json:"disabled,omitempty"`
@@ -883,7 +884,7 @@ func buildApplyAction(vd viewData) Action {
 	a := Action{Key: "apply", Label: "Open employer site"}
 	switch {
 	case vd.employer != "":
-		a.Via = "via employer site"
+		a.Via, a.Employer = "via employer site", true
 	case vd.searching:
 		a.Via = "searching…"
 	default:

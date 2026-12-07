@@ -101,5 +101,7 @@ var SiftyDom = (() => {
 
   const mainText = (doc) => ((doc.querySelector('main') || doc.body).innerText || '').slice(0, 20000);
 
-  return { wrap, page, mainText, outlineTarget };
+  const heading = (doc) => ((doc.querySelector('main') || doc.body).querySelector('h1')?.innerText || '').trim().slice(0, 300);
+
+  return { wrap, page, mainText, heading, outlineTarget };
 })();

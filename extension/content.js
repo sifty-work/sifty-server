@@ -116,7 +116,7 @@
     show();
   };
 
-  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), posting: SiftyPages.embeddedPosting([...document.querySelectorAll('iframe[src], script[src]')].map((e) => e.src), location.href), title: document.title, text: SiftyDom.mainText(document), fields: fields.map(({ control, value, values, ...f }) => f) } });
+  const res = await ask({ kind: 'ask', body: { url: SiftyPages.postingAddress(location.href), posting: SiftyPages.embeddedPosting([...document.querySelectorAll('iframe[src], script[src]')].map((e) => e.src), location.href), title: document.title, heading: SiftyDom.heading(document), text: SiftyDom.mainText(document), fields: fields.map(({ control, value, values, ...f }) => f) } });
   if (closed) {
     if (submitting) await report({ pressed: false, reason: 'you closed the panel' });
     return;
@@ -128,6 +128,7 @@
   }
   const data = res.data;
   model.vacancy = data.vacancy;
+  model.linked = data.linked;
   model.unmatched = !data.vacancy;
   model.open = new URL('/', res.address).href;
   await absorb(data);

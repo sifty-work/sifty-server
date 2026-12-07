@@ -41,6 +41,27 @@ func keepEmail(ctx context.Context, database *db.DB, now func() time.Time, vacan
 	return locate.SetEmail(ctx, database, vacancy, strings.TrimSpace(address), now())
 }
 
+type pageEdit struct {
+	Address string `json:"address"`
+}
+
+func linkPage(ctx context.Context, database *db.DB, finder locate.Finder, now time.Time, vacancy int64, address string) error {
+	v, page, err := locate.Held(ctx, database, server.Account(ctx), vacancy)
+	if err != nil {
+		return err
+	}
+	if page != "" {
+		return apperr.Invalid{Message: "This role already has an employer page."}
+	}
+	switch err = finder.Link(ctx, database, v, strings.TrimSpace(address), now); {
+	case errors.Is(err, locate.ErrUnreadable):
+		return apperr.Invalid{Message: "Sifty cannot open this address."}
+	case errors.Is(err, locate.ErrMismatch):
+		return apperr.Invalid{Message: "This page is not the page of " + v.Title + " at " + v.Company + "."}
+	}
+	return err
+}
+
 type versionPick struct {
 	Version  int   `json:"version"`
 	Revision int64 `json:"revision"`
@@ -237,7 +258,7 @@ func onVacancy[Req, Resp any](cat Catalogue, do func(*http.Request, int64, Req) 
 	}
 }
 
-func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, now func() time.Time) {
+func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, finder locate.Finder, now func() time.Time) {
 	server.Handle(mux, "GET /api/vacancies/{id}/application", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
 		account := server.Account(r.Context())
 		stale, err := formread.Stale(r.Context(), database, account, vacancy, now())
@@ -266,6 +287,16 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 	}))
 	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body emailEdit) (formread.ApplicationView, error) {
 		err := keepEmail(r.Context(), database, now, vacancy, body.Address)
+		if err == nil {
+			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(server.Account(r.Context()), vacancy)})
+		}
+		if err != nil {
+			return formread.ApplicationView{}, err
+		}
+		return view(r.Context(), database, profiles, cat, vacancy)
+	}))
+	server.Handle(mux, "POST /api/vacancies/{id}/application/employer-page", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body pageEdit) (formread.ApplicationView, error) {
+		err := linkPage(r.Context(), database, finder, now(), vacancy, body.Address)
 		if err == nil {
 			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(server.Account(r.Context()), vacancy)})
 		}
