@@ -9,6 +9,7 @@ What the user gets: the application is one program that starts on an empty data 
 - **What leaves the machine:**
   - requests to the job sites of the sources, and to the pages of vacancies;
   - requests to public applicant tracking boards and to employers' sites, including the public data of applicant tracking systems read for application forms;
+  - requests to Wikidata for a company's official website, carrying only the company's name;
   - requests to the web search provider the user configured;
   - requests to pages the user adds as link documents;
   - prompts to the model providers the user configured.
