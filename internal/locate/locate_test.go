@@ -2,6 +2,7 @@ package locate_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -80,6 +81,32 @@ func TestFromListingTriesApplyAddressThenOwnLink(t *testing.T) {
 		}
 		if c.wantTried != nil && !slices.Equal(web.Requests(), c.wantTried) {
 			t.Errorf("%s: requests %v, want %v", c.name, web.Requests(), c.wantTried)
+		}
+	}
+}
+
+func TestApplyAddressFetchErrorRetries(t *testing.T) {
+	const (
+		own   = "https://jobs.boardsample.example/listing/9"
+		apply = "https://hire.comeetlike.example/co/fernhill/AB.123/platform-engineer"
+		found = "https://boards.greenhouse.io/fernhill/jobs/4001"
+	)
+	v := locate.Vacancy{Title: "Platform Engineer", Company: "Fernhill Labs", URL: own, ApplyURL: apply}
+	for _, c := range []struct {
+		name     string
+		ownPage  fetchtest.MapEntry
+		wantURL  string
+		wantFail bool
+	}{
+		{"the own link finds nothing", page(own, "Listing", ""), "", true},
+		{"the own link finds a page", page(found, "Listing", ""), found, false},
+	} {
+		web := fetchtest.NewMap()
+		web.Set(apply, fetchtest.MapEntry{Err: errors.New("timeout")})
+		web.Set(own, c.ownPage)
+		link, err := finder(t, web).Locate(context.Background(), v, false)
+		if link.URL != c.wantURL || c.wantFail && err == nil {
+			t.Errorf("%s: link %+v, error %v; want address %q and an error %v", c.name, link, err, c.wantURL, c.wantFail)
 		}
 	}
 }
