@@ -283,12 +283,9 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DecisionResp{}, err
 		}
-		var reasons []string
+		var reasons []ReasonCode
 		if req.Reasons != nil {
-			reasons = make([]string, len(*req.Reasons))
-			for i, code := range *req.Reasons {
-				reasons[i] = string(code)
-			}
+			reasons = *req.Reasons
 		}
 		row, counts, err := applyDecision(r.Context(), database, logger, now, enqueue, vacancyID, pid, string(req.From), string(req.To), string(req.Reason), reasons, string(req.Outcome), req.IncludeUnlisted, rules())
 		if err != nil {

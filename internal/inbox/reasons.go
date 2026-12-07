@@ -26,7 +26,7 @@ var reasons = []Reason{
 	{Code: "not_suitable", Label: "Not suitable", Legacy: true},
 }
 
-var outcomes = []string{"accepted", "adjusted", "own"}
+var Outcomes = []string{"accepted", "adjusted", "own"}
 
 func reasonByCode(code string) (Reason, bool) {
 	i := slices.IndexFunc(reasons, func(r Reason) bool { return r.Code == code })
@@ -49,7 +49,3 @@ func CurrentCodes() []string {
 	}
 	return out
 }
-
-func SingleReasons() []string { return slices.Clone(singleReasons) }
-
-func Outcomes() []string { return slices.Clone(outcomes) }

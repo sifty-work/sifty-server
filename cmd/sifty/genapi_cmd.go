@@ -21,9 +21,9 @@ var typeEnums = map[string][]string{
 	"Stage":         {"inbox", "shortlist", "applied", "dismissed"},
 	"ConfirmDialog": {"delete"},
 	"ExclusionKind": {"word", "company"},
-	"DismissReason": inbox.SingleReasons(),
+	"DismissReason": inbox.SingleReasons,
 	"ReasonCode":    inbox.CurrentCodes(),
-	"OutcomeCode":   inbox.Outcomes(),
+	"OutcomeCode":   inbox.Outcomes,
 	"WarningKind":   {"scam", "fee", "complaint"},
 }
 

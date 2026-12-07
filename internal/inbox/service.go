@@ -398,7 +398,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 }
 
 func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, now func() time.Time, enqueue func(kind, subject string) (int64, error),
-	vacancyID, profileID int64, from, to, reason string, reasons []string, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
+	vacancyID, profileID int64, from, to, reason string, reasons []ReasonCode, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
 	var currentStage, company string
 	var unlisted bool
@@ -440,7 +440,11 @@ func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, no
 	}
 	var signals any
 	if to == string(StageDismissed) {
-		fired, err := firedSignals(ctx, database, profileID, vacancyID, company, r)
+		f, err := fit.Band(ctx, database, profileID, vacancyID, r)
+		var fired []fit.Signal
+		if err == nil {
+			fired, err = withCompanyHistory(ctx, database, f.Failed(), profileID, vacancyID, company)
+		}
 		if err != nil {
 			logger.WarnContext(ctx, "dismissal saved without signals", "vacancy", vacancyID, "err", err)
 		} else {
@@ -498,7 +502,7 @@ func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, no
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 }
 
-func validateReasons(from, to string, reasons []string, outcome string) error {
+func validateReasons(from, to string, reasons []ReasonCode, outcome string) error {
 	if reasons == nil && outcome == "" {
 		return nil
 	}
@@ -509,11 +513,12 @@ func validateReasons(from, to string, reasons []string, outcome string) error {
 		if reasons == nil {
 			return apperr.Invalid{Message: "An outcome needs a list of reasons, which may be empty."}
 		}
-		if !slices.Contains(outcomes, outcome) {
-			return apperr.Invalid{Message: "Outcome must be one of: " + strings.Join(outcomes, ", ") + "."}
+		if !slices.Contains(Outcomes, outcome) {
+			return apperr.Invalid{Message: "Outcome must be one of: " + strings.Join(Outcomes, ", ") + "."}
 		}
 	}
-	for _, code := range reasons {
+	for _, c := range reasons {
+		code := string(c)
 		r, ok := reasonByCode(code)
 		switch {
 		case !ok:
@@ -527,7 +532,7 @@ func validateReasons(from, to string, reasons []string, outcome string) error {
 	return nil
 }
 
-func jsonList(items []string) string {
+func jsonList(items any) string {
 	b, _ := json.Marshal(items)
 	return string(b)
 }
@@ -538,14 +543,6 @@ func names(signals []fit.Signal) []string {
 		out[i] = s.Name
 	}
 	return out
-}
-
-func firedSignals(ctx context.Context, database *db.DB, profileID, vacancyID int64, company string, r fit.Rules) ([]fit.Signal, error) {
-	f, err := fit.Band(ctx, database, profileID, vacancyID, r)
-	if err != nil {
-		return nil, err
-	}
-	return withCompanyHistory(ctx, database, f.Failed(), profileID, vacancyID, company)
 }
 
 func withCompanyHistory(ctx context.Context, database *db.DB, fired []fit.Signal, profileID, vacancyID int64, company string) ([]fit.Signal, error) {
@@ -583,7 +580,7 @@ func computeMarks(stage Stage, fired []fit.Signal, requirements string) []Mark {
 		}
 		if best >= 0 {
 			m.Marked, m.Why = true, fired[best].Why
-			if fired[best].Name == "requirements" {
+			if fired[best].Name == "requirements" && requirements != "" {
 				m.Why = requirements
 			}
 		}
@@ -597,8 +594,8 @@ func validateMove(from, to, reason string) error {
 	if reason != "" && !(from == "shortlist" && to == "dismissed") {
 		return inv
 	}
-	if reason != "" && !slices.Contains(singleReasons, reason) {
-		return apperr.Invalid{Message: "Reason must be one of: " + strings.Join(singleReasons, ", ") + "."}
+	if reason != "" && !slices.Contains(SingleReasons, reason) {
+		return apperr.Invalid{Message: "Reason must be one of: " + strings.Join(SingleReasons, ", ") + "."}
 	}
 	switch from + "→" + to {
 	case "inbox→shortlist", "inbox→dismissed",
@@ -829,11 +826,11 @@ func validApplyURL(raw string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.User == nil
 }
 
-var singleReasons = []string{"not_interested", "not_qualified", "closed"}
+var SingleReasons = []string{"not_interested", "not_qualified", "closed"}
 
 var dismissReasons = func() []ReasonChoice {
 	var out []ReasonChoice
-	for _, code := range singleReasons {
+	for _, code := range SingleReasons {
 		r, _ := reasonByCode(code)
 		out = append(out, ReasonChoice{Label: r.Label, Reason: DismissReason(code)})
 	}
@@ -989,11 +986,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		if err != nil {
 			return VacancyView{}, err
 		}
-		requirements := cs.requirementsMet(f)
-		if score, ok := f.RequirementsScore(); requirements == "" && ok {
-			requirements = fmt.Sprintf("Requirements score %d", score)
-		}
-		marks := computeMarks(Stage(stage), fired, requirements)
+		marks := computeMarks(Stage(stage), fired, cs.requirementsMet(f))
 		for i := range actions {
 			if actions[i].Key == "dismiss" {
 				actions[i].Marks = marks
