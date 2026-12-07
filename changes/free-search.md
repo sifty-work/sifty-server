@@ -1,0 +1,1 @@
+- Added: the employer page is also found through the company's official website as Wikidata states it, at no cost and without a web search provider; shortlisted vacancies with no employer page are searched once more at the next start.
