@@ -46,6 +46,7 @@ The values below come from `deploy.local` (copy `deploy.local.example`; git igno
 
 4. The account, before the release that requires sign-in. After the first install below; until the release with sign-in exists the command does not exist (the command asks for the password twice, at least 12 characters):
    `ssh -t <host> 'sudo -u sifty <dir>/current/sifty account add --data-dir <dir>/data <login>'`
+5. Shared web search keys. For each of Tavily, Firecrawl and LangSearch, create a free account (no card) used for nothing else and copy its API key. Put each key on the server, typing it at the prompt so it is never shown or kept in the shell's history: `ssh -t <host> 'systemd-ask-password -n "<NAME>:" | sudo systemd-creds encrypt --name=sifty.<NAME> - /etc/credstore.encrypted/sifty.<NAME>'` for `TAVILY_API_KEY`, `FIRECRAWL_API_KEY` and `LANGSEARCH_API_KEY`. Then restart the service: `ssh -t <host> 'sudo systemctl restart sifty'`, and switch each provider on in Settings › Web search. Tavily is switched on only after Tavily's support confirms that a found address shown to every account fits the free plan.
 
 ## The coordinator's first install on the VPS
 
