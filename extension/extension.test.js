@@ -1490,7 +1490,7 @@ test('the panel says Linked and continues in Sifty, and the press sends the firs
   const linked = openPanel(sampleModel({ vacancy, linked: true })).view;
   const link = withClass(linked, 'btn')[0];
   assert.deepEqual([withClass(linked, 't')[0].textContent, withClass(linked, 'vt'), withClass(linked, 'vc')], ['Linked to Platform Engineer · Invaraxis', [], []]);
-  assert.deepEqual([link.textContent, link.href, link.target], ['Continue in Sifty ↗', 'http://localhost:5173/?vacancy=7&profile=2', '_blank']);
+  assert.deepEqual([link.textContent, link.href, link.target], ['Continue in Sifty ↗', 'http://localhost:5173/?vacancy=7&profile=2&apply=1', '_blank']);
 
   const sent = [];
   const rendered = [];

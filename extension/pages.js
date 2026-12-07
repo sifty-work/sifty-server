@@ -85,11 +85,12 @@ var SiftyPages = (() => {
     return /^[\w-]+$/.test(board) && /^\d+$/.test(job) ? 'https://boards.greenhouse.io/' + board + '/jobs/' + job : '';
   };
 
-  const siftyLink = (base, vacancy, company) => {
+  const siftyLink = (base, vacancy, company, apply) => {
     const u = new URL('/', base);
     if (vacancy) {
       u.searchParams.set('vacancy', vacancy.id);
       if (vacancy.profile) u.searchParams.set('profile', vacancy.profile);
+      if (apply) u.searchParams.set('apply', '1');
     } else if (company) u.searchParams.set('search', company);
     return u.href;
   };

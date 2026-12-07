@@ -249,7 +249,7 @@ var SiftyPanel = (() => {
       }
       if (m.open) {
         const a = el('a', m.linked ? 'Continue in Sifty ↗' : m.unmatched ? 'Find in Sifty ↗' : 'Open in Sifty ↗', body, 'btn');
-        a.href = SiftyPages.siftyLink(m.open, m.vacancy, m.unmatched ? m.company : '');
+        a.href = SiftyPages.siftyLink(m.open, m.vacancy, m.unmatched ? m.company : '', m.linked);
         a.target = '_blank';
         a.rel = 'noopener';
       }
