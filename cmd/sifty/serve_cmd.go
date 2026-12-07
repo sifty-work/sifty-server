@@ -20,6 +20,7 @@ import (
 	"github.com/sifty-works/sifty-server/extension"
 	"github.com/sifty-works/sifty-server/internal/analysis"
 	"github.com/sifty-works/sifty-server/internal/answer"
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/application"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
@@ -195,6 +196,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	} else if n > 0 {
 		logger.Info("interrupted analyses set back to ready", "count", n)
 	}
+	ownModel := func(ctx context.Context, account int64) bool { return auth.HasOwnModel(ctx, database, account) }
 	rd := &reading{database: database, store: store, runner: r, ready: gate.Ready}
 	recomputeFit := enqueueRecomputeFit(database, r, logger, rd)
 	recomputeFit()
@@ -208,7 +210,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	col.OnTick = func(now time.Time) {
 		queueDue(now, r, !blocked, false)
-		if err := queueShortlistChecks(context.Background(), now, r, database, gate); err != nil {
+		if err := queueShortlistChecks(context.Background(), now, r, database, gate, ownModel); err != nil {
 			logger.Warn("shortlist checks not queued", "err", err)
 		}
 	}
@@ -264,7 +266,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), ownModel)
 	})
 
 	srv := &http.Server{
@@ -483,15 +485,12 @@ func due(now time.Time, r *runner.Runner, kind string, period time.Duration, nev
 	return !ok && never || ok && now.After(last.Created.Add(period))
 }
 
-func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource) error {
+func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, ownModel func(context.Context, int64) bool) error {
 	last, ok := r.Last("recompute_fit")
 	if !ok || len(r.Active("recompute_fit", analysis.Kind, analysis.ReadKind)) > 0 || now.Before(last.Updated.Add(2*time.Minute)) || gate.Ready(models.NamedTask("shortlist_check").Work) != nil {
 		return nil
 	}
-	return inbox.QueueDueChecks(ctx, database, func(kind, subject string) (int64, error) {
-		if err := mayQueue(ctx, database, kind, subject); err != nil {
-			return 0, err
-		}
+	return inbox.QueueDueChecks(ctx, database, ownModel, func(kind, subject string) (int64, error) {
 		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
 	})
 }
@@ -508,6 +507,7 @@ func queueDue(now time.Time, r *runner.Runner, online, start bool) {
 type modelSource interface {
 	Ready(work string) error
 	For(kind, class string, vacancy ...int64) models.Model
+	ForAccount(kind, class string, account int64, vacancy ...int64) models.Model
 	SearchAllowed(ctx context.Context, class string, account int64) error
 	SearchDone(ctx context.Context, class, provider string, account, vacancy int64)
 }
@@ -581,9 +581,14 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Resume: true,
 		Serial: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
+			account, err := jobAccount(runCtx, database, shortlistcheck.Kind, j.Subject)
+			var missing apperr.NotFound
+			if err != nil && !errors.As(err, &missing) {
+				return err
+			}
 			return runShortlistCheck(runCtx, j, database,
 				func(vid int64) models.Model {
-					return gate.For(models.NamedTask("shortlist_check").Work, "background", vid)
+					return gate.ForAccount(models.NamedTask("shortlist_check").Work, "background", account, vid)
 				}, now)
 		},
 	})
@@ -602,13 +607,17 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Resume:  false,
 		Patient: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
-			return runAnalyzeDocument(runCtx, j, database, gate.For(models.NamedTask("document_proposals").Work, "background"))
+			account, err := jobAccount(runCtx, database, "analyze_document", j.Subject)
+			if err != nil {
+				return err
+			}
+			return runAnalyzeDocument(runCtx, j, database, gate.ForAccount(models.NamedTask("document_proposals").Work, "background", account))
 		},
 	})
 
 	answerer := func(vacancy int64) answer.Answerer {
-		model := gate.For(models.NamedTask("draft_answers").Work, "background", vacancy)
-		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: memberModel{model, database}}}
+		model := memberModel{gate, models.NamedTask("draft_answers").Work, "background", []int64{vacancy}}
+		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
 	}
 	r.Register(runner.Kind{
 		Name: "classify_facts",
@@ -617,7 +626,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 			if err != nil {
 				return fmt.Errorf("classify_facts: bad subject %q: %w", j.Subject, err)
 			}
-			return candidate.ClassifyNew(runCtx, database, account, gate.For(models.NamedTask("classify_facts").Work, "background"), func(me candidate.MeData) func(string) string { return answer.Scrubber(privateTerms(me)) })
+			return candidate.ClassifyNew(runCtx, database, account, gate.ForAccount(models.NamedTask("classify_facts").Work, "background", account), func(me candidate.MeData) func(string) string { return answer.Scrubber(privateTerms(me)) })
 		},
 	})
 

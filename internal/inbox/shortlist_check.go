@@ -185,15 +185,15 @@ func retryCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject
 	return err
 }
 
-func QueueDueChecks(ctx context.Context, database *db.DB, enqueue func(kind, subject string) (int64, error)) error {
-	rows, err := database.QueryContext(ctx, `SELECT profile, vacancy FROM decision WHERE stage=?`, StageShortlist)
+func QueueDueChecks(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, enqueue func(kind, subject string) (int64, error)) error {
+	rows, err := database.QueryContext(ctx, `SELECT d.profile, d.vacancy, p.account FROM decision d JOIN profile p ON p.id = d.profile WHERE d.stage=?`, StageShortlist)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var p, v int64
-		if err = rows.Scan(&p, &v); err == nil {
+		var p, v, account int64
+		if err = rows.Scan(&p, &v, &account); err == nil && ownModel(ctx, account) {
 			_, err = loadCheck(ctx, database, enqueue, p, v, string(StageShortlist), false)
 		}
 		if err != nil {

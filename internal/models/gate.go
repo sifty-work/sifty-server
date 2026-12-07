@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
@@ -83,6 +84,16 @@ func (g *Gate) For(kind, class string, vacancy ...int64) Model {
 		c.vacancyID = sql.NullInt64{Int64: vacancy[0], Valid: true}
 	}
 	return c
+}
+
+const NoKeyText = "Add your key in Settings › Models."
+
+func (g *Gate) ForAccount(string, string, int64, ...int64) Model { return forbiddenCall{} }
+
+type forbiddenCall struct{}
+
+func (forbiddenCall) Complete(context.Context, Request) (Response, error) {
+	return Response{}, apperr.Forbidden{Message: NoKeyText}
 }
 
 type gatedCall struct {
@@ -314,7 +325,7 @@ func (g *Gate) dailyLimit(ctx context.Context, limit int) (time.Time, bool, erro
 	if limit <= 0 {
 		return time.Time{}, false, nil
 	}
-	n, err := countTodayCalls(ctx, g.db)
+	n, err := countTodayCalls(ctx, g.db, 0)
 	if err != nil {
 		return time.Time{}, false, err
 	}
@@ -423,7 +434,12 @@ func (g *Gate) Status() *ModelsStatus {
 func (g *Gate) Store() *config.Store { return g.store }
 
 func (g *Gate) TodayBackgroundCalls(ctx context.Context) int {
-	n, _ := countTodayCalls(ctx, g.db)
+	n, _ := countTodayCalls(ctx, g.db, 0)
+	return n
+}
+
+func (g *Gate) TodayAccountCalls(ctx context.Context, account int64) int {
+	n, _ := countTodayCalls(ctx, g.db, account)
 	return n
 }
 
@@ -462,13 +478,13 @@ func (g *Gate) Stop(ctx context.Context) {
 	}
 }
 
-func countTodayCalls(ctx context.Context, database *db.DB) (int, error) {
+func countTodayCalls(ctx context.Context, database *db.DB, account int64) (int, error) {
 	if database == nil {
 		return 0, nil
 	}
 	today := time.Now().UTC().Format("2006-01-02")
 	var n int
-	err := database.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE background = 1 AND created_at >= ?`, today+"T00:00:00Z").Scan(&n)
+	err := database.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE background = 1 AND (?1 = 0 OR account = ?1) AND created_at >= ?2`, account, today+"T00:00:00Z").Scan(&n)
 	return n, err
 }
 

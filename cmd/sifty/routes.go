@@ -79,12 +79,14 @@ func registerAllRoutes(
 	site string,
 	sender mail.Sender,
 	flags *features.Flags,
+	ownModel func(context.Context, int64) bool,
 ) {
+	auth.RegisterChoiceRoutes(mux, logger, database, gate.TodayAccountCalls)
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
 			return 0, nil
 		}
-		if err := mayQueue(context.Background(), database, s.Kind, s.Subject); err != nil {
+		if err := mayQueue(context.Background(), database, ownModel, s.Kind, s.Subject); err != nil {
 			return 0, err
 		}
 		id, adopted, err := r.AdoptInterrupted(s.Kind, s.Subject)
@@ -154,7 +156,7 @@ func registerAllRoutes(
 			return ok
 		})
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
-		return memberModel{source.For(kind, class, vacancy...), database}
+		return memberModel{source, kind, class, vacancy}
 	}, answerData{database}, vacancyCatalogue{database}, now)
 	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
 	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {

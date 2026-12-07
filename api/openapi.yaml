@@ -40,8 +40,6 @@ components:
                     type: string
                 login:
                     type: string
-                models:
-                    type: boolean
                 you:
                     type: boolean
             required:
@@ -50,10 +48,21 @@ components:
                 - email
                 - admin
                 - disabled
-                - models
                 - createdAt
                 - lastSignIn
                 - you
+            type: object
+        AccountProvider:
+            properties:
+                models:
+                    items:
+                        type: string
+                    type: array
+                name:
+                    type: string
+            required:
+                - name
+                - models
             type: object
         Action:
             properties:
@@ -233,13 +242,8 @@ components:
                     oneOf:
                         - type: boolean
                         - type: "null"
-                models:
-                    oneOf:
-                        - type: boolean
-                        - type: "null"
             required:
                 - disabled
-                - models
             type: object
         CheckAnswer:
             properties:
@@ -296,6 +300,59 @@ components:
                 - outdated
                 - active
                 - retry
+            type: object
+        Choice:
+            properties:
+                allowPaidBulk:
+                    type: boolean
+                dailyLimit:
+                    format: int64
+                    type: integer
+                modelAnswers:
+                    type: string
+                modelCheck:
+                    type: string
+                provider:
+                    type: string
+                providers:
+                    items:
+                        $ref: '#/components/schemas/AccountProvider'
+                    type: array
+                todayCalls:
+                    format: int64
+                    type: integer
+            required:
+                - provider
+                - modelCheck
+                - modelAnswers
+                - allowPaidBulk
+                - dailyLimit
+                - todayCalls
+                - providers
+            type: object
+        ChoicePatch:
+            properties:
+                allowPaidBulk:
+                    oneOf:
+                        - type: boolean
+                        - type: "null"
+                dailyLimit:
+                    oneOf:
+                        - format: int64
+                          type: integer
+                        - type: "null"
+                modelAnswers:
+                    oneOf:
+                        - type: string
+                        - type: "null"
+                modelCheck:
+                    oneOf:
+                        - type: string
+                        - type: "null"
+                provider:
+                    oneOf:
+                        - type: string
+                        - type: "null"
             type: object
         CollectProgress:
             properties:
@@ -3069,6 +3126,35 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/challengeResp'
+                    description: OK
+    /api/account/models:
+        get:
+            operationId: getApiAccountModels
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Choice'
+                    description: OK
+        patch:
+            operationId: patchApiAccountModels
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ChoicePatch'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Choice'
                     description: OK
     /api/active-profile:
         put:
