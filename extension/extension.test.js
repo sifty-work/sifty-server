@@ -46,6 +46,15 @@ class El {
     const next = this.up.kids[this.up.kids.indexOf(this) + 1];
     return next instanceof El && next.visible() && next.tag !== 'button' && !next.hasControl() ? next : null;
   }
+  many() { return false; }
+  combo() { return this.attrs.role === 'combobox' ? this : this.up && this.up.combo(); }
+  firstText() {
+    for (const k of this.kids) {
+      const found = k instanceof El ? (['input', 'textarea', 'select', 'button'].includes(k.tag) ? null : k.firstText()) : k.s.trim() ? this : null;
+      if (found) return found;
+    }
+    return null;
+  }
   value() { return this.attrs.value || ''; }
   checked() { return !!this.attrs.checked; }
   hasForm() { return this.parent() !== null && (this.parent().tag === 'form' || this.parent().hasForm()); }
@@ -95,6 +104,9 @@ test('fill plan never touches a file, a consent box, a prefilled field or a subm
   assert.deepEqual([byKey.remote.action, byKey.remote.option], ['press', 'no']);
   assert.equal(byKey.office.action, 'combo');
 
+  const place = field('place', 'select', 'Place', { options: [{ value: 'pt', label: 'Portugal' }] });
+  assert.equal(plan([place], { answers: [{ key: 'place', value: 'Lisbon', values: ['Lisbon', ''], source: 'my_data' }], left: [] })[0].reason, 'Choose: Lisbon');
+
   const pairIn = (wrapper, attrs) => {
     const root = h('div', {}, wrapper(h('div', {}, h('label', {}, 'Relocate?'), h('div', {}, h('button', attrs, 'Yes'), h('button', attrs, 'No')))));
     return collect(docOf(root)).fields.map((f) => f.kind);
@@ -143,6 +155,23 @@ test('collector reads labels, required marks, kinds and options', () => {
   assert.equal(by.cv.kind, 'file');
   assert.deepEqual([by.nick.label, by.nick.required], ['Nickname', false]);
   assert.deepEqual([by.ref.label, by.ref.required], ['Referred by?', true]);
+
+  const ashby = (mk) => mk('div', { class: 'ashby-job-posting-right-pane' },
+    mk('div', { class: 'tabs' }, mk('div', {}, 'Overview'), mk('div', {}, 'Application')),
+    mk('div', {},
+      mk('div', { class: '_autofillPane_1dcj3_450 ashby-application-form-autofill-upload' },
+        mk('div', { class: '_root_xd2v0_1 ashby-application-form-autofill-input-root' },
+          mk('input', { type: 'file', tabindex: '-1' }),
+          mk('div', { class: '_heading' }, 'Autofill from resume'),
+          mk('div', { class: '_description' }, 'Upload your resume here to autofill key application fields.'),
+          mk('button', { type: 'button' }, 'Upload file'))),
+      mk('div', { class: 'ashby-application-form-field-entry' }, mk('label', { for: 'name' }, 'Name'), mk('input', { id: 'name', type: 'text', name: 'name' })),
+      mk('div', { class: 'input-wrapper' }, mk('label', { id: 'phone-label', for: 'phone', class: 'label' }, 'Phone'),
+        mk('div', { class: 'iti' }, mk('button', { type: 'button', class: 'iti__selected-country' }), mk('input', { id: 'phone', type: 'tel' })))));
+  const tabbed = collect(docOf(h('div', {}, ashby(h)))).fields;
+  assert.deepEqual(tabbed.map((f) => f.label), ['Autofill from resume', 'Name', 'Phone']);
+  assert.deepEqual(plan(tabbed, { answers: [], left: [] }).filter((e) => e.action === 'attach').map((e) => [e.label, e.reason]), [['Autofill from resume', 'Attach this yourself']]);
+  assert.deepEqual(collect(SiftyDom.page(boxes(ashby(bx)).doc)).fields.filter((f) => f.control === 'file').map((f) => f.label), ['Autofill from resume']);
 });
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
@@ -892,8 +921,9 @@ class Box {
   getClientRects() { return [{ width: this.size[0], height: this.size[1] }]; }
   matches(sel) {
     const control = ['INPUT', 'TEXTAREA', 'SELECT'].includes(this.tagName) || this.getAttribute('role') === 'combobox';
-    return sel.startsWith('input, textarea') ? control || this.tagName === 'BUTTON' : sel.startsWith('input:not') ? control : sel === '*';
+    return sel.startsWith('input, textarea') ? control || this.tagName === 'BUTTON' : sel.startsWith('input:not') ? control : sel === '[role="combobox"]' ? this.getAttribute('role') === 'combobox' : sel === '*';
   }
+  closest(sel) { return this.matches(sel) ? this : this.parentElement && this.parentElement.closest ? this.parentElement.closest(sel) : null; }
   querySelectorAll(sel) { return this.children.flatMap((c) => (c.matches(sel) ? [c] : []).concat(c.querySelectorAll(sel))); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   get value() { return this.attrs.value || ''; }
@@ -1269,37 +1299,181 @@ test('the panel loads the brand font once, and a missing FontFace changes nothin
   assert.deepEqual(await w.fromPage({ kind: 'font' }, 7), { data: bytes.toString('base64') });
 });
 
-test('a form answer is filled only from the extension\'s own storage', async () => {
-  const genderField = field('eeo_gender', 'choice', 'Gender', {
-    options: [{ value: 'man', label: 'Man' }, { value: 'woman', label: 'Woman' }],
-  });
-  const serverAnswer = { answers: [{ key: 'eeo_gender', extensionKey: 'gender', extensionOptions: ['man', 'woman'] }], left: [] };
-  const [entry] = plan([genderField], serverAnswer);
-  assert.equal(entry.action, 'extension', 'plan action must be extension for a field with extensionKey');
-  assert.equal(entry.extensionKey, 'gender');
-  assert.deepEqual(entry.extensionOptions, ['man', 'woman']);
+const fillWorld = (formAnswers = {}) => {
+  const chrome = { storage: { local: { get: async (d) => ({ ...d, formAnswers }) } } };
+  const ctx = vm.createContext({ chrome, setTimeout });
+  for (const f of ['plan.js', 'dom.js', 'fill.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
+  return vm.runInContext('SiftyFill', ctx);
+};
 
-  const makeRadio = () => {
-    const r = {
-      checked: false,
-      tagName: 'INPUT',
-      parentElement: null,
-      getAttribute(n) { return n === 'type' ? 'radio' : null; },
-      get form() { return null; },
-      click() { r.checked = true; },
-      dispatchEvent() { return true; },
-      get ownerDocument() { return { defaultView: { MouseEvent: class { constructor(t) { this.type = t; } } } }; },
-    };
-    return r;
+const fakeView = (log, refuse) => {
+  class Control {
+    get value() { return this.own.value || ''; }
+    set value(v) {
+      log.written.push(v);
+      this.own.value = refuse(this, v) ? '' : v;
+    }
+  }
+  const Event = class { constructor(type) { this.type = type; } };
+  return { Control, view: { HTMLInputElement: Control, HTMLSelectElement: Control, HTMLTextAreaElement: Control, Event, MouseEvent: Event } };
+};
+
+const wired = (root, refuse = () => false) => {
+  const log = { written: [] };
+  const { Control, view } = fakeView(log, (raw, v) => (raw.el.tag === 'select' ? raw.el.options().every((o) => o.value !== v) : refuse(raw.el, v)));
+  for (const el of root.all().filter((n) => ['input', 'select', 'textarea'].includes(n.tag))) {
+    const raw = Object.assign(new Control(), { el, own: el.attrs, tagName: el.tag.toUpperCase(), ownerDocument: { defaultView: view }, getAttribute: (n) => el.attr(n), dispatchEvent: () => true, click: () => { el.attrs.checked = true; } });
+    Object.defineProperty(raw, 'checked', { get: () => !!el.attrs.checked });
+    el.raw = raw;
+  }
+  return log;
+};
+
+const absorb = async (SiftyFill, root, response) => {
+  const { fields, handles } = collect(docOf(root));
+  const rows = [];
+  for (const e of plan(fields, response)) rows.push(SiftyFill.DOING.has(e.action) ? await SiftyFill.apply(e, handles[e.key]) : e);
+  return plain(rows);
+};
+
+const forYou = /undefined|null|Choose:\s*$/;
+
+test('a field the page did not take is left to the user with the value it refused', async () => {
+  const row = (label, input) => h('div', {}, h('div', { class: 'application-label full-width text' }, h('div', { class: 'text' }, label)), h('div', { class: 'application-field full-width' }, input));
+  const root = h('div', {}, h('form', {},
+    row('Desired Salary', h('input', { class: 'card-field-input', type: 'number', name: 'salary', required: 'required' })),
+    row('Start date', h('input', { class: 'card-field-input', type: 'date', name: 'start' })),
+    row('City', h('input', { class: 'card-field-input', type: 'text', name: 'city' }))));
+  const log = wired(root, (el) => el.attrs.type !== 'text');
+  const SiftyFill = fillWorld();
+  const rows = await absorb(SiftyFill, root, { answers: [
+    { key: 'salary', value: '150000 USD per year', source: 'my_data' },
+    { key: 'start', value: 'as soon as possible', source: 'my_data' },
+    { key: 'city', value: 'Lisbon', source: 'my_data' },
+  ], left: [] });
+  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+
+  assert.deepEqual([by.salary.action, by.salary.reason], ['left', 'The page did not take "150000 USD per year"; fill it yourself.']);
+  assert.deepEqual([by.start.action, by.start.reason], ['left', 'The page did not take "as soon as possible"; fill it yourself.']);
+  assert.deepEqual([by.city.action, by.city.reason], ['fill', undefined]);
+  assert.deepEqual(rows.map((r) => SiftyFill.DOING.has(r.action)), [false, false, true]);
+  assert.deepEqual(log.written, ['150000 USD per year', 'as soon as possible', 'Lisbon']);
+
+  const view = openPanel(sampleModel({ entries: rows })).view;
+  const lines = (title) => withClass(labelled(view, title), 'rows')[0].children.map((li) => li.textContent);
+  assert.deepEqual(lines('For you'), ['Desired SalaryThe page did not take "150000 USD per year"; fill it yourself.', 'Start dateThe page did not take "as soon as possible"; fill it yourself.']);
+  assert.equal(lines('Filled').length, 1);
+  assert.ok(lines('Filled')[0].startsWith('City'));
+  for (const title of ['Filled', 'For you']) assert.equal(withClass(labelled(view, title), 'n')[0].textContent, String(lines(title).length), title);
+  assert.ok(!lines('For you').concat(lines('Filled')).some((l) => forYou.test(l)));
+});
+
+test('a form answer is filled only from the extension\'s own storage', async () => {
+  const opt = (value, label) => h('option', { value }, label);
+  const ashby = (name, title, labels) => h('fieldset', { class: '_container_1258i_28 _fieldEntry_1jxsh_28 ashby-application-form-input-radio-group' },
+    h('label', { class: '_heading_f7cvd_52 _label_1jxsh_42 ashby-application-form-question-title', for: name }, title),
+    ...labels.map((l, i) => h('div', { class: '_option_1258i_34 false ashby-application-form-input-radio-group-option' },
+      h('span', { class: '_container_132c8_28' }, h('span', { class: '_circle_132c8_77' }), h('input', { type: 'radio', id: name + '-labeled-radio-' + i, name, class: 'ashby-application-form-input-radio-group-option-radio', value: l })),
+      h('label', { for: name + '-labeled-radio-' + i }, l))));
+  const radios = () => h('div', {}, h('form', {},
+    ashby('eeoc_gender', 'Gender', ['Male', 'Female', 'Decline to self-identify']),
+    ashby('eeoc_veteran', 'Veteran Status', ['I identify as one or more of the classifications of protected veteran listed above', 'I am not a protected veteran', 'I decline to self-identify for protected veteran status'])));
+  const asking = (key, extensionKey, extensionOptions) => ({ key, extensionKey, extensionOptions });
+  const radioAnswers = { answers: [asking('eeoc_gender', 'gender', ['man', 'woman', 'undisclosed']), asking('eeoc_veteran', 'veteran', ['veteran', 'not_veteran', 'undisclosed'])], left: [] };
+  const checked = (root, name) => root.all().filter((n) => n.attrs.name === name).map((n) => !!n.attrs.checked);
+  const by = (rows) => Object.fromEntries(rows.map((r) => [r.key, r]));
+  const reasons = [];
+  const seen = (rows) => rows.forEach((r) => reasons.push(r.reason || ''));
+  const said = { none: 'Not in your Application form answers', off: 'Your saved answer is not one of its options', here: 'Choose your saved answer here yourself' };
+
+  const [entry] = plan(collect(docOf(radios())).fields, radioAnswers);
+  assert.deepEqual([entry.action, entry.extensionKey, entry.extensionOptions, entry.options.map((o) => o.label)], ['extension', 'gender', ['man', 'woman', 'undisclosed'], ['Male', 'Female', 'Decline to self-identify']]);
+
+  const nothing = radios();
+  wired(nothing);
+  const bare = await absorb(fillWorld({}), nothing, radioAnswers);
+  seen(bare);
+  assert.deepEqual(bare.map((r) => [r.key, r.action, r.reason]), [['eeoc_gender', 'left', said.none], ['eeoc_veteran', 'left', said.none]]);
+  assert.deepEqual([checked(nothing, 'eeoc_gender'), checked(nothing, 'eeoc_veteran')], [[false, false, false], [false, false, false]]);
+
+  const mixed = radios();
+  wired(mixed);
+  const SiftyFill = fillWorld({ gender: { codes: ['nonbinary'], self: '' }, veteran: { codes: ['not_veteran'], self: '' } });
+  const some = by(await absorb(SiftyFill, mixed, radioAnswers));
+  seen(Object.values(some));
+  assert.deepEqual([some.eeoc_gender.action, some.eeoc_gender.reason], ['left', said.off]);
+  assert.deepEqual([some.eeoc_veteran.action, SiftyFill.DOING.has(some.eeoc_veteran.action)], ['extension', true]);
+  assert.deepEqual([checked(mixed, 'eeoc_gender'), checked(mixed, 'eeoc_veteran')], [[false, false, false], [false, true, false]]);
+
+  const lever = () => h('div', {}, h('form', {}, h('div', { class: 'application-question' },
+    h('div', { class: 'application-label' }, h('div', { class: 'text' }, 'Gender')),
+    h('div', { class: 'application-field' }, h('select', { name: 'eeo[gender]' }, opt('', 'Select...'), opt('1', 'Male'), opt('2', 'Female'), opt('3', 'Decline to self-identify'))))));
+  const leverAnswers = { answers: [asking('eeo[gender]', 'gender', ['man', 'woman', 'undisclosed'])], left: [] };
+  const code = lever();
+  const leverLog = wired(code);
+  const picked = await absorb(fillWorld({ gender: { codes: ['woman'], self: '' } }), code, leverAnswers);
+  seen(picked);
+  assert.deepEqual([picked[0].action, code.find('select').attrs.value, leverLog.written], ['extension', '2', ['2']]);
+  const stray = lever();
+  wired(stray);
+  const unmatched = await absorb(fillWorld({ gender: { codes: ['nonbinary'], self: '' } }), stray, leverAnswers);
+  seen(unmatched);
+  assert.deepEqual([unmatched[0].reason, stray.find('select').attrs.value || ''], [said.off, '']);
+
+  const pronouns = h('div', {}, h('form', {}, h('label', {}, 'Pronouns', h('input', { class: 'card-field-input', type: 'text', name: 'pronouns' }))));
+  const typed = wired(pronouns);
+  const own = await absorb(fillWorld({ pronouns: { codes: [], self: 'she/her' } }), pronouns, { answers: [asking('pronouns', 'pronouns', [])], left: [] });
+  seen(own);
+  assert.deepEqual([own[0].action, pronouns.find('input').attrs.value, typed.written], ['extension', 'she/her', ['she/her']]);
+
+  const greenhouse = () => h('div', {}, h('form', {}, h('div', { class: 'select__container' },
+    h('label', { id: 'gender-label', for: 'gender', class: 'label select__label' }, 'Gender'),
+    h('div', { class: 'select-shell' }, h('div', { class: 'select__control' }, h('div', { class: 'select__value-container' },
+      h('input', { class: 'select__input', id: 'gender', type: 'text', 'aria-autocomplete': 'list', role: 'combobox' })))))));
+  const comboAnswers = { answers: [asking('gender', 'gender', [])], left: [] };
+  const closed = greenhouse();
+  const closedLog = wired(closed);
+  const left = await absorb(fillWorld({ gender: { codes: ['woman'], self: '' } }), closed, comboAnswers);
+  seen(left);
+  assert.deepEqual([left[0].action, left[0].reason, closedLog.written, closed.find('input').attrs.value || ''], ['left', said.here, [], '']);
+  const empty = await absorb(fillWorld({}), greenhouse(), comboAnswers);
+  seen(empty);
+  assert.deepEqual([empty[0].action, empty[0].reason], ['left', said.none]);
+
+  assert.ok(!reasons.some((r) => forYou.test(r)), reasons.join(' | '));
+});
+
+test('a combobox and the text input inside it are one field, outlined on its box', async () => {
+  const log = { written: [], clicked: [] };
+  const { view } = fakeView(log, () => false);
+  const input = bx('input', { type: 'text', name: 'location' });
+  const wrapper = bx('div', { role: 'combobox', class: 'location-box' }, input);
+  const { doc } = boxes(bx('form', {}, bx('label', {}, 'Set Your Location', wrapper)));
+  const suggestion = Object.assign(bx('div', { role: 'option' }, 'Lisbon, Portugal'), { dispatchEvent: () => true, click() { log.clicked.push('Lisbon, Portugal'); } });
+  Object.assign(doc.defaultView, view);
+  suggestion.doc = doc;
+  Object.assign(input, { own: input.attrs, focus() {}, dispatchEvent: () => true, click() {} });
+  doc.querySelectorAll = (sel) => (sel === '[role="option"]' ? [suggestion] : sel === 'iframe, frame' ? [] : doc.documentElement.querySelectorAll(sel));
+
+  const read = collect(SiftyDom.page(doc));
+  assert.deepEqual(read.fields.map((f) => [f.key, f.label, f.control]), [['location', 'Set Your Location', 'combobox']]);
+  assert.deepEqual([read.handles.location.node.raw === input, read.handles.location.widget.raw === wrapper], [true, true]);
+
+  const SiftyFill = fillWorld();
+  const run = async (answers, left = []) => {
+    const rows = [];
+    for (const e of plan(read.fields, { answers, left })) rows.push(SiftyFill.DOING.has(e.action) ? await SiftyFill.apply(e, read.handles[e.key]) : e);
+    const view = openPanel(sampleModel({ entries: plain(rows) })).view;
+    const lines = (title) => (labelled(view, title) ? withClass(labelled(view, title), 'rows')[0].children.map((li) => li.textContent) : []);
+    for (const title of ['Filled', 'For you'].filter((t) => labelled(view, t))) assert.equal(withClass(labelled(view, title), 'n')[0].textContent, String(lines(title).length), title);
+    return [lines('Filled').length, lines('For you').length];
   };
-  const nodes = [makeRadio(), makeRadio()];
-  const storage = { formAnswers: { gender: { codes: ['woman'], self: '' } } };
-  const chrome = { storage: { local: { get: async (d) => ({ ...d, ...Object.fromEntries(Object.entries(storage).filter(([k]) => k in d)) }) } } };
-  const fillCtx = vm.createContext({ chrome, setTimeout });
-  for (const f of ['plan.js', 'dom.js', 'fill.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), fillCtx);
-  const SiftyFillCtx = vm.runInContext('SiftyFill', fillCtx);
-  const result = await SiftyFillCtx.apply(entry, { nodes: nodes.map((r) => ({ raw: r })) });
-  assert.equal(result.action, 'extension', 'fill result must confirm extension action');
-  assert.equal(nodes[1].checked, true, 'stored answer for woman must check the second radio');
-  assert.equal(nodes[0].checked, false, 'other options must not be checked');
+  assert.deepEqual(await run([], [{ key: 'location', reason: 'No answer' }]), [0, 1]);
+  assert.deepEqual(log.written, []);
+  assert.deepEqual(await run([{ key: 'location', value: 'Lisbon', source: 'my_data' }]), [1, 0]);
+  assert.deepEqual([log.written, log.clicked], [['Lisbon'], ['Lisbon, Portugal']]);
+
+  const own = bx('input', { type: 'text', name: 'place', role: 'combobox' });
+  const single = collect(SiftyDom.page(boxes(bx('form', {}, bx('label', {}, 'Place', own))).doc));
+  assert.deepEqual([single.fields.length, single.handles.place.widget.raw === own], [1, true]);
 });
