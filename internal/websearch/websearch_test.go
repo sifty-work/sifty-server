@@ -96,7 +96,7 @@ var all = []string{"tavily", "firecrawl", "langsearch"}
 
 func search(t *testing.T, c *Client) (title string, err error) {
 	t.Helper()
-	results, err := c.Search(t.Context(), "invented role")
+	results, _, err := c.Search(t.Context(), "invented role")
 	if len(results) > 0 {
 		title = results[0].Title
 	}
@@ -196,10 +196,10 @@ func TestAnAnswerWithNoResultsEndsTheChain(t *testing.T) {
 	c, f, _ := newClient(t, all...)
 	f.set("tavily", reply{status: 200, body: `{"results":[]}`})
 
-	results, err := c.Search(t.Context(), "invented role")
+	results, provider, err := c.Search(t.Context(), "invented role")
 
-	if asked := f.take(); err != nil || len(results) != 0 || !slices.Equal(asked, []string{"tavily"}) {
-		t.Fatalf("Search = %v, %v, asked %v, want no results from Tavily alone", results, err, asked)
+	if asked := f.take(); err != nil || len(results) != 0 || provider != "tavily" || !slices.Equal(asked, []string{"tavily"}) {
+		t.Fatalf("Search = %v from %q, %v, asked %v, want no results from Tavily alone", results, provider, err, asked)
 	}
 }
 
@@ -207,13 +207,13 @@ func TestALangSearchAnswerWithoutWebPagesIsAFailureForThatSearch(t *testing.T) {
 	c, f, _ := newClient(t, "langsearch")
 	f.set("langsearch", reply{status: 200, body: `{"code":200,"data":{}}`})
 
-	results, err := c.Search(t.Context(), "invented role")
+	results, _, err := c.Search(t.Context(), "invented role")
 
 	var quota QuotaError
 	if err == nil || errors.As(err, &quota) || len(results) != 0 {
 		t.Fatalf("Search = %v, %v, want a failure and no results", results, err)
 	}
-	if again, err := c.Search(t.Context(), "invented role"); err == nil || len(again) != 0 || len(f.take()) != 2 {
+	if again, _, err := c.Search(t.Context(), "invented role"); err == nil || len(again) != 0 || len(f.take()) != 2 {
 		t.Fatalf("second Search = %v, %v, want LangSearch asked again", again, err)
 	}
 }

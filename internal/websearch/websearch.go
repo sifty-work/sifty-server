@@ -25,7 +25,7 @@ type Result struct {
 }
 
 type WebSearch interface {
-	Search(ctx context.Context, q string) ([]Result, error)
+	Search(ctx context.Context, q string) ([]Result, string, error)
 }
 
 type QuotaError struct{}
@@ -104,16 +104,9 @@ type answer struct {
 	}
 }
 
-type answeredKey struct{}
-
-func Answering(ctx context.Context) (context.Context, *string) {
-	name := new(string)
-	return context.WithValue(ctx, answeredKey{}, name), name
-}
-
-func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
+func (c *Client) Search(ctx context.Context, q string) ([]Result, string, error) {
 	if c.offline {
-		return nil, fetch.ErrOffline
+		return nil, "", fetch.ErrOffline
 	}
 	on := c.store.Get().WebSearch
 	var failed error
@@ -130,23 +123,20 @@ func (c *Client) Search(ctx context.Context, q string) ([]Result, error) {
 		out, err := c.ask(ctx, p, q, key)
 		switch {
 		case err == nil:
-			if name, ok := ctx.Value(answeredKey{}).(*string); ok {
-				*name = p.Name
-			}
-			return out, nil
+			return out, p.Name, nil
 		case ctx.Err() != nil:
-			return nil, ctx.Err()
+			return nil, "", ctx.Err()
 		case !errors.Is(err, errRefused):
 			failed = err
 		}
 	}
 	switch {
 	case !usable:
-		return nil, ErrNotConfigured
+		return nil, "", ErrNotConfigured
 	case failed != nil:
-		return nil, failed
+		return nil, "", failed
 	}
-	return nil, QuotaError{}
+	return nil, "", QuotaError{}
 }
 
 func (c *Client) ask(ctx context.Context, p config.SearchProvider, q, key string) ([]Result, error) {

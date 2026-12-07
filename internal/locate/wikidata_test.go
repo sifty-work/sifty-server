@@ -73,9 +73,9 @@ func logged(t *testing.T, f locate.Finder) (locate.Finder, func() string) {
 
 type searchStub struct{ queries []string }
 
-func (s *searchStub) Search(_ context.Context, q string) ([]websearch.Result, error) {
+func (s *searchStub) Search(_ context.Context, q string) ([]websearch.Result, string, error) {
 	s.queries = append(s.queries, q)
-	return nil, nil
+	return nil, "", nil
 }
 
 func withSearch(web *fetchtest.Map, stub *searchStub, modelCalls *models.FakeModel) locate.Finder {

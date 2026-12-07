@@ -68,10 +68,9 @@ func (f Finder) search(ctx context.Context, v Vacancy, q string) ([]websearch.Re
 	if err := f.Check(ctx, v.class(), v.Account); err != nil {
 		return nil, err
 	}
-	ctx, answered := websearch.Answering(ctx)
-	results, err := f.Search.Search(ctx, q)
-	if *answered != "" {
-		f.Record(ctx, v.class(), *answered, v.Account, v.ID)
+	results, provider, err := f.Search.Search(ctx, q)
+	if provider != "" {
+		f.Record(ctx, v.class(), provider, v.Account, v.ID)
 	}
 	return results, err
 }
