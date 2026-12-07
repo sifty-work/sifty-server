@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
@@ -25,6 +26,34 @@ func Pasteable(ctx context.Context, database *db.DB, account, vacancy int64) err
 		return err
 	}
 	return apperr.Invalid{Message: "This form was read from " + stored.System + "; Paste is only for a form that could not be read."}
+}
+
+func Remove(ctx context.Context, database *db.DB, account, vacancy int64, key string) error {
+	stored, have, err := Load(ctx, database, account, vacancy)
+	if err == nil && have && (stored.State != StateRead || stored.System != SystemPage) {
+		err = apperr.Invalid{Message: "Only a question of a form read from the page can be removed."}
+	}
+	if err == nil && !slices.ContainsFunc(stored.Fields, func(f Field) bool { return f.ID == key }) {
+		err = apperr.NotFound{Message: "This question is not in the form."}
+	}
+	if err != nil {
+		return err
+	}
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, query := range []string{
+		`DELETE FROM application_field WHERE form=? AND key=?`,
+		`DELETE FROM answer_version WHERE form=? AND key=?`,
+		`DELETE FROM application_form WHERE id=? AND NOT EXISTS (SELECT 1 FROM application_field WHERE form=id AND key<>?)`,
+	} {
+		if _, err := tx.ExecContext(ctx, query, stored.ID, key); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func Merge(ctx context.Context, database *db.DB, account, vacancy int64, page string, fields []Field, at time.Time) ([]Field, error) {

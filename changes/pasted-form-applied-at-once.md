@@ -1,0 +1,1 @@
+- New: A question of a form read from the page, pasted or read by Fill with Sifty, can be removed with its answer, and a pasted form is stored as soon as it is pasted.
