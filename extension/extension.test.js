@@ -863,7 +863,7 @@ const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
     addEventListener: (type, f) => { (heard[type] = heard[type] || []).push(f); },
     removeEventListener: (type, f) => { heard[type] = (heard[type] || []).filter((g) => g !== f); },
     fire: (type, event = {}) => (heard[type] || []).slice().forEach((f) => f(event)),
-    getComputedStyle: (el, pseudo) => ({ content: pseudo && el.attrs['data-after'] ? '"*"' : 'none' }),
+    getComputedStyle: (el, pseudo) => ({ content: pseudo && el.attrs['data-after'] ? { yes: '"*"', clear: '""' }[el.attrs['data-after']] : 'none' }),
   };
   class Text { constructor(s) { this.nodeType = 3; this.nodeValue = s; this.textContent = s; } }
   class Fake {
@@ -1031,6 +1031,7 @@ test('the panel folds to a bar, moves, and leaves the page usable', () => {
 
 test('marks sit in the label\'s line and are never read as label text', () => {
   const caption = (key) => { const c = handles[key].caption; return c ? c.raw : null; };
+  const cv = h('div', { class: 'q' }, 'CV');
   const legend = h('legend', {}, 'Work authorisation');
   const own = h('label', { for: 'a' }, 'Full name');
   const wrapping = h('label', {}, 'Email', h('input', { type: 'email', name: 'b' }));
@@ -1039,9 +1040,10 @@ test('marks sit in the label\'s line and are never read as label text', () => {
     h('fieldset', {}, legend, h('label', {}, h('input', { type: 'radio', name: 'c', value: 'yes' }), h('span', {}, 'Yes')), h('label', {}, h('input', { type: 'radio', name: 'c', value: 'no' }), h('span', {}, 'No'))),
     h('div', { class: 'field' }, question, h('input', { type: 'file', name: 'd' })),
     h('input', { type: 'text', name: 'e', 'aria-label': 'Nickname' }),
+    h('div', { class: 'field' }, cv, h('input', { type: 'file', name: 'g' }), h('button', { type: 'button' }, 'Upload'), h('input', { type: 'hidden', name: 'token' })),
     h('div', { class: 'tabs' }, 'Overview Application'), h('div', { class: 'pane' }, h('div', {}, h('input', { type: 'file', name: 'f' })))));
   const { handles } = collect(docOf(root));
-  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f'].map(caption), [own, wrapping, legend, question, null, null]);
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(caption), [own, wrapping, legend, question, null, null, cv]);
 
   const b = loadPanel();
   const panel = b.Panel.create(() => {});
@@ -1082,8 +1084,22 @@ test('marks sit in the label\'s line and are never read as label text', () => {
   const name = new b.Fake('input');
   panel.mark(name, generated, 'Sifty', 'filled');
   assert.deepEqual([field.children.map((c) => c.getAttribute('data-sifty') || c.tagName), generated.style.display], [['LABEL', 'tag'], 'inline-block']);
+  const clear = new b.Fake('label');
+  clear.attrs['data-after'] = 'clear';
+  clear.textContent = 'Phone';
+  clear.style.display = 'block';
+  panel.mark(new b.Fake('input'), clear, 'Sifty', 'filled');
+  assert.deepEqual([clear.children.map((c) => c.getAttribute('data-sifty')), clear.style.display], [['tag'], 'block']);
+
+  const shared = new b.Fake('label');
+  shared.attrs['data-after'] = 'yes';
+  shared.textContent = 'Contact';
+  shared.style.display = 'block';
+  field.appendChild(shared);
+  panel.mark(new b.Fake('input'), shared, 'Sifty', 'filled');
+  panel.mark(new b.Fake('input'), shared, 'Your consent', 'left');
   panel.close();
-  assert.deepEqual([field.children.map((c) => c.tagName), generated.style.display], [['LABEL'], 'block']);
+  assert.deepEqual([field.children.map((c) => c.tagName), generated.style.display, shared.style.display], [['LABEL', 'LABEL'], 'block', 'block']);
   assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
 });
 

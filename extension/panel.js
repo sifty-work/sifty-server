@@ -291,7 +291,7 @@ var SiftyPanel = (() => {
       const shadow = tag.attachShadow({ mode: 'closed' });
       el('style', TAG_CSS, shadow);
       const display = caption.style.display;
-      if (['none', 'normal', ''].includes(window.getComputedStyle(caption, '::after').content)) caption.appendChild(tag);
+      if (['none', 'normal', '', '""'].includes(window.getComputedStyle(caption, '::after').content)) caption.appendChild(tag);
       else {
         caption.style.display = 'inline-block';
         caption.after(tag);
@@ -316,7 +316,7 @@ var SiftyPanel = (() => {
     const close = () => {
       gone = true;
       window.removeEventListener('resize', settle);
-      for (const m of marks) {
+      for (const m of [...marks].reverse()) {
         [m.target.style.outline, m.target.style.outlineOffset] = m.outline;
         if (m.host) {
           m.host.remove();
