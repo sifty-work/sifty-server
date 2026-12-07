@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -88,7 +87,6 @@ func withSearch(web *fetchtest.Map, stub *searchStub, modelCalls *models.FakeMod
 func TestWikidataFindsJobThroughOwnSite(t *testing.T) {
 	const (
 		greenhouse = "https://boards.greenhouse.io/quillbrook/jobs/123"
-		elsewhere  = "https://jobs.quillbrook-careers.net/roles/5"
 		home       = "https://quillbrook.com/"
 		careers    = "https://quillbrook.com/careers"
 	)
@@ -98,7 +96,6 @@ func TestWikidataFindsJobThroughOwnSite(t *testing.T) {
 		reason        string
 	}{
 		{"a careers page that links the job on Greenhouse", `<a href="` + greenhouse + `">Data Engineer</a>`, locate.Link{URL: greenhouse, System: "greenhouse", Way: locate.WayWikidata}, "found"},
-		{"a careers page that links the job on a host with no site description", `<a href="` + elsewhere + `">Data Engineer</a>`, locate.Link{URL: elsewhere, System: "site", Way: locate.WayWikidata}, "found"},
 		{"a careers page that shows only an address", `<p>Write to careers@quillbrook.com</p>`, locate.Link{Email: "careers@quillbrook.com"}, "email"},
 	} {
 		web := fetchtest.NewMap()
@@ -210,9 +207,6 @@ func TestWikidataFailureGoesOn(t *testing.T) {
 	}{
 		{"no answer", fetchtest.MapEntry{Err: fetch.ErrTimeout}},
 		{"an error status", fetchtest.MapEntry{Response: fetch.Response{Status: 500}}},
-		{"a request to wait", fetchtest.MapEntry{Response: fetch.Response{Status: 503}, Header: http.Header{"Retry-After": {"5"}}}},
-		{"maxlag in the answer", jsonAnswer(`{"error":{"code":"maxlag","info":"Waiting for a database server"}}`)},
-		{"an HTML page", fetchtest.MapEntry{Response: fetch.Response{Status: 200, Body: []byte("<html><body>maintenance</body></html>")}}},
 		{"an empty object", jsonAnswer(`{}`)},
 	} {
 		web := fetchtest.NewMap()

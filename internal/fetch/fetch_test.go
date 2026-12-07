@@ -352,19 +352,30 @@ func TestGet_timeout_is_transient(t *testing.T) {
 	defer srv.Close()
 	defer close(done)
 
-	f := fetch.New(fetch.Options{
-		Blocks: testBlocks(t),
-		Clock:  time.Now,
-		Sleep: func(_ context.Context, _ time.Duration) error {
-			return nil
-		},
-		Rand:    rand.New(rand.NewSource(0)),
-		Policy:  fetch.AllowLoopback,
-		Timeout: 50 * time.Millisecond,
-	})
-	_, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{})
-	if !errors.Is(err, fetch.ErrTransient) {
-		t.Fatalf("timeout: got %v, want ErrTransient", err)
+	for _, c := range []struct {
+		name   string
+		client time.Duration
+		opt    fetch.Opt
+	}{
+		{"the client's own timeout", 50 * time.Millisecond, fetch.Opt{}},
+		{"a request's own shorter timeout", time.Minute, fetch.Opt{Timeout: 50 * time.Millisecond}},
+	} {
+		f := fetch.New(fetch.Options{
+			Blocks: testBlocks(t),
+			Clock:  time.Now,
+			Sleep: func(_ context.Context, _ time.Duration) error {
+				return nil
+			},
+			Rand:    rand.New(rand.NewSource(0)),
+			Policy:  fetch.AllowLoopback,
+			Timeout: c.client,
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_, err := f.Get(ctx, srv.URL+"/", c.opt)
+		cancel()
+		if !errors.Is(err, fetch.ErrTimeout) {
+			t.Errorf("%s: got %v, want ErrTimeout", c.name, err)
+		}
 	}
 }
 
