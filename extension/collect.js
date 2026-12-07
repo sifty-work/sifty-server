@@ -6,7 +6,7 @@ var SiftyCollect = (() => {
   const TEXT_TYPES = new Set(['email', 'tel', 'url', 'number']);
   const KINDS = {
     text: 'short_text', email: 'email', tel: 'phone', url: 'link', number: 'number', date: 'date', textarea: 'long_text',
-    select: 'choice', radio: 'choice', combobox: 'choice', checkboxes: 'multiple_choice', checkbox: 'yes_no', yesno: 'yes_no', file: 'file',
+    select: 'choice', radio: 'choice', combobox: 'choice', checkboxes: 'multiple_choice', checkbox: 'yes_no', yesno: 'yes_no', file: 'file', custom: 'custom',
   };
   const MARK = /\s*([*✱]+|\(required\))\s*$/i;
   const PLACEHOLDER_OPTION = /^(select|choose|please)\b|^[-–—.\s]+$/i;
@@ -36,7 +36,7 @@ var SiftyCollect = (() => {
 
   const preceding = (start) => {
     let p = start;
-    for (let i = 0; i < 5 && p; i++, p = p.parent()) {
+    for (let i = 0; i < 5 && p && p.tag !== 'body' && p.tag !== 'html'; i++, p = p.parent()) {
       const t = squash(p.prevText());
       if (t) return t;
     }
@@ -57,16 +57,55 @@ var SiftyCollect = (() => {
 
   const groupLabel = (start) => groupName(start) || preceding(start);
 
+  const labelledNode = (n) => (n.attr('aria-labelledby') || '').split(/\s+/).map((id) => n.byId(id)).filter(Boolean).pop() || null;
+
+  const ownCaption = (n) => {
+    const id = n.attr('id');
+    return (id && n.labelsFor(id).pop()) || nearest(n.parent(), (p) => p.tag === 'label') || labelledNode(n);
+  };
+
+  const aloneIn = (controls, mine, consumed) => (box) => !!box && controls.every((c) => {
+    const other = c.tag === 'button' || norm(c.attr('type')) === 'hidden';
+    return !nearest(c.parent(), (p) => p === box) || mine.includes(c) || (other && !consumed.has(c.raw));
+  });
+
+  const precedingCaption = (start, alone) => {
+    for (let i = 0, p = start; i < 5 && p; i++, p = p.parent()) {
+      if (squash(p.prevText())) return alone(p.prevNode().parent()) ? p.prevNode() : null;
+    }
+    return null;
+  };
+
+  const legendOf = (n) => {
+    const legend = n.tag === 'fieldset' ? n.find('legend') : null;
+    return legend && squash(legend.text()) ? legend : null;
+  };
+
+  const groupCaption = (start, alone) => {
+    for (let i = 0, p = start; i < 6 && p; i++, p = p.parent()) {
+      const role = norm(p.attr('role'));
+      if (p.tag !== 'fieldset' && role !== 'radiogroup' && role !== 'group') continue;
+      if (labelledBy(p)) return labelledNode(p);
+      if (squash(p.attr('aria-label'))) return null;
+      if (legendOf(p)) return legendOf(p);
+    }
+    return precedingCaption(start, alone);
+  };
+
+  const controlCaption = (n, alone) => (ownLabel(n) ? ownCaption(n) : legendOf(nearest(n, (p) => p.tag === 'fieldset') || n) || precedingCaption(n, alone));
+
   const questionOf = (n, controls) => {
     const before = preceding(n);
     return groupName(n) || (controls.some((c) => c !== n && ownLabel(c) === before) ? '' : before);
   };
 
-  const controlLabel = (n) => {
+  const controlName = (n) => {
     const fieldset = nearest(n, (p) => p.tag === 'fieldset');
     const legend = fieldset ? fieldset.find('legend') : null;
-    return ownLabel(n) || (legend ? squash(legend.text()) : '') || preceding(n) || squash(n.attr('placeholder'));
+    return ownLabel(n) || (legend ? squash(legend.text()) : '') || preceding(n);
   };
+
+  const controlLabel = (n) => controlName(n) || squash(n.attr('placeholder'));
 
   const isRequired = (n, fromLabel) => n.attr('required') !== null || n.attr('aria-required') === 'true' || fromLabel;
 
@@ -81,8 +120,10 @@ var SiftyCollect = (() => {
     .map((o) => ({ value: o.value, label: squash(o.label) }));
 
   const selectValue = (n) => {
-    const chosen = n.options().find((o) => o.selected);
-    return chosen && chosen.value !== '' && !PLACEHOLDER_OPTION.test(chosen.label) ? chosen.label : '';
+    const all = n.options();
+    const chosen = all.find((o) => o.selected);
+    const first = all.find((o) => o.value !== '' && !PLACEHOLDER_OPTION.test(squash(o.label)));
+    return chosen && chosen.value !== '' && !PLACEHOLDER_OPTION.test(chosen.label) && (chosen.defaultSelected || chosen !== first) ? chosen.label : '';
   };
 
   const yesNoGroups = (controls) => {
@@ -105,12 +146,12 @@ var SiftyCollect = (() => {
     const handles = {};
     const consumed = new Set();
     const at = new Map();
-    const add = (n, field, handle) => {
+    const add = (n, field, handle, position = controls.indexOf(n)) => {
       const base = n.attr('name') || n.attr('id') || 'field-' + (fields.length + 1);
       let key = base;
       for (let i = 2; handles[key]; i++) key = base + '#' + i;
       fields.push({ key, ...field, kind: KINDS[field.kind], control: field.kind });
-      at.set(key, controls.indexOf(n));
+      at.set(key, position);
       handles[key] = handle;
     };
     const readable = (n) => {
@@ -121,10 +162,13 @@ var SiftyCollect = (() => {
       return type === 'file' || n.visible();
     };
 
-    for (const g of yesNoGroups(controls)) {
+    const pairs = yesNoGroups(controls);
+    for (const g of pairs) controls.filter((c) => c.parent().raw === g.parent.raw).forEach((c) => consumed.add(c.raw));
+    const alone = (mine) => aloneIn(controls, mine, consumed);
+
+    for (const g of pairs) {
       const text = cleaned(groupLabel(g.parent));
       const siblings = controls.filter((c) => c.parent().raw === g.parent.raw);
-      siblings.forEach((c) => consumed.add(c.raw));
       const hidden = siblings.find((c) => c.tag === 'input');
       const pressed = g.yes.attr('aria-pressed') === 'true' ? 'yes' : g.no.attr('aria-pressed') === 'true' ? 'no' : '';
       add(hidden || g.yes, {
@@ -133,7 +177,7 @@ var SiftyCollect = (() => {
         required: isRequired(hidden || g.yes, text.required),
         options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
         value: pressed,
-      }, { kind: 'yesno', nodes: { yes: g.yes, no: g.no } });
+      }, { kind: 'yesno', nodes: { yes: g.yes, no: g.no }, caption: groupCaption(g.parent, alone(siblings)) });
     }
 
     const members = new Map();
@@ -149,7 +193,7 @@ var SiftyCollect = (() => {
       const type = norm(n.attr('type')) || 'text';
       if (radioOrCheckbox(n, type)) {
         const gk = groupKey(n, type);
-        if (members.has(gk) && members.get(gk)[0] === n) addGroup(add, type === 'radio', members.get(gk), controls);
+        if (members.has(gk) && members.get(gk)[0] === n) addGroup(add, type === 'radio', members.get(gk), controls, alone);
         continue;
       }
       let kind = 'text';
@@ -172,14 +216,34 @@ var SiftyCollect = (() => {
       if (kind === 'text' && DATE_FORMAT.test(placeholder)) format = placeholder;
       const field = { label: text.label, kind, required: isRequired(n, text.required), options, value };
       if (format) field.format = format;
-      add(n, field, { kind, node: n, many: kind === 'combobox' && n.many() });
+      add(n, field, { kind, node: n, many: kind === 'combobox' && n.many(), caption: kind === 'file' && groupLabel(n) ? groupCaption(n, alone([n])) : controlCaption(n, alone([n])) });
+    }
+
+    const addCustom = (n, text, required, caption, position, widget = n) => {
+      if (text.label) add(n, { label: text.label, kind: 'custom', required, options: [], value: '' }, { kind: 'custom', node: n, widget, caption }, position);
+    };
+    const customs = (doc.customs ? doc.customs() : []).filter((n) => n.solid() && n.attr('aria-hidden') !== 'true' && !n.hasControl());
+    customs.filter((n) => !customs.some((o) => nearest(o.parent(), (p) => p === n))).forEach((n, i) => {
+      const text = cleaned(ownLabel(n) || preceding(n));
+      addCustom(n, text, text.required, ownLabel(n) ? ownCaption(n) : precedingCaption(n, alone([n])), controls.length + i);
+    });
+    const behindWidget = (n) => {
+      const type = norm(n.attr('type')) || 'text';
+      const native = n.tag === 'select' || (n.tag === 'input' && !SKIP_TYPES.has(type) && type !== 'file' && !radioOrCheckbox(n, type));
+      return native && !consumed.has(n.raw) && !n.visible() && n.attr('aria-hidden') !== 'true' ? n.standIn() : null;
+    };
+    for (const n of controls) {
+      const widget = behindWidget(n);
+      if (!widget) continue;
+      const text = cleaned(controlName(n));
+      addCustom(n, text, isRequired(n, text.required), controlCaption(n, alone([n])), controls.indexOf(n), widget);
     }
 
     fields.sort((a, b) => at.get(a.key) - at.get(b.key));
     return { fields, handles };
   };
 
-  const addGroup = (add, radio, nodes, controls) => {
+  const addGroup = (add, radio, nodes, controls, alone) => {
     const options = nodes.map(optionOf);
     const single = !radio && nodes.length === 1;
     const text = cleaned(groupLabel(nodes[0]));
@@ -197,7 +261,7 @@ var SiftyCollect = (() => {
       value: kind === 'checkboxes' ? '' : labels[0] || '',
     };
     if (kind === 'checkboxes') field.values = labels;
-    add(nodes[0], field, { kind, nodes });
+    add(nodes[0], field, { kind, nodes, caption: labelled ? ownCaption(nodes[0]) : groupCaption(nodes[0], alone(nodes)) });
   };
 
   return { collect };

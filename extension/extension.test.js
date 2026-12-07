@@ -26,31 +26,38 @@ class El {
   text() { return this.kids.map((k) => k.text()).join(' '); }
   textWithout(x) { return this === x ? '' : this.kids.map((k) => k.textWithout(x)).join(' '); }
   hasControl() { return ['input', 'select', 'textarea'].includes(this.tag) || this.kids.some((k) => k.hasControl()); }
-  prevText() {
-    if (!this.up) return '';
+  prevNode() {
+    if (!this.up) return null;
     const sibs = this.up.kids;
     for (let i = sibs.indexOf(this) - 1; i >= 0; i--) {
-      if (!sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i].text();
+      if (sibs[i] instanceof El && !sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i];
     }
-    return '';
+    return null;
   }
+  prevText() { return this.prevNode() ? this.prevNode().text() : ''; }
   all() { return this.kids.flatMap((k) => (k instanceof El ? [k, ...k.all()] : [])); }
   find(tag) { return this.all().find((k) => k.tag === tag) || null; }
   root() { return this.up ? this.up.root() : this; }
   byId(id) { return this.root().all().find((k) => k.attrs.id === id) || null; }
   labelsFor(id) { return this.root().all().filter((k) => k.tag === 'label' && k.attrs.for === id); }
   visible() { return !this.attrs.hiddenBox; }
+  solid() { return this.visible(); }
+  standIn() {
+    const next = this.up.kids[this.up.kids.indexOf(this) + 1];
+    return next instanceof El && next.visible() && next.tag !== 'button' && !next.hasControl() ? next : null;
+  }
   value() { return this.attrs.value || ''; }
   checked() { return !!this.attrs.checked; }
   hasForm() { return this.parent() !== null && (this.parent().tag === 'form' || this.parent().hasForm()); }
   options() {
-    return this.kids.filter((k) => k.tag === 'option').map((o) => ({ value: o.attrs.value, label: o.text(), selected: !!o.attrs.selected }));
+    return this.kids.filter((k) => k.tag === 'option').map((o) => ({ value: o.attrs.value, label: o.text(), selected: !!(o.attrs.selected || o.attrs.chosen), defaultSelected: !!o.attrs.selected }));
   }
 }
 
 const h = (tag, attrs = {}, ...kids) => new El(tag, attrs, kids);
 const docOf = (root) => ({
   controls: () => root.all().filter((n) => ['input', 'textarea', 'select', 'button'].includes(n.tag) || n.attrs.role === 'combobox'),
+  customs: () => root.all().filter((n) => n.tag.includes('-')),
 });
 
 const field = (key, control, label, extra = {}) => ({ key, control, label, required: false, options: [], value: '', ...extra });
@@ -81,7 +88,7 @@ test('fill plan never touches a file, a consent box, a prefilled field or a subm
   assert.equal(byKey.go, undefined);
   assert.equal(byKey.cv.reason, 'Attach this yourself');
   assert.equal(byKey.c1.reason, 'Your consent');
-  assert.equal(byKey.city.reason, 'left as the page filled it');
+  assert.deepEqual([byKey.city.action, byKey.city.source], ['kept', 'page']);
   assert.deepEqual([byKey.name.action, byKey.name.value], ['fill', 'Yes']);
   assert.equal(byKey.start.value, '09.03.2026');
   assert.deepEqual([byKey.country.action, byKey.country.options], ['select', ['de']]);
@@ -180,9 +187,9 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const fetchOwn = async (url, init) => {
     if (!url.startsWith(OWN)) return hooks.fetch(url, init);
     const file = url.slice(OWN.length);
-    const body = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file), 'utf8');
-    if (body === null) throw new TypeError('Failed to fetch');
-    return { ok: true, status: 200, json: async () => JSON.parse(body) };
+    const bytes = hooks.folder && file in hooks.folder ? hooks.folder[file] : fs.readFileSync(path.join(__dirname, file));
+    if (bytes === null) throw new TypeError('Failed to fetch');
+    return { ok: true, status: 200, json: async () => JSON.parse(String(bytes)), arrayBuffer: async () => Uint8Array.from(bytes).buffer };
   };
   const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
@@ -306,6 +313,15 @@ test('the form page is reported to Sifty as its posting', () => {
   assert.equal(formAddress(ashby + '/application'), ashby + '/application');
   assert.equal(formAddress(greenhouse), greenhouse);
   assert.equal(formAddress(unknown), unknown);
+
+  const { embeddedPosting } = require('./pages.js');
+  const company = 'https://careers.example.com/open-roles';
+  const board = 'https://boards.greenhouse.io/acme/jobs/4001';
+  assert.equal(embeddedPosting(['https://cdn.example.com/app.js', 'https://job-boards.greenhouse.io/embed/job_app?for=acme&token=4001'], company), board);
+  assert.equal(embeddedPosting(['https://boards.greenhouse.io/embed/job_board/js?for=acme'], company + '?gh_jid=4001'), board);
+  for (const none of [[[], company + '?gh_jid=4001'], [['https://boards.greenhouse.io/embed/job_board/js?for=acme'], company], [['https://boards.greenhouse.io/embed/job_app?for=acme&token=x'], company], [['https://evil.example/embed/job_app?for=acme&token=4001'], company]]) {
+    assert.equal(embeddedPosting(...none), '', JSON.stringify(none));
+  }
 });
 
 test('the standard answers of the server fill the yes and no groups and the countries list of the page', () => {
@@ -806,6 +822,451 @@ test('ping says the extension is broken when its folder holds another version or
   await w.loaded(board + '/apply');
   assert.deepEqual(await filled, { error: 'inject', message: 'The extension needs a reload: press the reload arrow on its card in chrome://extensions.' });
   assert.equal(w.calls.injected.length, 0);
+});
+
+test('a custom control is listed for the user and never filled', async () => {
+  const note = 'Fill this on the form; Sifty cannot read this control.';
+  const page = (...controls) => h('div', {}, h('form', {}, ...controls));
+  const experience = h('x-select', { id: 'experience' }, 'Choose');
+  const read = collect(docOf(page(
+    h('x-spacer', {}),
+    h('label', { for: 'experience' }, 'Experience *'), experience,
+    h('label', { for: 'hidden' }, 'Hidden one'), h('x-select', { id: 'hidden', hiddenBox: true }),
+    h('label', { for: 'wrapped' }, 'Has a field inside'), h('x-wrap', { id: 'wrapped' }, h('input', { type: 'text', name: 'inner' })))));
+  assert.deepEqual(read.fields.map((f) => [f.key, f.label, f.control, f.kind, f.required]), [['inner', 'Has a field inside', 'text', 'short_text', false], ['experience', 'Experience', 'custom', 'custom', true]]);
+  const left = plan(read.fields, { answers: [], left: [{ key: 'experience', reason: note }, { key: 'inner', reason: 'Sifty has no answer for this yet' }] });
+  assert.deepEqual(left.filter((e) => e.key === 'experience').map((e) => [e.action, e.reason]), [['left', note]]);
+
+  const answered = plan(read.fields, { answers: [{ key: 'experience', value: '5 years', source: 'my_data' }, { key: 'experience', extensionKey: 'gender', extensionOptions: ['a'] }], left: [] });
+  assert.deepEqual(answered.filter((e) => e.key === 'experience').map((e) => e.action), ['left']);
+
+  const only = collect(docOf(page(h('label', { for: 'a' }, 'Start date'), h('x-date', { id: 'a' }), h('label', { for: 'b' }, 'Level'), h('x-level', { id: 'b' }))));
+  assert.deepEqual(only.fields.map((f) => f.label), ['Start date', 'Level']);
+  assert.deepEqual(plan(only.fields, { answers: [], left: [] }).map((e) => e.action), ['left', 'left']);
+
+  const widget = (...siblings) => collect(docOf(page(h('div', { class: 'f' }, h('label', {}, 'Experience'), h('select', { name: 'application_experience', required: true, hiddenBox: true }, h('option', { value: 'a' }, '0-2 years')), ...siblings))));
+  const behind = widget(h('div', { class: 'nice-select' }, 'Select'));
+  assert.deepEqual(behind.fields.map((f) => [f.key, f.label, f.control, f.kind, f.required]), [['application_experience', 'Experience', 'custom', 'custom', true]]);
+  const asked = plan(behind.fields, { answers: [{ key: 'application_experience', value: '0-2 years', source: 'my_data' }], left: [{ key: 'application_experience', reason: note }] });
+  assert.deepEqual(asked.map((e) => [e.action, e.reason]), [['left', note]]);
+  assert.deepEqual([widget().fields.length, widget(h('div', { class: 'nice-select', hiddenBox: true }, 'Select')).fields.length], [0, 0]);
+
+  const form = applyForm({ extra: [h('label', { for: 'level' }, 'Level'), h('x-level', { id: 'level' })] });
+  const submitted = await runPage(form);
+  assert.deepEqual([submitted.result, form.log.presses, form.log.clicked], [{ pressed: true }, ['Submit application'], ['privacy']]);
+});
+
+test('a custom control is outlined in amber on its visible widget, never on the hidden native control, and the outline goes on Close', () => {
+  const nice = h('div', { class: 'nice-select' }, 'Select');
+  const native = h('select', { name: 'application_experience', hiddenBox: true }, h('option', { value: 'a' }, '0-2 years'));
+  const own = h('x-level', { id: 'level' });
+  const read = collect(docOf(h('div', {}, h('form', {}, h('div', { class: 'f' }, h('label', {}, 'Experience'), native, nice), h('label', { for: 'level' }, 'Level'), own))));
+  assert.deepEqual(['application_experience', 'level'].map((k) => [read.handles[k].kind, read.handles[k].widget.raw === read.handles[k].node.raw]), [['custom', false], ['custom', true]]);
+  assert.equal(read.handles.application_experience.widget.raw, nice);
+
+  const b = loadPanel();
+  const panel = b.Panel.create(() => {});
+  const widget = new b.Fake('div');
+  const hidden = new b.Fake('select');
+  panel.mark(widget, null, '', 'left');
+  assert.deepEqual([widget.style.outline, widget.style.outlineOffset, hidden.style.outline, widget.children.length], ['2px solid #6b5300', '2px', '', 0]);
+  panel.close();
+  assert.deepEqual([widget.style.outline, widget.style.outlineOffset], ['', '']);
+});
+
+class Box {
+  constructor(tag, attrs, kids) {
+    Object.assign(this, { tagName: tag.toUpperCase(), nodeType: 1, attrs, parentElement: null });
+    this.childNodes = kids.map((k) => (typeof k === 'string' ? Object.assign(new Box('#text', {}, []), { nodeType: 3, nodeValue: k }) : k));
+    this.childNodes.forEach((k) => { k.parentElement = this; });
+  }
+  getAttribute(n) { return n in this.attrs ? String(this.attrs[n]) : null; }
+  get textContent() { return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join(''); }
+  get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+  get ownerDocument() { return this.parentElement ? this.parentElement.ownerDocument : this.doc; }
+  get nextElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] || null; }
+  get previousElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) - 1] || null; }
+  get size() { return this.attrs.box || [100, 20]; }
+  get offsetWidth() { return this.size[0]; }
+  get offsetHeight() { return this.size[1]; }
+  getClientRects() { return [{ width: this.size[0], height: this.size[1] }]; }
+  matches(sel) {
+    const control = ['INPUT', 'TEXTAREA', 'SELECT'].includes(this.tagName) || this.getAttribute('role') === 'combobox';
+    return sel.startsWith('input, textarea') ? control || this.tagName === 'BUTTON' : sel.startsWith('input:not') ? control : sel === '*';
+  }
+  querySelectorAll(sel) { return this.children.flatMap((c) => (c.matches(sel) ? [c] : []).concat(c.querySelectorAll(sel))); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  get value() { return this.attrs.value || ''; }
+}
+const boxes = (...inBody) => {
+  const body = new Box('body', {}, inBody);
+  const root = new Box('html', {}, [new Box('head', {}, [new Box('title', {}, ['Careers at Example Co'])]), body]);
+  root.doc = {
+    documentElement: root,
+    defaultView: { getComputedStyle: (e) => ({ visibility: e.attrs.invisible ? 'hidden' : 'visible' }) },
+    getElementById: (id) => root.querySelectorAll('*').find((e) => e.attrs.id === id) || null,
+    querySelectorAll: (sel) => (sel === 'iframe, frame' ? [] : root.querySelectorAll(sel)),
+  };
+  return { doc: root.doc, body };
+};
+const bx = (tag, attrs, ...kids) => new Box(tag, attrs, kids);
+
+test('a hidden native list or custom element is listed only with a visible widget and a label of its own, never under the page title, and the outline never lands on the page body', () => {
+  const labels = (...inBody) => collect(SiftyDom.page(boxes(...inBody, bx('form', {}, bx('label', {}, 'Name', bx('input', { type: 'text', name: 'name' })))).doc)).fields.map((f) => f.label);
+  const native = (attrs, ...after) => bx('div', { class: 'banner' }, bx('select', { id: 'lang', invisible: true, ...attrs }, bx('option', { value: 'en' }, 'English')), ...after);
+
+  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'sr-only', box: [0, 0] }))), ['Name']);
+  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'sr-only', box: [1, 1] }))), ['Name']);
+  assert.deepEqual(labels(native({}, bx('div', { class: 'pick' }, 'English'))), ['Name']);
+  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'pick' }, 'English'))), ['Language', 'Name']);
+
+  assert.deepEqual(labels(bx('x-pick', { box: [0, 0], 'aria-label': 'Level' })), ['Name']);
+  assert.deepEqual(labels(bx('x-pick', {})), ['Name']);
+  assert.deepEqual(labels(bx('x-pick', { 'aria-label': 'Level' })), ['Name', 'Level']);
+
+  const empty = bx('div', { class: 'sr-only', box: [0, 0] });
+  const lone = bx('div', { box: [4, 4] });
+  const card = bx('div', {}, lone);
+  const shown = bx('div', { class: 'pick' });
+  boxes(empty, card, shown);
+  assert.deepEqual([SiftyDom.outlineTarget(empty, empty), SiftyDom.outlineTarget(lone, lone) === card, SiftyDom.outlineTarget(shown, shown) === shown], [null, true, true]);
+});
+
+test('the panel button is 36 px tall and the unmatched note keeps the fragment margins on any host page', () => {
+  const css = openPanel(sampleModel({ unmatched: true })).b.host().shadow.children.find((c) => c.tagName === 'STYLE').textContent;
+  const rule = (selector) => {
+    const body = css.split('}').map((r) => r.trim()).find((r) => r.startsWith(selector + '{')) || selector + '{';
+    return Object.fromEntries(body.slice(selector.length + 1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
+  };
+  const btn = rule('.btn');
+  const [pad, line] = [parseFloat(btn.padding), parseFloat(btn.font.split('/')[1])];
+  const content = Math.max(parseFloat(btn['min-height']) - (rule('*,*::before,*::after')['box-sizing'] === 'border-box' ? 2 * pad : 0), line);
+  assert.deepEqual([btn.font.startsWith('500 14px/20px'), btn.padding, 2 * pad + content], [true, '8px 14px', 36]);
+  assert.equal(rule('.msg').margin, '14px 0');
+});
+
+test('the panel clips a long list to its rounded shape and keeps a 20 px band under the scroll area', () => {
+  const css = openPanel(sampleModel({ unmatched: true })).b.host().shadow.children.find((c) => c.tagName === 'STYLE').textContent;
+  const rule = (selector) => {
+    const body = css.split('}').map((r) => r.trim()).find((r) => r.startsWith(selector + '{')) || selector + '{';
+    return Object.fromEntries(body.slice(selector.length + 1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
+  };
+  const [panel, scroll] = [rule('.sp'), rule('.sp-body')];
+  const inside = parseFloat(scroll.padding.split(/\s+/)[2] || 0);
+  assert.deepEqual([panel.overflow, scroll.overflow, inside, parseFloat(panel['padding-bottom']) + inside], ['hidden', 'auto', 0, 20]);
+});
+
+const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
+  const heard = {};
+  const win = {
+    innerWidth: width,
+    innerHeight: height,
+    addEventListener: (type, f) => { (heard[type] = heard[type] || []).push(f); },
+    removeEventListener: (type, f) => { heard[type] = (heard[type] || []).filter((g) => g !== f); },
+    fire: (type, event = {}) => (heard[type] || []).slice().forEach((f) => f(event)),
+    getComputedStyle: (el, pseudo) => ({ content: pseudo && el.attrs['data-after'] ? { yes: '"*"', clear: '""' }[el.attrs['data-after']] : 'none', display: el.style.display || (el.tagName === 'SPAN' ? 'inline' : 'block') }),
+  };
+  class Text { constructor(s) { this.nodeType = 3; this.nodeValue = s; this.textContent = s; } }
+  class Fake {
+    constructor(tag) {
+      Object.assign(this, { tagName: tag.toUpperCase(), nodeType: 1, childNodes: [], parentElement: null, attrs: {}, on: {}, className: '' });
+      const props = {};
+      this.style = { props, outline: '', outlineOffset: '', cssText: '', setProperty: (k, v) => { props[k] = v; } };
+    }
+    get textContent() { return this.childNodes.map((c) => c.textContent).join(''); }
+    set textContent(t) { this.childNodes = t === '' ? [] : [new Text(t)]; }
+    get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
+    getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
+    setAttribute(n, v) { this.attrs[n] = String(v); }
+    appendChild(c) { if (c.remove) c.remove(); this.childNodes.push(c); c.parentElement = this; return c; }
+    append(...cs) { cs.forEach((c) => this.appendChild(c)); }
+    remove() { if (this.parentElement) this.parentElement.childNodes = this.parentElement.childNodes.filter((c) => c !== this); this.parentElement = null; }
+    attachShadow() { this.shadow = new Fake('#shadow'); this.shadow.host = this; return this.shadow; }
+    closest(tag) { for (let p = this; p; p = p.parentElement) if (p.tagName === tag.toUpperCase()) return p; return null; }
+    addEventListener(type, f) { (this.on[type] = this.on[type] || []).push(f); }
+    click() { (this.on.click || []).forEach((f) => f({})); }
+    after(c) { const sibs = this.parentElement.childNodes; if (c.remove) c.remove(); sibs.splice(sibs.indexOf(this) + 1, 0, c); c.parentElement = this.parentElement; }
+    getBoundingClientRect() {
+      const place = this.parentElement.host.style.props;
+      const [width, height] = this.className === 'bar' ? [150, 40] : [360, 420];
+      const right = win.innerWidth - parseFloat(place['--r'] || 16);
+      const top = parseFloat(place['--t'] || 16);
+      return { left: right - width, right, top, bottom: top + height, width, height };
+    }
+  }
+  const doc = { createElement: (t) => new Fake(t), createElementNS: (_, t) => new Fake(t), documentElement: new Fake('html'), body: new Fake('body') };
+  const ctx = vm.createContext({ window: win, document: doc, URL, ...globals });
+  for (const f of ['plan.js', 'pages.js', 'dom.js', 'fill.js', 'panel.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
+  const Panel = vm.runInContext('SiftyPanel', ctx);
+  const Dom = vm.runInContext('SiftyDom', ctx);
+  const host = () => doc.documentElement.childNodes[0];
+  const shown = () => host().shadow.children.filter((c) => c.tagName !== 'STYLE');
+  return { win, doc, Panel, Dom, Fake, host, shown };
+};
+
+const everything = (n) => [n, ...(n.childNodes || []).flatMap(everything), ...(n.shadow ? everything(n.shadow) : [])];
+const withClass = (n, cls) => everything(n).filter((x) => x.className && x.className.split(' ').includes(cls));
+const labelled = (root, label) => everything(root).find((n) => n.attrs && n.attrs['aria-label'] === label);
+const entry = (label, action, extra = {}) => ({ key: label, label, action, ...extra });
+const sampleModel = (extra = {}) => ({
+  status: '',
+  tone: '',
+  entries: [entry('Full name', 'fill', { source: 'my_data' }), entry('Country', 'kept', { source: 'page' }), entry('Resume', 'attach', { reason: 'Attach this yourself' }),
+    entry('Experience', 'left', { reason: 'Fill this on the form; Sifty cannot read this control.' }), entry('Privacy notice', 'consent', { reason: 'Your consent' })],
+  vacancy: null,
+  open: 'http://localhost:5173/',
+  unmatched: false,
+  company: '',
+  ...extra,
+});
+const openPanel = (model, options) => {
+  const b = loadPanel(options);
+  const panel = b.Panel.create(() => {});
+  panel.render(model);
+  return { b, panel, view: b.shown()[0] };
+};
+
+test('the panel links a matched page to its vacancy and an unmatched page to an Inbox search', () => {
+  const { companyOf } = require('./pages.js');
+  const matched = openPanel(sampleModel({ vacancy: { id: 7, profile: 2, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Shortlist' } })).view;
+  const link = withClass(matched, 'btn')[0];
+  assert.deepEqual([link.textContent, link.href, link.target], ['Open in Sifty ↗', 'http://localhost:5173/?vacancy=7&profile=2', '_blank']);
+  assert.equal(withClass(matched, 'vc')[0].textContent, 'Fernhill Labs · Shortlist');
+  assert.equal(withClass(openPanel(sampleModel({ vacancy: { id: 7, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Inbox' } })).view, 'btn')[0].href, 'http://localhost:5173/?vacancy=7');
+
+  const posting = (organization) => ({ '@type': 'JobPosting', title: 'Platform Engineer', hiringOrganization: organization });
+  const graph = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: 'Jobboard' }, posting({ '@type': 'Organization', name: 'Fernhill Labs' })] });
+  const listed = JSON.stringify([posting('Northwind Games')]);
+  const pages = [['Northwind Games', 'https://x.example/jobs/1', 'Northwind Games', []], ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', ['not json']], ['', 'https://careers.fernhilllabs.example/jobs/1', 'fernhilllabs', []],
+    ['Jobboard', 'https://jobboard.example/jobs/1583809-engineer', 'Fernhill Labs', [graph]], ['', 'https://jobs.hiringhost.example/northwind/engineer', 'Northwind Games', ['not json', listed]],
+    ['', 'https://jobs.hiringhost.example/fernhill/apply', 'Fernhill Labs', [], 'Apply - Senior Product Manager - Fernhill Labs'],
+    ['Jobboard', 'https://jobboard.example/jobs/1', 'Northwind Games', [], 'Backend Engineer at Northwind Games | Jobboard'],
+    ['Jobboard', 'https://jobboard.example/jobs/2', 'Fernhill Labs', [], 'Data Engineer - Fernhill Labs - Jobboard'],
+    ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', [], 'Fernhill Labs - Data Engineer - Remote'],
+    ['', 'https://careers.fernhilllabs.example/jobs/3', 'fernhilllabs', [], 'Senior Engineer - Remote']];
+  for (const [site, href, want, structured, title] of pages) {
+    const company = companyOf(site, href, structured, title);
+    const view = openPanel(sampleModel({ unmatched: true, company })).view;
+    const find = withClass(view, 'btn')[0];
+    assert.deepEqual([company, find.textContent, new URL(find.href).searchParams.get('search')], [want, 'Find in Sifty ↗', want], href);
+    assert.ok(view.textContent.includes('This page is not linked to a vacancy in Sifty'), href);
+    assert.ok(!/copy/i.test(view.textContent), href);
+  }
+  assert.ok(!/copy|not linked/i.test(matched.textContent));
+});
+
+test('a field the page filled is listed as Already on the page', () => {
+  const opt = (value, label, extra = {}) => h('option', { value, ...extra }, label);
+  const root = h('div', {}, h('form', {},
+    h('label', {}, 'City', h('input', { type: 'text', name: 'city', value: 'Lisbon' })),
+    h('label', {}, 'Country', h('select', { name: 'country' }, opt('', 'Select'), opt('de', 'Germany', { selected: true }), opt('fr', 'France'))),
+    h('label', {}, 'Level', h('select', { name: 'level' }, opt('', 'Select'), opt('a', 'Junior'), opt('b', 'Senior', { chosen: true }))),
+    h('label', {}, 'Region', h('select', { name: 'region' }, opt('eu', 'Europe', { chosen: true }), opt('na', 'America'))),
+    h('label', {}, 'Phone', h('input', { type: 'text', name: 'phone' }))));
+  const { fields } = collect(docOf(root));
+  const by = Object.fromEntries(fields.map((f) => [f.key, f.value]));
+  assert.deepEqual(by, { city: 'Lisbon', country: 'Germany', level: 'Senior', region: '', phone: '' });
+
+  const entries = plan(fields, { answers: [{ key: 'region', value: 'Europe', source: 'my_data' }], left: [{ key: 'phone', reason: 'Sifty has no answer for this yet' }] });
+  const view = openPanel(sampleModel({ entries })).view;
+  const rows = (title) => labelled(view, title);
+  const lines = (title) => withClass(rows(title), 'rows')[0].children.map((li) => li.textContent);
+  assert.deepEqual(lines('Filled'), ['CityAlready on the page', 'CountryAlready on the page', 'LevelAlready on the page', 'RegionMy data']);
+  assert.deepEqual(lines('For you'), ['PhoneSifty has no answer for this yet']);
+  for (const title of ['Filled', 'For you']) assert.equal(withClass(rows(title), 'n')[0].textContent, String(lines(title).length), title);
+  assert.deepEqual(entries.filter((e) => e.action === 'kept').map((e) => e.key), ['city', 'country', 'level']);
+});
+
+test('the panel folds to a bar, moves, and leaves the page usable', () => {
+  const b = loadPanel();
+  const panel = b.Panel.create(() => {});
+  panel.render(sampleModel());
+  const classes = () => b.shown().map((v) => v.className);
+  const button = (label) => labelled(b.shown()[0], label);
+  const corner = () => { const r = b.shown()[0].getBoundingClientRect(); return [r.right, r.top]; };
+  const drag = (from, to) => {
+    const head = withClass(b.shown()[0], 'sp-head')[0];
+    head.on.pointerdown[0]({ button: 0, clientX: from[0], clientY: from[1], target: head, preventDefault() {} });
+    b.win.fire('pointermove', { clientX: to[0], clientY: to[1] });
+    b.win.fire('pointerup');
+  };
+
+  assert.deepEqual(classes(), ['sp']);
+  button('Fold to a bar').click();
+  assert.deepEqual(classes(), ['bar']);
+  assert.deepEqual(withClass(b.shown()[0], 'cnt').map((c) => c.textContent), ['3 for you', '2 filled']);
+  withClass(b.shown()[0], 'open')[0].click();
+  assert.deepEqual(classes(), ['sp']);
+
+  drag([1000, 100], [900, 150]);
+  assert.deepEqual([b.host().style.props['--r'], b.host().style.props['--t']], ['116px', '66px']);
+  const placed = corner();
+  button('Fold to a bar').click();
+  assert.deepEqual(corner(), placed);
+  withClass(b.shown()[0], 'open')[0].click();
+  assert.deepEqual([classes(), corner()], [['sp'], placed]);
+
+  drag([900, 150], [-2000, 150]);
+  assert.equal(b.host().style.props['--r'], '1080px');
+  b.win.innerWidth = 800;
+  b.win.innerHeight = 450;
+  b.win.fire('resize');
+  assert.deepEqual([b.host().style.props['--r'], b.host().style.props['--t']], ['440px', '30px']);
+
+  const phone = loadPanel({ width: 390, height: 800 });
+  const sheet = phone.Panel.create(() => {});
+  sheet.render(sampleModel());
+  const room = () => phone.doc.body.children.filter((n) => n.getAttribute('data-sifty') === 'room').map((n) => n.style.cssText);
+  assert.deepEqual(room(), ['height:calc(52vh + 16px);pointer-events:none']);
+  const head = withClass(phone.shown()[0], 'sp-head')[0];
+  head.on.pointerdown[0]({ button: 0, clientX: 300, clientY: 700, target: head, preventDefault() {} });
+  phone.win.fire('pointermove', { clientX: 100, clientY: 100 });
+  assert.equal(phone.host().style.props['--r'], undefined);
+  labelled(phone.shown()[0], 'Fold to a bar').click();
+  assert.deepEqual([phone.shown()[0].className, room()], ['bar', []]);
+  withClass(phone.shown()[0], 'open')[0].click();
+  assert.equal(room().length, 1);
+  labelled(phone.shown()[0], 'Close').click();
+  assert.deepEqual([room(), phone.doc.documentElement.childNodes.length], [[], 0]);
+});
+
+test('marks sit in the label\'s line and are never read as label text', () => {
+  const caption = (key) => { const c = handles[key].caption; return c ? c.raw : null; };
+  const cv = h('div', { class: 'q' }, 'CV');
+  const legend = h('legend', {}, 'Work authorisation');
+  const own = h('label', { for: 'a' }, 'Full name');
+  const wrapping = h('label', {}, 'Email', h('input', { type: 'email', name: 'b' }));
+  const question = h('div', { class: 'q' }, 'Resume');
+  const root = h('div', {}, h('form', {}, own, h('input', { id: 'a', type: 'text', name: 'a' }), wrapping,
+    h('fieldset', {}, legend, h('label', {}, h('input', { type: 'radio', name: 'c', value: 'yes' }), h('span', {}, 'Yes')), h('label', {}, h('input', { type: 'radio', name: 'c', value: 'no' }), h('span', {}, 'No'))),
+    h('div', { class: 'field' }, question, h('input', { type: 'file', name: 'd' })),
+    h('input', { type: 'text', name: 'e', 'aria-label': 'Nickname' }),
+    h('div', { class: 'field' }, cv, h('input', { type: 'file', name: 'g' }), h('button', { type: 'button' }, 'Upload'), h('input', { type: 'hidden', name: 'token' })),
+    h('div', { class: 'tabs' }, 'Overview Application'), h('div', { class: 'pane' }, h('div', {}, h('input', { type: 'file', name: 'f' })))));
+  const { handles } = collect(docOf(root));
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(caption), [own, wrapping, legend, question, null, null, cv]);
+
+  const b = loadPanel();
+  const panel = b.Panel.create(() => {});
+  const label = new b.Fake('label');
+  label.textContent = 'Full name';
+  const input = new b.Fake('input');
+  const lone = new b.Fake('input');
+  label.appendChild(input);
+  const read = () => b.Dom.wrap(label).textWithout(b.Dom.wrap(input)).replace(/\s+/g, ' ').trim();
+  const before = read();
+  panel.mark(input, label, 'Sifty', 'filled');
+  panel.mark(lone, null, 'Your consent', 'left');
+  const tag = label.children.filter((c) => c.getAttribute('data-sifty') === 'tag');
+  assert.deepEqual([label.childNodes.at(-1), tag.length], [tag[0], 1]);
+  assert.equal(read(), before);
+  assert.deepEqual(tag[0].shadow.children.filter((c) => c.tagName === 'SPAN').map((c) => [c.textContent, c.className]), [['Sifty', 'tag']]);
+  assert.doesNotMatch(tag[0].style.cssText, /position/);
+  assert.deepEqual([input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], ['2px solid #3db328', '2px solid #6b5300', 1]);
+
+  panel.mark(input, label, 'Your consent', 'left');
+  assert.deepEqual([label.children.length, tag[0].shadow.children.at(-1).className], [2, 'tag you']);
+
+  const required = new b.Fake('label');
+  required.textContent = 'Email';
+  const star = new b.Fake('span');
+  star.textContent = '*';
+  required.appendChild(star);
+  const email = new b.Fake('input');
+  panel.mark(email, required, 'Sifty', 'filled');
+  assert.deepEqual(required.children.map((c) => c.getAttribute('data-sifty') || c.textContent), ['*', 'tag']);
+
+  const field = new b.Fake('div');
+  const generated = new b.Fake('label');
+  generated.attrs['data-after'] = 'yes';
+  generated.textContent = 'Name';
+  generated.style.display = 'block';
+  field.appendChild(generated);
+  const name = new b.Fake('input');
+  panel.mark(name, generated, 'Sifty', 'filled');
+  assert.deepEqual([field.children.map((c) => c.getAttribute('data-sifty') || c.tagName), generated.style.display], [['LABEL', 'tag'], 'inline-block']);
+  const clear = new b.Fake('label');
+  clear.attrs['data-after'] = 'clear';
+  clear.textContent = 'Phone';
+  clear.style.display = 'block';
+  panel.mark(new b.Fake('input'), clear, 'Sifty', 'filled');
+  assert.deepEqual([clear.children.map((c) => c.getAttribute('data-sifty')), clear.style.display], [['tag'], 'block']);
+
+  const shared = new b.Fake('label');
+  shared.attrs['data-after'] = 'yes';
+  shared.textContent = 'Contact';
+  shared.style.display = 'block';
+  field.appendChild(shared);
+  panel.mark(new b.Fake('input'), shared, 'Sifty', 'filled');
+  panel.mark(new b.Fake('input'), shared, 'Your consent', 'left');
+  panel.close();
+  assert.deepEqual([field.children.map((c) => c.tagName), generated.style.display, shared.style.display], [['LABEL', 'LABEL'], 'block', 'block']);
+  assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
+
+  const nested = loadPanel();
+  const second = nested.Panel.create(() => {});
+  const make = (tag, text, ...kids) => {
+    const e = new nested.Fake(tag);
+    if (text) e.textContent = text;
+    kids.forEach((k) => e.appendChild(k));
+    return e;
+  };
+  const names = (e) => e.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.getAttribute('data-sifty') || c.tagName));
+  const control = () => new nested.Fake('input');
+
+  const textA = make('div', 'LinkedIn profile');
+  const captionA = make('label', '', make('div', '', textA));
+  const textB = make('div', 'Full Name', make('span', '*'));
+  const captionB = make('label', '', make('div', '', textB));
+  const textC = make('div', 'Profile URL');
+  const wrapped = make('label', '', make('div', '', textC), make('div', '', control(), make('span', 'Up to 200 characters')));
+  const textD = make('div', 'Are you legally authorized to work here?', make('span', '*'));
+  const choices = make('div', '', make('label', '', control(), make('span', 'Yes')));
+  const asking = make('div', '', textD);
+  const answered = make('label', '', asking, choices);
+  const heading = make('heading', 'Work authorization *');
+  const drawn = make('div', 'Phone');
+  drawn.attrs['data-after'] = 'yes';
+  drawn.style.display = 'block';
+  const drawnCaption = make('label', '', make('div', '', drawn));
+  const marked = [[control(), captionA], [control(), captionB], [wrapped.children[1].children[0], wrapped], [choices.children[0].children[0], asking], [control(), heading], [control(), drawnCaption]];
+  for (const [field, caption] of marked) second.mark(field, caption, 'Sifty', 'filled');
+
+  assert.deepEqual([names(textA), names(captionA.children[0]), names(captionA)], [['LinkedIn profile', 'tag'], ['DIV'], ['DIV']]);
+  assert.deepEqual(names(textB), ['Full Name', 'SPAN', 'tag']);
+  assert.deepEqual([names(textC), names(wrapped)], [['Profile URL', 'tag'], ['DIV', 'DIV']]);
+  assert.deepEqual([names(textD), names(asking), names(answered)], [['Are you legally authorized to work here?', 'SPAN', 'tag'], ['DIV'], ['DIV', 'DIV']]);
+  assert.deepEqual([names(heading), names(drawnCaption.children[0]), drawn.style.display], [['Work authorization *', 'tag'], ['DIV', 'tag'], 'inline-block']);
+  second.close();
+  const left = (e) => everything(e).filter((x) => x.getAttribute && x.getAttribute('data-sifty')).length;
+  assert.deepEqual([[captionA, captionB, wrapped, answered, heading, drawnCaption].map(left), drawn.style.display, nested.doc.documentElement.childNodes.length], [[0, 0, 0, 0, 0, 0], 'block', 0]);
+});
+
+test('the panel loads the brand font once, and a missing FontFace changes nothing', async () => {
+  const bytes = fs.readFileSync(path.join(__dirname, 'fonts', 'tiny5.woff2'));
+  const settle = () => new Promise((r) => setImmediate(r));
+  const missing = loadPanel();
+  missing.Panel.create(() => {}).render(sampleModel());
+  await settle();
+  assert.deepEqual([missing.host().getAttribute('data-brand'), missing.shown().map((v) => v.className)], [null, ['sp']]);
+
+  const asked = [];
+  const added = [];
+  const FontFace = class { constructor(family, data) { Object.assign(this, { family, data }); } async load() { return this; } };
+  const chrome = { runtime: { sendMessage: async (m) => { asked.push(m.kind); return { data: bytes.toString('base64') }; } } };
+  const loaded = loadPanel({ globals: { FontFace, chrome, atob } });
+  loaded.doc.fonts = { add: (f) => added.push(f) };
+  for (let i = 0; i < 2; i++) {
+    const panel = loaded.Panel.create(() => {});
+    panel.render(sampleModel());
+    await settle();
+    assert.equal(loaded.host().getAttribute('data-brand'), '');
+    panel.close();
+  }
+  assert.deepEqual([asked, added.map((f) => [f.family, Buffer.from(f.data).equals(bytes)])], [['font'], [['Sifty Tiny5', true]]]);
+
+  const w = startWorker();
+  assert.deepEqual(await w.fromPage({ kind: 'font' }, 7), { data: bytes.toString('base64') });
 });
 
 test('a form answer is filled only from the extension\'s own storage', async () => {
