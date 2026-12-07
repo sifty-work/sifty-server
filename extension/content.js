@@ -41,7 +41,7 @@
 
   const target = (key) => {
     const h = handles[key];
-    const first = (h.node || h.nodes[0] || h.nodes.yes).raw;
+    const first = (h.widget || h.node || h.nodes[0] || h.nodes.yes).raw;
     const group = h.nodes ? first.closest('fieldset, [role="radiogroup"], [role="group"]') || first.parentElement : first;
     for (let p = group; p; p = p.parentElement) if (p.offsetWidth > 8 && p.offsetHeight > 8) return p;
     return first;
@@ -49,10 +49,10 @@
 
   const caption = (key) => (handles[key].caption ? handles[key].caption.raw : null);
 
-  const markOnce = (e, text, tone) => {
+  const markOnce = (e, text, tone, tagged = true) => {
     if (marked.has(e.key)) return;
     marked.add(e.key);
-    panel.mark(target(e.key), caption(e.key), text, tone);
+    panel.mark(target(e.key), tagged ? caption(e.key) : null, text, tone);
   };
 
   const absorb = async (data) => {
@@ -66,6 +66,7 @@
         entries.push(r);
       } else {
         if (e.action === 'attach' || e.action === 'consent') markOnce(e, e.reason, 'left');
+        else if (handles[e.key].kind === 'custom') markOnce(e, '', 'left', false);
         entries.push(e);
       }
     }

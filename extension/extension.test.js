@@ -43,7 +43,7 @@ class El {
   visible() { return !this.attrs.hiddenBox; }
   standIn() {
     const next = this.up.kids[this.up.kids.indexOf(this) + 1];
-    return next instanceof El && next.visible() && next.tag !== 'button' && !next.hasControl();
+    return next instanceof El && next.visible() && next.tag !== 'button' && !next.hasControl() ? next : null;
   }
   value() { return this.attrs.value || ''; }
   checked() { return !!this.attrs.checked; }
@@ -853,6 +853,37 @@ test('a custom control is listed for the user and never filled', async () => {
   const form = applyForm({ extra: [h('label', { for: 'level' }, 'Level'), h('x-level', { id: 'level' })] });
   const submitted = await runPage(form);
   assert.deepEqual([submitted.result, form.log.presses, form.log.clicked], [{ pressed: true }, ['Submit application'], ['privacy']]);
+});
+
+test('a custom control is outlined in amber on its visible widget, never on the hidden native control, and the outline goes on Close', () => {
+  const nice = h('div', { class: 'nice-select' }, 'Select');
+  const native = h('select', { name: 'application_experience', hiddenBox: true }, h('option', { value: 'a' }, '0-2 years'));
+  const own = h('x-level', { id: 'level' });
+  const read = collect(docOf(h('div', {}, h('form', {}, h('div', { class: 'f' }, h('label', {}, 'Experience'), native, nice), h('label', { for: 'level' }, 'Level'), own))));
+  assert.deepEqual(['application_experience', 'level'].map((k) => [read.handles[k].kind, read.handles[k].widget.raw === read.handles[k].node.raw]), [['custom', false], ['custom', true]]);
+  assert.equal(read.handles.application_experience.widget.raw, nice);
+
+  const b = loadPanel();
+  const panel = b.Panel.create(() => {});
+  const widget = new b.Fake('div');
+  const hidden = new b.Fake('select');
+  panel.mark(widget, null, '', 'left');
+  assert.deepEqual([widget.style.outline, widget.style.outlineOffset, hidden.style.outline, widget.children.length], ['2px solid #6b5300', '2px', '', 0]);
+  panel.close();
+  assert.deepEqual([widget.style.outline, widget.style.outlineOffset], ['', '']);
+});
+
+test('the panel button is 36 px tall and the unmatched note keeps the fragment margins on any host page', () => {
+  const css = openPanel(sampleModel({ unmatched: true })).b.host().shadow.children.find((c) => c.tagName === 'STYLE').textContent;
+  const rule = (selector) => {
+    const body = css.split('}').map((r) => r.trim()).find((r) => r.startsWith(selector + '{')) || selector + '{';
+    return Object.fromEntries(body.slice(selector.length + 1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
+  };
+  const btn = rule('.btn');
+  const [pad, line] = [parseFloat(btn.padding), parseFloat(btn.font.split('/')[1])];
+  const content = Math.max(parseFloat(btn['min-height']) - (rule('*,*::before,*::after')['box-sizing'] === 'border-box' ? 2 * pad : 0), line);
+  assert.deepEqual([btn.font.startsWith('500 14px/20px'), btn.padding, 2 * pad + content], [true, '8px 14px', 36]);
+  assert.equal(rule('.msg').margin, '14px 0');
 });
 
 const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {

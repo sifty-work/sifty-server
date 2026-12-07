@@ -3,6 +3,7 @@ var SiftyPanel = (() => {
   const MONO = "'IBM Plex Mono',ui-monospace,monospace";
   const SHEET_WIDTH = 768;
   const CSS = `
+    *,*::before,*::after{box-sizing:border-box}
     .sp{position:fixed;top:var(--t,16px);right:var(--r,16px);width:360px;max-height:min(680px,calc(100vh - 32px));display:flex;flex-direction:column;background:#26262b;color:#f4f4f5;border-radius:14px;font:500 14px/20px ${FONT};-webkit-font-smoothing:antialiased}
     .sp button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:pointer}
     .sp-head{flex:none;display:flex;align-items:center;gap:8px;height:56px;padding:0 8px 0 10px;cursor:grab;user-select:none;touch-action:none}
@@ -28,7 +29,7 @@ var SiftyPanel = (() => {
     .warn{color:#e6c661}.warn .dot{background:#e6c661}
     .error{color:#f2a46b}.error .dot{background:#f2a46b}
     @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
-    .msg{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:8px;margin:0;color:#8fc6e3}
+    .msg{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:8px;margin:14px 0;color:#8fc6e3}
     .msg svg{width:18px;height:18px;margin-top:1px}
     .msg .t{font:600 14px/20px ${FONT}}
     .grp{margin-top:24px}

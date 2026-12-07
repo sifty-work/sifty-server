@@ -51,7 +51,7 @@ var SiftyDom = (() => {
         hasControl: () => el.matches(OTHER_CONTROLS) || !!el.querySelector(OTHER_CONTROLS),
         standIn: () => {
           const next = el.nextElementSibling;
-          return !!next && boxVisible(next) && !isControl(next);
+          return next && boxVisible(next) && !isControl(next) ? wrap(next) : null;
         },
         prevNode: () => {
           const found = [];

@@ -217,8 +217,8 @@ var SiftyCollect = (() => {
       add(n, field, { kind, node: n, many: kind === 'combobox' && n.many(), caption: kind === 'file' && groupLabel(n) ? groupCaption(n, alone([n])) : controlCaption(n, alone([n])) });
     }
 
-    const addCustom = (n, text, required, caption, position) => {
-      if (text.label) add(n, { label: text.label, kind: 'custom', required, options: [], value: '' }, { kind: 'custom', node: n, caption }, position);
+    const addCustom = (n, text, required, caption, position, widget = n) => {
+      if (text.label) add(n, { label: text.label, kind: 'custom', required, options: [], value: '' }, { kind: 'custom', node: n, widget, caption }, position);
     };
     const customs = (doc.customs ? doc.customs() : []).filter((n) => n.visible() && n.attr('aria-hidden') !== 'true' && !n.hasControl());
     customs.filter((n) => !customs.some((o) => nearest(o.parent(), (p) => p === n))).forEach((n, i) => {
@@ -228,11 +228,13 @@ var SiftyCollect = (() => {
     const behindWidget = (n) => {
       const type = norm(n.attr('type')) || 'text';
       const native = n.tag === 'select' || (n.tag === 'input' && !SKIP_TYPES.has(type) && type !== 'file' && !radioOrCheckbox(n, type));
-      return native && !consumed.has(n.raw) && !n.visible() && n.attr('aria-hidden') !== 'true' && n.standIn();
+      return native && !consumed.has(n.raw) && !n.visible() && n.attr('aria-hidden') !== 'true' ? n.standIn() : null;
     };
-    for (const n of controls.filter(behindWidget)) {
+    for (const n of controls) {
+      const widget = behindWidget(n);
+      if (!widget) continue;
       const text = cleaned(controlLabel(n));
-      addCustom(n, text, isRequired(n, text.required), controlCaption(n, alone([n])), controls.indexOf(n));
+      addCustom(n, text, isRequired(n, text.required), controlCaption(n, alone([n])), controls.indexOf(n), widget);
     }
 
     fields.sort((a, b) => at.get(a.key) - at.get(b.key));
