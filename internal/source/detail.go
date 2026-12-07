@@ -2,16 +2,19 @@ package source
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/publicsuffix"
 	"net/url"
+	"slices"
 	"strings"
 )
 
-func extractBodyText(body []byte, attrs []Attr) string {
+func extractBodyText(body []byte, attrs []Attr, fallback bool) string {
 	doc, _ := xhtml.Parse(bytes.NewReader(body))
 	inner := func(n *xhtml.Node) string {
 		var b strings.Builder
@@ -41,6 +44,9 @@ func extractBodyText(body []byte, attrs []Attr) string {
 		if len(blocks) > 0 {
 			return strings.Join(blocks, "\n")
 		}
+	}
+	if !fallback {
+		return ""
 	}
 	for _, tag := range []string{"main", "article", "body"} {
 		var found *xhtml.Node
@@ -167,7 +173,7 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 		tryPageTitle = true
 	}
 	if useBody {
-		if raw := extractBodyText(resp.Body, s.Content); listing.PlainText(raw) != "" {
+		if raw := extractBodyText(resp.Body, s.Content, true); listing.PlainText(raw) != "" {
 			p.Text = raw
 			p.TextState = listing.TextFull
 		}
@@ -182,24 +188,78 @@ func Detail(ctx context.Context, f fetch.Fetcher, p listing.Posting, s Site) (li
 			p.Company = co
 		}
 	}
-	if p.ApplyURL == "" {
-		doc, _ := xhtml.Parse(bytes.NewReader(resp.Body))
-		htmlWalk(doc, func(n *xhtml.Node) bool {
-			if p.ApplyURL != "" || n.Type != xhtml.ElementNode || n.Data != "a" {
-				return p.ApplyURL == ""
-			}
-			for _, a := range n.Attr {
-				if a.Key == "href" {
-					if u, ok := ConcreteATS(resolveURL(a.Val, base)); ok {
-						p.ApplyURL = u
-						return false
-					}
-				}
-			}
-			return true
-		})
-	}
+	p.ApplyURL = cmp.Or(p.ApplyURL, ApplyLink(resp.Body, base))
 	return p, nil
+}
+
+type anchor struct{ href, text string }
+
+func anchors(body []byte, base string) (out []anchor) {
+	doc, _ := xhtml.Parse(bytes.NewReader(body))
+	htmlWalk(doc, func(n *xhtml.Node) bool {
+		for _, a := range n.Attr {
+			if n.Data == "a" && a.Key == "href" {
+				out = append(out, anchor{resolveURL(a.Val, base), firstText(n, func(c *xhtml.Node) bool { return c == n })})
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func ApplyLink(body []byte, base string) string {
+	var apply string
+	for _, a := range anchors(body, base) {
+		if c, ok := ConcreteATS(a.href); ok {
+			return c
+		}
+		if apply == "" && strings.HasPrefix(strings.ToLower(a.text), "apply") {
+			apply = ApplyAddress(a.href, base)
+		}
+	}
+	return apply
+}
+
+type Blocker interface{ Block() []Attr }
+
+func PageLinks(body []byte, base string) (apply string, links []string, text string) {
+	apply = ApplyLink(body, base)
+	u, _ := url.Parse(base)
+	mod, site := For(u)
+	attrs := site.Content
+	if b, ok := mod.(Blocker); ok {
+		attrs = b.Block()
+	}
+	block := extractBodyText(body, attrs, false)
+	for _, a := range anchors([]byte(block), base) {
+		if strings.HasPrefix(a.href, "http") && !slices.Contains(links, a.href) {
+			links = append(links, a.href)
+		}
+	}
+	return apply, links, listing.PlainText(block)
+}
+
+func ApplyAddress(raw, base string) string {
+	canon, err := listing.Canonical(raw)
+	u, _ := url.Parse(canon)
+	b, berr := url.Parse(base)
+	path := strings.Trim(u.Path, "/")
+	role := Role(u.Hostname())
+	if err != nil || berr != nil || path == "" || role == "aggregator" || role == "ats" && !strings.Contains(path, "/") || registrable(u.Hostname()) == registrable(b.Hostname()) {
+		return ""
+	}
+	for _, m := range apiModules {
+		if o, ok := m.(interface{ owns(*url.URL) bool }); ok && o.owns(u) {
+			return ""
+		}
+	}
+	return canon
+}
+
+func registrable(host string) string {
+	host = strings.ToLower(host)
+	d, _ := publicsuffix.EffectiveTLDPlusOne(host)
+	return cmp.Or(d, host)
 }
 
 func mergeDetail(p, m listing.Posting) listing.Posting {

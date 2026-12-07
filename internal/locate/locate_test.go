@@ -2,6 +2,7 @@ package locate_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,8 +22,94 @@ func (boards) Jobs(context.Context, string, string) ([]locate.Job, error) { retu
 func (boards) Posting(raw string) (string, string, bool)                  { return source.Posting(raw) }
 func (boards) Norm(s string) string                                       { return strings.TrimSpace(listing.FTSNorm(s)) }
 func (boards) Canonical(raw string) (string, error)                       { return listing.Canonical(raw) }
-func (boards) Role(string) string                                         { return "" }
+func (boards) Role(host string) string                                    { return source.Role(host) }
 func (boards) HostJob(context.Context, string) (string, error)            { return "", fetch.ErrNotFound }
+func (boards) Links(body []byte, base string) (string, []string, string) {
+	return source.PageLinks(body, base)
+}
+
+func page(final, title, body string) fetchtest.MapEntry {
+	return fetchtest.MapEntry{Response: fetch.Response{URL: final, Status: 200, Body: []byte("<html><head><title>" + title + "</title></head><body>" + body + "</body></html>")}}
+}
+
+func finder(t *testing.T, web *fetchtest.Map) locate.Finder {
+	return locate.Finder{Fetcher: web, Boards: boards{}, Count: func(context.Context, string, int64) error {
+		t.Error("a web search was counted")
+		return nil
+	}}
+}
+
+func TestFromListingTriesApplyAddressThenOwnLink(t *testing.T) {
+	const (
+		own      = "https://jobs.boardsample.example/listing/9"
+		recruit  = "https://acme.recruitee.com/o/platform-engineer"
+		comeet   = "https://hire.comeetlike.example/co/fernhill/AB.123/platform-engineer"
+		linkedIn = "https://www.linkedin.com/jobs/view/12345"
+		otherATS = "https://boards.greenhouse.io/otherco/jobs/999"
+	)
+	for _, c := range []struct {
+		name, apply string
+		pages       map[string]fetchtest.MapEntry
+		want        string
+		wantTried   []string
+	}{
+		{"a Recruitee address titled with the job", recruit, map[string]fetchtest.MapEntry{recruit: page(recruit, "Platform Engineer - Acme", "")}, recruit, nil},
+		{"a host with no site description titled with the job", comeet, map[string]fetchtest.MapEntry{comeet: page(comeet, "Platform Engineer", "")}, comeet, nil},
+		{"the same host with a longer title, the own link next", comeet, map[string]fetchtest.MapEntry{comeet: page(comeet, "Senior Platform Engineer", ""), own: page(own, "Listing", "")}, "", []string{comeet, own}},
+		{"the same host with another title, the own link next", comeet, map[string]fetchtest.MapEntry{comeet: page(comeet, "Office Manager", ""), own: page(own, "Listing", "")}, "", []string{comeet, own}},
+		{"an aggregator's address with the job's title", linkedIn, map[string]fetchtest.MapEntry{linkedIn: page(linkedIn, "Platform Engineer", ""), own: page(own, "Listing", "")}, "", []string{linkedIn, own}},
+		{"no stored address, the listing page shows an Apply link, and the page would itself be accepted", "", map[string]fetchtest.MapEntry{
+			own:    page("https://boards.greenhouse.io/fernhill/jobs/4001", "Listing", `<a href="`+comeet+`">Apply now</a>`),
+			comeet: page(comeet, "Platform Engineer", ""),
+		}, comeet, nil},
+		{"no stored address, the page links an applicant tracking system vacancy of another company", "", map[string]fetchtest.MapEntry{
+			own:      page(own, "Listing", `<a href="`+otherATS+`">Open role</a>`),
+			otherATS: page(otherATS, "Platform Engineer at Otherco", ""),
+		}, "", nil},
+		{"no stored address, the Apply link leads to another title, the page itself is accepted", "", map[string]fetchtest.MapEntry{
+			own:    page("https://boards.greenhouse.io/fernhill/jobs/4001", "Listing", `<a href="`+comeet+`">Apply now</a>`),
+			comeet: page(comeet, "Office Manager", ""),
+		}, "https://boards.greenhouse.io/fernhill/jobs/4001", nil},
+	} {
+		web := fetchtest.NewMap()
+		for u, e := range c.pages {
+			web.Set(u, e)
+		}
+		link, err := finder(t, web).Locate(context.Background(), locate.Vacancy{Title: "Platform Engineer", Company: "Fernhill Labs", URL: own, ApplyURL: c.apply}, false)
+		if err != nil || link.URL != c.want || (c.want != "" && link.Way != locate.WayListing) {
+			t.Errorf("%s: link %+v (%v), want address %q", c.name, link, err, c.want)
+		}
+		if c.wantTried != nil && !slices.Equal(web.Requests(), c.wantTried) {
+			t.Errorf("%s: requests %v, want %v", c.name, web.Requests(), c.wantTried)
+		}
+	}
+}
+
+func TestApplyAddressFetchErrorRetries(t *testing.T) {
+	const (
+		own   = "https://jobs.boardsample.example/listing/9"
+		apply = "https://hire.comeetlike.example/co/fernhill/AB.123/platform-engineer"
+		found = "https://boards.greenhouse.io/fernhill/jobs/4001"
+	)
+	v := locate.Vacancy{Title: "Platform Engineer", Company: "Fernhill Labs", URL: own, ApplyURL: apply}
+	for _, c := range []struct {
+		name     string
+		ownPage  fetchtest.MapEntry
+		wantURL  string
+		wantFail bool
+	}{
+		{"the own link finds nothing", page(own, "Listing", ""), "", true},
+		{"the own link finds a page", page(found, "Listing", ""), found, false},
+	} {
+		web := fetchtest.NewMap()
+		web.Set(apply, fetchtest.MapEntry{Err: errors.New("timeout")})
+		web.Set(own, c.ownPage)
+		link, err := finder(t, web).Locate(context.Background(), v, false)
+		if link.URL != c.wantURL || c.wantFail && err == nil {
+			t.Errorf("%s: link %+v, error %v; want address %q and an error %v", c.name, link, err, c.wantURL, c.wantFail)
+		}
+	}
+}
 
 func TestFromListingAcceptsTheCompanysOwnFinalPage(t *testing.T) {
 	const own = "https://careers.fernhilllabs.example/jobs/platform-engineer"
@@ -79,6 +166,58 @@ func TestFindVacancyByPostingIdentity(t *testing.T) {
 		}
 		if err != nil || !slices.Equal(ids, c.want) {
 			t.Errorf("%s: found %v (%v), want %v", c.name, ids, err, c.want)
+		}
+	}
+}
+
+func hnItem(post string) fetchtest.MapEntry {
+	const item = "https://news.ycombinator.com/item?id=1001"
+	return page(item, "Fernhill Labs is hiring | Hacker News", `<center><table id="hnmain"><tr><td>
+<span class="pagetop"><a href="https://news.ycombinator.com/news">Hacker News</a> | <a href="https://careers.fernhilllabs.example/jobs/navigation-page">jobs</a></span>
+<table class="fatitem"><tr class="athing"><td class="default"><div class="comment"><span class="commtext c00">`+post+`</span></div></td></tr></table>
+<table class="comment-tree"><tr class="athing comtr"><td class="default"><div class="comment"><span class="commtext c00">Is it still open? <a href="https://careers.fernhilllabs.example/jobs/reply-page">https://careers.fernhilllabs.example/jobs/reply-page</a> jobs@fernhilllabs.example <a href="https://boards.greenhouse.io/otherco/jobs/999">another role</a></span></div></td></tr></table>
+</td></tr></table></center>`)
+}
+
+func TestListingTextLinksAndEmail(t *testing.T) {
+	const (
+		item   = "https://news.ycombinator.com/item?id=1001"
+		job    = "https://careers.fernhilllabs.example/jobs/platform-engineer"
+		other  = "https://careers.othercompany.example/jobs/platform-engineer"
+		reply  = "https://careers.fernhilllabs.example/jobs/reply-page"
+		nav    = "https://careers.fernhilllabs.example/jobs/navigation-page"
+		jobs   = "https://www.linkedin.com/jobs/view/12345"
+		cutJob = `<a href="` + job + `?ref=hn" rel="nofollow">https://careers.fernhilllabs.example/jobs/platfo...</a>`
+	)
+	for _, c := range []struct {
+		name, post string
+		pages      map[string]fetchtest.MapEntry
+		want       locate.Link
+	}{
+		{"the job's page on the company's own domain, shown cut", `Fernhill Labs is hiring a Platform Engineer. ` + cutJob,
+			map[string]fetchtest.MapEntry{job + "?ref=hn": page(job, "Platform Engineer | Fernhill Labs", "")},
+			locate.Link{URL: job, System: "site", Way: locate.WayText}},
+		{"only an e-mail address on the company's domain", `Fernhill Labs is hiring a Platform Engineer. Write to jobs@fernhilllabs.example`, nil,
+			locate.Link{Email: "jobs@fernhilllabs.example"}},
+		{"another company's page with this job's title and an aggregator's page", `Fernhill Labs is hiring a Platform Engineer. <a href="` + other + `">` + other + `</a> <a href="` + jobs + `">` + jobs + `</a>`,
+			map[string]fetchtest.MapEntry{other: page(other, "Platform Engineer", ""), jobs: page(jobs, "Platform Engineer", "")},
+			locate.Link{}},
+		{"an e-mail address on another domain", `Fernhill Labs is hiring a Platform Engineer. Write to jobs@othercompany.example`, nil, locate.Link{}},
+	} {
+		web := fetchtest.NewMap()
+		web.Set(item, hnItem(c.post))
+		web.Set("https://boards.greenhouse.io/otherco/jobs/999", page("https://boards.greenhouse.io/otherco/jobs/999", "Platform Engineer at Otherco", ""))
+		for u, e := range c.pages {
+			web.Set(u, e)
+		}
+		link, err := finder(t, web).Locate(context.Background(), locate.Vacancy{Title: "Platform Engineer", Company: "Fernhill Labs", URL: item}, false)
+		if err != nil || link != c.want {
+			t.Errorf("%s: link %+v (%v), want %+v", c.name, link, err, c.want)
+		}
+		for _, r := range web.Requests() {
+			if r == reply || r == nav || r == jobs {
+				t.Errorf("%s: %s was requested", c.name, r)
+			}
 		}
 	}
 }

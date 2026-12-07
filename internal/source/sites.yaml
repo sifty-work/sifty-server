@@ -48,6 +48,7 @@ sites:
   - {host: ashbyhq.com, role: ats}
   - {host: workable.com, role: ats}
   - {host: gem.com, role: ats}
+  - {host: recruitee.com, role: ats}
   - {host: linkedin.com, role: aggregator}
   - {host: indeed.com, role: aggregator}
   - {host: glassdoor.com, role: aggregator}

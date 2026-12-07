@@ -50,9 +50,12 @@ func (f Finder) own(host, company string) bool {
 	return len(labels) >= 2 && key != "" && strings.ReplaceAll(labels[len(labels)-2], "-", "") == key
 }
 
+func (f Finder) titled(v Vacancy, title string) bool {
+	return f.head(title) == f.Boards.Norm(v.Title) || f.Boards.Norm(title) == f.Boards.Norm(v.Title)
+}
+
 func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
-	title := f.Boards.Norm(v.Title)
-	titled := f.head(r.Title) == title || f.Boards.Norm(r.Title) == title
+	titled := f.titled(v, r.Title)
 	if system, canon, ok := f.Boards.Posting(r.URL); ok {
 		named := strings.Contains(" "+f.Boards.Norm(canon+" "+r.Title)+" ", " "+strings.Join(text.CompanyWords(v.Company), " ")+" ")
 		return Link{URL: canon, System: system, Way: WayWeb}, titled && named
@@ -168,19 +171,26 @@ func (f Finder) scan(v Vacancy, base *url.URL, body []byte) Link {
 		if system, canon, ok := f.Boards.Posting(ref.String()); ok {
 			return Link{URL: canon, System: system, Way: WayWeb}
 		}
-		if other.URL == "" && (ref.Scheme == "http" || ref.Scheme == "https") && (listing == nil || !strings.EqualFold(ref.Hostname(), listing.Hostname())) && f.Boards.Role(ref.Hostname()) != "aggregator" {
+		if other.URL == "" && f.foreign(listing, ref) {
 			other = Link{URL: ref.String(), System: "site", Way: WayWeb}
 		}
 	}
 	if other.URL != "" {
 		return other
 	}
-	careers := careersPath(base.Path)
+	return Link{Email: f.email(v, body, careersPath(base.Path))}
+}
+
+func (f Finder) foreign(listing, ref *url.URL) bool {
+	return (ref.Scheme == "http" || ref.Scheme == "https") && (listing == nil || !strings.EqualFold(ref.Hostname(), listing.Hostname())) && f.Boards.Role(ref.Hostname()) != "aggregator"
+}
+
+func (f Finder) email(v Vacancy, body []byte, careers bool) string {
 	for _, m := range address.FindAllSubmatch(body, -1) {
 		local, domain := strings.ToLower(string(m[2])), strings.ToLower(string(m[3]))
 		if f.own(domain, v.Company) && (slices.Contains([]string{"careers", "jobs", "hiring", "talent"}, local) || len(m[1]) > 0 && careers) {
-			return Link{Email: local + "@" + domain}
+			return local + "@" + domain
 		}
 	}
-	return Link{}
+	return ""
 }

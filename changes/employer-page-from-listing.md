@@ -1,0 +1,2 @@
+- Fixed: the employer page is found from the listing's apply link and from links and application e-mail addresses written in the listing's text, at no cost; shortlisted vacancies with no employer page are searched once more at the next start.
+- Fixed: web3.career titles keep the words that site cuts.

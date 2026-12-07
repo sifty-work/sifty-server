@@ -111,7 +111,8 @@ func (t *Template) validate(host string) error {
 	if rest == t.Data {
 		return Refused{fmt.Sprintf("The host %s has a data address that is not an http or https address.", host)}
 	}
-	if authority := rest[:strings.IndexAny(rest+"/", "/?#")]; authority == "" || strings.ContainsAny(authority, "{}@") {
+	authority := rest[:strings.IndexAny(rest+"/", "/?#")]
+	if suffix := strings.HasPrefix(host, "."); suffix && (strings.Count(host, ".") < 2 || authority != "{host}") || !suffix && (authority == "" || strings.ContainsAny(authority, "{}@")) {
 		return Refused{fmt.Sprintf("The host %s takes the host of its data address from the page's address; a template fixes the host.", host)}
 	}
 	if t.Format != "" && t.Format != "html" {
@@ -147,7 +148,11 @@ func (ts Templates) match(page string) (*Template, string, bool) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, "", false
 	}
-	t := ts[strings.ToLower(u.Hostname())]
+	host := strings.ToLower(u.Hostname())
+	t := ts[host]
+	if i := strings.IndexByte(host, '.'); t == nil && i > 0 {
+		t = ts[host[i:]]
+	}
 	if t == nil {
 		return nil, "", false
 	}
@@ -155,7 +160,7 @@ func (ts Templates) match(page string) (*Template, string, bool) {
 	if m == nil {
 		return nil, "", false
 	}
-	data := groupRE.ReplaceAllStringFunc(t.Data, func(g string) string {
+	data := groupRE.ReplaceAllStringFunc(strings.Replace(t.Data, "{host}", host, 1), func(g string) string {
 		i := t.page.SubexpIndex(g[1 : len(g)-1])
 		if i < 0 {
 			return ""

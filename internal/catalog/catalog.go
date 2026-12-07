@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"compress/flate"
 	"context"
 	"crypto/sha256"
@@ -99,15 +100,11 @@ func resolve(ctx context.Context, tx *sql.Tx, p listing.Posting) (resolved, erro
 	if err != nil {
 		return resolved{}, fmt.Errorf("canonical url: %w", err)
 	}
-	var apply string
-	for _, raw := range []string{p.ApplyURL, p.URL} {
-		if raw != "" {
-			if ca, ok := source.ConcreteATS(raw); ok {
-				apply = ca
-				break
-			}
-		}
+	ats, _ := source.ConcreteATS(p.ApplyURL)
+	if ats == "" {
+		ats, _ = source.ConcreteATS(p.URL)
 	}
+	apply := cmp.Or(ats, source.ApplyAddress(p.ApplyURL, p.URL))
 	co, id := p.Company, listing.Identity(p.Company, p.Title)
 	gone, err := anyTombstoned(ctx, tx, tombstoneKeys(canon, p.URL, p.ApplyURL))
 	if err != nil {
@@ -116,7 +113,7 @@ func resolve(ctx context.Context, tx *sql.Tx, p listing.Posting) (resolved, erro
 	if gone {
 		return resolved{removed: true}, nil
 	}
-	ms, err := findMatches(ctx, tx, canon, apply, apply, id, co)
+	ms, err := findMatches(ctx, tx, canon, ats, id, co)
 	if err != nil {
 		return resolved{}, fmt.Errorf("match: %w", err)
 	}
@@ -234,7 +231,8 @@ func (c *Catalog) Upsert(ctx context.Context, p listing.Posting, src string) (in
 		upd.tagsJSON = tagsJSON
 	}
 	upd.fieldsJSON = mergeFields(ex.fieldsJSON, fieldsJSON)
-	if ex.applyURL == "" && r.canonApply != "" {
+	_, stored := source.ConcreteATS(ex.applyURL)
+	if _, fresh := source.ConcreteATS(r.canonApply); ex.applyURL == "" && r.canonApply != "" || fresh && !stored {
 		upd.applyURL = r.canonApply
 	}
 	if ex.publishedAt == "" && publishedAt != "" {
@@ -371,7 +369,7 @@ func saveSource(ctx context.Context, tx *sql.Tx, vacancyID int64, src, u, seenAt
 	return err
 }
 
-func findMatches(ctx context.Context, tx *sql.Tx, canonURL, atsApply, canonApply, identity, company string) ([]int64, error) {
+func findMatches(ctx context.Context, tx *sql.Tx, canonURL, atsApply, identity, company string) ([]int64, error) {
 	var ids []int64
 
 	var aid int64
@@ -408,7 +406,7 @@ func findMatches(ctx context.Context, tx *sql.Tx, canonURL, atsApply, canonApply
 		if urlHost(rURL) == newHost {
 			continue
 		}
-		if canonApply != "" && rApply != "" && canonApply != rApply && urlHost(canonApply) == urlHost(rApply) {
+		if _, rATS := source.ConcreteATS(rApply); atsApply != "" && rATS && atsApply != rApply && urlHost(atsApply) == urlHost(rApply) {
 			continue
 		}
 		ids = appendUnique(ids, rid)

@@ -72,6 +72,8 @@ func (boardLists) Norm(s string) string { return strings.TrimSpace(listing.FTSNo
 
 func (boardLists) Role(host string) string { return source.Role(host) }
 
+func (boardLists) Links(b []byte, s string) (string, []string, string) { return source.PageLinks(b, s) }
+
 func queueUnsearched(ctx context.Context, database *db.DB, r *runner.Runner, log *slog.Logger) {
 	ids, err := locate.Unsearched(ctx, database)
 	if err != nil {

@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/catalog"
+	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/listing"
@@ -588,5 +591,78 @@ func TestDetail_gem_vacancy_reads_its_job_post(t *testing.T) {
 	m.Set(api+"Shut", fetchtest.MapEntry{Err: fetch.ErrBlocked})
 	if _, err := source.Detail(context.Background(), m, listing.Posting{URL: "https://jobs.gem.com/fund-a/Shut", Title: "Engineer"}, source.Site{}); !errors.Is(err, fetch.ErrBlocked) {
 		t.Errorf("post Gem blocks: error %v, want blocked", err)
+	}
+}
+
+func TestDetailKeepsApplyLinkOnAnyHostButNotRootOwnOrAggregator(t *testing.T) {
+	const pageURL = "https://jobs.boardsample.example/listing/platform-engineer-9"
+	for _, c := range []struct {
+		name, links, want string
+	}{
+		{"an applicant tracking system's vacancy under the apply text", `<a href="https://acme.recruitee.com/o/platform-engineer">Apply for this position</a>`, "https://acme.recruitee.com/o/platform-engineer"},
+		{"the root of a board", `<a href="https://careers.fernhill.example/">Apply now</a>`, ""},
+		{"the page's own host", `<a href="https://jobs.boardsample.example/apply/9">Apply now</a>`, ""},
+		{"a subdomain of the page's own site", `<a href="https://go.boardsample.example/apply/9">Apply now</a>`, ""},
+		{"an aggregator", `<a href="https://www.linkedin.com/jobs/view/12345">Apply on LinkedIn</a>`, ""},
+		{"the root of a Greenhouse board", `<a href="https://boards.greenhouse.io/acme">Apply for this position</a>`, ""},
+		{"the root of a Lever board", `<a href="https://jobs.lever.co/acme">Apply for this position</a>`, ""},
+		{"the root of an Ashby board", `<a href="https://jobs.ashbyhq.com/acme">Apply for this position</a>`, ""},
+		{"the root of a Workable board", `<a href="https://apply.workable.com/acme/">Apply for this position</a>`, ""},
+		{"the root of a Gem board", `<a href="https://jobs.gem.com/acme">Apply for this position</a>`, ""},
+		{"a link that is not an apply link", `<a href="https://careers.fernhill.example/jobs/9">See the company</a>`, ""},
+		{"both an applicant tracking system vacancy and an apply link", `<a href="https://careers.fernhill.example/open/9?utm_source=x">Apply now</a><a href="https://boards.greenhouse.io/fernhill/jobs/4001">Details</a>`, "https://boards.greenhouse.io/fernhill/jobs/4001"},
+	} {
+		m := fetchtest.NewMap()
+		m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: []byte("<html><body><main><h1>Platform Engineer</h1>" + c.links + "</main></body></html>")}})
+		got, err := source.Detail(context.Background(), m, listing.Posting{URL: pageURL, Title: "Platform Engineer", Company: "Fernhill"}, source.Site{Address: pageURL})
+		if err != nil || got.ApplyURL != c.want {
+			t.Errorf("%s: apply address %q (%v), want %q", c.name, got.ApplyURL, err, c.want)
+		}
+	}
+}
+
+func TestWeb3TitleWordsComeBackFromSlug(t *testing.T) {
+	const addr = "https://web3.career/"
+	m := fetchtest.NewMap()
+	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: []byte(`<html><body>
+<a href="/senior-platform-engineer-infrastructure-fernhill/90001"><h2>Senior Platm Engineer Infrastructure</h2></a>
+<a href="/information-security-lead-acme/90002"><h2>Inmation Security Lead</h2></a>
+<a href="/staff-engineer-northwind/90003"><h2>Staff Enginer</h2></a>
+</body></html>`)}})
+	mod, site := source.For(mustParseURL(t, addr))
+	ps, err := mod.List(context.Background(), m, site)
+	if err != nil || len(ps) != 3 {
+		t.Fatalf("List err=%v len=%d, want 3", err, len(ps))
+	}
+	for i, want := range []string{"Senior Platform Engineer Infrastructure", "Information Security Lead", "Staff Enginer"} {
+		if ps[i].Title != want {
+			t.Errorf("title %d = %q, want %q", i, ps[i].Title, want)
+		}
+	}
+
+	d, err := db.Open(filepath.Join(t.TempDir(), "test.db"), db.Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	cat := catalog.New(d, func() time.Time { return time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) })
+	stored := ps[0]
+	stored.Company, stored.Title = "Fernhill", "Senior Platm Engineer Infrastructure"
+	id, _, err := cat.Upsert(context.Background(), stored, "web3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Exec(`INSERT INTO profile (id, data) VALUES (1, '{"name":"P"}') ON CONFLICT DO NOTHING`)
+	d.Exec(`INSERT INTO decision (profile, vacancy, stage, decided_at) VALUES (1, ?, 'shortlist', '2026-01-15T12:00:00Z')`, id)
+	whole := ps[0]
+	whole.Company = "Fernhill"
+	again, _, err := cat.Upsert(context.Background(), whole, "web3")
+	var title, stage string
+	var vacancies int
+	d.QueryRow(`SELECT title FROM vacancy WHERE id=?`, id).Scan(&title)
+	d.QueryRow(`SELECT stage FROM decision WHERE vacancy=?`, id).Scan(&stage)
+	d.QueryRow(`SELECT count(*) FROM vacancy`).Scan(&vacancies)
+	if err != nil || again != id || vacancies != 1 || title != "Senior Platform Engineer Infrastructure" || stage != "shortlist" {
+		t.Errorf("next upsert: id %d (was %d), %d vacancies, title %q, stage %q, err %v; want the same vacancy with the whole title, still in Shortlist", again, id, vacancies, title, stage, err)
 	}
 }

@@ -23,6 +23,8 @@ func (s *hnSource) Match(u *url.URL) bool {
 	return strings.ToLower(u.Host) == "news.ycombinator.com"
 }
 
+func (s *hnSource) Block() []Attr { return []Attr{{Attr: "class", Substr: "fatitem"}} }
+
 type hnSearchHit struct{ ObjectID, Title string }
 type hnSearchResult struct{ Hits []hnSearchHit }
 type hnComment struct {

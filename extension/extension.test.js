@@ -286,13 +286,15 @@ test('the Sifty site is the default address and the only https address the optio
 test('a fill request for a host outside the job boards opens nothing, and ping lists only the job boards', async () => {
   const w = startWorker();
   const origin = 'http://localhost:5173';
-  for (const url of ['https://example.com/apply', 'http://jobs.lever.co/acme/1', 'https://jobs.lever.co.evil.example/acme/1', 'https://user:pw@jobs.lever.co/acme/1', 'http://localhost:5173/', 'not a url']) {
+  for (const url of ['https://example.com/apply', 'http://jobs.lever.co/acme/1', 'https://jobs.lever.co.evil.example/acme/1', 'https://user:pw@jobs.lever.co/acme/1', 'http://localhost:5173/', 'not a url', 'https://acme.recruitee.com/o/platform-engineer']) {
     assert.deepEqual(await w.send({ kind: 'fill', url }, origin), { error: 'host' }, url);
   }
+  assert.deepEqual(await w.send({ kind: 'submit', url: 'https://acme.recruitee.com/o/platform-engineer' }, origin), { error: 'host' });
   assert.equal(w.calls.created.length, 0);
   const ping = await w.send({ kind: 'ping' }, origin);
   assert.equal(ping.version, manifest.version);
   assert.ok(ping.hosts.includes('jobs.lever.co'));
+  assert.ok(!ping.hosts.includes('acme.recruitee.com') && !ping.hosts.includes('recruitee.com'));
   assert.ok(!ping.hosts.some((h) => h === 'localhost' || h === '127.0.0.1' || h === 'www.sifty.work'));
 });
 
