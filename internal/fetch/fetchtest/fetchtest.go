@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
@@ -23,6 +24,7 @@ type Map struct {
 	mu       sync.Mutex
 	entries  map[string]MapEntry
 	requests []string
+	opts     []fetch.Opt
 }
 
 func NewMap() *Map {
@@ -35,9 +37,10 @@ func (m *Map) Set(url string, entry MapEntry) {
 	m.entries[url] = entry
 }
 
-func (m *Map) Get(_ context.Context, url string, _ fetch.Opt) (fetch.Response, error) {
+func (m *Map) Get(_ context.Context, url string, opt fetch.Opt) (fetch.Response, error) {
 	m.mu.Lock()
 	m.requests = append(m.requests, url)
+	m.opts = append(m.opts, opt)
 	e, ok := m.entries[url]
 	onMiss := m.OnMiss
 	m.mu.Unlock()
@@ -62,6 +65,12 @@ func (m *Map) Requests() []string {
 	out := make([]string, len(m.requests))
 	copy(out, m.requests)
 	return out
+}
+
+func (m *Map) Opts() []fetch.Opt {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.opts)
 }
 
 type dirEntry struct {
