@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -74,6 +75,7 @@ type Finder struct {
 	Search  websearch.WebSearch
 	Model   func(kind, class string, vacancy ...int64) models.Model
 	Count   func(ctx context.Context, class string, vacancy int64) error
+	Log     *slog.Logger
 }
 
 var boardSystems = []string{"greenhouse", "lever", "ashby"}
@@ -99,8 +101,13 @@ func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) 
 			first = err
 		}
 	}
+	link, own := f.fromWikidata(ctx, v)
+	if link.URL != "" {
+		return link, nil
+	}
+	email = cmp.Or(email, link.Email)
 	if deep {
-		link, err := f.fromWeb(ctx, v)
+		link, err := f.fromWeb(ctx, v, own)
 		if link != (Link{}) {
 			if link.URL == "" {
 				link.Email = cmp.Or(link.Email, email)

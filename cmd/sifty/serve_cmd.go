@@ -590,7 +590,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name:   locate.Kind,
 		Resume: true,
-		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Count: gate.CountSearch}, now, searchLimits[0], searchLimits[1]),
+		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Count: gate.CountSearch, Log: logger}, now, searchLimits[0], searchLimits[1]),
 		Follow: func(runCtx context.Context, j *runner.Job, enqueue func(runner.Spec) (int64, error)) error {
 			return application.QueuePrepare(runCtx, database, enqueue, j.Subject)
 		},

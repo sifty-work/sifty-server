@@ -36,11 +36,26 @@ func (f Finder) wikidataGet(ctx context.Context, params url.Values) (reply wikid
 	return reply, err == nil && json.Unmarshal(resp.Body, &reply) == nil && reply.Error == nil
 }
 
-func failure(ctx context.Context) string {
-	if ctx.Err() != nil {
-		return "deadline"
+func (f Finder) fromWikidata(ctx context.Context, v Vacancy) (Link, bool) {
+	addr, reason := f.wikidataSite(ctx, v)
+	var link Link
+	if addr != "" {
+		switch link = f.site(ctx, v, addr, nil, true); {
+		case link.URL != "":
+			link.Way, reason = WayWikidata, "found"
+		case link.Email != "":
+			reason = "email"
+		default:
+			reason = "no job link"
+		}
 	}
-	return "unavailable"
+	if ctx.Err() != nil && link == (Link{}) && (reason == "unavailable" || reason == "no job link") {
+		reason = "deadline"
+	}
+	if f.Log != nil {
+		f.Log.Info("employer page: company website", "vacancy", v.ID, "reason", reason)
+	}
+	return link, addr != ""
 }
 
 func (f Finder) wikidataSite(ctx context.Context, v Vacancy) (site, reason string) {
@@ -50,7 +65,7 @@ func (f Finder) wikidataSite(ctx context.Context, v Vacancy) (site, reason strin
 	}
 	found, ok := f.wikidataGet(ctx, url.Values{"action": {"wbsearchentities"}, "search": {v.Company}, "type": {"item"}, "limit": {"5"}, "language": {"en"}})
 	if !ok || found.Search == nil {
-		return "", failure(ctx)
+		return "", "unavailable"
 	}
 	var ids []string
 	for _, m := range *found.Search {
@@ -63,7 +78,7 @@ func (f Finder) wikidataSite(ctx context.Context, v Vacancy) (site, reason strin
 	}
 	got, ok := f.wikidataGet(ctx, url.Values{"action": {"wbgetentities"}, "ids": {strings.Join(ids, "|")}, "props": {"claims"}})
 	if !ok || got.Entities == nil {
-		return "", failure(ctx)
+		return "", "unavailable"
 	}
 	listed, hosts := false, map[string]bool{}
 	for _, id := range ids {
