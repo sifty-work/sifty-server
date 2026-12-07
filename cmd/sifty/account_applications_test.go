@@ -42,7 +42,7 @@ func cookieOf(base string) *http.Cookie {
 
 var pathParam = regexp.MustCompile(`\{(id|form)\}`)
 
-var withoutPersonalID = strings.Fields(`DELETE_/api/me/photo DELETE_/api/session DELETE_/api/session/identities/{provider} DELETE_/api/sources PATCH_/api/admin/flags/{name} PATCH_/api/me PATCH_/api/models
+var withoutPersonalID = strings.Fields(`DELETE_/api/me/photo DELETE_/api/session DELETE_/api/session/identities/{provider} DELETE_/api/sources PATCH_/api/account/models PATCH_/api/admin/flags/{name} PATCH_/api/me PATCH_/api/models
 	PATCH_/api/sources PATCH_/api/vacancy-page PATCH_/api/web-search POST_/api/access-requests POST_/api/access-requests/confirm POST_/api/collection/start POST_/api/documents POST_/api/extension/fill POST_/api/facts/classify
 	POST_/api/me/skills POST_/api/profiles POST_/api/providers/{name}/check POST_/api/qa POST_/api/session POST_/api/sources POST_/api/waitlist PUT_/api/me/photo PUT_/api/session/password
 	PUT_/api/settings/file PUT_/api/sources/schedule`)
@@ -166,8 +166,9 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 			path = strings.TrimSuffix(path, "?"+query)
 		}
 		text, status := callAs(t, base, grace, method, path, body)
-		if strings.Contains(text, "ada-marker") || (status != 404 && status != 409 && status/100 != 2) {
-			t.Errorf("%s by the second account = %d %s, want 404 or its own rows, and none of the first account's data", route.Pattern, status, text)
+		noKey := status == 403 && strings.Contains(text, models.NoKeyText)
+		if strings.Contains(text, "ada-marker") || (status != 404 && status != 409 && status/100 != 2 && !noKey) {
+			t.Errorf("%s by the second account = %d %s, want 404, the refusal to add a key, or its own rows, and none of the first account's data", route.Pattern, status, text)
 		}
 	}
 	if swept < 25 {

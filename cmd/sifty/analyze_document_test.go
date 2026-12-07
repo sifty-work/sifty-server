@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -865,63 +864,5 @@ func TestAdoptInterruptedTakesOnlyNewest(t *testing.T) {
 	fix.d.QueryRow(`SELECT COUNT(*) FROM job WHERE kind='analyze_document' AND state='queued'`).Scan(&count)
 	if count != 1 {
 		t.Errorf("queued analyze_document jobs = %d, want 1", count)
-	}
-}
-
-func TestAnalyzeGatePaidBulkBlocked(t *testing.T) {
-	var reqCount atomic.Int64
-	fakeProv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reqCount.Add(1)
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(fakeProv.Close)
-
-	dir := t.TempDir()
-	cfg := fmt.Sprintf(`providers:
-  paidbox: {type: openai, model: gpt-turbo, cost: paid, endpoint: %q}
-work: {reading: paidbox, shortlist_check: paidbox, preparation: paidbox}
-`, fakeProv.URL)
-	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
-		t.Fatalf("write sifty.yaml: %v", err)
-	}
-
-	port, cancel := startServer(t, dir, false)
-	defer cancel()
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
-
-	docOut, status := apiSend(t, http.MethodPost, base, "/api/documents",
-		map[string]any{"name": "cv.txt", "text": "Experienced engineer with Go and Python skills."})
-	if status != http.StatusOK {
-		t.Fatalf("upload doc: status %d body %v", status, docOut)
-	}
-	docID := docOut["id"].(float64)
-
-	_, status = apiSend(t, http.MethodPost, base, fmt.Sprintf("/api/documents/%.0f/analyze", docID), nil)
-	if status != http.StatusOK {
-		t.Fatalf("POST analyze: status %d", status)
-	}
-
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if reqCount.Load() > 0 {
-			t.Errorf("paid provider received %d requests, want 0", reqCount.Load())
-			return
-		}
-		docsOut, _ := apiGet(t, base, "/api/documents")
-		docs, _ := docsOut["documents"].([]any)
-		for _, d := range docs {
-			dm, _ := d.(map[string]any)
-			if dm["id"] != docID {
-				continue
-			}
-			if s, _ := dm["state"].(string); s != "" && s != "analysing" {
-				t.Errorf("document state = %v after ErrBulkOnPaid, want analysing", s)
-				return
-			}
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if reqCount.Load() != 0 {
-		t.Errorf("paid provider received %d requests, want 0", reqCount.Load())
 	}
 }

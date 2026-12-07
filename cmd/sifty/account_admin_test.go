@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/auth"
-	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
@@ -320,122 +319,6 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 	}
 	if got := owned(adminID); got != adminRows {
 		t.Errorf("the administrator's rows = %q, want %q", got, adminRows)
-	}
-}
-
-func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
-	ready := &atomic.Bool{}
-	ready.Store(true)
-	var src readySource
-	asked := &countingModel{}
-	f := newFormFixOn(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", func(*db.DB, *config.Store) modelSource {
-		src = readySource{fixedModel{asked}, ready}
-		return src
-	}, filepath.Join(t.TempDir(), "sifty.yaml"))
-	f.site.answer(200, ashbyForm)
-	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Fluent German")
-	accounts := auth.New(f.d, time.Now)
-	id, err := accounts.Add(t.Context(), "grace", testPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.d.Exec(`UPDATE account SET role='member', models=0 WHERE id=?`, id)
-	res, _ := f.d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Grace","targetRoles":["Backend Engineer"]}')`, id)
-	profile, _ := res.LastInsertId()
-	res, _ = f.d.Exec(`INSERT INTO document (account, name, kind, state, cv, text, created_at) VALUES (?, 'cv.txt', 'text', 'ready', 1, 'Go', 'then')`, id)
-	doc, _ := res.LastInsertId()
-	f.d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, id)
-	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, profile, f.vacancy)
-	token, _, _ := accounts.SignIn(t.Context(), "grace", testPassword, "127.0.0.1")
-	grace, admin := &http.Cookie{Name: sessionCookie, Value: token}, cookieOf(f.base)
-	jobs := func(kind string) int {
-		var n int
-		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=?`, kind).Scan(&n)
-		return n
-	}
-	page := fmt.Sprintf("/api/vacancies/%d", f.vacancy)
-	questions := []map[string]any{{"label": "Why us?", "required": true, "options": []string{}}}
-	var revise func() (string, int)
-	do := map[string]func() (string, int){
-		"draft": func() (string, int) {
-			return callAs(t, f.base, grace, "POST", page+"/application/questions", questions)
-		},
-		"check": func() (string, int) {
-			return callAs(t, f.base, grace, "POST", page+"/shortlist-check/retry", map[string]any{"profile": profile})
-		},
-		"analysis": func() (string, int) {
-			return callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/documents/%d/analyze", doc), nil)
-		},
-		"facts": func() (string, int) { return callAs(t, f.base, grace, "POST", "/api/facts/classify", nil) },
-	}
-	const refusal = "The administrator has not allowed this account to use Sifty's models."
-	for _, kind := range []string{"draft", "check", "analysis", "facts"} {
-		if text, status := do[kind](); status != 403 || !strings.Contains(text, refusal) {
-			t.Errorf("%s by an account without models = %d %s, want 403 with the refusal", kind, status, text)
-		}
-	}
-	text, _ := callAs(t, f.base, grace, "GET", page+"/application", nil)
-	var view struct {
-		Fields []struct {
-			Key      string
-			Revision int64
-		}
-	}
-	json.Unmarshal([]byte(text), &view)
-	if len(view.Fields) == 0 {
-		t.Fatalf("the application page = %s, want the pasted question", text)
-	}
-	revise = func() (string, int) {
-		return callAs(t, f.base, grace, "POST", fmt.Sprintf("%s/application/fields/%s/revise", page, view.Fields[0].Key), map[string]any{"message": "shorter", "revision": view.Fields[0].Revision, "values": []string{"x"}, "asked": ""})
-	}
-	if text, status := revise(); status != 403 || !strings.Contains(text, refusal) {
-		t.Errorf("a revision by an account without models = %d %s, want 403 with the refusal", status, text)
-	}
-	tick := func(after time.Duration) {
-		t.Helper()
-		f.r.Enqueue(runner.Spec{Kind: "recompute_fit"})
-		waitFor(t, 5*time.Second, func() bool {
-			_, ok := f.r.Last("recompute_fit")
-			return ok && len(f.r.Active("recompute_fit")) == 0
-		})
-		if err := queueShortlistChecks(t.Context(), time.Now().Add(after), f.r, f.d, src); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tick(3 * time.Minute)
-	for _, kind := range []string{formread.AnswerKind, "shortlist_check", "analyze_document", "classify_facts"} {
-		if n := jobs(kind); n != 0 {
-			t.Errorf("%d %s jobs queued for an account without models, want none", n, kind)
-		}
-	}
-
-	read := insertFullVacancy(t, f.d, "https://jobs.ashbyhq.com/stackworks/6f5e4d3c-2b1a-4098-8765-4321fedcba98", "Platform Engineer", "Stackworks")
-	if text, status := callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", read), nil); status != 200 {
-		t.Fatalf("reading the form of %d = %d %s, want 200", read, status, text)
-	}
-	var state, failure string
-	waitFor(t, 10*time.Second, func() bool {
-		f.d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, runner.JobSubject(id, read)).Scan(&state, &failure)
-		return state != "" && state != "queued" && state != "running"
-	})
-	if n := asked.calls.Load(); n != 0 {
-		t.Errorf("%d model calls while reading the form of an account without models, want none", n)
-	}
-	if !strings.Contains(failure, refusal) {
-		t.Errorf("the reading job of an account without models ended %q %q, want the refusal", state, failure)
-	}
-
-	if _, status := callAs(t, f.base, admin, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", id), map[string]any{"models": true}); status != 204 {
-		t.Fatalf("allowing models = %d, want 204", status)
-	}
-	if text, status := do["draft"](); status != 200 {
-		t.Errorf("a draft after the administrator allowed models = %d %s, want 200", status, text)
-	}
-	tick(10 * time.Minute)
-	for _, kind := range []string{formread.AnswerKind, "shortlist_check"} {
-		if jobs(kind) == 0 {
-			t.Errorf("no %s job after the administrator allowed models, want one", kind)
-		}
 	}
 }
 

@@ -156,6 +156,10 @@ type fixedModel struct{ models.Model }
 
 func (f fixedModel) For(string, string, ...int64) models.Model { return f.Model }
 
+func (f fixedModel) ForAccount(string, string, int64, ...int64) models.Model { return f.Model }
+
+func withOwnModel(context.Context, int64) bool { return true }
+
 func (fixedModel) Ready(string) error { return errors.New("no model chosen") }
 
 func (fixedModel) SearchAllowed(context.Context, string, int64) error { return nil }
@@ -232,7 +236,7 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		BinaryUploadPaths: []string{"/api/documents"},
 		Session:           hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil))
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), withOwnModel)
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l
