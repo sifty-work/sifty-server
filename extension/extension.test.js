@@ -1484,3 +1484,29 @@ test('a combobox and the text input inside it are one field, outlined on its box
   const single = collect(SiftyDom.page(boxes(bx('form', {}, bx('label', {}, 'Place', own))).doc));
   assert.deepEqual([single.fields.length, single.handles.place.widget.raw === own], [1, true]);
 });
+
+test('the panel says Linked and continues in Sifty, and the press sends the first heading and nothing before it', async () => {
+  const vacancy = { id: 7, profile: 2, title: 'Platform Engineer', company: 'Invaraxis', list: 'Shortlist' };
+  const linked = openPanel(sampleModel({ vacancy, linked: true })).view;
+  const link = withClass(linked, 'btn')[0];
+  assert.deepEqual([withClass(linked, 't')[0].textContent, withClass(linked, 'vt'), withClass(linked, 'vc')], ['Linked to Platform Engineer · Invaraxis', [], []]);
+  assert.deepEqual([link.textContent, link.href, link.target], ['Continue in Sifty ↗', 'http://localhost:5173/?vacancy=7&profile=2', '_blank']);
+
+  const sent = [];
+  const rendered = [];
+  const h1 = { innerText: '  Platform Engineer ' };
+  const body = { innerText: 'Invaraxis is hiring.', querySelector: (sel) => (sel === 'h1' ? h1 : null) };
+  const doc = { title: 'Careers | Invaraxis', body, querySelector: () => null, querySelectorAll: () => [] };
+  const field = { key: 'email', label: 'Email', kind: 'email', required: false, options: [] };
+  const ctx = vm.createContext({
+    URL, setTimeout: (f) => f(), document: doc, location: { href: 'https://invaraxis.com/careers/platform-engineer' },
+    window: {}, chrome: { runtime: { sendMessage: async (msg) => (sent.push(msg), { data: { vacancy, linked: true, answers: [], left: [] }, address: 'http://localhost:5173' }) } },
+    SiftyPanel: { create: () => ({ render: (m) => rendered.push({ ...m }), close() {}, mark() {} }) },
+    SiftyCollect: { collect: () => ({ fields: [field], handles: {} }) }, SiftyPlan: { plan: () => [] }, SiftyFill: { DOING: new Set() }, SiftySubmit: {},
+  });
+  for (const f of ['pages.js', 'dom.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
+  assert.deepEqual(sent, []);
+  await vm.runInContext(fs.readFileSync(path.join(__dirname, 'content.js'), 'utf8'), ctx);
+  assert.deepEqual([sent.length, sent[0].kind, sent[0].body.heading, sent[0].body.title], [1, 'ask', 'Platform Engineer', 'Careers | Invaraxis']);
+  assert.equal(rendered.at(-1).linked, true);
+});
