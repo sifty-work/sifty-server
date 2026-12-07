@@ -608,6 +608,7 @@ func TestDetailKeepsApplyLinkOnAnyHostButNotRootOwnOrAggregator(t *testing.T) {
 		{"the root of a Lever board", `<a href="https://jobs.lever.co/acme">Apply for this position</a>`, ""},
 		{"the root of an Ashby board", `<a href="https://jobs.ashbyhq.com/acme">Apply for this position</a>`, ""},
 		{"the root of a Workable board", `<a href="https://apply.workable.com/acme/">Apply for this position</a>`, ""},
+		{"the root of a Gem board", `<a href="https://jobs.gem.com/acme">Apply for this position</a>`, ""},
 		{"a link that is not an apply link", `<a href="https://careers.fernhill.example/jobs/9">See the company</a>`, ""},
 		{"both an applicant tracking system vacancy and an apply link", `<a href="https://careers.fernhill.example/open/9?utm_source=x">Apply now</a><a href="https://boards.greenhouse.io/fernhill/jobs/4001">Details</a>`, "https://boards.greenhouse.io/fernhill/jobs/4001"},
 	} {

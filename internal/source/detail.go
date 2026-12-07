@@ -243,7 +243,9 @@ func ApplyAddress(raw, base string) string {
 	canon, err := listing.Canonical(raw)
 	u, _ := url.Parse(canon)
 	b, berr := url.Parse(base)
-	if err != nil || berr != nil || strings.Trim(u.Path, "/") == "" || Role(u.Hostname()) == "aggregator" || registrable(u.Hostname()) == registrable(b.Hostname()) {
+	path := strings.Trim(u.Path, "/")
+	role := Role(u.Hostname())
+	if err != nil || berr != nil || path == "" || role == "aggregator" || role == "ats" && !strings.Contains(path, "/") || registrable(u.Hostname()) == registrable(b.Hostname()) {
 		return ""
 	}
 	for _, m := range apiModules {
