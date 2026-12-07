@@ -222,7 +222,7 @@ func (g *Gate) SearchAllowed(ctx context.Context, class string, account int64) e
 	case n < SearchCap:
 		return nil
 	case background:
-		return WaitError{RetryAfter: start.Add(24 * time.Hour)}
+		return WaitError{RetryAfter: start.Add(24 * time.Hour), Job: true}
 	}
 	return CapError{}
 }

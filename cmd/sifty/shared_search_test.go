@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -178,7 +179,7 @@ func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
 	})
 
 	f := newSharedFix(t, allProviders, sharedKeys)
-	grace, graceProfile := f.member(t)
+	_, graceProfile := f.member(t)
 	v := []int64{f.vacancy(t, 0), f.vacancy(t, 1), f.vacancy(t, 2), f.vacancy(t, 3), f.vacancy(t, 4), f.vacancy(t, 5)}
 	f.seed(t, "web_search", 1, 5, time.Now())
 
@@ -212,6 +213,10 @@ func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
 	}
 	asked := len(f.stub.asked())
 
+	release := f.clock.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?, ?, 'shortlist', '', ?)`, graceProfile, v[3], release)
+	f.d.Exec(`INSERT INTO job (kind, subject, priority, state, error, not_before, created, updated) VALUES ('locate', ?, 0, 'queued', '', ?, ?, ?)`, runner.JobSubject(2, v[3]), release, release, release)
+
 	f.shortlist(t, v[2])
 	until := f.waiting(t, v[2], 1)
 	midnight := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
@@ -231,7 +236,10 @@ func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
 		t.Fatalf("provider requests after the cap = %d, want the %d before it", got, asked)
 	}
 
-	callAs(t, f.base, grace, "POST", fmt.Sprintf("/api/vacancies/%d/decision", v[3]), map[string]any{"profile": graceProfile, "from": "inbox", "to": "shortlist"})
+	if got := scalar(t, f.d, fmt.Sprintf(`SELECT not_before FROM job WHERE kind='locate' AND subject='%s'`, runner.JobSubject(2, v[3]))); got != release {
+		t.Errorf("the second account's queued search is due at %s after the first account's wait, want it unmoved at %s", got, release)
+	}
+	f.clock.Advance(2 * time.Minute)
 	waitFor(t, 5*time.Second, func() bool { return f.count(t, "account=2") == 1 })
 	if got := len(f.stub.asked()); got != asked+1 {
 		t.Errorf("provider requests after the second account's search = %d, want one more than %d", got, asked)

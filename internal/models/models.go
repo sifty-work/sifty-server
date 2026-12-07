@@ -48,6 +48,7 @@ func cliRunFailure(err error) error {
 
 type WaitError struct {
 	RetryAfter time.Time
+	Job        bool
 }
 
 func (e WaitError) Error() string {
@@ -55,6 +56,8 @@ func (e WaitError) Error() string {
 }
 
 func (e WaitError) RetryAt() time.Time { return e.RetryAfter }
+
+func (e WaitError) OnlyThisJob() bool { return e.Job }
 
 type ProviderState struct {
 	State   string       `json:"state"`
