@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -16,6 +17,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/text"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
+
+const quickTimeout = 5 * time.Second
 
 const (
 	WayListing = "listing"
@@ -72,6 +75,7 @@ type Finder struct {
 	Search  websearch.WebSearch
 	Model   func(kind, class string, vacancy ...int64) models.Model
 	Count   func(ctx context.Context, class string, vacancy int64) error
+	Log     *slog.Logger
 }
 
 var boardSystems = []string{"greenhouse", "lever", "ashby"}
@@ -97,8 +101,13 @@ func (f Finder) Locate(ctx context.Context, v Vacancy, deep bool) (Link, error) 
 			first = err
 		}
 	}
+	link, own := f.fromWikidata(ctx, v)
+	if link.URL != "" {
+		return link, nil
+	}
+	email = cmp.Or(email, link.Email)
 	if deep {
-		link, err := f.fromWeb(ctx, v)
+		link, err := f.fromWeb(ctx, v, own)
 		if link != (Link{}) {
 			if link.URL == "" {
 				link.Email = cmp.Or(link.Email, email)
@@ -184,12 +193,11 @@ func (f Finder) follow(ctx context.Context, v Vacancy, raw string, apply bool, l
 }
 
 func (f Finder) get(ctx context.Context, raw string, quick bool) (fetch.Response, error) {
+	opt := fetch.Opt{}
 	if quick {
-		var stop context.CancelFunc
-		ctx, stop = context.WithTimeout(ctx, 5*time.Second)
-		defer stop()
+		opt.Timeout = quickTimeout
 	}
-	return f.Fetcher.Get(ctx, raw, fetch.Opt{})
+	return f.Fetcher.Get(ctx, raw, opt)
 }
 
 func (f Finder) page(v Vacancy, final string, body []byte, apply bool) (Link, bool) {

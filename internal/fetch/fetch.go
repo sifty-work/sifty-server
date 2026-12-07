@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 )
 
 type Fetcher interface {
@@ -16,8 +17,10 @@ type Fetcher interface {
 }
 
 type Opt struct {
-	Accept string
-	List   bool
+	Accept  string
+	Agent   string
+	List    bool
+	Timeout time.Duration
 }
 
 type Response struct {

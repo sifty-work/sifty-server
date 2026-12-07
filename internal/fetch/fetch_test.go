@@ -31,11 +31,14 @@ func (c *fakeClock) Now() time.Time          { return c.now }
 func (c *fakeClock) Advance(d time.Duration) { c.now = c.now.Add(d) }
 
 type sleepRecorder struct {
-	pauses []time.Duration
+	pauses  []time.Duration
+	bounded []bool
 }
 
-func (s *sleepRecorder) Sleep(_ context.Context, d time.Duration) error {
+func (s *sleepRecorder) Sleep(ctx context.Context, d time.Duration) error {
 	s.pauses = append(s.pauses, d)
+	_, has := ctx.Deadline()
+	s.bounded = append(s.bounded, has)
 	return nil
 }
 
@@ -313,6 +316,13 @@ func TestGet_spacing_within_domain(t *testing.T) {
 	if sl.pauses[0] < 3*time.Second || sl.pauses[0] > 6*time.Second {
 		t.Errorf("spacing = %v, want 3–6 s", sl.pauses[0])
 	}
+
+	if _, err = f.Get(context.Background(), srv.URL+"/c", fetch.Opt{Timeout: 2 * time.Second}); err != nil {
+		t.Fatalf("a request with a timeout shorter than the spacing: %v", err)
+	}
+	if len(sl.bounded) != 2 || sl.bounded[1] {
+		t.Errorf("the spacing wait was bounded by the request timeout: %v", sl.bounded)
+	}
 }
 
 func TestGet_body_over_8MB_is_transient(t *testing.T) {
@@ -342,19 +352,30 @@ func TestGet_timeout_is_transient(t *testing.T) {
 	defer srv.Close()
 	defer close(done)
 
-	f := fetch.New(fetch.Options{
-		Blocks: testBlocks(t),
-		Clock:  time.Now,
-		Sleep: func(_ context.Context, _ time.Duration) error {
-			return nil
-		},
-		Rand:    rand.New(rand.NewSource(0)),
-		Policy:  fetch.AllowLoopback,
-		Timeout: 50 * time.Millisecond,
-	})
-	_, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{})
-	if !errors.Is(err, fetch.ErrTransient) {
-		t.Fatalf("timeout: got %v, want ErrTransient", err)
+	for _, c := range []struct {
+		name   string
+		client time.Duration
+		opt    fetch.Opt
+	}{
+		{"the client's own timeout", 50 * time.Millisecond, fetch.Opt{}},
+		{"a request's own shorter timeout", time.Minute, fetch.Opt{Timeout: 50 * time.Millisecond}},
+	} {
+		f := fetch.New(fetch.Options{
+			Blocks: testBlocks(t),
+			Clock:  time.Now,
+			Sleep: func(_ context.Context, _ time.Duration) error {
+				return nil
+			},
+			Rand:    rand.New(rand.NewSource(0)),
+			Policy:  fetch.AllowLoopback,
+			Timeout: c.client,
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_, err := f.Get(ctx, srv.URL+"/", c.opt)
+		cancel()
+		if !errors.Is(err, fetch.ErrTimeout) {
+			t.Errorf("%s: got %v, want ErrTimeout", c.name, err)
+		}
 	}
 }
 
@@ -438,12 +459,17 @@ func TestGet_user_agent(t *testing.T) {
 
 	sl := &sleepRecorder{}
 	f := newTestFetcher(testBlocks(t), newFakeClock(), sl)
-	_, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "Sifty/1.0 (personal read-only job discovery)" {
-		t.Errorf("User-Agent = %q", got)
+	for _, tc := range []struct{ agent, want string }{
+		{"", "Sifty/1.0 (personal read-only job discovery)"},
+		{"Example/1.0 (https://example.test/)", "Example/1.0 (https://example.test/)"},
+		{"", "Sifty/1.0 (personal read-only job discovery)"},
+	} {
+		if _, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{Agent: tc.agent}); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("User-Agent with Agent %q = %q, want %q", tc.agent, got, tc.want)
+		}
 	}
 }
 

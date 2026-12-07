@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -166,14 +167,14 @@ func (c *client) Get(ctx context.Context, rawURL string, opt Opt) (Response, err
 		return Response{}, ctx.Err()
 	}
 
-	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	reqCtx, cancel := context.WithTimeout(ctx, cmp.Or(opt.Timeout, c.timeout))
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return Response{}, wrapErr(ErrTransient, "building request: %v", err)
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", cmp.Or(opt.Agent, userAgent))
 	if opt.Accept != "" {
 		req.Header.Set("Accept", opt.Accept)
 	}

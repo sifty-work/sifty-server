@@ -79,8 +79,9 @@ func TestFromListingTriesApplyAddressThenOwnLink(t *testing.T) {
 		if err != nil || link.URL != c.want || (c.want != "" && link.Way != locate.WayListing) {
 			t.Errorf("%s: link %+v (%v), want address %q", c.name, link, err, c.want)
 		}
-		if c.wantTried != nil && !slices.Equal(web.Requests(), c.wantTried) {
-			t.Errorf("%s: requests %v, want %v", c.name, web.Requests(), c.wantTried)
+		tried := slices.DeleteFunc(web.Requests(), func(r string) bool { return strings.HasPrefix(r, wikidataAPI) })
+		if c.wantTried != nil && !slices.Equal(tried, c.wantTried) {
+			t.Errorf("%s: requests %v, want %v", c.name, tried, c.wantTried)
 		}
 	}
 }

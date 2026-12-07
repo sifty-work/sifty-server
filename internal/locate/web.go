@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/text"
 	"github.com/sifty-works/sifty-server/internal/websearch"
@@ -26,9 +25,9 @@ var (
 	address = regexp.MustCompile(`(?i)(mailto:)?([a-z0-9._+-]+)@([a-z0-9-]+(?:\.[a-z0-9-]+)+)`)
 )
 
-func (f Finder) fromWeb(ctx context.Context, v Vacancy) (Link, error) {
+func (f Finder) fromWeb(ctx context.Context, v Vacancy, site bool) (Link, error) {
 	link, err := f.byTitle(ctx, v)
-	if link.URL == "" && err == nil {
+	if link.URL == "" && err == nil && !site {
 		link, err = f.byCareers(ctx, v)
 	}
 	var quota websearch.QuotaError
@@ -116,25 +115,29 @@ func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
 		return Link{}, nil
 	}
 	home, _ := url.Parse(own[0].URL)
-	pages := []string{home.Scheme + "://" + home.Host + "/"}
+	return f.site(ctx, v, home.Scheme+"://"+home.Host+"/", own, false), nil
+}
+
+func (f Finder) site(ctx context.Context, v Vacancy, home string, hints []websearch.Result, quick bool) Link {
+	pages := []string{home}
 	var email string
 	for i := 0; i < len(pages); i++ {
 		var body []byte
 		var base *url.URL
-		if resp, err := f.Fetcher.Get(ctx, pages[i], fetch.Opt{}); err == nil {
+		if resp, err := f.get(ctx, pages[i], quick); err == nil {
 			base, _ = url.Parse(cmp.Or(resp.URL, pages[i]))
 			body = resp.Body
 			found := f.scan(v, base, body)
 			if found.URL != "" {
-				return found, nil
+				return found
 			}
 			email = cmp.Or(email, found.Email)
 		}
-		if next := careersPage(own, pages[0], base, body); i == 0 && next != "" {
+		if next := careersPage(hints, pages[0], base, body); i == 0 && next != "" {
 			pages = append(pages, next)
 		}
 	}
-	return Link{Email: email}, nil
+	return Link{Email: email}
 }
 
 func careersPath(p string) bool { return strings.Contains(p, "career") || strings.Contains(p, "job") }
