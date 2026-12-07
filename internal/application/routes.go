@@ -258,6 +258,12 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		}
 		return kept(r.Context(), database, profiles, cat, now, vacancy, r.PathValue("field"), body.Values)
 	}))
+	server.Handle(mux, "DELETE /api/vacancies/{id}/application/fields/{field}", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
+		if err := formread.Remove(r.Context(), database, server.Account(r.Context()), vacancy, r.PathValue("field")); err != nil {
+			return formread.ApplicationView{}, err
+		}
+		return view(r.Context(), database, profiles, cat, vacancy)
+	}))
 	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body emailEdit) (formread.ApplicationView, error) {
 		err := keepEmail(r.Context(), database, now, vacancy, body.Address)
 		if err == nil {
