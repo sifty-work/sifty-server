@@ -208,8 +208,8 @@ func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
 	if row(10); kind != "web_search" || provider != "tavily" || account != 1 || background != 0 {
 		t.Errorf("the 10th row = %s %s account %d background %d, want a manual Tavily search of account 1", kind, provider, account, background)
 	}
-	if a := f.apply(t, v[0]); a["via"] != "via employer site" {
-		t.Fatalf("apply after the manual search = %v, want the page it found", a)
+	if a := f.apply(t, v[0]); a["via"] != "via employer site" || a["sharedSearch"] == true {
+		t.Fatalf("apply after the manual search = %v, want the page it found and no shared search mark", a)
 	}
 	asked := len(f.stub.asked())
 
@@ -226,8 +226,8 @@ func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
 
 	f.searchAgain(t, v[1])
 	f.searched(t, 4)
-	if a := f.apply(t, v[1]); a["note"] != models.CapText || a["search"] != true {
-		t.Errorf("apply after a manual search at the cap = %v, want the cap text and a new search offered", a)
+	if a := f.apply(t, v[1]); a["note"] != models.CapText || a["search"] != true || a["sharedSearch"] != true {
+		t.Errorf("apply after a manual search at the cap = %v, want the cap text, marked as a shared search note, and a new search offered", a)
 	}
 	if work, _ := apiGet(t, f.base, "/api/work"); work["webSearch"] == models.CapText {
 		t.Errorf("work = %v, want the status bar to leave out the cap's text", work)

@@ -196,8 +196,8 @@ func TestWebSearchQuotaRefusalIsStoredShownAndNotRetried(t *testing.T) {
 	f.searched(t, 1)
 
 	a := f.apply(t, id)
-	if a["note"] != quota || a["search"] != true {
-		t.Fatalf("apply = %v, want the quota note and a new search offered", a)
+	if a["note"] != quota || a["search"] != true || a["sharedSearch"] != true {
+		t.Fatalf("apply = %v, want the quota note, marked as a shared search note, and a new search offered", a)
 	}
 	if work, _ := apiGet(t, f.base, "/api/work"); work["webSearch"] != quota {
 		t.Fatalf("work = %v, want the quota text for the status bar", work)

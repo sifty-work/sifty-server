@@ -81,6 +81,8 @@ components:
                     type: array
                 search:
                     type: boolean
+                sharedSearch:
+                    type: boolean
                 to:
                     enum:
                         - inbox

@@ -201,6 +201,8 @@ const SearchCap = 10
 
 const CapText = "Today's 10 shared web searches are used. Add your own search key in the Sifty extension to search more."
 
+const SharedQuotaText = "Web search: the shared search quota is used up for today"
+
 type CapError struct{}
 
 func (CapError) Error() string { return CapText }

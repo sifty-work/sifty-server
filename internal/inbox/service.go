@@ -23,6 +23,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/listing"
+	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/places"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -707,6 +708,7 @@ type Action struct {
 	Via      string         `json:"via,omitempty"`
 	Search   bool           `json:"search,omitempty"`
 	Note     string         `json:"note,omitempty"`
+	Shared   bool           `json:"sharedSearch,omitempty"`
 	Disabled bool           `json:"disabled,omitempty"`
 	Message  string         `json:"message,omitempty"`
 	Confirm  ConfirmDialog  `json:"confirm,omitempty"`
@@ -887,6 +889,7 @@ func buildApplyAction(vd viewData) Action {
 	default:
 		a.Via, a.Search = "search for employer site", true
 		a.Note = vd.note
+		a.Shared = vd.note == models.CapText || vd.note == models.SharedQuotaText
 	}
 	for _, u := range []string{vd.employer, vd.applyURL, vd.url} {
 		if validApplyURL(u) {

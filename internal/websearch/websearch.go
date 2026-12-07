@@ -17,6 +17,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/fetch"
+	"github.com/sifty-works/sifty-server/internal/models"
 )
 
 type Result struct {
@@ -30,7 +31,7 @@ type WebSearch interface {
 
 type QuotaError struct{}
 
-func (QuotaError) Error() string { return "Web search: the shared search quota is used up for today" }
+func (QuotaError) Error() string { return models.SharedQuotaText }
 
 var ErrNotConfigured = errors.New("No web search provider is set.")
 
