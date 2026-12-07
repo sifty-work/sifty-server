@@ -1,0 +1,1 @@
+- Fixed: rows answered from your data show as soon as questions are pasted, before preparation starts.

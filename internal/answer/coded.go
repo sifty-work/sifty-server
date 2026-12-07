@@ -246,6 +246,29 @@ func Listed(fl formread.Field, known Known, company string, idle bool) (formread
 	return fl, open
 }
 
+func Rows(ctx context.Context, data Data, v Vacancy, fields []formread.Field, known Known, idle bool) ([]formread.Field, error) {
+	rows := make([]formread.Field, 0, len(fields))
+	var got Answers
+	for _, fl := range fields {
+		row, ok := Listed(fl, known, v.Company, idle)
+		if !ok && len(fl.Values) == 0 && fl.Note == "" && fl.Source == "" {
+			if got == nil {
+				var err error
+				if got, err = (Coded{Data: data}).Answer(ctx, v, formread.Form{Fields: fields}, nil); err != nil {
+					return nil, err
+				}
+			}
+			a := got[fl.ID]
+			row.Values, row.Source, row.Note, row.Basis = append([]string{}, a.Values...), string(a.Source), a.Note, a.Basis
+			ok = len(a.Values) > 0 || leftNote(a.Note)
+		}
+		if ok {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
+}
+
 func leftOpen(key string) bool { return key == "" || vocab.drafted[key] }
 
 type standard struct{ kind, company string }

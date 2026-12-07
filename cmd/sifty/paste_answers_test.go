@@ -29,6 +29,8 @@ const (
 	startMonth     = "Preferred start month"
 	joinQuestion   = "Why do you want to join us?"
 	noteNoAnswer   = "Sifty has no answer for this yet"
+
+	relocationQuestion = "Are you open to relocation?"
 )
 
 type blockedDrafting struct {
@@ -147,6 +149,15 @@ func (f formFix) fieldNamed(t *testing.T, label string) map[string]any {
 	return f.field(t, f.keyOf(t, label))
 }
 
+func valuesArray(t *testing.T, row map[string]any) []any {
+	t.Helper()
+	values, ok := row["values"].([]any)
+	if !ok {
+		t.Errorf("%q has values %v, want a JSON array", row["label"], row["values"])
+	}
+	return values
+}
+
 func countOf(fields []any, label string) int {
 	n := 0
 	for _, raw := range fields {
@@ -160,12 +171,18 @@ func countOf(fields []any, label string) int {
 func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 	t.Run("kinds are set while preparation runs and drafts arrive when it ends", func(t *testing.T) {
 		m := newBlockedDrafting(map[string]string{goQuestion: "5"})
+		m.release()
 		f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
+		f.hold.Store(true)
 		f.send(t, http.MethodPatch, "/api/me", map[string]any{"currentLocation": map[string]any{"city": "Amsterdam", "country": "Netherlands"}})
+		f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"relocation": "yes"})
 
 		view := f.useQuestions(t, pastedQuestion("City"), pastedQuestion("Phone number"), pastedQuestion("LinkedIn Profile"),
 			pastedQuestion(salaryQuestion), pastedQuestion(goQuestion), pastedQuestion(remoteQuestion),
-			pastedQuestion(arrangement, "On site", "Hybrid", "Remote"))
+			pastedQuestion(arrangement, "On site", "Hybrid", "Remote"), pastedQuestion(relocationQuestion, "Yes", "No"))
+		if got := waitingReason(t, f.base, "answer_stored"); got != "paused" {
+			t.Fatalf("preparation job while held: reason %q, want paused", got)
+		}
 		if view["state"] != "answering" || view["text"] != "Preparing answers…" {
 			t.Errorf("view after Use these questions = %v %q, want answering with \"Preparing answers…\"", view["state"], view["text"])
 		}
@@ -183,11 +200,32 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		if city := f.fieldNamed(t, "City"); city["source"] != "my_data" || fmt.Sprint(city["values"]) != "[Amsterdam]" {
 			t.Errorf("City while drafting is held = %v, want a row with My data's value", city)
 		}
-		if phone := f.fieldNamed(t, "Phone number"); len(phone["values"].([]any)) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" || phone["confirm"] != false {
+		if phone := f.fieldNamed(t, "Phone number"); len(valuesArray(t, phone)) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" || phone["confirm"] != false {
 			t.Errorf("Phone number while drafting is held = %v, want a row with no value and the note %q", phone, noteNoMyData)
 		}
 
-		m.release()
+		if reloc := f.fieldNamed(t, relocationQuestion); reloc["source"] != "my_data" || fmt.Sprint(reloc["values"]) != "[Yes]" {
+			t.Errorf("%q while drafting is held = %v, want a row answered from the profile holding the vacancy", relocationQuestion, reloc)
+		}
+		for _, raw := range held["fields"].([]any) {
+			fl := raw.(map[string]any)
+			if want := slices.Contains([]any{"City", relocationQuestion}, fl["label"]); fl["confirm"] != false || (len(valuesArray(t, fl)) > 0) != want {
+				t.Errorf("%q while drafting is held = values %v confirm %v, want a value only on the code-answered rows and no confirmation", fl["label"], fl["values"], fl["confirm"])
+			}
+		}
+		stored, _, err := formread.Load(context.Background(), f.d, harnessID, f.vacancy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fl := range stored.Fields {
+			if fl.Label == "City" || fl.Label == "Phone number" {
+				if len(fl.Values) != 0 || fl.Note != "" || fl.Source != "" {
+					t.Errorf("%q stored after a read while held = %v %q %q, want nothing written by a view", fl.Label, fl.Values, fl.Note, fl.Source)
+				}
+			}
+		}
+
+		f.hold.Store(false)
 		f.prepared(t)
 		for label, draft := range map[string]string{salaryQuestion: "A drafted answer for: " + salaryQuestion, goQuestion: "5", remoteQuestion: "A drafted answer for: " + remoteQuestion} {
 			card := f.fieldNamed(t, label)
@@ -197,6 +235,9 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		}
 		if city := f.fieldNamed(t, "City"); city["kind"] != "short_text" || city["source"] != "my_data" || fmt.Sprint(city["values"]) != "[Amsterdam]" {
 			t.Errorf("City = %v, want a row answered from My data", city)
+		}
+		if phone := f.fieldNamed(t, "Phone number"); len(valuesArray(t, phone)) != 0 || phone["note"] != noteNoMyData || phone["source"] != "" {
+			t.Errorf("Phone number after preparation = %v, want the row held shows, unchanged", phone)
 		}
 		choice := f.fieldNamed(t, arrangement)
 		if choice["kind"] != "choice" || fmt.Sprint(choice["options"]) != "[On site Hybrid Remote]" || fmt.Sprint(choice["values"]) != "[On site]" {
