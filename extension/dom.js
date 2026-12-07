@@ -31,12 +31,22 @@ var SiftyDom = (() => {
   const OTHER_CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="combobox"]';
 
   const comboValue = (el) => {
+    const box = el.closest('[role="combobox"]');
     let p = el.parentElement;
-    for (let i = 0; i < 4 && p && ![...p.querySelectorAll(OTHER_CONTROLS)].some((c) => c !== el); i++, p = p.parentElement) {
+    for (let i = 0; i < 4 && p && ![...p.querySelectorAll(OTHER_CONTROLS)].some((c) => c !== el && c !== box); i++, p = p.parentElement) {
       const chosen = [...p.querySelectorAll(CHOSEN)];
       if (chosen.length) return chosen.map((c) => c.textContent).join(', ');
     }
     return el.getAttribute('aria-expanded') === 'true' || el.closest('[class*="value-container"], [class*="ValueContainer"]') ? '' : el.value;
+  };
+
+  const firstText = (el) => {
+    for (const c of el.childNodes) {
+      if (c.nodeType === 3 && squash(c.nodeValue)) return wrap(el);
+      const found = c.nodeType === 1 && !c.matches(CONTROLS) && !SKIPPED.has(c.tagName) && c.getAttribute('data-sifty') === null ? firstText(c) : null;
+      if (found) return found;
+    }
+    return null;
   };
 
   const wrap = (el) => {
@@ -54,7 +64,8 @@ var SiftyDom = (() => {
         labelsFor: (id) => [...el.ownerDocument.querySelectorAll('label[for]')].filter((l) => l.htmlFor === id).map(wrap),
         visible: () => boxVisible(el) || (!!el.labels && [...el.labels].some(boxVisible)),
         solid: () => boxVisible(el) && sized(el),
-        value: () => (el.getAttribute('role') === 'combobox' ? comboValue(el) : el.value),
+        combo: () => wrap(el.closest('[role="combobox"]')),
+        value: () => (el.closest('[role="combobox"]') ? comboValue(el) : el.value),
         many: () => !!el.closest('[class*="is-multi"]'),
         checked: () => !!el.checked,
         options: () => [...(el.options || [])].map((o) => ({ value: o.value, label: o.textContent, selected: o.selected, defaultSelected: o.defaultSelected })),
@@ -64,6 +75,7 @@ var SiftyDom = (() => {
           const next = el.nextElementSibling;
           return next && boxVisible(next) && sized(next) && !isControl(next) ? wrap(next) : null;
         },
+        firstText: () => firstText(el),
         prevNode: () => {
           const found = [];
           for (let s = el.previousElementSibling; s && found.length < 3; s = s.previousElementSibling) {
@@ -83,7 +95,7 @@ var SiftyDom = (() => {
   const documents = (doc) => [doc].concat([...doc.querySelectorAll('iframe, frame')].flatMap((f) => (f.contentDocument ? documents(f.contentDocument) : [])));
 
   const page = (doc) => ({
-    controls: () => documents(doc).flatMap((d) => [...d.querySelectorAll(CONTROLS)]).map(wrap),
+    controls: () => documents(doc).flatMap((d) => [...d.querySelectorAll(CONTROLS)]).filter((el) => el.getAttribute('role') !== 'combobox' || ![...el.querySelectorAll('input:not([type="hidden"])')].some(boxVisible)).map(wrap),
     customs: () => documents(doc).flatMap((d) => [...d.querySelectorAll('*')].filter((el) => el.tagName.includes('-'))).map(wrap),
   });
 
