@@ -40,11 +40,11 @@ var SiftyPlan = (() => {
     if (isConsent(f)) return { ...base, action: 'consent', reason: 'Your consent' };
     if (f.control === 'custom') return { ...base, action: 'left', reason: leftReason };
     if (hasValue(f)) return { ...base, action: 'kept', source: 'page' };
-    if (a && a.extensionKey) return { ...base, action: 'extension', extensionKey: a.extensionKey, extensionOptions: a.extensionOptions || [], note: a.note || '', source: a.source || '' };
+    if (a && a.extensionKey) return { ...base, action: 'extension', extensionKey: a.extensionKey, extensionOptions: a.extensionOptions || [], options: f.options, note: a.note || '', source: a.source || '' };
     if (!a) return leftReason === undefined ? { ...base, action: 'pending' } : { ...base, action: 'left', reason: leftReason };
     const got = { ...base, source: a.source || '', note: a.note || '' };
     const wanted = a.values && a.values.length ? a.values : [a.value];
-    const choose = () => ({ ...got, action: 'choose', reason: 'Choose: ' + wanted.join(', ') });
+    const choose = () => ({ ...got, action: 'choose', reason: 'Choose: ' + wanted.filter((w) => norm(w) !== '').join(', ') });
     if (wanted.every((w) => norm(w) === '')) return { ...base, action: 'left', reason: a.note || 'No answer' };
     if (TEXT.has(f.control)) return { ...got, action: 'fill', value: formatDate(a.value, f.format) };
     if (f.control === 'combobox') return { ...got, action: 'combo', value: a.value, values: wanted };

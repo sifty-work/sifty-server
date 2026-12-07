@@ -62,7 +62,7 @@
       else if (SiftyFill.DOING.has(e.action)) {
         const r = await SiftyFill.apply(e, handles[e.key]);
         done.set(e.key, r);
-        if (r.action !== 'choose') markOnce(r, 'Sifty', 'filled');
+        if (SiftyFill.DOING.has(r.action)) markOnce(r, 'Sifty', 'filled');
         entries.push(r);
       } else {
         if (e.action === 'attach' || e.action === 'consent') markOnce(e, e.reason, 'left');

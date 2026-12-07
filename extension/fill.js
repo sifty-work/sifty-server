@@ -2,6 +2,7 @@ var SiftyFill = (() => {
   const { isSubmitLike, norm } = SiftyPlan;
   const DOING = new Set(['fill', 'select', 'check', 'press', 'combo', 'extension']);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const HERE = 'Choose your saved answer here yourself';
   const view = (el) => el.ownerDocument.defaultView;
 
   const setValue = (el, v) => {
@@ -69,35 +70,26 @@ var SiftyFill = (() => {
 
   const extension = async (e, h) => {
     const stored = await chrome.storage.local.get({ formAnswers: {} });
-    const data = (stored.formAnswers || {})[e.extensionKey];
-    if (!data || !Array.isArray(data.codes) || data.codes.length === 0) return false;
-    const codes = data.codes;
-    for (let i = 0; i < e.extensionOptions.length; i++) {
-      if (codes.includes(e.extensionOptions[i])) {
-        const pseudo = { ...e, options: [e.extensionOptions[i]], picks: [i] };
-        if (h.kind === 'select') {
-          const opts = h.node.raw.options;
-          for (let j = 0; j < opts.length; j++) {
-            if (opts[j].value === e.extensionOptions[i]) {
-              setValue(h.node.raw, opts[j].value);
-              return true;
-            }
-          }
-        } else if (h.nodes && h.nodes[i]) {
-          return tick(h.nodes[i].raw);
-        }
-        return false;
-      }
+    const data = (stored.formAnswers || {})[e.extensionKey] || {};
+    const codes = Array.isArray(data.codes) ? data.codes : [];
+    if (codes.length === 0 && !data.self) return { reason: 'Not in your Application form answers' };
+    const here = { reason: HERE };
+    const i = e.extensionOptions.findIndex((c) => c && codes.includes(c));
+    if (i >= 0 && e.options[i]) {
+      const chosen = { ...e, options: [e.options[i].value], picks: [i] };
+      const done = h.kind === 'checkbox' || h.kind === 'checkboxes' ? doers.check(chosen, h) : doers.select(chosen, h);
+      return (await done) === true ? true : here;
     }
-    if (data.self && h.kind !== 'select' && h.node) {
-      setValue(h.node.raw, data.self);
-      return true;
-    }
-    return false;
+    if (e.options.length) return { reason: 'Your saved answer is not one of its options' };
+    if (data.self && h.node && h.kind !== 'combobox') return doers.fill({ ...e, value: data.self }, h);
+    return here;
   };
 
   const doers = {
-    fill: (e, h) => (setValue(h.node.raw, e.value), true),
+    fill: (e, h) => {
+      setValue(h.node.raw, e.value);
+      return h.node.raw.value ? true : { reason: 'The page did not take "' + e.value + '"; fill it yourself.' };
+    },
     select: (e, h) => {
       if (h.kind === 'select') return setValue(h.node.raw, e.options[0]), true;
       return tick(h.nodes[e.picks[0]].raw);
@@ -114,12 +106,15 @@ var SiftyFill = (() => {
   const apply = async (e, h) => {
     let done = false;
     let missing = e.value;
+    let reason = '';
     try {
       const r = await doers[e.action](e, h);
       done = r === true;
       if (r && r.missing) missing = r.missing.join(', ');
+      if (r && r.reason) reason = r.reason;
     } catch {}
-    return done ? e : { ...e, action: 'choose', reason: 'Choose: ' + missing };
+    if (done) return e;
+    return reason ? { ...e, action: 'left', reason } : { ...e, action: 'choose', reason: missing ? 'Choose: ' + missing : HERE };
   };
 
   return { apply, DOING };
