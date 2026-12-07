@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/answer"
@@ -76,7 +75,7 @@ type loaded struct {
 }
 
 func load(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue, vacancy int64) (loaded, error) {
-	state, _, err := runner.Latest(ctx, database, locate.Kind, strconv.FormatInt(vacancy, 10))
+	state, _, err := runner.Latest(ctx, database, locate.Kind, runner.JobSubject(server.Account(ctx), vacancy))
 	if err != nil {
 		return loaded{}, err
 	}
@@ -108,7 +107,7 @@ func view(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue
 }
 
 func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, reader formread.FormReader, answerer func(vacancy int64) answer.Answerer, now func() time.Time) error {
-	account, vacancy, err := formread.ParseJobSubject(j.Subject)
+	account, vacancy, err := runner.ParseJobSubject(j.Subject)
 	if err != nil {
 		return runner.Permanent(err)
 	}
@@ -179,7 +178,7 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 }
 
 func AnswerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue, answerer func(vacancy int64) answer.Answerer) error {
-	account, vacancy, err := formread.ParseJobSubject(j.Subject)
+	account, vacancy, err := runner.ParseJobSubject(j.Subject)
 	if err != nil {
 		return runner.Permanent(err)
 	}
@@ -208,7 +207,7 @@ func answerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catal
 }
 
 func QueuePrepare(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), subject string) error {
-	vacancy, err := strconv.ParseInt(subject, 10, 64)
+	_, vacancy, err := locate.ParseSubject(subject)
 	if err != nil {
 		return err
 	}
@@ -224,7 +223,7 @@ func QueuePrepare(ctx context.Context, database *db.DB, enqueue func(runner.Spec
 		if have && stored.State != formread.StateUnsupported {
 			continue
 		}
-		if _, err := enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy)}); err != nil {
+		if _, err := enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(account, vacancy)}); err != nil {
 			return err
 		}
 	}

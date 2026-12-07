@@ -13,9 +13,17 @@ import (
 
 const Kind = "locate"
 
+func ParseSubject(subject string) (account, vacancy int64, err error) {
+	if account, vacancy, err = runner.ParseJobSubject(subject); err == nil {
+		return account, vacancy, nil
+	}
+	vacancy, err = strconv.ParseInt(subject, 10, 64)
+	return 0, vacancy, err
+}
+
 func Run(database *db.DB, finder Locator, now func() time.Time, auto, manual time.Duration) func(context.Context, *runner.Job) error {
 	return func(ctx context.Context, j *runner.Job) error {
-		id, err := strconv.ParseInt(j.Subject, 10, 64)
+		account, id, err := ParseSubject(j.Subject)
 		if err != nil {
 			return runner.Permanent(err)
 		}
@@ -28,6 +36,7 @@ func Run(database *db.DB, finder Locator, now func() time.Time, auto, manual tim
 			return err
 		}
 		defer rel()
+		v.Account = account
 		limit := auto
 		if v.Manual {
 			limit = manual

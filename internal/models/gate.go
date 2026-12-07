@@ -197,19 +197,6 @@ func (g *Gate) admit(ctx context.Context, background bool) error {
 	return nil
 }
 
-func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) error {
-	on := g.store.Get().WebSearch
-	if g.offline || len(on) == 0 {
-		return nil
-	}
-	background := class == "background"
-	if err := g.admit(ctx, background); err != nil {
-		return err
-	}
-	g.journal(ctx, "web_search", on[0], "", background, 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0}, sql.NullInt64{})
-	return nil
-}
-
 const SearchCap = 10
 
 const CapText = "Today's 10 shared web searches are used. Add your own search key in the Sifty extension to search more."

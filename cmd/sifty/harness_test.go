@@ -158,7 +158,9 @@ func (f fixedModel) For(string, string, ...int64) models.Model { return f.Model 
 
 func (fixedModel) Ready(string) error { return errors.New("no model chosen") }
 
-func (fixedModel) CountSearch(context.Context, string, int64) error { return nil }
+func (fixedModel) SearchAllowed(context.Context, string, int64) error { return nil }
+
+func (fixedModel) SearchDone(context.Context, string, string, int64, int64) {}
 
 func registerKindsWith(t *testing.T, r *runner.Runner, d *db.DB, m models.Model) {
 	t.Helper()
@@ -203,14 +205,19 @@ func newRouteServerWithReading(t *testing.T, d *db.DB, r *runner.Runner, readers
 
 func newRouteServerOn(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource) string {
 	t.Helper()
+	return newRouteServerSearching(t, d, r, readers, rd, source, nil)
+}
+
+func newRouteServerSearching(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, search *websearch.Client) string {
+	t.Helper()
 	accounts := addHarnessAccount(t, d)
-	base := newRouteServerWithAccounts(t, d, r, readers, rd, source, accounts)
+	base := newRouteServerWithAccounts(t, d, r, readers, rd, source, accounts, search)
 	u, _ := url.Parse(base)
 	signInHarness(t, u.Host, accounts)
 	return base
 }
 
-func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store) string {
+func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store, search *websearch.Client) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -225,7 +232,7 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		BinaryUploadPaths: []string{"/api/documents"},
 		Session:           hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, nil, accounts, "", nil, features.New(d, nil))
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil))
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

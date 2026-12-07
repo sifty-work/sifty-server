@@ -876,3 +876,12 @@ func scanJob(s scanner) (Job, error) {
 
 	return j, nil
 }
+
+func JobSubject(account, vacancy int64) string { return fmt.Sprintf("%d:%d", account, vacancy) }
+
+func ParseJobSubject(subject string) (account, vacancy int64, err error) {
+	if _, err = fmt.Sscanf(subject, "%d:%d", &account, &vacancy); err != nil || account <= 0 {
+		return 0, 0, fmt.Errorf("runner: job subject %q has no account and vacancy", subject)
+	}
+	return account, vacancy, nil
+}

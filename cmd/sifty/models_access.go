@@ -9,6 +9,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
@@ -16,7 +17,7 @@ import (
 func jobAccount(ctx context.Context, database *db.DB, kind, subject string) (int64, error) {
 	switch kind {
 	case formread.AnswerKind:
-		account, _, err := formread.ParseJobSubject(subject)
+		account, _, err := runner.ParseJobSubject(subject)
 		return account, err
 	case "classify_facts":
 		return strconv.ParseInt(subject, 10, 64)

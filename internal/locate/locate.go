@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +27,7 @@ const (
 
 type Vacancy struct {
 	ID               int64
+	Account          int64
 	Title            string
 	Company          string
 	URL              string
@@ -74,7 +74,8 @@ type Finder struct {
 	Boards  Boards
 	Search  websearch.WebSearch
 	Model   func(kind, class string, vacancy ...int64) models.Model
-	Count   func(ctx context.Context, class string, vacancy int64) error
+	Check   func(ctx context.Context, class string, account int64) error
+	Record  func(ctx context.Context, class, provider string, account, vacancy int64)
 	Log     *slog.Logger
 }
 
@@ -337,5 +338,3 @@ func (f Finder) fromBoards(ctx context.Context, v Vacancy) (Link, error) {
 	}
 	return Link{}, first
 }
-
-func Subject(vacancy int64) string { return strconv.FormatInt(vacancy, 10) }

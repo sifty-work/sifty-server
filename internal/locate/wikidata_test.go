@@ -81,7 +81,7 @@ func (s *searchStub) Search(_ context.Context, q string) ([]websearch.Result, er
 func withSearch(web *fetchtest.Map, stub *searchStub, modelCalls *models.FakeModel) locate.Finder {
 	return locate.Finder{Fetcher: web, Boards: boards{}, Search: stub,
 		Model: func(string, string, ...int64) models.Model { return modelCalls },
-		Count: func(context.Context, string, int64) error { return nil }}
+		Check: func(context.Context, string, int64) error { return nil }}
 }
 
 func TestWikidataFindsJobThroughOwnSite(t *testing.T) {

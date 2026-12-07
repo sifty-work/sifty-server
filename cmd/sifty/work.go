@@ -13,7 +13,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
-	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -44,9 +43,9 @@ var jobKinds = map[string]jobKind{
 	"locate":           {label: "Employer's page", subject: vacancySubject},
 	"analyze_document": {label: "Document analysis", work: "reading", subject: documentSubject},
 	"read_model":       {label: "Reading companies", work: "reading", subject: readSubject},
-	"prepare":          {label: "Reading the application form", subject: formSubject},
+	"prepare":          {label: "Reading the application form", subject: vacancySubject},
 	"classify_facts":   {label: "Sorting facts", work: "facts"},
-	"answer_stored":    {label: "Drafting answers", subject: formSubject},
+	"answer_stored":    {label: "Drafting answers", subject: vacancySubject},
 }
 
 func documentSubject(ctx context.Context, database *db.DB, subject string) (string, error) {
@@ -70,15 +69,7 @@ func shortlistSubject(ctx context.Context, database *db.DB, subject string) (str
 }
 
 func vacancySubject(ctx context.Context, database *db.DB, subject string) (string, error) {
-	id, err := strconv.ParseInt(subject, 10, 64)
-	if err != nil {
-		return "", nil
-	}
-	return vacancyName(ctx, database, id)
-}
-
-func formSubject(ctx context.Context, database *db.DB, subject string) (string, error) {
-	_, id, err := formread.ParseJobSubject(subject)
+	_, id, err := locate.ParseSubject(subject)
 	if err != nil {
 		return "", nil
 	}

@@ -470,7 +470,7 @@ func TestPastedPreparationFailureAndInterruptionOfferRetry(t *testing.T) {
 		}
 		now := time.Now().UTC().Format(time.RFC3339)
 		if _, err := seed.Exec(`INSERT INTO job (kind, subject, state, not_before, params, created, updated) VALUES ('answer_stored', ?, 'running', ?, '', ?, ?)`,
-			formread.JobSubject(harnessID, vacancy), now, now, now); err != nil {
+			runner.JobSubject(harnessID, vacancy), now, now, now); err != nil {
 			t.Fatal(err)
 		}
 		seed.Close()

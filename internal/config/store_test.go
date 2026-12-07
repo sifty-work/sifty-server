@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -433,5 +434,38 @@ func TestWorkProvidersKeepTheirShapeInTheFileWhenSaved(t *testing.T) {
 		if got := after.WorkProviderFor(kind); got != "b" {
 			t.Errorf("%s after reopening: %q", kind, got)
 		}
+	}
+}
+
+func TestAnOldWebSearchSettingKeepsAProviderItCanStillUse(t *testing.T) {
+	for _, tc := range []struct {
+		old  string
+		want []string
+		file string
+	}{
+		{"brave", nil, "web_search: []"},
+		{"none", nil, "web_search: []"},
+		{"tavily", []string{"tavily"}, "web_search:\n  - tavily"},
+		{"firecrawl", []string{"firecrawl"}, "web_search:\n  - firecrawl"},
+	} {
+		t.Run(tc.old, func(t *testing.T) {
+			s, dir := openStoreWith(t, "web_search: "+tc.old+"\n")
+			if got := s.Get().WebSearch; !slices.Equal(got, tc.want) {
+				t.Fatalf("switched on after loading %q = %v, want %v", tc.old, got, tc.want)
+			}
+
+			if err := s.Update(func(c *config.Config) error { c.DailyModelLimit = 7; return nil }); err != nil {
+				t.Fatal(err)
+			}
+
+			data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
+			if !strings.Contains(string(data), tc.file) || strings.Contains(string(data), "web_search: "+tc.old) {
+				t.Errorf("settings file after an update = %q, want the setting written as a list: %q", data, tc.file)
+			}
+			again, _, err := config.Open(filepath.Join(dir, "sifty.yaml"))
+			if err != nil || !slices.Equal(again.Get().WebSearch, tc.want) {
+				t.Errorf("reopened = %v, %v, want %v", again.Get().WebSearch, err, tc.want)
+			}
+		})
 	}
 }

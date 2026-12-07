@@ -11,6 +11,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	fold "github.com/sifty-works/sifty-server/internal/text"
 )
 
@@ -57,7 +58,7 @@ func Stale(ctx context.Context, database *db.DB, account, vacancy int64, now tim
 	err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM application_form WHERE account=?1 AND vacancy=?2 AND state=? AND system NOT IN (?, ?)
 		AND NOT EXISTS (SELECT 1 FROM application a JOIN profile p ON p.id=a.profile WHERE a.vacancy=?2 AND p.account=?1 AND a.on_fill=0)
 		AND COALESCE((SELECT state='done' AND updated<? FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1), 1))`,
-		account, vacancy, StateRead, SystemPage, SystemEmail, day, Kind, JobSubject(account, vacancy)).Scan(&stale)
+		account, vacancy, StateRead, SystemPage, SystemEmail, day, Kind, runner.JobSubject(account, vacancy)).Scan(&stale)
 	return stale, err
 }
 
@@ -74,15 +75,6 @@ func Grew(before, after []Field) bool {
 
 type rowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func JobSubject(account, vacancy int64) string { return fmt.Sprintf("%d:%d", account, vacancy) }
-
-func ParseJobSubject(subject string) (account, vacancy int64, err error) {
-	if _, err = fmt.Sscanf(subject, "%d:%d", &account, &vacancy); err != nil || account <= 0 {
-		return 0, 0, fmt.Errorf("formread: job subject %q has no account and vacancy", subject)
-	}
-	return account, vacancy, nil
 }
 
 func formID(ctx context.Context, q rowQuerier, account, vacancy int64) (int64, error) {

@@ -264,7 +264,7 @@ func TestTwoAccountsDraftingOneVacancyKeepTheirOwnJobsAndAnswers(t *testing.T) {
 		return scalar(t, f.d, `SELECT count(*) FROM job WHERE kind='shortlist_check' AND state='done'`) == "2"
 	})
 
-	if got, want := scalar(t, f.d, `SELECT group_concat(subject) FROM (SELECT subject FROM job WHERE kind='prepare' ORDER BY subject)`), fmt.Sprintf("%s,%s", formread.JobSubject(1, f.vacancy), formread.JobSubject(2, f.vacancy)); got != want {
+	if got, want := scalar(t, f.d, `SELECT group_concat(subject) FROM (SELECT subject FROM job WHERE kind='prepare' ORDER BY subject)`), fmt.Sprintf("%s,%s", runner.JobSubject(1, f.vacancy), runner.JobSubject(2, f.vacancy)); got != want {
 		t.Errorf("reading jobs = %s, want one for each account: %s", got, want)
 	}
 	for who, names := range map[*http.Cookie][2]string{ada: {"Ada Example", "Grace Example"}, grace: {"Grace Example", "Ada Example"}} {

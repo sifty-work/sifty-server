@@ -75,20 +75,20 @@ func (boardLists) Role(host string) string { return source.Role(host) }
 func (boardLists) Links(b []byte, s string) (string, []string, string) { return source.PageLinks(b, s) }
 
 func queueUnsearched(ctx context.Context, database *db.DB, r *runner.Runner, log *slog.Logger) {
-	ids, err := locate.Unsearched(ctx, database)
+	pending, err := locate.Unsearched(ctx, database)
 	if err != nil {
 		log.Warn("employer pages not queued", "err", err)
 		return
 	}
-	for _, id := range ids {
-		if listed, err := inbox.Listed(ctx, database, id); err != nil || !listed {
+	for _, p := range pending {
+		if listed, err := inbox.Listed(ctx, database, p.Vacancy); err != nil || !listed {
 			if err != nil {
-				log.Warn("employer page not queued", "vacancy", id, "err", err)
+				log.Warn("employer page not queued", "vacancy", p.Vacancy, "err", err)
 			}
 			continue
 		}
-		if _, err := r.Enqueue(runner.Spec{Kind: locate.Kind, Subject: locate.Subject(id), Priority: -1}); err != nil {
-			log.Warn("employer page not queued", "vacancy", id, "err", err)
+		if _, err := r.Enqueue(runner.Spec{Kind: locate.Kind, Subject: runner.JobSubject(p.Account, p.Vacancy), Priority: -1}); err != nil {
+			log.Warn("employer page not queued", "vacancy", p.Vacancy, "err", err)
 		}
 	}
 }
