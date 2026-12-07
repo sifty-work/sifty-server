@@ -184,12 +184,11 @@ func (f Finder) follow(ctx context.Context, v Vacancy, raw string, apply bool, l
 }
 
 func (f Finder) get(ctx context.Context, raw string, quick bool) (fetch.Response, error) {
+	opt := fetch.Opt{}
 	if quick {
-		var stop context.CancelFunc
-		ctx, stop = context.WithTimeout(ctx, 5*time.Second)
-		defer stop()
+		opt.Timeout = 5 * time.Second
 	}
-	return f.Fetcher.Get(ctx, raw, fetch.Opt{})
+	return f.Fetcher.Get(ctx, raw, opt)
 }
 
 func (f Finder) page(v Vacancy, final string, body []byte, apply bool) (Link, bool) {

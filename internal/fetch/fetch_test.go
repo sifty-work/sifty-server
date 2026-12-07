@@ -31,11 +31,14 @@ func (c *fakeClock) Now() time.Time          { return c.now }
 func (c *fakeClock) Advance(d time.Duration) { c.now = c.now.Add(d) }
 
 type sleepRecorder struct {
-	pauses []time.Duration
+	pauses  []time.Duration
+	bounded []bool
 }
 
-func (s *sleepRecorder) Sleep(_ context.Context, d time.Duration) error {
+func (s *sleepRecorder) Sleep(ctx context.Context, d time.Duration) error {
 	s.pauses = append(s.pauses, d)
+	_, has := ctx.Deadline()
+	s.bounded = append(s.bounded, has)
 	return nil
 }
 
@@ -313,6 +316,13 @@ func TestGet_spacing_within_domain(t *testing.T) {
 	if sl.pauses[0] < 3*time.Second || sl.pauses[0] > 6*time.Second {
 		t.Errorf("spacing = %v, want 3–6 s", sl.pauses[0])
 	}
+
+	if _, err = f.Get(context.Background(), srv.URL+"/c", fetch.Opt{Timeout: 2 * time.Second}); err != nil {
+		t.Fatalf("a request with a timeout shorter than the spacing: %v", err)
+	}
+	if len(sl.bounded) != 2 || sl.bounded[1] {
+		t.Errorf("the spacing wait was bounded by the request timeout: %v", sl.bounded)
+	}
 }
 
 func TestGet_body_over_8MB_is_transient(t *testing.T) {
@@ -438,12 +448,17 @@ func TestGet_user_agent(t *testing.T) {
 
 	sl := &sleepRecorder{}
 	f := newTestFetcher(testBlocks(t), newFakeClock(), sl)
-	_, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "Sifty/1.0 (personal read-only job discovery)" {
-		t.Errorf("User-Agent = %q", got)
+	for _, tc := range []struct{ agent, want string }{
+		{"", "Sifty/1.0 (personal read-only job discovery)"},
+		{"Example/1.0 (https://example.test/)", "Example/1.0 (https://example.test/)"},
+		{"", "Sifty/1.0 (personal read-only job discovery)"},
+	} {
+		if _, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{Agent: tc.agent}); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("User-Agent with Agent %q = %q, want %q", tc.agent, got, tc.want)
+		}
 	}
 }
 
