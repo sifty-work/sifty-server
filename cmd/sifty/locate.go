@@ -23,7 +23,7 @@ var boardRoots = map[string]string{
 	"ashby":      "https://jobs.ashbyhq.com/",
 }
 
-var searchLimits = [2]time.Duration{30 * time.Second, 2 * time.Minute}
+var searchLimits = [2]time.Duration{60 * time.Second, 2 * time.Minute}
 
 type boardLists struct{ fetcher fetch.Fetcher }
 
