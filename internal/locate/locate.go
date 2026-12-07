@@ -146,7 +146,7 @@ func (f Finder) follow(ctx context.Context, v Vacancy, raw string, apply bool, l
 	if system, address, ok := f.Boards.Posting(raw); ok {
 		return Link{URL: address, System: system, Way: WayListing}, nil
 	}
-	resp, err := f.Fetcher.Get(ctx, raw, fetch.Opt{})
+	resp, err := f.get(ctx, raw, apply)
 	if err != nil {
 		if !absent(err) {
 			return Link{}, err
@@ -183,6 +183,15 @@ func (f Finder) follow(ctx context.Context, v Vacancy, raw string, apply bool, l
 	return Link{}, nil
 }
 
+func (f Finder) get(ctx context.Context, raw string, quick bool) (fetch.Response, error) {
+	if quick {
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+	}
+	return f.Fetcher.Get(ctx, raw, fetch.Opt{})
+}
+
 func (f Finder) page(v Vacancy, final string, body []byte, apply bool) (Link, bool) {
 	u, err := url.Parse(final)
 	clean, cerr := f.Boards.Canonical(final)
@@ -215,9 +224,7 @@ func (f Finder) fromText(ctx context.Context, v Vacancy, links []string, text st
 		if tried++; tried > 5 {
 			break
 		}
-		short, stop := context.WithTimeout(ctx, 5*time.Second)
-		resp, err := f.Fetcher.Get(short, raw, fetch.Opt{})
-		stop()
+		resp, err := f.get(ctx, raw, true)
 		if err != nil {
 			continue
 		}
