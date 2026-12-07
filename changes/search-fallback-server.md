@@ -1,0 +1,1 @@
+- Changed: employers' pages are searched from the server with Sifty's shared Tavily, Firecrawl and LangSearch keys for accounts without their own key, at most 10 searches per account a day; Brave is no longer offered.

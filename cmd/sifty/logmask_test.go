@@ -216,8 +216,10 @@ func TestOldLogFilesWithoutKeysAreNotRewritten(t *testing.T) {
 }
 
 func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
-	const key = "search-key-invented-0123456789"
-	t.Setenv("BRAVE_API_KEY", key)
+	keys := map[string]string{"TAVILY_API_KEY": "search-key-invented-0123456789", "FIRECRAWL_API_KEY": "search-key-invented-1111111111", "LANGSEARCH_API_KEY": "search-key-invented-2222222222"}
+	for env, key := range keys {
+		t.Setenv(env, key)
+	}
 	dir := t.TempDir()
 	port, cancel := startServer(t, dir, false)
 	t.Cleanup(cancel)
@@ -229,7 +231,9 @@ func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.WriteString(logLine("ERROR", "search failed with "+key, "error", "echoed "+key))
+	for _, key := range keys {
+		f.WriteString(logLine("ERROR", "search failed with "+key, "error", "echoed "+key))
+	}
 	f.Close()
 
 	resp, err2 := http.Get(base + "/api/logs")
@@ -240,7 +244,12 @@ func TestSearchKeyFromEnvironmentIsMaskedInLogs(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	body := string(b)
 
-	if strings.Contains(body, key) || !strings.Contains(body, "search failed with ***") {
-		t.Errorf("logs = %s, want the search key masked", body)
+	for _, key := range keys {
+		if strings.Contains(body, key) {
+			t.Errorf("logs = %s, want every search key masked", body)
+		}
+	}
+	if !strings.Contains(body, "search failed with ***") {
+		t.Errorf("logs = %s, want the search keys masked", body)
 	}
 }

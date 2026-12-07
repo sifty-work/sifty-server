@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -23,7 +25,17 @@ import (
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
-const braveHost = "api.search.brave.com"
+const (
+	tavilyHost     = "api.tavily.com"
+	firecrawlHost  = "api.firecrawl.dev"
+	langsearchHost = "api.langsearch.com"
+)
+
+const allProviders = "web_search: [tavily, firecrawl, langsearch]\n"
+
+func sharedKeys(env string) string { return "invented-" + env }
+
+func fixedSource(*db.DB, *config.Store) modelSource { return fixedModel{&models.FakeModel{}} }
 
 type searchAnswer struct {
 	status  int
@@ -33,30 +45,47 @@ type searchAnswer struct {
 type searchStub struct {
 	next    http.RoundTripper
 	answers map[string]searchAnswer
+	answer  func(host, query string) searchAnswer
 	mu      sync.Mutex
 	queries []string
+	keys    []string
 }
 
 func (s *searchStub) RoundTrip(req *http.Request) (*http.Response, error) {
 	if host := req.URL.Hostname(); host == "127.0.0.1" || host == "localhost" {
 		return s.next.RoundTrip(req)
 	}
-	q := req.URL.Query().Get("q")
-	s.mu.Lock()
-	s.queries = append(s.queries, req.URL.Host+" "+q)
-	s.mu.Unlock()
-	if req.URL.Host != braveHost {
-		return nil, fmt.Errorf("no network in tests: %s", req.URL.Host)
+	host := req.URL.Host
+	if host != tavilyHost && host != firecrawlHost && host != langsearchHost {
+		return nil, fmt.Errorf("no network in tests: %s", host)
 	}
-	a, ok := s.answers[q]
-	if !ok {
+	var ask struct{ Query string }
+	json.NewDecoder(req.Body).Decode(&ask)
+	s.mu.Lock()
+	s.queries = append(s.queries, host+" "+ask.Query)
+	s.keys = append(s.keys, host+" "+req.Header.Get("Authorization"))
+	s.mu.Unlock()
+	var a searchAnswer
+	if s.answer != nil {
+		a = s.answer(host, ask.Query)
+	} else if host == tavilyHost {
+		s.mu.Lock()
+		a = s.answers[ask.Query]
+		s.mu.Unlock()
+	}
+	if a.status == 0 {
 		a.status = http.StatusOK
 	}
 	items := make([]string, len(a.results))
 	for i, r := range a.results {
-		items[i] = fmt.Sprintf(`{"title":%q,"url":%q}`, r[0], r[1])
+		items[i] = fmt.Sprintf(`{"title":%q,"name":%q,"url":%q}`, r[0], r[0], r[1])
 	}
-	body := `{"web":{"results":[` + strings.Join(items, ",") + `]}}`
+	list := "[" + strings.Join(items, ",") + "]"
+	body := map[string]string{
+		tavilyHost:     `{"results":` + list + `}`,
+		firecrawlHost:  `{"data":{"web":` + list + `}}`,
+		langsearchHost: `{"code":200,"data":{"webPages":{"value":` + list + `}}}`,
+	}[host]
 	return &http.Response{StatusCode: a.status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 }
 
@@ -73,7 +102,12 @@ func newWebFix(t *testing.T, provider string, answers map[string]searchAnswer) (
 
 func newWebFixOn(t *testing.T, settingsYAML string, answers map[string]searchAnswer, source func(*db.DB, *config.Store) modelSource) (locateFix, *searchStub) {
 	t.Helper()
-	stub := &searchStub{next: http.DefaultTransport, answers: answers}
+	return newWebFixWith(t, settingsYAML, answers, nil, func(string) string { return "invented-search-key" }, source, time.Now)
+}
+
+func newWebFixWith(t *testing.T, settingsYAML string, answers map[string]searchAnswer, answer func(host, query string) searchAnswer, key func(string) string, source func(*db.DB, *config.Store) modelSource, now func() time.Time) (locateFix, *searchStub) {
+	t.Helper()
+	stub := &searchStub{next: http.DefaultTransport, answers: answers, answer: answer}
 	http.DefaultTransport = stub
 	t.Cleanup(func() { http.DefaultTransport = stub.next })
 	settings := filepath.Join(t.TempDir(), "sifty.yaml")
@@ -86,10 +120,10 @@ func newWebFixOn(t *testing.T, settingsYAML string, answers map[string]searchAns
 	}
 	d := openTestDB(t)
 	web := fetchtest.NewMap()
-	r := runner.New(d, nil, time.Now, slog.Default())
-	search := websearch.New(store, func(string) string { return "invented-search-key" }, false)
-	registerJobKinds(r, d, store, source(d, store), catalog.New(d, time.Now), web, slog.Default(), false, time.Now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
-	base := newRouteServer(t, d, r)
+	r := runner.New(d, nil, now, slog.Default())
+	search := websearch.New(store, key, false, slog.Default())
+	registerJobKinds(r, d, store, source(d, store), catalog.New(d, now), web, slog.Default(), false, now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
+	base := newRouteServerSearching(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, nil, search)
 	go r.Start(t.Context())
 	insertProfile(t, d, 1, "Backend Engineer")
 	return locateFix{d: d, base: base, web: web}, stub
@@ -117,7 +151,7 @@ func TestWebSearchAcceptsOnlyThePageOfThisJobAtThisCompany(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, _ := newWebFix(t, "brave", map[string]searchAnswer{webTitle: {status: 200, results: tc.results}})
+			f, _ := newWebFix(t, "tavily", map[string]searchAnswer{webTitle: {status: 200, results: tc.results}})
 			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
 			f.shortlist(t, id)
@@ -139,7 +173,7 @@ func TestWebSearchAcceptsOnlyThePageOfThisJobAtThisCompany(t *testing.T) {
 
 func TestNoWebSearchRequestIsMadeWithoutAProvider(t *testing.T) {
 	posting := [2]string{"Backend Engineer at Acme Robotics", "https://boards.greenhouse.io/acme-robotics/jobs/4401"}
-	f, stub := newWebFix(t, config.NoSearch, map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}})
+	f, stub := newWebFix(t, "none", map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}})
 	id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
 	f.shortlist(t, id)
@@ -154,32 +188,35 @@ func TestNoWebSearchRequestIsMadeWithoutAProvider(t *testing.T) {
 }
 
 func TestWebSearchQuotaRefusalIsStoredShownAndNotRetried(t *testing.T) {
-	const quota = "Web search: the Brave quota is used up"
-	f, stub := newWebFix(t, "brave", map[string]searchAnswer{webTitle: {status: http.StatusTooManyRequests}})
+	const quota = "Web search: the shared search quota is used up for today"
+	f, stub := newWebFixWith(t, allProviders, nil, func(string, string) searchAnswer { return searchAnswer{status: 432} }, sharedKeys, fixedSource, time.Now)
 	id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
 	f.shortlist(t, id)
 	f.searched(t, 1)
 
 	a := f.apply(t, id)
-	if a["note"] != quota || a["search"] != true {
-		t.Fatalf("apply = %v, want the quota note and a new search offered", a)
+	if a["note"] != quota || a["search"] != true || a["sharedSearch"] != true {
+		t.Fatalf("apply = %v, want the quota note, marked as a shared search note, and a new search offered", a)
 	}
 	if work, _ := apiGet(t, f.base, "/api/work"); work["webSearch"] != quota {
 		t.Fatalf("work = %v, want the quota text for the status bar", work)
 	}
 	var jobs int
 	f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate'`).Scan(&jobs)
-	if asked := stub.asked(); len(asked) != 1 || jobs != 1 {
-		t.Fatalf("searches asked %q with %d locate jobs, want one search and one job", asked, jobs)
+	if asked := stub.asked(); len(asked) != 3 || jobs != 1 {
+		t.Fatalf("searches asked %q with %d locate jobs, want one request to each provider and one job", asked, jobs)
 	}
 
 	if _, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/locate", id), map[string]any{"profile": 1}); status != http.StatusOK {
 		t.Fatalf("locate: status %d", status)
 	}
 	f.searched(t, 2)
-	if asked := stub.asked(); len(asked) != 2 {
-		t.Fatalf("searches asked after a manual search = %q, want one more", asked)
+	if asked := stub.asked(); len(asked) != 3 {
+		t.Fatalf("searches asked after a manual search = %q, want none: every provider is skipped until midnight", asked)
+	}
+	if a := f.apply(t, id); a["note"] != quota || a["search"] != true {
+		t.Fatalf("apply after a manual search = %v, want the quota note and a new search offered again", a)
 	}
 }
 
@@ -192,7 +229,7 @@ func TestCareersPageGivesApplyByEmailOnlyForTheCompanysOwnAddress(t *testing.T) 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, _ := newWebFix(t, "brave", map[string]searchAnswer{webCompany: {status: 200, results: [][2]string{{"Acme Robotics jobs - JobBoard", "https://www.jobboard.example.test/companies/acme-robotics"}, {"Acme Robotics", "https://acme-robotics.test/company"}}}})
+			f, _ := newWebFix(t, "tavily", map[string]searchAnswer{webCompany: {status: 200, results: [][2]string{{"Acme Robotics jobs - JobBoard", "https://www.jobboard.example.test/companies/acme-robotics"}, {"Acme Robotics", "https://acme-robotics.test/company"}}}})
 			f.web.Set("https://acme-robotics.test/", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte("<html><body>" + tc.page + "</body></html>")}})
 			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
@@ -219,7 +256,7 @@ func TestCareersPageLinkToAnyHostButAnAggregatorIsTheEmployerPage(t *testing.T) 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, _ := newWebFix(t, "brave", map[string]searchAnswer{webCompany: {status: 200, results: [][2]string{{"Acme Robotics", "https://acme-robotics.test/careers"}}}})
+			f, _ := newWebFix(t, "tavily", map[string]searchAnswer{webCompany: {status: 200, results: [][2]string{{"Acme Robotics", "https://acme-robotics.test/careers"}}}})
 			f.web.Set("https://acme-robotics.test/", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte("<html><body>" + tc.page + "</body></html>")}})
 			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
@@ -246,16 +283,19 @@ func TestAutomaticWebSearchWaitsAtDailyLimit(t *testing.T) {
 		name     string
 		limit    int
 		paused   bool
+		manual   bool
 		searches int
 	}{
-		{"the day's background calls reached the limit", 2, false, 0},
-		{"the limit not reached", 5, false, 1},
-		{"background work paused below the limit", 5, true, 0},
+		{"the day's background calls reached the limit", 2, false, false, 0},
+		{"the limit not reached", 5, false, false, 1},
+		{"background work paused below the limit", 5, true, false, 0},
+		{"a search the user starts at the reached limit", 2, false, true, 1},
+		{"a search the user starts while background work is paused", 5, true, true, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var gate *models.Gate
-			f, stub := newWebFixOn(t, fmt.Sprintf("web_search: brave\ndaily_model_limit: %d\n", tc.limit), map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}},
+			f, stub := newWebFixOn(t, fmt.Sprintf("web_search: tavily\ndaily_model_limit: %d\n", tc.limit), map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}},
 				func(d *db.DB, store *config.Store) modelSource {
 					gate = models.NewGate(d, store, false, nil, nil)
 					return gate
@@ -271,7 +311,14 @@ func TestAutomaticWebSearchWaitsAtDailyLimit(t *testing.T) {
 			}
 			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 
-			f.shortlist(t, id)
+			if tc.manual {
+				f.d.Exec(`INSERT INTO employer_page (vacancy, url, system, way, searched_at, email, quota, manual) VALUES (?, '', '', '', ?, '', '', 0)`, id, time.Now().UTC().Format(time.RFC3339))
+				if _, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/locate", id), map[string]any{"profile": 1}); status != http.StatusOK {
+					t.Fatalf("locate: status %d", status)
+				}
+			} else {
+				f.shortlist(t, id)
+			}
 			if tc.searches > 0 {
 				f.searched(t, 1)
 			} else {
@@ -283,7 +330,7 @@ func TestAutomaticWebSearchWaitsAtDailyLimit(t *testing.T) {
 			}
 
 			var rows int
-			f.d.QueryRow(`SELECT count(*) FROM model_call WHERE kind='web_search' AND background=1 AND provider='brave'`).Scan(&rows)
+			f.d.QueryRow(`SELECT count(*) FROM model_call WHERE kind='web_search' AND background=? AND provider='tavily'`, btoi(!tc.manual)).Scan(&rows)
 			if asked := stub.asked(); len(asked) != tc.searches || rows != tc.searches {
 				t.Fatalf("searches asked %q and %d journal rows, want %d of each", asked, rows, tc.searches)
 			}

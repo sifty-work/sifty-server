@@ -188,7 +188,7 @@ func TestAnUnlistedVacancyIsHiddenOutsideTheArchiveAndCannotBeSelected(t *testin
 		t.Fatalf("employer page searches before the start-up search = %d, want none", searches)
 	}
 	queueUnsearched(t.Context(), d, r, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if locateJobs(); searches != 1 || subject != fmt.Sprint(u5) {
+	if locateJobs(); searches != 1 || subject != runner.JobSubject(harnessID, u5) {
 		t.Errorf("employer page searches after the start-up search = %d for %q, want one for the listed Shortlist vacancy %d and none for the unlisted ones", searches, subject, u5)
 	}
 }

@@ -117,7 +117,7 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, cat
 	if _, err := formread.Merge(ctx, database, server.Account(ctx), vacancy, append(pages, "")[0], fields, now()); err != nil {
 		return formread.ApplicationView{}, err
 	}
-	if _, err := enqueue(runner.Spec{Kind: formread.AnswerKind, Subject: formread.JobSubject(server.Account(ctx), vacancy)}); err != nil {
+	if _, err := enqueue(runner.Spec{Kind: formread.AnswerKind, Subject: runner.JobSubject(server.Account(ctx), vacancy)}); err != nil {
 		return formread.ApplicationView{}, err
 	}
 	return view(ctx, database, profiles, cat, vacancy)
@@ -128,7 +128,7 @@ func queueRetry(ctx context.Context, database *db.DB, enqueue func(runner.Spec) 
 	if err != nil {
 		return err
 	}
-	_, err = enqueue(runner.Spec{Kind: formread.JobKind(stored), Subject: formread.JobSubject(server.Account(ctx), vacancy)})
+	_, err = enqueue(runner.Spec{Kind: formread.JobKind(stored), Subject: runner.JobSubject(server.Account(ctx), vacancy)})
 	return err
 }
 
@@ -242,7 +242,7 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		account := server.Account(r.Context())
 		stale, err := formread.Stale(r.Context(), database, account, vacancy, now())
 		if err == nil && stale {
-			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(account, vacancy), Params: json.RawMessage(formread.Recheck)})
+			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(account, vacancy), Params: json.RawMessage(formread.Recheck)})
 		}
 		if err != nil {
 			return formread.ApplicationView{}, err
@@ -267,7 +267,7 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body emailEdit) (formread.ApplicationView, error) {
 		err := keepEmail(r.Context(), database, now, vacancy, body.Address)
 		if err == nil {
-			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: formread.JobSubject(server.Account(r.Context()), vacancy)})
+			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(server.Account(r.Context()), vacancy)})
 		}
 		if err != nil {
 			return formread.ApplicationView{}, err

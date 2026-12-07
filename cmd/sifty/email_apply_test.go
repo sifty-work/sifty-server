@@ -21,7 +21,7 @@ func TestTypedEmailAddressSurvivesALaterSearch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, stub := newWebFix(t, "brave", map[string]searchAnswer{})
+			f, stub := newWebFix(t, "tavily", map[string]searchAnswer{})
 			id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
 			f.shortlist(t, id)
 			f.searched(t, 1)

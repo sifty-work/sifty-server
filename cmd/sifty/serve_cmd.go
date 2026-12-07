@@ -181,7 +181,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	search := websearch.New(store, func(env string) string {
 		return cmp.Or(os.Getenv(env), gate.Secrets().Get(env))
-	}, offline)
+	}, offline, logger)
 
 	cat := catalog.New(database, time.Now)
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
@@ -508,7 +508,8 @@ func queueDue(now time.Time, r *runner.Runner, online, start bool) {
 type modelSource interface {
 	Ready(work string) error
 	For(kind, class string, vacancy ...int64) models.Model
-	CountSearch(ctx context.Context, class string, vacancy int64) error
+	SearchAllowed(ctx context.Context, class string, account int64) error
+	SearchDone(ctx context.Context, class, provider string, account, vacancy int64)
 }
 
 func fitRules(store *config.Store, kept *upkeep.Rates) func() fit.Rules {
@@ -590,7 +591,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name:   locate.Kind,
 		Resume: true,
-		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Count: gate.CountSearch, Log: logger}, now, searchLimits[0], searchLimits[1]),
+		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Check: gate.SearchAllowed, Record: gate.SearchDone, Log: logger}, now, searchLimits[0], searchLimits[1]),
 		Follow: func(runCtx context.Context, j *runner.Job, enqueue func(runner.Spec) (int64, error)) error {
 			return application.QueuePrepare(runCtx, database, enqueue, j.Subject)
 		},

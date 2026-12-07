@@ -14,6 +14,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -271,7 +272,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			if err := requestSearch(r.Context(), database, vacancyID); err != nil {
 				return VacancyView{}, err
 			}
-			if _, err := enqueue("locate", strconv.FormatInt(vacancyID, 10)); err != nil {
+			if _, err := enqueue("locate", runner.JobSubject(server.Account(r.Context()), vacancyID)); err != nil {
 				return VacancyView{}, err
 			}
 		}

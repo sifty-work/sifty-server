@@ -13,6 +13,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/models"
 )
 
 func load(ctx context.Context, database *db.DB, id int64) (v Vacancy, page string, exists bool, err error) {
@@ -123,21 +124,33 @@ func SetEmail(ctx context.Context, database *db.DB, vacancy int64, address strin
 	return nil
 }
 
-func Unsearched(ctx context.Context, database *db.DB) ([]int64, error) {
-	ids, err := database.IDs(ctx,
-		`SELECT DISTINCT d.vacancy FROM decision d
+type Pending struct{ Account, Vacancy int64 }
+
+func Unsearched(ctx context.Context, database *db.DB) ([]Pending, error) {
+	rows, err := database.QueryContext(ctx,
+		`SELECT p.account, d.vacancy, MIN(d.decided_at) FROM decision d JOIN profile p ON p.id=d.profile
 		 WHERE d.stage='shortlist'
 		   AND NOT EXISTS (SELECT 1 FROM employer_page e WHERE e.vacancy=d.vacancy)
-		   AND NOT EXISTS (SELECT 1 FROM job j WHERE j.kind=? AND j.subject=CAST(d.vacancy AS TEXT))
-		 ORDER BY d.vacancy`, Kind)
+		   AND NOT EXISTS (SELECT 1 FROM job j WHERE j.kind=? AND (j.subject=CAST(d.vacancy AS TEXT) OR j.subject LIKE '%:'||d.vacancy))
+		 GROUP BY d.vacancy ORDER BY d.vacancy`, Kind)
 	if err != nil {
 		return nil, fmt.Errorf("locate: unsearched: %w", err)
 	}
-	return ids, nil
+	defer rows.Close()
+	var out []Pending
+	for rows.Next() {
+		var p Pending
+		var at string
+		if err := rows.Scan(&p.Account, &p.Vacancy, &at); err != nil {
+			return nil, fmt.Errorf("locate: unsearched: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 func Notice(ctx context.Context, database *db.DB) (quota string, err error) {
-	err = database.QueryRowContext(ctx, `SELECT COALESCE((SELECT quota FROM employer_page ORDER BY searched_at DESC LIMIT 1), '')`).Scan(&quota)
+	err = database.QueryRowContext(ctx, `SELECT COALESCE((SELECT quota FROM employer_page WHERE quota<>? ORDER BY searched_at DESC LIMIT 1), '')`, models.CapText).Scan(&quota)
 	return quota, err
 }
 

@@ -73,15 +73,15 @@ func logged(t *testing.T, f locate.Finder) (locate.Finder, func() string) {
 
 type searchStub struct{ queries []string }
 
-func (s *searchStub) Search(_ context.Context, q string) ([]websearch.Result, error) {
+func (s *searchStub) Search(_ context.Context, q string) ([]websearch.Result, string, error) {
 	s.queries = append(s.queries, q)
-	return nil, nil
+	return nil, "", nil
 }
 
 func withSearch(web *fetchtest.Map, stub *searchStub, modelCalls *models.FakeModel) locate.Finder {
 	return locate.Finder{Fetcher: web, Boards: boards{}, Search: stub,
 		Model: func(string, string, ...int64) models.Model { return modelCalls },
-		Count: func(context.Context, string, int64) error { return nil }}
+		Check: func(context.Context, string, int64) error { return nil }}
 }
 
 func TestWikidataFindsJobThroughOwnSite(t *testing.T) {

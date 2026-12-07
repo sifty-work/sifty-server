@@ -34,7 +34,9 @@ func (r routed) For(kind, _ string, _ ...int64) models.Model { return routedCall
 
 func (routed) Ready(string) error { return errors.New("no model chosen") }
 
-func (routed) CountSearch(context.Context, string, int64) error { return nil }
+func (routed) SearchAllowed(context.Context, string, int64) error { return nil }
+
+func (routed) SearchDone(context.Context, string, string, int64, int64) {}
 
 type routedCall struct {
 	routed

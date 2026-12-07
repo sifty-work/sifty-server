@@ -25,14 +25,14 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 		return ApplicationView{}, err
 	}
 	kind := JobKind(stored)
-	job, failure, err := runner.Latest(ctx, database, kind, JobSubject(account, vacancy))
+	job, failure, err := runner.Latest(ctx, database, kind, runner.JobSubject(account, vacancy))
 	if err != nil {
 		return ApplicationView{}, err
 	}
 	if job == "" && searching {
 		job = "running"
 	}
-	params, err := runner.LatestParams(ctx, database, kind, JobSubject(account, vacancy))
+	params, err := runner.LatestParams(ctx, database, kind, runner.JobSubject(account, vacancy))
 	if err != nil {
 		return ApplicationView{}, err
 	}

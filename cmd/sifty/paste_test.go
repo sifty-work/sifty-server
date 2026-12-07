@@ -13,6 +13,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
 type extracting struct{ calls atomic.Int32 }
@@ -80,7 +81,7 @@ func TestPasteIsRefusedForAFormReadFromAnotherSystem(t *testing.T) {
 		t.Errorf("fields after a refused paste = %v, want the one read field", fields)
 	}
 	var queued int
-	f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='answer_stored' AND subject=?`, formread.JobSubject(harnessID, f.vacancy)).Scan(&queued)
+	f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='answer_stored' AND subject=?`, runner.JobSubject(harnessID, f.vacancy)).Scan(&queued)
 	if queued != 0 {
 		t.Errorf("answer_stored jobs after a refused paste = %d, want 0", queued)
 	}

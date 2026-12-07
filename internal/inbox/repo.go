@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -420,7 +419,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 	if err != nil {
 		return "", repoRow{}, viewData{}, fmt.Errorf("inbox: vacancy full: %w", err)
 	}
-	search, _, err := runner.Latest(ctx, database, "locate", strconv.FormatInt(vacancyID, 10))
+	search, _, err := runner.Latest(ctx, database, "locate", runner.JobSubject(server.Account(ctx), vacancyID))
 	if err != nil {
 		return "", repoRow{}, viewData{}, err
 	}

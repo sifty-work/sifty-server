@@ -30,7 +30,7 @@ func sessionServer(t *testing.T, clock *testClock) string {
 		t.Fatalf("add account: %v", err)
 	}
 	r := runner.New(d, map[string]int{"net": 1, "cpu": 1}, time.Now, nil)
-	return newRouteServerWithAccounts(t, d, r, candidate.Readers{}, nil, nil, store)
+	return newRouteServerWithAccounts(t, d, r, candidate.Readers{}, nil, nil, store, nil)
 }
 
 func signIn(t *testing.T, base, login, password string) (map[string]any, int) {

@@ -88,7 +88,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 	}
 	defer d.Close()
 	vacancy := insertFullVacancy(t, d, "https://example.com/jobs/1", "Backend Engineer", "Acme")
-	d.Exec(`INSERT INTO job (kind, subject, priority, state, error, not_before, created, updated) VALUES (?, ?, 0, 'queued', '', '2999-01-01T00:00:00Z', 'then', 'then')`, formread.AnswerKind, formread.JobSubject(1, vacancy))
+	d.Exec(`INSERT INTO job (kind, subject, priority, state, error, not_before, created, updated) VALUES (?, ?, 0, 'queued', '', '2999-01-01T00:00:00Z', 'then', 'then')`, formread.AnswerKind, runner.JobSubject(1, vacancy))
 	dump := func() string {
 		var all strings.Builder
 		for _, q := range []string{`SELECT id, login, role, state, models, temporary FROM account`, `SELECT id FROM vacancy`, `SELECT kind, subject, state FROM job`} {
@@ -258,7 +258,7 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 				t.Fatal(err)
 			}
 		}
-		for kind, subject := range map[string]string{formread.AnswerKind: formread.JobSubject(account, vacancy), "shortlist_check": profile + "/" + strconv.FormatInt(vacancy, 10), "analyze_document": strconv.FormatInt(doc, 10)} {
+		for kind, subject := range map[string]string{formread.AnswerKind: runner.JobSubject(account, vacancy), "shortlist_check": profile + "/" + strconv.FormatInt(vacancy, 10), "analyze_document": strconv.FormatInt(doc, 10)} {
 			d.Exec(`INSERT INTO job (kind, subject, priority, state, error, not_before, created, updated) VALUES (?, ?, 0, 'queued', '', '2999-01-01T00:00:00Z', 'then', 'then')`, kind, subject)
 		}
 	}
@@ -415,7 +415,7 @@ func TestAnAccountWithoutModelsGetsNoModelWork(t *testing.T) {
 	}
 	var state, failure string
 	waitFor(t, 10*time.Second, func() bool {
-		f.d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, formread.JobSubject(id, read)).Scan(&state, &failure)
+		f.d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, runner.JobSubject(id, read)).Scan(&state, &failure)
 		return state != "" && state != "queued" && state != "running"
 	})
 	if n := asked.calls.Load(); n != 0 {

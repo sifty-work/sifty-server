@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/formread"
+	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
 func TestPastedQuestionsAreAnsweredWhileTheFormIsStillBeingRead(t *testing.T) {
@@ -26,7 +26,7 @@ func TestPastedQuestionsAreAnsweredWhileTheFormIsStillBeingRead(t *testing.T) {
 		t.Fatalf("store questions: status %d: %v", status, out)
 	}
 	jobs := func(kind, state string) (n int) {
-		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND subject=? AND state=?`, kind, formread.JobSubject(harnessID, f.vacancy), state).Scan(&n)
+		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND subject=? AND state=?`, kind, runner.JobSubject(harnessID, f.vacancy), state).Scan(&n)
 		return n
 	}
 	waitFor(t, 5*time.Second, func() bool { return jobs("answer_stored", "done") == 1 })

@@ -161,7 +161,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	entry, err = c.gate.loadIfNeeded(ctx, entry, pc)
 	if err != nil {
 		failure := c.gate.updateState(entry, err)
-		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID)
+		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID, sql.NullInt64{})
 		return Response{}, failure
 	}
 
@@ -175,7 +175,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	failure := c.gate.updateState(entry, callErr)
 	c.gate.journal(ctx, c.kind, name, pc.Model, c.background,
 		len(r.Prompt), resp.InTokens, len(resp.Text), resp.OutTokens,
-		int(dur.Milliseconds()), outcome, c.vacancyID)
+		int(dur.Milliseconds()), outcome, c.vacancyID, sql.NullInt64{})
 	return resp, failure
 }
 
@@ -197,17 +197,40 @@ func (g *Gate) admit(ctx context.Context, background bool) error {
 	return nil
 }
 
-func (g *Gate) CountSearch(ctx context.Context, class string, vacancy int64) error {
-	name := g.store.Get().WebSearch
-	if g.offline || name == config.NoSearch {
+const SearchCap = 10
+
+const CapText = "Today's 10 shared web searches are used. Add your own search key in the Sifty extension to search more."
+
+const SharedQuotaText = "Web search: the shared search quota is used up for today"
+
+type CapError struct{}
+
+func (CapError) Error() string { return CapText }
+
+func (g *Gate) SearchAllowed(ctx context.Context, class string, account int64) error {
+	background := class == "background"
+	if g.offline || g.db == nil || len(g.store.Get().WebSearch) == 0 {
 		return nil
 	}
-	background := class == "background"
-	if err := g.admit(ctx, background); err != nil {
+	if err := g.admit(ctx, background); err != nil || account == 0 {
 		return err
 	}
-	g.journal(ctx, "web_search", name, "", background, 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0})
-	return nil
+	start := time.Now().UTC().Truncate(24 * time.Hour)
+	var n int
+	if err := g.db.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE kind='web_search' AND account=? AND created_at >= ?`, account, start.Format(time.RFC3339)).Scan(&n); err != nil {
+		return err
+	}
+	switch {
+	case n < SearchCap:
+		return nil
+	case background:
+		return WaitError{RetryAfter: start.Add(24 * time.Hour), Job: true}
+	}
+	return CapError{}
+}
+
+func (g *Gate) SearchDone(ctx context.Context, class, provider string, account, vacancy int64) {
+	g.journal(ctx, "web_search", provider, "", class == "background", 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0}, sql.NullInt64{Int64: account, Valid: account != 0})
 }
 
 func (g *Gate) loadIfNeeded(ctx context.Context, e *providerEntry, pc config.ProviderConfig) (*providerEntry, error) {
@@ -325,7 +348,7 @@ func (g *Gate) Check(ctx context.Context, name string) (string, error) {
 	entry, err = g.loadIfNeeded(ctx, entry, pc)
 	if err != nil {
 		g.updateState(entry, err)
-		g.journal(ctx, "check", name, pc.Model, false, 0, 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), sql.NullInt64{})
+		g.journal(ctx, "check", name, pc.Model, false, 0, 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), sql.NullInt64{}, sql.NullInt64{})
 		return err.Error(), err
 	}
 	const checkPrompt = "Reply with the single word: OK"
@@ -336,7 +359,7 @@ func (g *Gate) Check(ctx context.Context, name string) (string, error) {
 	if callErr != nil {
 		outcome = callErr.Error()
 	}
-	g.journal(ctx, "check", name, pc.Model, false, len(checkPrompt), resp.InTokens, len(resp.Text), resp.OutTokens, int(dur.Milliseconds()), outcome, sql.NullInt64{})
+	g.journal(ctx, "check", name, pc.Model, false, len(checkPrompt), resp.InTokens, len(resp.Text), resp.OutTokens, int(dur.Milliseconds()), outcome, sql.NullInt64{}, sql.NullInt64{})
 	if callErr != nil {
 		return callErr.Error(), callErr
 	}
@@ -449,7 +472,7 @@ func countTodayCalls(ctx context.Context, database *db.DB) (int, error) {
 	return n, err
 }
 
-func (g *Gate) journal(ctx context.Context, kind, provider, model string, background bool, charsIn, tokensIn, charsOut, tokensOut, durMS int, outcome string, vacancyID sql.NullInt64) {
+func (g *Gate) journal(ctx context.Context, kind, provider, model string, background bool, charsIn, tokensIn, charsOut, tokensOut, durMS int, outcome string, vacancyID, account sql.NullInt64) {
 	if g.db == nil {
 		return
 	}
@@ -457,8 +480,8 @@ func (g *Gate) journal(ctx context.Context, kind, provider, model string, backgr
 	if background {
 		bg = 1
 	}
-	_, err := g.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO model_call (created_at,kind,background,provider,model,chars_in,tokens_in,chars_out,tokens_out,duration_ms,outcome,vacancy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		time.Now().UTC().Format(time.RFC3339), kind, bg, provider, model, charsIn, tokensIn, charsOut, tokensOut, durMS, outcome, vacancyID,
+	_, err := g.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO model_call (created_at,kind,background,provider,model,chars_in,tokens_in,chars_out,tokens_out,duration_ms,outcome,vacancy_id,account) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		time.Now().UTC().Format(time.RFC3339), kind, bg, provider, model, charsIn, tokensIn, charsOut, tokensOut, durMS, outcome, vacancyID, account,
 	)
 	if err != nil {
 		g.logger.Error("model call not recorded", "kind", kind, "provider", provider, "err", err)

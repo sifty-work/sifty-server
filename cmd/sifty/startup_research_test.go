@@ -99,7 +99,7 @@ func TestStartupReSearchRunsOnceAfterMigration(t *testing.T) {
 	http.DefaultTransport = stub
 	t.Cleanup(func() { http.DefaultTransport = stub.next })
 	settings := filepath.Join(t.TempDir(), "sifty.yaml")
-	if err := os.WriteFile(settings, []byte("web_search: brave\n"), 0o600); err != nil {
+	if err := os.WriteFile(settings, []byte("web_search: tavily\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	store, _, err := config.Open(settings)
@@ -125,18 +125,18 @@ func TestStartupReSearchRunsOnceAfterMigration(t *testing.T) {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	r := runner.New(d, nil, time.Now, logger)
-	search := websearch.New(store, func(string) string { return "invented-search-key" }, false)
+	search := websearch.New(store, func(string) string { return "invented-search-key" }, false, slog.Default())
 	registerJobKinds(r, d, store, fixedModel{model}, catalog.New(d, time.Now), web, logger, false, time.Now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
 	go r.Start(t.Context())
 
 	locateJobs := func(id int64) (n int) {
-		d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate' AND subject=?`, fmt.Sprint(id)).Scan(&n)
+		d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate' AND subject IN (?, ?)`, fmt.Sprint(id), runner.JobSubject(harnessID, id)).Scan(&n)
 		return n
 	}
 	queueUnsearched(t.Context(), d, r, logger)
 	waitFor(t, 5*time.Second, func() bool {
 		var n int
-		d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate' AND subject=? AND state='done'`, fmt.Sprint(nothing)).Scan(&n)
+		d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate' AND subject=? AND state='done'`, runner.JobSubject(harnessID, nothing)).Scan(&n)
 		return n == 1
 	})
 	waitFor(t, 5*time.Second, func() bool {

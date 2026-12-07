@@ -16,7 +16,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fit"
-	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/places"
@@ -55,7 +54,7 @@ func (d answerData) SaveSaid(ctx context.Context, fact, company string, vacancy 
 
 func forAccount(run func(context.Context, *runner.Job) error) func(context.Context, *runner.Job) error {
 	return func(ctx context.Context, j *runner.Job) error {
-		account, _, err := formread.ParseJobSubject(j.Subject)
+		account, _, err := runner.ParseJobSubject(j.Subject)
 		if err != nil {
 			return runner.Permanent(err)
 		}

@@ -12,9 +12,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
-	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
-	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -45,9 +43,9 @@ var jobKinds = map[string]jobKind{
 	"locate":           {label: "Employer's page", subject: vacancySubject},
 	"analyze_document": {label: "Document analysis", work: "reading", subject: documentSubject},
 	"read_model":       {label: "Reading companies", work: "reading", subject: readSubject},
-	"prepare":          {label: "Reading the application form", subject: formSubject},
+	"prepare":          {label: "Reading the application form", subject: vacancySubject},
 	"classify_facts":   {label: "Sorting facts", work: "facts"},
-	"answer_stored":    {label: "Drafting answers", subject: formSubject},
+	"answer_stored":    {label: "Drafting answers", subject: vacancySubject},
 }
 
 func documentSubject(ctx context.Context, database *db.DB, subject string) (string, error) {
@@ -71,15 +69,7 @@ func shortlistSubject(ctx context.Context, database *db.DB, subject string) (str
 }
 
 func vacancySubject(ctx context.Context, database *db.DB, subject string) (string, error) {
-	id, err := strconv.ParseInt(subject, 10, 64)
-	if err != nil {
-		return "", nil
-	}
-	return vacancyName(ctx, database, id)
-}
-
-func formSubject(ctx context.Context, database *db.DB, subject string) (string, error) {
-	_, id, err := formread.ParseJobSubject(subject)
+	_, id, err := locate.ParseSubject(subject)
 	if err != nil {
 		return "", nil
 	}
@@ -184,7 +174,7 @@ func workHandler(database *db.DB, gate *models.Gate, r *runner.Runner, now func(
 			return admin || err == nil && owner == account
 		}
 		var err error
-		if admin && (gate == nil || gate.Store().Get().WebSearch != config.NoSearch) {
+		if admin && (gate == nil || len(gate.Store().Get().WebSearch) > 0) {
 			if out.Search, err = locate.Notice(ctx, database); err != nil {
 				return workResp{}, err
 			}

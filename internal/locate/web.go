@@ -31,9 +31,10 @@ func (f Finder) fromWeb(ctx context.Context, v Vacancy, site bool) (Link, error)
 		link, err = f.byCareers(ctx, v)
 	}
 	var quota websearch.QuotaError
+	var capped models.CapError
 	switch {
-	case errors.As(err, &quota):
-		return Link{Quota: quota.Error()}, nil
+	case errors.As(err, &quota), errors.As(err, &capped):
+		return Link{Quota: err.Error()}, nil
 	case errors.Is(err, websearch.ErrNotConfigured):
 		return Link{}, nil
 	}
@@ -64,10 +65,14 @@ func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
 }
 
 func (f Finder) search(ctx context.Context, v Vacancy, q string) ([]websearch.Result, error) {
-	if err := f.Count(ctx, v.class(), v.ID); err != nil {
+	if err := f.Check(ctx, v.class(), v.Account); err != nil {
 		return nil, err
 	}
-	return f.Search.Search(ctx, q)
+	results, provider, err := f.Search.Search(ctx, q)
+	if provider != "" {
+		f.Record(ctx, v.class(), provider, v.Account, v.ID)
+	}
+	return results, err
 }
 
 func (f Finder) byTitle(ctx context.Context, v Vacancy) (Link, error) {

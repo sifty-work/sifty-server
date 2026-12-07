@@ -704,7 +704,8 @@ func (r *Runner) finishJob(ctx context.Context, j *Job, kind Kind, runErr error)
 		_, dbErr = r.db.Exec(
 			`UPDATE job SET state='queued', attempts=?, error=?, not_before=?, updated=? WHERE id=?`,
 			j.Attempts, j.Error, nbStr, ts, j.ID)
-		if dbErr == nil {
+		var one Single
+		if dbErr == nil && !(errors.As(runErr, &one) && one.OnlyThisJob()) {
 			_, dbErr = r.db.Exec(
 				`UPDATE job SET not_before=?, updated=? WHERE kind=? AND state='queued' AND id!=?`,
 				nbStr, ts, j.Kind, j.ID)
@@ -875,4 +876,13 @@ func scanJob(s scanner) (Job, error) {
 	}
 
 	return j, nil
+}
+
+func JobSubject(account, vacancy int64) string { return fmt.Sprintf("%d:%d", account, vacancy) }
+
+func ParseJobSubject(subject string) (account, vacancy int64, err error) {
+	if _, err = fmt.Sscanf(subject, "%d:%d", &account, &vacancy); err != nil || account <= 0 {
+		return 0, 0, fmt.Errorf("runner: job subject %q has no account and vacancy", subject)
+	}
+	return account, vacancy, nil
 }

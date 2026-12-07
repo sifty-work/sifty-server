@@ -33,7 +33,7 @@ func page(final, title, body string) fetchtest.MapEntry {
 }
 
 func finder(t *testing.T, web *fetchtest.Map) locate.Finder {
-	return locate.Finder{Fetcher: web, Boards: boards{}, Count: func(context.Context, string, int64) error {
+	return locate.Finder{Fetcher: web, Boards: boards{}, Check: func(context.Context, string, int64) error {
 		t.Error("a web search was counted")
 		return nil
 	}}
@@ -130,7 +130,7 @@ func TestFromListingAcceptsTheCompanysOwnFinalPage(t *testing.T) {
 	} {
 		web := fetchtest.NewMap()
 		web.Set(c.listing, c.entry)
-		finder := locate.Finder{Fetcher: web, Boards: boards{}, Count: func(context.Context, string, int64) error {
+		finder := locate.Finder{Fetcher: web, Boards: boards{}, Check: func(context.Context, string, int64) error {
 			t.Errorf("%s: a web search was counted", c.name)
 			return nil
 		}}
