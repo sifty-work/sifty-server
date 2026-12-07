@@ -17,6 +17,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
+const quickTimeout = 5 * time.Second
+
 const (
 	WayListing = "listing"
 	WayBoard   = "board"
@@ -186,7 +188,7 @@ func (f Finder) follow(ctx context.Context, v Vacancy, raw string, apply bool, l
 func (f Finder) get(ctx context.Context, raw string, quick bool) (fetch.Response, error) {
 	opt := fetch.Opt{}
 	if quick {
-		opt.Timeout = 5 * time.Second
+		opt.Timeout = quickTimeout
 	}
 	return f.Fetcher.Get(ctx, raw, opt)
 }
