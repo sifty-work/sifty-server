@@ -894,7 +894,7 @@ const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
     addEventListener: (type, f) => { (heard[type] = heard[type] || []).push(f); },
     removeEventListener: (type, f) => { heard[type] = (heard[type] || []).filter((g) => g !== f); },
     fire: (type, event = {}) => (heard[type] || []).slice().forEach((f) => f(event)),
-    getComputedStyle: (el, pseudo) => ({ content: pseudo && el.attrs['data-after'] ? { yes: '"*"', clear: '""' }[el.attrs['data-after']] : 'none' }),
+    getComputedStyle: (el, pseudo) => ({ content: pseudo && el.attrs['data-after'] ? { yes: '"*"', clear: '""' }[el.attrs['data-after']] : 'none', display: el.style.display || (el.tagName === 'SPAN' ? 'inline' : 'block') }),
   };
   class Text { constructor(s) { this.nodeType = 3; this.nodeValue = s; this.textContent = s; } }
   class Fake {
@@ -1132,6 +1132,44 @@ test('marks sit in the label\'s line and are never read as label text', () => {
   panel.close();
   assert.deepEqual([field.children.map((c) => c.tagName), generated.style.display, shared.style.display], [['LABEL', 'LABEL'], 'block', 'block']);
   assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
+
+  const nested = loadPanel();
+  const second = nested.Panel.create(() => {});
+  const make = (tag, text, ...kids) => {
+    const e = new nested.Fake(tag);
+    if (text) e.textContent = text;
+    kids.forEach((k) => e.appendChild(k));
+    return e;
+  };
+  const names = (e) => e.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.getAttribute('data-sifty') || c.tagName));
+  const control = () => new nested.Fake('input');
+
+  const textA = make('div', 'LinkedIn profile');
+  const captionA = make('label', '', make('div', '', textA));
+  const textB = make('div', 'Full Name', make('span', '*'));
+  const captionB = make('label', '', make('div', '', textB));
+  const textC = make('div', 'Profile URL');
+  const wrapped = make('label', '', make('div', '', textC), make('div', '', control(), make('span', 'Up to 200 characters')));
+  const textD = make('div', 'Are you legally authorized to work here?', make('span', '*'));
+  const choices = make('div', '', make('label', '', control(), make('span', 'Yes')));
+  const asking = make('div', '', textD);
+  const answered = make('label', '', asking, choices);
+  const heading = make('heading', 'Work authorization *');
+  const drawn = make('div', 'Phone');
+  drawn.attrs['data-after'] = 'yes';
+  drawn.style.display = 'block';
+  const drawnCaption = make('label', '', make('div', '', drawn));
+  const marked = [[control(), captionA], [control(), captionB], [wrapped.children[1].children[0], wrapped], [choices.children[0].children[0], asking], [control(), heading], [control(), drawnCaption]];
+  for (const [field, caption] of marked) second.mark(field, caption, 'Sifty', 'filled');
+
+  assert.deepEqual([names(textA), names(captionA.children[0]), names(captionA)], [['LinkedIn profile', 'tag'], ['DIV'], ['DIV']]);
+  assert.deepEqual(names(textB), ['Full Name', 'SPAN', 'tag']);
+  assert.deepEqual([names(textC), names(wrapped)], [['Profile URL', 'tag'], ['DIV', 'DIV']]);
+  assert.deepEqual([names(textD), names(asking), names(answered)], [['Are you legally authorized to work here?', 'SPAN', 'tag'], ['DIV'], ['DIV', 'DIV']]);
+  assert.deepEqual([names(heading), names(drawnCaption.children[0]), drawn.style.display], [['Work authorization *', 'tag'], ['DIV', 'tag'], 'inline-block']);
+  second.close();
+  const left = (e) => everything(e).filter((x) => x.getAttribute && x.getAttribute('data-sifty')).length;
+  assert.deepEqual([[captionA, captionB, wrapped, answered, heading, drawnCaption].map(left), drawn.style.display, nested.doc.documentElement.childNodes.length], [[0, 0, 0, 0, 0, 0], 'block', 0]);
 });
 
 test('the panel loads the brand font once, and a missing FontFace changes nothing', async () => {

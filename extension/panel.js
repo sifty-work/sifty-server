@@ -285,19 +285,43 @@ var SiftyPanel = (() => {
       render(model);
     };
 
+    const CONTROLS = ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'];
+    const holdsControl = (n) => CONTROLS.includes(n.tagName) || [...n.children].some(holdsControl);
+    const textParent = (n) => {
+      for (const c of [...n.childNodes].reverse()) {
+        if (c.nodeType === 3) {
+          if (c.nodeValue.trim()) return n;
+        } else if (c.nodeType === 1 && c.getAttribute('data-sifty') !== 'tag' && !holdsControl(c)) {
+          const found = textParent(c);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const lines = new Map();
+    const lineOf = (caption) => {
+      if (!lines.has(caption)) {
+        let line = textParent(caption) || caption;
+        while (line !== caption && /^(inline|contents)/.test(window.getComputedStyle(line).display)) line = line.parentElement;
+        lines.set(caption, line);
+      }
+      return lines.get(caption);
+    };
+
     const tagOn = (caption) => {
+      const line = lineOf(caption);
       const tag = el('span', '');
       tag.setAttribute('data-sifty', 'tag');
       tag.style.cssText = 'all:initial;display:inline';
       const shadow = tag.attachShadow({ mode: 'closed' });
       el('style', TAG_CSS, shadow);
-      const display = caption.style.display;
-      if (['none', 'normal', '', '""'].includes(window.getComputedStyle(caption, '::after').content)) caption.appendChild(tag);
+      const display = line.style.display;
+      if (['none', 'normal', '', '""'].includes(window.getComputedStyle(line, '::after').content)) line.appendChild(tag);
       else {
-        caption.style.display = 'inline-block';
-        caption.after(tag);
+        line.style.display = 'inline-block';
+        line.after(tag);
       }
-      return { host: tag, label: el('span', '', shadow), restore: () => { caption.style.display = display; } };
+      return { host: tag, label: el('span', '', shadow), restore: () => { line.style.display = display; } };
     };
 
     const mark = (target, caption, text, tone) => {
