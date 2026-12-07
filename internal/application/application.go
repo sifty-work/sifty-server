@@ -95,11 +95,8 @@ func load(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue
 		return loaded{}, err
 	}
 	idle := !slices.Contains([]string{"answering", "reading", "checking"}, v.State)
-	a.view.Fields = make([]formread.Field, 0, len(v.Fields))
-	for _, f := range v.Fields {
-		if row, ok := answer.Listed(f, a.known, a.company, idle); ok {
-			a.view.Fields = append(a.view.Fields, row)
-		}
+	if a.view.Fields, err = answer.Rows(ctx, profiles, answer.Vacancy{ID: vacancy, Company: a.company}, v.Fields, a.known, idle); err != nil {
+		return loaded{}, err
 	}
 	answer.Annotate(a.view.Fields)
 	return a, nil
