@@ -74,4 +74,4 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 
 ## Not on the phone in this version
 
-The full application on a phone (Apply opens the computer's application at the phone's width), answers to Check yourself, a reason for "Not for me" by a swipe, adding and editing sources, Monitor and Logs, Web search, the limits, the settings file, Administration, working without a connection.
+The full application on a phone (Apply opens the computer's application at the phone's width), answers to Check yourself, a reason for "Not for me" by a swipe, adding and editing sources, Monitor and Logs, Web search, the limits, the settings file, Administration, working without a connection, reason checkboxes and marks; a left swipe dismisses without reasons.

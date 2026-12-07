@@ -29,6 +29,7 @@ type repoRow struct {
 	unread         bool
 	stage          string
 	reason         string
+	reasons        []string
 	appliedAt      string
 	appliedName    string
 	expiresAt      string
@@ -393,11 +394,11 @@ type viewData struct {
 
 func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID int64) (stage string, row repoRow, vd viewData, err error) {
 	var unread int64
-	var appliedAt, appliedName sql.NullString
+	var appliedAt, appliedName, reasonsJSON sql.NullString
 	err = database.QueryRowContext(ctx, `
 		SELECT COALESCE(d.stage,'inbox'),
 		       v.id, v.company, v.title, v.location, v.published_at, v.published_basis,
-		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason,
+		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason, d.reasons,
 		       (SELECT applied_at `+ownApplication+`),
 		       (SELECT profile_name `+ownApplication+`),
 		       v.expires_at, `+unlistedSQL+`,
@@ -409,7 +410,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		append(accountArgs(ctx), profileID, profileID, vacancyID, profileID)...).Scan(append([]any{
 		&stage,
 		&row.id, &row.company, &row.title, &row.location, &row.publishedAt, &row.publishedBasis,
-		&unread, &row.reason,
+		&unread, &row.reason, &reasonsJSON,
 		&appliedAt, &appliedName,
 		&row.expiresAt, &row.unlisted,
 		&vd.url, &vd.applyURL, &vd.textState, &vd.body, &vd.onFill}, row.fit.Dest()...)...)
@@ -428,6 +429,9 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 	row.stage = stage
 	row.appliedAt = appliedAt.String
 	row.appliedName = appliedName.String
+	if row.reasons, err = parseReasons(reasonsJSON); err != nil {
+		return "", repoRow{}, viewData{}, err
+	}
 
 	rows2, err2 := database.QueryContext(ctx,
 		`SELECT source FROM vacancy_source WHERE vacancy_id=? ORDER BY rowid`, vacancyID)
@@ -453,7 +457,18 @@ type companyRoles struct {
 type historyRow struct {
 	id                   int64
 	title, stage, reason string
+	reasons              []string
 	decidedAt            string
+}
+
+func parseReasons(stored sql.NullString) ([]string, error) {
+	var out []string
+	if stored.Valid {
+		if err := json.Unmarshal([]byte(stored.String), &out); err != nil {
+			return nil, fmt.Errorf("inbox: stored reasons: %w", err)
+		}
+	}
+	return out, nil
 }
 
 const companyLimit = 5
@@ -491,7 +506,7 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	}
 
 	hrows, err := database.QueryContext(ctx,
-		`SELECT v.id, v.title, d.stage, d.reason, d.decided_at
+		`SELECT v.id, v.title, d.stage, d.reason, d.reasons, d.decided_at
 		FROM vacancy v JOIN decision d ON d.vacancy=v.id AND d.profile=? AND d.stage IN ('dismissed','applied')
 		WHERE`+same+` ORDER BY d.decided_at DESC, v.id DESC LIMIT ?`,
 		append(append([]any{profileID}, sameArgs...), companyLimit)...)
@@ -501,8 +516,13 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	defer hrows.Close()
 	for hrows.Next() {
 		var h historyRow
-		if err := hrows.Scan(&h.id, &h.title, &h.stage, &h.reason, &h.decidedAt); err != nil {
+		var stored sql.NullString
+		if err := hrows.Scan(&h.id, &h.title, &h.stage, &h.reason, &stored, &h.decidedAt); err != nil {
 			return out, fmt.Errorf("inbox: company history scan: %w", err)
+		}
+		var err error
+		if h.reasons, err = parseReasons(stored); err != nil {
+			return out, err
 		}
 		out.history = append(out.history, h)
 	}

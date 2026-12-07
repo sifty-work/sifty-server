@@ -67,6 +67,10 @@ components:
                     type: string
                 label:
                     type: string
+                marks:
+                    items:
+                        $ref: '#/components/schemas/Mark'
+                    type: array
                 message:
                     type: string
                 note:
@@ -317,6 +321,8 @@ components:
                     type: integer
                 reason:
                     type: string
+                status:
+                    type: string
                 title:
                     type: string
             required:
@@ -489,6 +495,12 @@ components:
                     type: string
                 includeUnlisted:
                     type: boolean
+                outcome:
+                    enum:
+                        - accepted
+                        - adjusted
+                        - own
+                    type: string
                 profile:
                     format: int64
                     type: integer
@@ -498,6 +510,20 @@ components:
                         - not_qualified
                         - closed
                     type: string
+                reasons:
+                    oneOf:
+                        - items:
+                            enum:
+                                - title
+                                - seniority
+                                - requirements
+                                - terms
+                                - company
+                                - closed
+                                - not_found
+                            type: string
+                          type: array
+                        - type: "null"
                 to:
                     enum:
                         - inbox
@@ -1081,6 +1107,23 @@ components:
                     type: string
             required:
                 - country
+            type: object
+        Mark:
+            properties:
+                code:
+                    type: string
+                label:
+                    type: string
+                marked:
+                    type: boolean
+                tip:
+                    type: string
+                why:
+                    type: string
+            required:
+                - code
+                - label
+                - marked
             type: object
         MeData:
             properties:

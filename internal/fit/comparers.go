@@ -498,8 +498,10 @@ func applyByTile(deadline string, today time.Time) Tile {
 	return t
 }
 
+const experienceName = "Experience"
+
 func experienceTile(v Vacancy, p ProfileView) Tile {
-	t := Tile{Name: "Experience", Value: strconv.Itoa(v.Years) + "+ years", Verdict: "?"}
+	t := Tile{Name: experienceName, Value: strconv.Itoa(v.Years) + "+ years", Verdict: "?"}
 	have := p.DerivedYears.Total
 	if have <= 0 {
 		t.Line = "No experience in your data"
