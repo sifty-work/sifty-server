@@ -50,7 +50,7 @@ class El {
   combo() { return this.attrs.role === 'combobox' ? this : this.up && this.up.combo(); }
   firstText() {
     for (const k of this.kids) {
-      const found = k instanceof El ? (['input', 'textarea', 'select', 'button'].includes(k.tag) ? null : k.firstText()) : k.s.trim() ? this : null;
+      const found = k instanceof El ? (['input', 'textarea', 'select', 'button'].includes(k.tag) || k.attrs.hiddenBox ? null : k.firstText()) : k.s.trim() ? this : null;
       if (found) return found;
     }
     return null;
@@ -162,6 +162,7 @@ test('collector reads labels, required marks, kinds and options', () => {
       mk('div', { class: '_autofillPane_1dcj3_450 ashby-application-form-autofill-upload' },
         mk('div', { class: '_root_xd2v0_1 ashby-application-form-autofill-input-root' },
           mk('input', { type: 'file', tabindex: '-1' }),
+          mk('div', { class: '_hint', hiddenBox: true }, 'Hidden hint'),
           mk('div', { class: '_heading' }, 'Autofill from resume'),
           mk('div', { class: '_description' }, 'Upload your resume here to autofill key application fields.'),
           mk('button', { type: 'button' }, 'Upload file'))),
@@ -918,7 +919,7 @@ class Box {
   get size() { return this.attrs.box || [100, 20]; }
   get offsetWidth() { return this.size[0]; }
   get offsetHeight() { return this.size[1]; }
-  getClientRects() { return [{ width: this.size[0], height: this.size[1] }]; }
+  getClientRects() { return this.attrs.hiddenBox ? [] : [{ width: this.size[0], height: this.size[1] }]; }
   matches(sel) {
     const control = ['INPUT', 'TEXTAREA', 'SELECT'].includes(this.tagName) || this.getAttribute('role') === 'combobox';
     return sel.startsWith('input, textarea') ? control || this.tagName === 'BUTTON' : sel.startsWith('input:not') ? control : sel === '[role="combobox"]' ? this.getAttribute('role') === 'combobox' : sel === '*';
@@ -1300,7 +1301,7 @@ test('the panel loads the brand font once, and a missing FontFace changes nothin
 });
 
 const fillWorld = (formAnswers = {}) => {
-  const chrome = { storage: { local: { get: async (d) => ({ ...d, formAnswers }) } } };
+  const chrome = { storage: { local: { get: async (d) => { if (formAnswers instanceof Error) throw formAnswers; return { ...d, formAnswers }; } } } };
   const ctx = vm.createContext({ chrome, setTimeout });
   for (const f of ['plan.js', 'dom.js', 'fill.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx);
   return vm.runInContext('SiftyFill', ctx);
@@ -1388,6 +1389,10 @@ test('a form answer is filled only from the extension\'s own storage', async () 
 
   const [entry] = plan(collect(docOf(radios())).fields, radioAnswers);
   assert.deepEqual([entry.action, entry.extensionKey, entry.extensionOptions, entry.options.map((o) => o.label)], ['extension', 'gender', ['man', 'woman', 'undisclosed'], ['Male', 'Female', 'Decline to self-identify']]);
+
+  const lost = await absorb(fillWorld(new Error('Extension context invalidated')), radios(), radioAnswers);
+  seen(lost);
+  assert.deepEqual(lost.map((r) => [r.action, r.reason]), [['choose', said.here], ['choose', said.here]]);
 
   const nothing = radios();
   wired(nothing);

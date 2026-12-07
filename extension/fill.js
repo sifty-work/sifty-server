@@ -2,6 +2,7 @@ var SiftyFill = (() => {
   const { isSubmitLike, norm } = SiftyPlan;
   const DOING = new Set(['fill', 'select', 'check', 'press', 'combo', 'extension']);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const HERE = 'Choose your saved answer here yourself';
   const view = (el) => el.ownerDocument.defaultView;
 
   const setValue = (el, v) => {
@@ -72,7 +73,7 @@ var SiftyFill = (() => {
     const data = (stored.formAnswers || {})[e.extensionKey] || {};
     const codes = Array.isArray(data.codes) ? data.codes : [];
     if (codes.length === 0 && !data.self) return { reason: 'Not in your Application form answers' };
-    const here = { reason: 'Choose your saved answer here yourself' };
+    const here = { reason: HERE };
     const i = e.extensionOptions.findIndex((c) => c && codes.includes(c));
     if (i >= 0 && e.options[i]) {
       const chosen = { ...e, options: [e.options[i].value], picks: [i] };
@@ -113,7 +114,7 @@ var SiftyFill = (() => {
       if (r && r.reason) reason = r.reason;
     } catch {}
     if (done) return e;
-    return reason ? { ...e, action: 'left', reason } : { ...e, action: 'choose', reason: 'Choose: ' + missing };
+    return reason ? { ...e, action: 'left', reason } : { ...e, action: 'choose', reason: missing ? 'Choose: ' + missing : HERE };
   };
 
   return { apply, DOING };

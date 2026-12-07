@@ -43,7 +43,7 @@ var SiftyDom = (() => {
   const firstText = (el) => {
     for (const c of el.childNodes) {
       if (c.nodeType === 3 && squash(c.nodeValue)) return wrap(el);
-      const found = c.nodeType === 1 && !c.matches(CONTROLS) && !SKIPPED.has(c.tagName) && c.getAttribute('data-sifty') === null ? firstText(c) : null;
+      const found = c.nodeType === 1 && c.getClientRects().length > 0 && !c.matches(CONTROLS) && !SKIPPED.has(c.tagName) && c.getAttribute('data-sifty') === null ? firstText(c) : null;
       if (found) return found;
     }
     return null;
