@@ -285,12 +285,18 @@ var SiftyPanel = (() => {
     };
 
     const tagOn = (caption) => {
-      const tag = el('span', '', caption);
+      const tag = el('span', '');
       tag.setAttribute('data-sifty', 'tag');
       tag.style.cssText = 'all:initial;display:inline';
       const shadow = tag.attachShadow({ mode: 'closed' });
       el('style', TAG_CSS, shadow);
-      return { host: tag, label: el('span', '', shadow) };
+      const display = caption.style.display;
+      if (['none', 'normal', ''].includes(window.getComputedStyle(caption, '::after').content)) caption.appendChild(tag);
+      else {
+        caption.style.display = 'inline-block';
+        caption.after(tag);
+      }
+      return { host: tag, label: el('span', '', shadow), restore: () => { caption.style.display = display; } };
     };
 
     const mark = (target, caption, text, tone) => {
@@ -312,7 +318,10 @@ var SiftyPanel = (() => {
       window.removeEventListener('resize', settle);
       for (const m of marks) {
         [m.target.style.outline, m.target.style.outlineOffset] = m.outline;
-        if (m.host) m.host.remove();
+        if (m.host) {
+          m.host.remove();
+          m.restore();
+        }
       }
       room();
       host.remove();

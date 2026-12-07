@@ -64,8 +64,12 @@ var SiftyCollect = (() => {
     return (id && n.labelsFor(id).pop()) || nearest(n.parent(), (p) => p.tag === 'label') || labelledNode(n);
   };
 
-  const precedingCaption = (start) => {
-    for (let i = 0, p = start; i < 5 && p; i++, p = p.parent()) if (squash(p.prevText())) return p.prevNode();
+  const aloneIn = (controls, mine) => (box) => !!box && controls.every((c) => !nearest(c.parent(), (p) => p === box) || mine.includes(c));
+
+  const precedingCaption = (start, alone) => {
+    for (let i = 0, p = start; i < 5 && p; i++, p = p.parent()) {
+      if (squash(p.prevText())) return alone(p.prevNode().parent()) ? p.prevNode() : null;
+    }
     return null;
   };
 
@@ -74,7 +78,7 @@ var SiftyCollect = (() => {
     return legend && squash(legend.text()) ? legend : null;
   };
 
-  const groupCaption = (start) => {
+  const groupCaption = (start, alone) => {
     for (let i = 0, p = start; i < 6 && p; i++, p = p.parent()) {
       const role = norm(p.attr('role'));
       if (p.tag !== 'fieldset' && role !== 'radiogroup' && role !== 'group') continue;
@@ -82,10 +86,10 @@ var SiftyCollect = (() => {
       if (squash(p.attr('aria-label'))) return null;
       if (legendOf(p)) return legendOf(p);
     }
-    return precedingCaption(start);
+    return precedingCaption(start, alone);
   };
 
-  const controlCaption = (n) => (ownLabel(n) ? ownCaption(n) : legendOf(nearest(n, (p) => p.tag === 'fieldset') || n) || precedingCaption(n));
+  const controlCaption = (n, alone) => (ownLabel(n) ? ownCaption(n) : legendOf(nearest(n, (p) => p.tag === 'fieldset') || n) || precedingCaption(n, alone));
 
   const questionOf = (n, controls) => {
     const before = preceding(n);
@@ -165,7 +169,7 @@ var SiftyCollect = (() => {
         required: isRequired(hidden || g.yes, text.required),
         options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
         value: pressed,
-      }, { kind: 'yesno', nodes: { yes: g.yes, no: g.no }, caption: groupCaption(g.parent) });
+      }, { kind: 'yesno', nodes: { yes: g.yes, no: g.no }, caption: groupCaption(g.parent, aloneIn(controls, siblings)) });
     }
 
     const members = new Map();
@@ -204,7 +208,7 @@ var SiftyCollect = (() => {
       if (kind === 'text' && DATE_FORMAT.test(placeholder)) format = placeholder;
       const field = { label: text.label, kind, required: isRequired(n, text.required), options, value };
       if (format) field.format = format;
-      add(n, field, { kind, node: n, many: kind === 'combobox' && n.many(), caption: kind === 'file' && groupLabel(n) ? groupCaption(n) : controlCaption(n) });
+      add(n, field, { kind, node: n, many: kind === 'combobox' && n.many(), caption: kind === 'file' && groupLabel(n) ? groupCaption(n, aloneIn(controls, [n])) : controlCaption(n, aloneIn(controls, [n])) });
     }
 
     const addCustom = (n, text, required, caption, position) => {
@@ -213,7 +217,7 @@ var SiftyCollect = (() => {
     const customs = (doc.customs ? doc.customs() : []).filter((n) => n.visible() && n.attr('aria-hidden') !== 'true' && !n.hasControl());
     customs.filter((n) => !customs.some((o) => nearest(o.parent(), (p) => p === n))).forEach((n, i) => {
       const text = cleaned(ownLabel(n) || preceding(n));
-      addCustom(n, text, text.required, ownLabel(n) ? ownCaption(n) : precedingCaption(n), controls.length + i);
+      addCustom(n, text, text.required, ownLabel(n) ? ownCaption(n) : precedingCaption(n, aloneIn(controls, [n])), controls.length + i);
     });
     const behindWidget = (n) => {
       const type = norm(n.attr('type')) || 'text';
@@ -222,7 +226,7 @@ var SiftyCollect = (() => {
     };
     for (const n of controls.filter(behindWidget)) {
       const text = cleaned(controlLabel(n));
-      addCustom(n, text, isRequired(n, text.required), controlCaption(n), controls.indexOf(n));
+      addCustom(n, text, isRequired(n, text.required), controlCaption(n, aloneIn(controls, [n])), controls.indexOf(n));
     }
 
     fields.sort((a, b) => at.get(a.key) - at.get(b.key));
@@ -247,7 +251,7 @@ var SiftyCollect = (() => {
       value: kind === 'checkboxes' ? '' : labels[0] || '',
     };
     if (kind === 'checkboxes') field.values = labels;
-    add(nodes[0], field, { kind, nodes, caption: labelled ? ownCaption(nodes[0]) : groupCaption(nodes[0]) });
+    add(nodes[0], field, { kind, nodes, caption: labelled ? ownCaption(nodes[0]) : groupCaption(nodes[0], aloneIn(controls, nodes)) });
   };
 
   return { collect };

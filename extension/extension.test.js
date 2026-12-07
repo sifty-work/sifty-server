@@ -30,7 +30,7 @@ class El {
     if (!this.up) return null;
     const sibs = this.up.kids;
     for (let i = sibs.indexOf(this) - 1; i >= 0; i--) {
-      if (!sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i];
+      if (sibs[i] instanceof El && !sibs[i].hasControl() && sibs[i].text().trim()) return sibs[i];
     }
     return null;
   }
@@ -863,6 +863,7 @@ const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
     addEventListener: (type, f) => { (heard[type] = heard[type] || []).push(f); },
     removeEventListener: (type, f) => { heard[type] = (heard[type] || []).filter((g) => g !== f); },
     fire: (type, event = {}) => (heard[type] || []).slice().forEach((f) => f(event)),
+    getComputedStyle: (el, pseudo) => ({ content: pseudo && el.attrs['data-after'] ? '"*"' : 'none' }),
   };
   class Text { constructor(s) { this.nodeType = 3; this.nodeValue = s; this.textContent = s; } }
   class Fake {
@@ -883,6 +884,7 @@ const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
     closest(tag) { for (let p = this; p; p = p.parentElement) if (p.tagName === tag.toUpperCase()) return p; return null; }
     addEventListener(type, f) { (this.on[type] = this.on[type] || []).push(f); }
     click() { (this.on.click || []).forEach((f) => f({})); }
+    after(c) { const sibs = this.parentElement.childNodes; if (c.remove) c.remove(); sibs.splice(sibs.indexOf(this) + 1, 0, c); c.parentElement = this.parentElement; }
     getBoundingClientRect() {
       const place = this.parentElement.host.style.props;
       const [width, height] = this.className === 'bar' ? [150, 40] : [360, 420];
@@ -1035,10 +1037,11 @@ test('marks sit in the label\'s line and are never read as label text', () => {
   const question = h('div', { class: 'q' }, 'Resume');
   const root = h('div', {}, h('form', {}, own, h('input', { id: 'a', type: 'text', name: 'a' }), wrapping,
     h('fieldset', {}, legend, h('label', {}, h('input', { type: 'radio', name: 'c', value: 'yes' }), h('span', {}, 'Yes')), h('label', {}, h('input', { type: 'radio', name: 'c', value: 'no' }), h('span', {}, 'No'))),
-    question, h('input', { type: 'file', name: 'd' }),
-    h('input', { type: 'text', name: 'e', 'aria-label': 'Nickname' })));
+    h('div', { class: 'field' }, question, h('input', { type: 'file', name: 'd' })),
+    h('input', { type: 'text', name: 'e', 'aria-label': 'Nickname' }),
+    h('div', { class: 'tabs' }, 'Overview Application'), h('div', { class: 'pane' }, h('div', {}, h('input', { type: 'file', name: 'f' })))));
   const { handles } = collect(docOf(root));
-  assert.deepEqual(['a', 'b', 'c', 'd', 'e'].map(caption), [own, wrapping, legend, question, null]);
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f'].map(caption), [own, wrapping, legend, question, null, null]);
 
   const b = loadPanel();
   const panel = b.Panel.create(() => {});
@@ -1060,7 +1063,27 @@ test('marks sit in the label\'s line and are never read as label text', () => {
 
   panel.mark(input, label, 'Your consent', 'left');
   assert.deepEqual([label.children.length, tag[0].shadow.children.at(-1).className], [2, 'tag you']);
+
+  const required = new b.Fake('label');
+  required.textContent = 'Email';
+  const star = new b.Fake('span');
+  star.textContent = '*';
+  required.appendChild(star);
+  const email = new b.Fake('input');
+  panel.mark(email, required, 'Sifty', 'filled');
+  assert.deepEqual(required.children.map((c) => c.getAttribute('data-sifty') || c.textContent), ['*', 'tag']);
+
+  const field = new b.Fake('div');
+  const generated = new b.Fake('label');
+  generated.attrs['data-after'] = 'yes';
+  generated.textContent = 'Name';
+  generated.style.display = 'block';
+  field.appendChild(generated);
+  const name = new b.Fake('input');
+  panel.mark(name, generated, 'Sifty', 'filled');
+  assert.deepEqual([field.children.map((c) => c.getAttribute('data-sifty') || c.tagName), generated.style.display], [['LABEL', 'tag'], 'inline-block']);
   panel.close();
+  assert.deepEqual([field.children.map((c) => c.tagName), generated.style.display], [['LABEL'], 'block']);
   assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
 });
 
