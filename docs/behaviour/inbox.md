@@ -138,6 +138,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - Y selects and N dismisses in Inbox; A applies in Shortlist. All three keys work by physical key position, so they also work on a non-Latin keyboard layout.
 - Keys do nothing while a profile, Settings or a dialog is open, while a modifier is held, during IME input, or while a text field has focus.
 - With `dismiss_reasons_v1`: Digit1–Digit5 toggle Title, Seniority, Requirements, Terms and Company; Digit6 toggles "Can't find the listing" in Inbox and "Closed or outdated" in Shortlist; Digit7 toggles "Can't find the listing" in Shortlist; Enter presses "Not for me"; Escape clears the ticks, and when nothing is ticked it goes on to the message bar. A screen reader names the group "What didn't fit?" and announces an arrow as "Sifty suggests:".
+- Each reason is a line of its own: the arrow or an empty space of its width, the box, the label, the why in grey after the label, and the reason's key at the end of the line. Two lines never run into one. The why is the server's sentence as given. The one "Not for me" button is as wide as "Select", under the panel.
 
 ## The vacancy page
 
