@@ -1,0 +1,1 @@
+- Changed: every account chooses its own model provider and models; personal model work waits for the account's own key.
