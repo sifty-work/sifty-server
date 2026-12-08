@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,7 +55,11 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", credDir)
-	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\nwork: {reading: box}\n", closedEndpoint(t)+"/"+fileKey+"/"+envKey)
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "rejected "+r.URL.Path+" "+r.Header.Get("Authorization"), http.StatusUnauthorized)
+	}))
+	t.Cleanup(provider.Close)
+	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q, key_env: BOX_KEY}\nwork: {reading: box}\n", provider.URL+"/"+fileKey+"/"+envKey)
 	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +102,9 @@ func TestServerLogsHideHeldKeysCarriedByAProviderError(t *testing.T) {
 		}
 		if !strings.Contains(text, "/***/***/") {
 			t.Errorf("%s does not show the masked address of the failed call", name)
+		}
+		if !strings.Contains(text, "status 401") {
+			t.Errorf("%s does not show the provider's refusal as the failure", name)
 		}
 	}
 }
