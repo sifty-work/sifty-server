@@ -484,7 +484,7 @@ func countTodayCalls(ctx context.Context, database *db.DB, account int64) (int, 
 	}
 	today := time.Now().UTC().Format("2006-01-02")
 	var n int
-	err := database.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE background = 1 AND (?1 = 0 OR account = ?1) AND created_at >= ?2`, account, today+"T00:00:00Z").Scan(&n)
+	err := database.QueryRowContext(ctx, `SELECT count(*) FROM model_call WHERE background = 1 AND created_at >= ?2 AND (CASE WHEN ?1 = 0 THEN account IS NULL OR kind = 'web_search' ELSE account = ?1 AND kind <> 'web_search' END)`, account, today+"T00:00:00Z").Scan(&n)
 	return n, err
 }
 
