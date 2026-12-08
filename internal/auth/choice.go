@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -67,6 +68,14 @@ func readChoice(ctx context.Context, q querier, account int64) (Choice, error) {
 
 func HasOwnModel(_ context.Context, _ *db.DB, _ int64) bool { return false }
 
+func providerNames() string {
+	names := make([]string, len(config.AccountProviders))
+	for i, p := range config.AccountProviders {
+		names[i] = strconv.Quote(p.Name)
+	}
+	return strings.Join(names, " or ")
+}
+
 func offered(provider, model string) bool {
 	return model == "" || slices.ContainsFunc(config.AccountProviders, func(p config.AccountProvider) bool {
 		return p.Name == provider && slices.Contains(p.Models, model)
@@ -87,7 +96,7 @@ func SetChoice(ctx context.Context, database *db.DB, account int64, p ChoicePatc
 	change := false
 	if p.Provider != nil {
 		if *p.Provider != "" && !slices.ContainsFunc(config.AccountProviders, func(o config.AccountProvider) bool { return o.Name == *p.Provider }) {
-			return Choice{}, apperr.Invalid{Message: `The provider must be "openai" or "anthropic".`}
+			return Choice{}, apperr.Invalid{Message: "The provider must be " + providerNames() + "."}
 		}
 		change = *p.Provider != c.Provider
 		c.Provider = *p.Provider

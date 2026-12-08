@@ -186,7 +186,7 @@ func retryCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject
 }
 
 func QueueDueChecks(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, enqueue func(kind, subject string) (int64, error)) error {
-	rows, err := database.QueryContext(ctx, `SELECT d.profile, d.vacancy, p.account FROM decision d JOIN profile p ON p.id = d.profile WHERE d.stage=?`, StageShortlist)
+	rows, err := database.QueryContext(ctx, `SELECT d.profile, d.vacancy, p.account FROM decision d JOIN profile p ON p.id = d.profile WHERE d.stage=? AND p.account IS NOT NULL`, StageShortlist)
 	if err != nil {
 		return err
 	}

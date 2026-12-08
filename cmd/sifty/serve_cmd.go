@@ -583,7 +583,10 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Run: func(runCtx context.Context, j *runner.Job) error {
 			account, err := jobAccount(runCtx, database, shortlistcheck.Kind, j.Subject)
 			var missing apperr.NotFound
-			if err != nil && !errors.As(err, &missing) {
+			if errors.As(err, &missing) {
+				return nil
+			}
+			if err != nil {
 				return err
 			}
 			return runShortlistCheck(runCtx, j, database,
