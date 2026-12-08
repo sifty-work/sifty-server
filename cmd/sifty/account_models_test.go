@@ -29,6 +29,13 @@ import (
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
+type countingModel struct{ calls atomic.Int32 }
+
+func (m *countingModel) Complete(context.Context, models.Request) (models.Response, error) {
+	m.calls.Add(1)
+	return models.Response{Text: `{"answers":[]}`}, nil
+}
+
 type keylessSource struct {
 	readySource
 	gate *models.Gate

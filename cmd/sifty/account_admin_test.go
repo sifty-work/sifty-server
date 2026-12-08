@@ -11,14 +11,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
-	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
@@ -320,11 +318,4 @@ func TestADisabledOrDeletedAccountLosesItsSessionsAndADeletedOneItsData(t *testi
 	if got := owned(adminID); got != adminRows {
 		t.Errorf("the administrator's rows = %q, want %q", got, adminRows)
 	}
-}
-
-type countingModel struct{ calls atomic.Int32 }
-
-func (m *countingModel) Complete(context.Context, models.Request) (models.Response, error) {
-	m.calls.Add(1)
-	return models.Response{Text: `{"answers":[]}`}, nil
 }
