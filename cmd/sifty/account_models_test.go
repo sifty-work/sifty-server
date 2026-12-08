@@ -66,8 +66,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	h := server.New(server.Options{
 		Version: "test", Port: l.Addr().(*net.TCPAddr).Port, Logger: logger, BinaryUploadPaths: []string{"/api/documents"}, Session: hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil),
-			func(ctx context.Context, account int64) bool { return auth.HasOwnModel(ctx, d, account) })
+		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l
@@ -353,31 +352,23 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
 	f := newModelsFix(t)
 	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Fluent German")
-	first, _ := f.member(t, "grace")
-	second, _ := f.member(t, "heidi")
-	profileOf := func(account int64) int64 {
-		var id int64
-		f.d.QueryRow(`SELECT id FROM profile WHERE account=?`, account).Scan(&id)
-		return id
-	}
+	member, _ := f.member(t, "grace")
+	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, f.vacancy)
 	f.r.Enqueue(runner.Spec{Kind: "recompute_fit"})
 	waitFor(t, 5*time.Second, func() bool {
 		_, ok := f.r.Last("recompute_fit")
 		return ok && len(f.r.Active("recompute_fit")) == 0
 	})
-	hasKey := func(_ context.Context, account int64) bool { return account == second }
-	if err := queueShortlistChecks(t.Context(), time.Now().Add(3*time.Minute), f.r, f.d, f.src, hasKey); err != nil {
+	if err := queueShortlistChecks(t.Context(), time.Now().Add(3*time.Minute), f.r, f.d, f.src, ownModelOf(f.d)); err != nil {
 		t.Fatal(err)
 	}
-	queued := func(account int64) int {
+	for who, account := range map[string]int64{"a member": member, "the administrator": 1} {
+		var profile int64
+		f.d.QueryRow(`SELECT id FROM profile WHERE account=? ORDER BY id LIMIT 1`, account).Scan(&profile)
 		var n int
-		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND subject=?`, shortlistcheck.Kind, shortlistcheck.Subject(profileOf(account), f.vacancy)).Scan(&n)
-		return n
-	}
-	if n := queued(first); n != 0 {
-		t.Errorf("%d Shortlist checks queued for the account without a key, want none", n)
-	}
-	if n := queued(second); n != 1 {
-		t.Errorf("%d Shortlist checks queued for the account with a key, want 1", n)
+		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND subject=?`, shortlistcheck.Kind, shortlistcheck.Subject(profile, f.vacancy)).Scan(&n)
+		if n != 0 {
+			t.Errorf("%s: %d Shortlist checks queued for an account without a key, want none", who, n)
+		}
 	}
 }

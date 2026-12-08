@@ -196,7 +196,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	} else if n > 0 {
 		logger.Info("interrupted analyses set back to ready", "count", n)
 	}
-	ownModel := func(ctx context.Context, account int64) bool { return auth.HasOwnModel(ctx, database, account) }
+	ownModel := ownModelOf(database)
 	rd := &reading{database: database, store: store, runner: r, ready: gate.Ready}
 	recomputeFit := enqueueRecomputeFit(database, r, logger, rd)
 	recomputeFit()

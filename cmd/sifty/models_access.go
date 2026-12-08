@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
@@ -30,6 +31,10 @@ func jobAccount(ctx context.Context, database *db.DB, kind, subject string) (int
 		return account, err
 	}
 	return 0, nil
+}
+
+func ownModelOf(database *db.DB) func(context.Context, int64) bool {
+	return func(ctx context.Context, account int64) bool { return auth.HasOwnModel(ctx, database, account) }
 }
 
 func mayQueue(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, kind, subject string) error {
