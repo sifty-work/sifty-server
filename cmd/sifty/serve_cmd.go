@@ -208,12 +208,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	col.Register()
 
-	col.OnTick = func(now time.Time) {
-		queueDue(now, r, !blocked, false)
-		if err := queueShortlistChecks(context.Background(), now, r, database, gate, ownModel); err != nil {
-			logger.Warn("shortlist checks not queued", "err", err)
-		}
-	}
+	col.OnTick = backgroundTick(r, database, gate, !blocked, logger)
 	queueDue(time.Now(), r, !blocked, true)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", cfg.Port)
@@ -483,6 +478,16 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 func due(now time.Time, r *runner.Runner, kind string, period time.Duration, never bool) bool {
 	last, ok := r.Last(kind)
 	return !ok && never || ok && now.After(last.Created.Add(period))
+}
+
+func backgroundTick(r *runner.Runner, database *db.DB, gate modelSource, online bool, logger *slog.Logger) func(time.Time) {
+	ownModel := ownModelOf(database)
+	return func(now time.Time) {
+		queueDue(now, r, online, false)
+		if err := queueShortlistChecks(context.Background(), now, r, database, gate, ownModel); err != nil {
+			logger.Warn("shortlist checks not queued", "err", err)
+		}
+	}
 }
 
 func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, ownModel func(context.Context, int64) bool) error {

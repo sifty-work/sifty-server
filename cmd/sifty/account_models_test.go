@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -43,6 +44,7 @@ type modelsFix struct {
 	accounts *auth.Store
 	admin    *http.Cookie
 	src      modelSource
+	gate     *models.Gate
 }
 
 func newModelsFix(t *testing.T) modelsFix {
@@ -53,11 +55,15 @@ func newModelsFix(t *testing.T) modelsFix {
 	site := &formSite{prefix: "https://jobs.ashbyhq.com/api/non-user-graphql", status: 200}
 	ready := &atomic.Bool{}
 	ready.Store(true)
+	settings := filepath.Join(t.TempDir(), "sifty.yaml")
+	if err := os.WriteFile(settings, []byte("providers:\n  box: {type: openai, model: m, cost: local, endpoint: \"http://127.0.0.1:1\"}\nwork: {shortlist_check: box}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	var gate *models.Gate
 	src := registerKindsOn(t, r, d, func(d *db.DB, store *config.Store) modelSource {
 		gate = models.NewGate(d, store, false, nil, logger)
 		return keylessSource{readySource{fixedModel{noDrafts{}}, ready}, gate}
-	}, filepath.Join(t.TempDir(), "sifty.yaml"), catalog.New(d, time.Now), time.Now, site)
+	}, settings, catalog.New(d, time.Now), time.Now, site)
 	accounts := addHarnessAccount(t, d)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -78,7 +84,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer")
 	f := formFix{d: d, r: r, base: ts.URL, site: site, vacancy: insertFullVacancy(t, d, ashbyPage, "Backend Engineer", "Stackworks")}
-	return modelsFix{f, accounts, cookieOf(ts.URL), src}
+	return modelsFix{f, accounts, cookieOf(ts.URL), src, gate}
 }
 
 func (f modelsFix) member(t *testing.T, login string) (int64, *http.Cookie) {
@@ -283,6 +289,7 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		d.QueryRow(`SELECT count(*) FROM job WHERE state IN ('queued','running')`).Scan(&n)
 		return n == 0
 	})
+	seedFacts(t, d, own, "own", "Fluent German")
 	before := asked.Load()
 
 	page := fmt.Sprintf("/api/vacancies/%d", own)
@@ -303,6 +310,17 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, account.id)
 		d.Exec(`INSERT INTO application_form (account, vacancy, url, system, state, read_at) VALUES (?, ?, 'https://example.com/apply', 'page', 'read', 'then')`, account.id, own)
 		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'story', 0, 'Story', 'long_text', 1, '["x"]', 'drafted' FROM application_form WHERE account=?`, account.id)
+
+		left := map[string]string{
+			"shortlist_check":  shortlistcheck.Subject(profile, own),
+			"analyze_document": strconv.FormatInt(doc, 10),
+			"classify_facts":   strconv.FormatInt(account.id, 10),
+		}
+		for kind, subject := range left {
+			if _, err := d.Exec(`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, params, created, updated) VALUES (?, ?, 0, 'queued', 0, '2000-01-01T00:00:00Z', '{}', '', NULL, '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`, kind, subject); err != nil {
+				t.Fatalf("%s: queueing a job left from before: %v", who, err)
+			}
+		}
 
 		text, status := callAs(t, base, account.cookie, "POST", page+"/application/questions", []map[string]any{{"label": "Why us?", "required": true, "options": []string{}}})
 		refusal(who, "drafting", text, status)
@@ -335,6 +353,16 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 			d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, runner.JobSubject(account.id, prepared)).Scan(&state, &failure)
 			return state != "" && state != "queued" && state != "running"
 		})
+		for kind, subject := range left {
+			var state, failure string
+			waitFor(t, 10*time.Second, func() bool {
+				d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, kind, subject).Scan(&state, &failure)
+				return state != "" && state != "queued" && state != "running"
+			})
+			if state != "failed" || !strings.Contains(failure, models.NoKeyText) {
+				t.Errorf("%s: the job of kind %s left in the queue ended %q %q, want failed with %q", who, kind, state, failure, models.NoKeyText)
+			}
+		}
 		if !strings.Contains(failure, models.NoKeyText) {
 			t.Errorf("%s: the preparation ended %q %q, want %q", who, state, failure, models.NoKeyText)
 		}
@@ -359,9 +387,10 @@ func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
 		_, ok := f.r.Last("recompute_fit")
 		return ok && len(f.r.Active("recompute_fit")) == 0
 	})
-	if err := queueShortlistChecks(t.Context(), time.Now().Add(3*time.Minute), f.r, f.d, f.src, ownModelOf(f.d)); err != nil {
-		t.Fatal(err)
+	if err := f.gate.Ready(models.NamedTask("shortlist_check").Work); err != nil {
+		t.Fatalf("the Shortlist check has no provider, so the tick would stop before any account: %v", err)
 	}
+	backgroundTick(f.r, f.d, f.gate, false, slog.New(slog.NewTextHandler(io.Discard, nil)))(time.Now().Add(3 * time.Minute))
 	for who, account := range map[string]int64{"a member": member, "the administrator": 1} {
 		var profile int64
 		f.d.QueryRow(`SELECT id FROM profile WHERE account=? ORDER BY id LIMIT 1`, account).Scan(&profile)
