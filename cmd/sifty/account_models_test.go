@@ -9,13 +9,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/analysis"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
@@ -29,13 +29,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
-type countingModel struct{ calls atomic.Int32 }
-
-func (m *countingModel) Complete(context.Context, models.Request) (models.Response, error) {
-	m.calls.Add(1)
-	return models.Response{Text: `{"answers":[]}`}, nil
-}
-
 type keylessSource struct {
 	readySource
 	gate *models.Gate
@@ -48,7 +41,6 @@ func (s keylessSource) ForAccount(kind, class string, account int64, vacancy ...
 type modelsFix struct {
 	formFix
 	accounts *auth.Store
-	asked    *countingModel
 	admin    *http.Cookie
 	src      modelSource
 }
@@ -59,13 +51,12 @@ func newModelsFix(t *testing.T) modelsFix {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	r := runner.New(d, nil, time.Now, logger)
 	site := &formSite{prefix: "https://jobs.ashbyhq.com/api/non-user-graphql", status: 200}
-	asked := &countingModel{}
 	ready := &atomic.Bool{}
 	ready.Store(true)
 	var gate *models.Gate
 	src := registerKindsOn(t, r, d, func(d *db.DB, store *config.Store) modelSource {
 		gate = models.NewGate(d, store, false, nil, logger)
-		return keylessSource{readySource{fixedModel{asked}, ready}, gate}
+		return keylessSource{readySource{fixedModel{noDrafts{}}, ready}, gate}
 	}, filepath.Join(t.TempDir(), "sifty.yaml"), catalog.New(d, time.Now), time.Now, site)
 	accounts := addHarnessAccount(t, d)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -88,7 +79,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer")
 	f := formFix{d: d, r: r, base: ts.URL, site: site, vacancy: insertFullVacancy(t, d, ashbyPage, "Backend Engineer", "Stackworks")}
-	return modelsFix{f, accounts, asked, cookieOf(ts.URL), src}
+	return modelsFix{f, accounts, cookieOf(ts.URL), src}
 }
 
 func (f modelsFix) member(t *testing.T, login string) (int64, *http.Cookie) {
@@ -218,16 +209,84 @@ func TestAccountModelsPatchStoresNoKey(t *testing.T) {
 	}
 }
 
+const ashbyDataURL = "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting&variables=%7B%22organizationHostedJobsPageName%22%3A%22{org}%22%2C%22jobPostingId%22%3A%22{id}%22%7D&query=query%20ApiJobPosting%28%24organizationHostedJobsPageName%3A%20String%21%2C%20%24jobPostingId%3A%20String%21%29%20%7B%20jobPosting%28organizationHostedJobsPageName%3A%20%24organizationHostedJobsPageName%2C%20jobPostingId%3A%20%24jobPostingId%29%20%7B%20descriptionHtml%20applicationForm%20%7B%20sections%20%7B%20fieldEntries%20%7B%20id%20field%20isRequired%20isHidden%20%7D%20%7D%20%7D%20%7D%20%7D"
+
 func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
-	f := newModelsFix(t)
-	f.site.answer(200, ashbyForm)
-	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Fluent German")
-	var admin int64
-	f.d.QueryRow(`SELECT id FROM account WHERE role='administrator'`).Scan(&admin)
-	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) SELECT id, ?, 'shortlist', '', '2026-01-01T00:00:00Z' FROM profile WHERE account=?`, f.vacancy, admin)
-	member, memberCookie := f.member(t, "grace")
-	read := insertFullVacancy(t, f.d, "https://jobs.ashbyhq.com/stackworks/6f5e4d3c-2b1a-4098-8765-4321fedcba98", "Platform Engineer", "Stackworks")
-	page := fmt.Sprintf("/api/vacancies/%d", f.vacancy)
+	var asked atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"content":"{\"answers\":[],\"domains\":[]}"}}]}`)
+	}))
+	t.Cleanup(provider.Close)
+
+	const preparedID = "6f5e4d3c-2b1a-4098-8765-4321fedcba98"
+	replay := t.TempDir()
+	form := filepath.Join(replay, "form.json")
+	if err := os.WriteFile(form, []byte(ashbyForm), 0600); err != nil {
+		t.Fatal(err)
+	}
+	index, _ := json.Marshal(map[string]any{"entries": []map[string]any{{
+		"url": strings.NewReplacer("{org}", "northwind", "{id}", preparedID).Replace(ashbyDataURL), "status": 200, "content_type": "application/json", "body_file": "form.json",
+	}}})
+	if err := os.WriteFile(filepath.Join(replay, "index.json"), index, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	cfg := fmt.Sprintf("providers:\n  box: {type: openai, model: m, cost: local, endpoint: %q}\nwork: {reading: box, shortlist_check: box, preparation: box, rewriting: box, facts: box}\n", provider.URL)
+	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	if err != nil {
+		t.Fatalf("open seed db: %v", err)
+	}
+	addHarnessAccount(t, d)
+	insertProfile(t, d, 1, "Backend Engineer")
+	own := insertFullVacancy(t, d, "https://example.com/jobs/own", "Backend Engineer", "Stackworks")
+	prepared := insertFullVacancy(t, d, "https://jobs.ashbyhq.com/northwind/"+preparedID, "Platform Engineer", "Northwind")
+	unread := insertFullVacancy(t, d, "https://example.com/jobs/unread", "Data Engineer", "Fernhill Labs")
+	seedFacts(t, d, own, "own", "Fluent German")
+	decideAll := func(profile int64) {
+		for _, v := range []int64{own, prepared, unread} {
+			if _, err := d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (?, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, profile, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	decideAll(1)
+	d.Close()
+
+	port, cancel := startServer(t, dir, false, "--replay", replay)
+	t.Cleanup(cancel)
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	admin := cookieOf(base)
+	if err := runAccount(t, dir, testPassword+"\n"+testPassword+"\n", "add", "grace"); err != nil {
+		t.Fatalf("account add: %v", err)
+	}
+	d, err = db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	if err != nil {
+		t.Fatalf("open the data folder: %v", err)
+	}
+	defer d.Close()
+	var member int64
+	d.QueryRow(`SELECT id FROM account WHERE login='grace'`).Scan(&member)
+	d.Exec(`UPDATE account SET role='member' WHERE id=?`, member)
+	res, _ := d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Member","targetRoles":["Backend Engineer"]}')`, member)
+	memberProfile, _ := res.LastInsertId()
+	decideAll(memberProfile)
+	_, signedIn := sessionCall(t, "POST", base, signInReq{Login: "grace", Password: testPassword}, nil)
+	memberCookie := signedIn.Cookies()[0]
+
+	waitFor(t, 10*time.Second, func() bool {
+		var n int
+		d.QueryRow(`SELECT count(*) FROM job WHERE state IN ('queued','running')`).Scan(&n)
+		return n == 0
+	})
+	before := asked.Load()
+
+	page := fmt.Sprintf("/api/vacancies/%d", own)
 	refusal := func(who, what, text string, status int) {
 		t.Helper()
 		if status != 403 || !strings.Contains(text, models.NoKeyText) {
@@ -237,25 +296,25 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 	for who, account := range map[string]struct {
 		id     int64
 		cookie *http.Cookie
-	}{"a member": {member, memberCookie}, "the administrator": {admin, f.admin}} {
+	}{"a member": {member, memberCookie}, "the administrator": {1, admin}} {
 		var profile int64
-		f.d.QueryRow(`SELECT id FROM profile WHERE account=? ORDER BY id LIMIT 1`, account.id).Scan(&profile)
-		res, _ := f.d.Exec(`INSERT INTO document (account, name, kind, state, cv, text, created_at) VALUES (?, 'cv.txt', 'text', 'ready', 1, 'Go', 'then')`, account.id)
+		d.QueryRow(`SELECT id FROM profile WHERE account=? ORDER BY id LIMIT 1`, account.id).Scan(&profile)
+		res, _ := d.Exec(`INSERT INTO document (account, name, kind, state, cv, text, created_at) VALUES (?, 'cv.txt', 'text', 'ready', 1, 'Go', 'then')`, account.id)
 		doc, _ := res.LastInsertId()
-		f.d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, account.id)
-		f.d.Exec(`INSERT INTO application_form (account, vacancy, url, system, state, read_at) VALUES (?, ?, 'https://example.com/apply', 'page', 'read', 'then')`, account.id, f.vacancy)
-		f.d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'story', 0, 'Story', 'long_text', 1, '["x"]', 'drafted' FROM application_form WHERE account=?`, account.id)
+		d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, account.id)
+		d.Exec(`INSERT INTO application_form (account, vacancy, url, system, state, read_at) VALUES (?, ?, 'https://example.com/apply', 'page', 'read', 'then')`, account.id, own)
+		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'story', 0, 'Story', 'long_text', 1, '["x"]', 'drafted' FROM application_form WHERE account=?`, account.id)
 
-		text, status := callAs(t, f.base, account.cookie, "POST", page+"/application/questions", []map[string]any{{"label": "Why us?", "required": true, "options": []string{}}})
+		text, status := callAs(t, base, account.cookie, "POST", page+"/application/questions", []map[string]any{{"label": "Why us?", "required": true, "options": []string{}}})
 		refusal(who, "drafting", text, status)
-		text, status = callAs(t, f.base, account.cookie, "POST", page+"/shortlist-check/retry", map[string]any{"profile": profile})
+		text, status = callAs(t, base, account.cookie, "POST", page+"/shortlist-check/retry", map[string]any{"profile": profile})
 		refusal(who, "a Shortlist check", text, status)
-		text, status = callAs(t, f.base, account.cookie, "POST", fmt.Sprintf("/api/documents/%d/analyze", doc), nil)
+		text, status = callAs(t, base, account.cookie, "POST", fmt.Sprintf("/api/documents/%d/analyze", doc), nil)
 		refusal(who, "reading a document", text, status)
-		text, status = callAs(t, f.base, account.cookie, "POST", "/api/facts/classify", nil)
+		text, status = callAs(t, base, account.cookie, "POST", "/api/facts/classify", nil)
 		refusal(who, "the topics of facts", text, status)
 
-		text, _ = callAs(t, f.base, account.cookie, "GET", page+"/application", nil)
+		text, _ = callAs(t, base, account.cookie, "GET", page+"/application", nil)
 		var view struct {
 			Fields []struct {
 				Key      string
@@ -266,34 +325,29 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		if len(view.Fields) == 0 {
 			t.Fatalf("%s: the application page = %s, want the stored question", who, text)
 		}
-		text, status = callAs(t, f.base, account.cookie, "POST", fmt.Sprintf("%s/application/fields/%s/revise", page, view.Fields[0].Key), map[string]any{"message": "shorter", "revision": view.Fields[0].Revision, "values": []string{"x"}, "asked": ""})
+		text, status = callAs(t, base, account.cookie, "POST", fmt.Sprintf("%s/application/fields/%s/revise", page, view.Fields[0].Key), map[string]any{"message": "shorter", "revision": view.Fields[0].Revision, "values": []string{"x"}, "asked": ""})
 		refusal(who, "a revision", text, status)
 
-		if text, status := callAs(t, f.base, account.cookie, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", read), nil); status != 200 {
+		if text, status := callAs(t, base, account.cookie, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", prepared), nil); status != 200 {
 			t.Fatalf("%s: Retry preparation = %d %s, want 200", who, status, text)
 		}
 		var state, failure string
 		waitFor(t, 10*time.Second, func() bool {
-			f.d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, runner.JobSubject(account.id, read)).Scan(&state, &failure)
+			d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, runner.JobSubject(account.id, prepared)).Scan(&state, &failure)
 			return state != "" && state != "queued" && state != "running"
 		})
 		if !strings.Contains(failure, models.NoKeyText) {
 			t.Errorf("%s: the preparation ended %q %q, want %q", who, state, failure, models.NoKeyText)
 		}
 	}
-	if n := f.asked.calls.Load(); n != 0 {
-		t.Fatalf("the instance provider received %d calls for own work, want none", n)
+	if n := asked.Load() - before; n != 0 {
+		t.Fatalf("the instance provider received %d requests for own work, want none", n)
 	}
 
-	subject, needed, err := analysis.ReadSubjectOf(t.Context(), f.d, f.vacancy)
-	if err != nil || !needed {
-		t.Fatalf("the company's reading subject = %q %v %v, want one that needs reading", subject, needed, err)
+	if text, status := callAs(t, base, admin, "GET", fmt.Sprintf("/api/vacancies/%d", unread), nil); status != 200 {
+		t.Fatalf("opening a vacancy = %d %s, want 200", status, text)
 	}
-	f.r.Enqueue(runner.Spec{Kind: analysis.ReadKind, Subject: subject, Priority: analysis.OpenedPriority})
-	waitFor(t, 10*time.Second, func() bool { return f.asked.calls.Load() > 0 })
-	if f.asked.calls.Load() == 0 {
-		t.Errorf("reading companies did not reach the instance provider")
-	}
+	waitFor(t, 10*time.Second, func() bool { return asked.Load() > before })
 }
 
 func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
