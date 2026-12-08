@@ -1,0 +1,1 @@
+- Changed: every account chooses its own model provider and models in Settings › Models; until its own key can be used, its own model work stops with "Add your key in Settings › Models."
