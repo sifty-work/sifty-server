@@ -128,6 +128,10 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 		t.Errorf("the second account's list = %s, want the company the first excludes, as new", list)
 	}
 
+	ownConflicts := map[string]string{
+		"DELETE /api/vacancies/{id}":                "Dismiss roles in Inbox; permanent Delete is available outside Inbox",
+		"PUT /api/vacancies/{id}/application/email": "This role has an application form.",
+	}
 	swept := 0
 	for _, route := range server.Routes() {
 		method, pattern, _ := strings.Cut(route.Pattern, " ")
@@ -167,8 +171,10 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 		}
 		text, status := callAs(t, base, grace, method, path, body)
 		noKey := status == 403 && strings.Contains(text, models.NoKeyText)
-		if strings.Contains(text, "ada-marker") || (status != 404 && status != 409 && status/100 != 2 && !noKey) {
-			t.Errorf("%s by the second account = %d %s, want 404, the refusal to add a key, or its own rows, and none of the first account's data", route.Pattern, status, text)
+		sentence, conflicts := ownConflicts[route.Pattern]
+		own := status == 409 && conflicts && strings.Contains(text, sentence)
+		if strings.Contains(text, "ada-marker") || (status != 404 && status/100 != 2 && !noKey && !own) {
+			t.Errorf("%s by the second account = %d %s, want 404, the refusal to add a key, its own rows or its own conflict, and none of the first account's data", route.Pattern, status, text)
 		}
 	}
 	if swept < 25 {
