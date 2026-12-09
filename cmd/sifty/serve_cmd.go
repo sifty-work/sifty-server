@@ -162,7 +162,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	defer database.Close()
 
-	gate := models.NewGate(database, store, offline, secrets, logger)
+	gate := newGate(database, store, offline, secrets, logger, time.Now)
 	defer gate.Stop(context.Background())
 
 	var fetcher fetch.Fetcher
@@ -490,14 +490,23 @@ func backgroundTick(r *runner.Runner, database *db.DB, gate modelSource, online 
 	}
 }
 
-func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, ownModel func(context.Context, int64) bool) error {
+func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, ownModel func(context.Context, int64) (bool, error)) error {
 	last, ok := r.Last("recompute_fit")
 	if !ok || len(r.Active("recompute_fit", analysis.Kind, analysis.ReadKind)) > 0 || now.Before(last.Updated.Add(2*time.Minute)) || gate.Ready(models.NamedTask("shortlist_check").Work) != nil {
 		return nil
 	}
-	return inbox.QueueDueChecks(ctx, database, ownModel, func(kind, subject string) (int64, error) {
+	var keyErr error
+	has := func(ctx context.Context, account int64) bool {
+		ok, err := ownModel(ctx, account)
+		if err != nil && keyErr == nil {
+			keyErr = err
+		}
+		return ok
+	}
+	err := inbox.QueueDueChecks(ctx, database, has, func(kind, subject string) (int64, error) {
 		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
 	})
+	return errors.Join(err, keyErr)
 }
 
 func queueDue(now time.Time, r *runner.Runner, online, start bool) {
@@ -625,7 +634,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	answerer := func(vacancy int64) answer.Answerer {
-		model := memberModel{gate, models.NamedTask("draft_answers").Work, "user", []int64{vacancy}}
+		model := memberModel{gate, models.NamedTask("draft_answers").Work, "asked", []int64{vacancy}}
 		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
 	}
 	r.Register(runner.Kind{

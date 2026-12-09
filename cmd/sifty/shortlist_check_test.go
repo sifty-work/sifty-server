@@ -618,8 +618,8 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	if _, err := auth.SetChoice(t.Context(), d, 1, auth.ChoicePatch{Provider: &openai}); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.SetKeyState(t.Context(), d, 1, models.KeyWorking, time.Now()); err != nil {
-		t.Fatal(err)
+	if _, status := apiSend(t, http.MethodPost, base, "/api/extension/model-key", map[string]any{"state": "working"}); status != http.StatusNoContent {
+		t.Fatalf("POST /api/extension/model-key = %d, want 204", status)
 	}
 	recompute()
 	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {

@@ -127,11 +127,20 @@ func (r *Relay) remove(c *relayCall) {
 	}
 }
 
-func (r *Relay) drop(c *relayCall) (wasParked bool) {
+func (r *Relay) drop(c *relayCall) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.remove(c)
-	return !c.handed
+}
+
+func (r *Relay) unpark(c *relayCall) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c.handed {
+		return false
+	}
+	r.remove(c)
+	return true
 }
 
 func (r *Relay) park(account int64, task RelayTask) *relayCall {
@@ -145,14 +154,14 @@ func (r *Relay) park(account int64, task RelayTask) *relayCall {
 	return c
 }
 
-func (r *Relay) call(ctx context.Context, account int64, task RelayTask, background bool) (Response, error) {
+func (r *Relay) call(ctx context.Context, account int64, task RelayTask, background, asked bool) (Response, error) {
 	start := r.now()
-	if background && !r.Present(account) {
+	if !asked && !r.Present(account) {
 		return Response{}, WaitError{RetryAfter: start.Add(relayPresence), Job: true}
 	}
 	c := r.park(account, task)
 	takeWithin := relayTakeUser
-	if background {
+	if !asked {
 		takeWithin = relayTakeJob
 	}
 	select {
@@ -160,12 +169,12 @@ func (r *Relay) call(ctx context.Context, account int64, task RelayTask, backgro
 	case <-ctx.Done():
 		r.drop(c)
 		return Response{}, ctx.Err()
-	case <-r.after(takeWithin):
-		if r.drop(c) {
-			if background {
-				return Response{}, WaitError{RetryAfter: r.now().Add(relayPresence), Job: true}
+	case <-r.after(max(0, start.Add(takeWithin).Sub(r.now()))):
+		if r.unpark(c) {
+			if asked {
+				return Response{}, ErrNoBrowser
 			}
-			return Response{}, ErrNoBrowser
+			return Response{}, WaitError{RetryAfter: r.now().Add(relayPresence), Job: true}
 		}
 	}
 	answerBy := start.Add(relayAnswerUser)

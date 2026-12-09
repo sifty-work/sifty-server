@@ -89,20 +89,13 @@ func NewGate(database *db.DB, store *config.Store, offline bool, secrets *Secret
 
 func (g *Gate) Relay() *Relay { return g.relay }
 
-func (g *Gate) UseAccounts(c AccountChoices) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.choices = c
-}
+func (g *Gate) UseAccounts(c AccountChoices) { g.choices = c }
 
 func (g *Gate) accountChoice(ctx context.Context, account int64) (AccountChoice, error) {
-	g.mu.Lock()
-	c := g.choices
-	g.mu.Unlock()
-	if c == nil {
+	if g.choices == nil {
 		return AccountChoice{}, nil
 	}
-	return c.Choice(ctx, account)
+	return g.choices.Choice(ctx, account)
 }
 
 func (g *Gate) accountEntry(account int64) *providerEntry {
@@ -129,7 +122,7 @@ func (g *Gate) Ready(work string) error {
 }
 
 func (g *Gate) For(kind, class string, vacancy ...int64) Model {
-	c := &gatedCall{gate: g, kind: kind, background: class == "background" || class == "idle", idle: class == "idle"}
+	c := &gatedCall{gate: g, kind: kind, background: class == "background" || class == "idle" || class == "asked", idle: class == "idle", asked: class == "asked"}
 	if len(vacancy) > 0 {
 		c.vacancyID = sql.NullInt64{Int64: vacancy[0], Valid: true}
 	}
@@ -158,6 +151,7 @@ type gatedCall struct {
 	kind       string
 	background bool
 	idle       bool
+	asked      bool
 	vacancyID  sql.NullInt64
 	account    int64
 }
@@ -202,8 +196,7 @@ func (c *gatedCall) route(ctx context.Context) (route, error) {
 				case KeyRefused:
 					return Hold{Until: now.Add(providerRetryDelay)}, true
 				case KeyWaiting:
-					until := ch.KeyAt.Add(KeyHoldFor)
-					return Hold{Until: until}, now.Before(until)
+					return Hold{Until: ch.KeyAt.Add(KeyHoldFor)}, true
 				}
 				return Hold{}, false
 			}}, nil
@@ -293,7 +286,7 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	var resp Response
 	var callErr, failure error
 	if c.account != 0 {
-		resp, callErr = c.gate.relay.call(ctx, c.account, c.task(rt, r), c.background)
+		resp, callErr = c.gate.relay.call(ctx, c.account, c.task(rt, r), c.background, !c.background || c.asked)
 		failure = callErr
 	} else {
 		resp, callErr = entry.model.Complete(ctx, r)

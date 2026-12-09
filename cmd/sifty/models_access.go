@@ -33,16 +33,22 @@ func jobAccount(ctx context.Context, database *db.DB, kind, subject string) (int
 	return 0, nil
 }
 
-func ownModelOf(database *db.DB) func(context.Context, int64) bool {
-	return func(ctx context.Context, account int64) bool { return auth.HasOwnModel(ctx, database, account) }
+func ownModelOf(database *db.DB) func(context.Context, int64) (bool, error) {
+	return func(ctx context.Context, account int64) (bool, error) {
+		return auth.HasOwnModel(ctx, database, account)
+	}
 }
 
-func mayQueue(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, kind, subject string) error {
+func mayQueue(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) (bool, error), kind, subject string) error {
 	account, err := jobAccount(ctx, database, kind, subject)
 	if err != nil || account == 0 {
 		return err
 	}
-	if !ownModel(ctx, account) {
+	has, err := ownModel(ctx, account)
+	if err != nil {
+		return err
+	}
+	if !has {
 		return apperr.Forbidden{Message: models.NoKeyText}
 	}
 	return nil

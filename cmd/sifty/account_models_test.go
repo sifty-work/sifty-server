@@ -42,12 +42,24 @@ func (s keylessSource) ForAccount(kind, class string, account int64, vacancy ...
 	return s.gate.ForAccount(kind, class, account, vacancy...)
 }
 
+type frozenClock struct{ frozen atomic.Pointer[time.Time] }
+
+func (c *frozenClock) now() time.Time {
+	if t := c.frozen.Load(); t != nil {
+		return *t
+	}
+	return time.Now()
+}
+
+func (c *frozenClock) freeze(t time.Time) { c.frozen.Store(&t) }
+
 type modelsFix struct {
 	formFix
 	accounts *auth.Store
 	admin    *http.Cookie
 	src      modelSource
 	gate     *models.Gate
+	clock    *frozenClock
 }
 
 func newModelsFix(t *testing.T) modelsFix {
@@ -62,9 +74,10 @@ func newModelsFix(t *testing.T) modelsFix {
 	if err := os.WriteFile(settings, []byte("providers:\n  box: {type: openai, model: m, cost: local, endpoint: \"http://127.0.0.1:1\"}\nwork: {shortlist_check: box}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	clock := &frozenClock{}
 	var gate *models.Gate
 	src := registerKindsOn(t, r, d, func(d *db.DB, store *config.Store) modelSource {
-		gate = models.NewGate(d, store, false, nil, logger)
+		gate = newGate(d, store, false, nil, logger, clock.now)
 		return keylessSource{readySource{fixedModel{noDrafts{}}, ready}, gate}
 	}, settings, catalog.New(d, time.Now), time.Now, site)
 	accounts := addHarnessAccount(t, d)
@@ -75,7 +88,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	h := server.New(server.Options{
 		Version: "test", Port: l.Addr().(*net.TCPAddr).Port, Logger: logger, BinaryUploadPaths: []string{"/api/documents"}, Session: hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
+		registerAllRoutes(mux, logger, gate, d, clock.now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l
@@ -87,7 +100,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer")
 	f := formFix{d: d, r: r, base: ts.URL, site: site, vacancy: insertFullVacancy(t, d, ashbyPage, "Backend Engineer", "Stackworks")}
-	return modelsFix{f, accounts, cookieOf(ts.URL), src, gate}
+	return modelsFix{f, accounts, cookieOf(ts.URL), src, gate, clock}
 }
 
 func (f modelsFix) member(t *testing.T, login string) (int64, *http.Cookie) {
@@ -443,7 +456,7 @@ func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
 			t.Errorf("%s: %d Shortlist checks queued for an account with a chosen check model and no key, want none", who, n)
 		}
 	}
-	if err := queueShortlistChecks(context.Background(), now, f.r, f.d, f.gate, func(context.Context, int64) bool { return true }); err != nil {
+	if err := queueShortlistChecks(context.Background(), now, f.r, f.d, f.gate, withOwnModel); err != nil {
 		t.Fatal(err)
 	}
 	for who, account := range accounts {

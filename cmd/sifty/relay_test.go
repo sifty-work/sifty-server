@@ -93,13 +93,6 @@ func (f modelsFix) heldUntilLater(t *testing.T, subject string) {
 	})
 }
 
-func (f modelsFix) rewindKeyState(t *testing.T, account int64, age time.Duration) {
-	t.Helper()
-	if _, err := f.d.Exec(`UPDATE account_setting SET value=? WHERE account=? AND key='model_key_state_at'`, time.Now().Add(-age).UTC().Format(time.RFC3339), account); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestRefusedOrWaitingKeyStopsOnlyBackgroundCalls(t *testing.T) {
 	f := newModelsFix(t)
 	me := browser{f, f.admin}
@@ -142,6 +135,8 @@ func TestRefusedOrWaitingKeyStopsOnlyBackgroundCalls(t *testing.T) {
 	}
 	userCallGoes("refused key")
 
+	t0 := time.Now().Truncate(time.Second)
+	f.clock.freeze(t0)
 	done := f.startPaste(t, f.admin)
 	task, _ = me.poll(t, 5)
 	me.answer(t, task, map[string]any{"failure": "limit"})
@@ -149,18 +144,18 @@ func TestRefusedOrWaitingKeyStopsOnlyBackgroundCalls(t *testing.T) {
 	if got := me.keyState(t); got != "waiting" {
 		t.Fatalf("after a 429 the key state = %q, want waiting", got)
 	}
-	f.rewindKeyState(t, 1, 9*time.Minute+30*time.Second)
+	f.clock.freeze(t0.Add(10 * time.Minute))
 	held = f.checkableVacancy(t, 3)
 	f.r.Enqueue(runner.Spec{Kind: shortlistcheck.Kind, Subject: held})
 	f.heldUntilLater(t, held)
 	if task, ok := me.poll(t, 1); ok {
-		t.Fatalf("9 minutes 30 seconds after a 429 a background call was handed out: %v", task)
+		t.Fatalf("exactly 10 minutes after a 429 a background call was handed out: %v", task)
 	}
 	userCallGoes("waiting key")
 
-	f.rewindKeyState(t, 1, 10*time.Minute+30*time.Second)
+	f.clock.freeze(t0.Add(10*time.Minute + time.Second))
 	if got := me.keyState(t); got != "working" {
-		t.Fatalf("10 minutes 30 seconds after a 429 the key state = %q, want working", got)
+		t.Fatalf("10 minutes 1 second after a 429 the key state = %q, want working", got)
 	}
 	task, ok = handedBackground(f.checkableVacancy(t, 4))
 	if !ok || task["kind"] != "shortlist_check" {

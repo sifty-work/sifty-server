@@ -79,11 +79,8 @@ func registerAllRoutes(
 	site string,
 	sender mail.Sender,
 	flags *features.Flags,
-	ownModel func(context.Context, int64) bool,
+	ownModel func(context.Context, int64) (bool, error),
 ) {
-	if gate != nil {
-		gate.UseAccounts(accountChoices{database})
-	}
 	auth.RegisterChoiceRoutes(mux, logger, database, gate.TodayAccountCalls, func(account int64) bool { return gate.Relay().Present(account) }, now)
 	registerRelayRoutes(mux, logger, gate, database, now)
 	enqueueSpec := func(s runner.Spec) (int64, error) {

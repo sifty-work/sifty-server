@@ -11,6 +11,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -25,11 +26,20 @@ type relayAnswerPost struct {
 	Failure   string `json:"failure,omitempty"`
 }
 
-type accountChoices struct{ database *db.DB }
+type accountChoices struct {
+	database *db.DB
+	now      func() time.Time
+}
 
 func (a accountChoices) Choice(ctx context.Context, account int64) (models.AccountChoice, error) {
 	c, err := auth.ReadChoice(ctx, a.database, account)
-	return models.AccountChoice{Provider: c.Provider, ModelCheck: c.ModelCheck, ModelAnswers: c.ModelAnswers, AllowPaidBulk: c.AllowPaidBulk, DailyLimit: c.DailyLimit, KeyState: c.KeyState, KeyAt: c.KeyAt}, err
+	return models.AccountChoice{Provider: c.Provider, ModelCheck: c.ModelCheck, ModelAnswers: c.ModelAnswers, AllowPaidBulk: c.AllowPaidBulk, DailyLimit: c.DailyLimit, KeyState: c.Effective(a.now()), KeyAt: c.KeyAt}, err
+}
+
+func newGate(database *db.DB, store *config.Store, offline bool, secrets *models.Secrets, logger *slog.Logger, now func() time.Time) *models.Gate {
+	gate := models.NewGate(database, store, offline, secrets, logger)
+	gate.UseAccounts(accountChoices{database, now})
+	return gate
 }
 
 func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, gate *models.Gate, database *db.DB, now func() time.Time) {
@@ -54,10 +64,6 @@ func registerRelayRoutes(mux *http.ServeMux, logger *slog.Logger, gate *models.G
 		if !gate.Relay().Answer(account, r.PathValue("id"), models.RelayAnswer{Text: p.Text, InTokens: p.InTokens, OutTokens: p.OutTokens, Failure: p.Failure}) {
 			return struct{}{}, apperr.NotFound{Message: "That call is not waiting for an answer."}
 		}
-		state := map[string]string{"": models.KeyWorking, models.FailRefused: models.KeyRefused, models.FailLimit: models.KeyWaiting}[p.Failure]
-		if state == "" {
-			return struct{}{}, nil
-		}
-		return struct{}{}, auth.SetKeyState(r.Context(), database, account, state, now())
+		return struct{}{}, auth.RecordAnswer(r.Context(), database, account, p.Failure, now())
 	})
 }

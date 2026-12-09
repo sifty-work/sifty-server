@@ -80,10 +80,17 @@ func ReadChoice(ctx context.Context, database *db.DB, account int64) (Choice, er
 	return readChoice(ctx, database, account)
 }
 
-func HasOwnModel(ctx context.Context, database *db.DB, account int64) bool {
-	var state string
-	err := database.QueryRowContext(ctx, `SELECT value FROM account_setting WHERE account = ? AND key = 'model_key_state'`, account).Scan(&state)
-	return err == nil && state != "" && state != models.KeyNone
+func HasOwnModel(ctx context.Context, database *db.DB, account int64) (bool, error) {
+	c, err := readChoice(ctx, database, account)
+	return c.KeyState != "" && c.KeyState != models.KeyNone, err
+}
+
+func RecordAnswer(ctx context.Context, database *db.DB, account int64, failure string, at time.Time) error {
+	state := map[string]string{"": models.KeyWorking, models.FailRefused: models.KeyRefused, models.FailLimit: models.KeyWaiting}[failure]
+	if state == "" {
+		return nil
+	}
+	return SetKeyState(ctx, database, account, state, at)
 }
 
 func SetKeyState(ctx context.Context, database *db.DB, account int64, state string, at time.Time) error {
@@ -100,16 +107,22 @@ func SetKeyState(ctx context.Context, database *db.DB, account int64, state stri
 	return tx.Commit()
 }
 
-func (c Choice) shown(now time.Time, present bool) string {
+func (c Choice) Effective(now time.Time) string {
 	switch {
 	case c.KeyState == "" || c.KeyState == models.KeyNone:
 		return models.KeyNone
-	case !present:
-		return keyNotConnected
-	case c.KeyState == models.KeyWaiting && !now.Before(c.KeyAt.Add(models.KeyHoldFor)):
+	case c.KeyState == models.KeyWaiting && now.After(c.KeyAt.Add(models.KeyHoldFor)):
 		return models.KeyWorking
 	}
 	return c.KeyState
+}
+
+func (c Choice) shown(now time.Time, present bool) string {
+	state := c.Effective(now)
+	if state != models.KeyNone && !present {
+		return keyNotConnected
+	}
+	return state
 }
 
 func providerNames() string {

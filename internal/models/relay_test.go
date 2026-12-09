@@ -11,6 +11,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/models"
 )
 
+func (c *fakeClock) pending() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.timers)
+}
+
 type fakeClock struct {
 	mu     sync.Mutex
 	now    time.Time
@@ -180,5 +186,39 @@ func TestRelayCallWithNoAnswerFailsAfterFiveMinutes(t *testing.T) {
 	}
 	if gate.Relay().Answer(1, task.ID, models.RelayAnswer{Text: "late"}) {
 		t.Error("a late answer was accepted, want it refused as for an unknown call")
+	}
+}
+
+func TestRelayUserCallNoBrowserTakesEndsAfterTwentySeconds(t *testing.T) {
+	clock := newFakeClock()
+	gate := relayGate(t, fakeChoices{1: keyedAccount(true, 0)})
+	gate.SetClock(clock.Now)
+	gate.SetAfter(clock.After)
+
+	done := make(chan ownResult, 1)
+	go func() {
+		resp, err := gate.ForAccount(models.NamedTask("draft_answers").Work, "asked", 1).Complete(context.Background(), models.Request{Prompt: "p"})
+		done <- ownResult{resp, err}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for clock.pending() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the call never started waiting for a browser")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	clock.Advance(19 * time.Second)
+	select {
+	case r := <-done:
+		t.Fatalf("the call ended after 19 seconds with %v, want it still waiting for a browser", r.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	clock.Advance(time.Second)
+	r := finished(t, done)
+	var told interface{ Sentence() string }
+	if !errors.As(r.err, &told) || told.Sentence() != "Open Chrome with the Sifty extension on this computer." {
+		t.Fatalf("the call ended with %v after 20 seconds, want \"Open Chrome with the Sifty extension on this computer.\"", r.err)
 	}
 }
