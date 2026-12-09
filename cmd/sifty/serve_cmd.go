@@ -162,7 +162,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	defer database.Close()
 
-	gate := newGate(database, store, offline, secrets, logger, time.Now)
+	gate := newGate(database, store, offline, secrets, logger, time.Now, time.After)
 	defer gate.Stop(context.Background())
 
 	var fetcher fetch.Fetcher

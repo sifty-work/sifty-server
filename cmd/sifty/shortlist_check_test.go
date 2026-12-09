@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -558,18 +559,14 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	t.Cleanup(cancel)
 	go r.Start(ctx)
 
-	ownModel := ownModelOf(d)
-	hasOwnModel := func(ctx context.Context, account int64) bool {
-		ok, err := ownModel(ctx, account)
-		if err != nil {
-			t.Error(err)
-		}
-		return ok
-	}
+	var tickLog bytes.Buffer
+	tickLogger := slog.New(slog.NewTextHandler(&tickLog, nil))
 	tick := func(after time.Duration) {
 		t.Helper()
-		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, hasOwnModel); err != nil {
-			t.Fatal(err)
+		backgroundTick(r, d, src, false, tickLogger)(now().Add(after))
+		if strings.Contains(tickLog.String(), "shortlist checks not queued") {
+			t.Errorf("the periodic tick could not queue checks: %s", tickLog.String())
+			tickLog.Reset()
 		}
 	}
 	recomputed := func() {

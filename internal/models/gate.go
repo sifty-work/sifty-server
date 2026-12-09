@@ -91,6 +91,10 @@ func (g *Gate) Relay() *Relay { return g.relay }
 
 func (g *Gate) UseAccounts(c AccountChoices) { g.choices = c }
 
+func (g *Gate) UseClock(now func() time.Time, after func(time.Duration) <-chan time.Time) {
+	g.now, g.relay.after = now, after
+}
+
 func (g *Gate) accountChoice(ctx context.Context, account int64) (AccountChoice, error) {
 	if g.choices == nil {
 		return AccountChoice{}, nil

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
@@ -206,5 +207,43 @@ func TestRelayHandsOwnCallsOnlyToThatAccountsBrowser(t *testing.T) {
 		if task, ok := br.poll(t, 1); ok {
 			t.Errorf("the browser of account %s was handed a call of the shared account: %v", who, task)
 		}
+	}
+}
+
+func TestRelayUserCallNoBrowserTakesEndsAfterTwentySeconds(t *testing.T) {
+	f := newModelsFix(t)
+	f.save(t, f.admin, map[string]any{"provider": "anthropic", "allowPaidBulk": true})
+	browser{f, f.admin}.setState(t, "working")
+	f.clock.holdTimers(time.Now().Truncate(time.Second))
+
+	page := fmt.Sprintf("/api/vacancies/%d/application", f.vacancy)
+	question := []map[string]any{{"label": "Why does this team appeal to you?", "required": true, "options": []string{}}}
+	if text, status := callAs(t, f.base, f.admin, "POST", page+"/questions", question); status != 200 {
+		t.Fatalf("POST %s/questions = %d %s, want 200", page, status, text)
+	}
+	waitFor(t, 5*time.Second, func() bool { return f.clock.pending() == 1 })
+
+	job := func() (state, failure string) {
+		f.d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, formread.AnswerKind, runner.JobSubject(1, f.vacancy)).Scan(&state, &failure)
+		return state, failure
+	}
+	f.clock.advance(19 * time.Second)
+	time.Sleep(200 * time.Millisecond)
+	if state, failure := job(); state != "running" || failure != "" {
+		t.Fatalf("19 seconds after the drafting call began waiting for a browser the job is %q with %q, want it still running", state, failure)
+	}
+
+	f.clock.advance(time.Second)
+	var state, failure string
+	waitFor(t, 5*time.Second, func() bool {
+		state, failure = job()
+		return state != "" && state != "queued" && state != "running"
+	})
+	const sentence = "Open Chrome with the Sifty extension on this computer."
+	if state != "failed" || !strings.Contains(failure, sentence) {
+		t.Errorf("after 20 seconds the drafting job ended %q %q, want failed with %q", state, failure, sentence)
+	}
+	if text, _ := callAs(t, f.base, f.admin, "GET", page, nil); !strings.Contains(text, sentence) {
+		t.Errorf("the application page after 20 seconds = %s, want it to say %q", text, sentence)
 	}
 }

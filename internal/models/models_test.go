@@ -609,7 +609,7 @@ func newGateFixture(t *testing.T, contextChars, dailyLimit int, handler http.Han
 	f.gate = models.NewGate(f.db, openTestStore(t, cfg), false, nil, nil)
 	t.Cleanup(func() { f.gate.Stop(context.Background()) })
 	start := time.Now()
-	f.gate.SetClock(func() time.Time { return start.Add(time.Duration(f.offset.Load())) })
+	f.gate.UseClock(func() time.Time { return start.Add(time.Duration(f.offset.Load())) }, time.After)
 	return f
 }
 

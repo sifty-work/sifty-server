@@ -36,9 +36,10 @@ func (a accountChoices) Choice(ctx context.Context, account int64) (models.Accou
 	return models.AccountChoice{Provider: c.Provider, ModelCheck: c.ModelCheck, ModelAnswers: c.ModelAnswers, AllowPaidBulk: c.AllowPaidBulk, DailyLimit: c.DailyLimit, KeyState: c.Effective(a.now()), KeyAt: c.KeyAt}, err
 }
 
-func newGate(database *db.DB, store *config.Store, offline bool, secrets *models.Secrets, logger *slog.Logger, now func() time.Time) *models.Gate {
+func newGate(database *db.DB, store *config.Store, offline bool, secrets *models.Secrets, logger *slog.Logger, now func() time.Time, after func(time.Duration) <-chan time.Time) *models.Gate {
 	gate := models.NewGate(database, store, offline, secrets, logger)
 	gate.UseAccounts(accountChoices{database, now})
+	gate.UseClock(now, after)
 	return gate
 }
 
