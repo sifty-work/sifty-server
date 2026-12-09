@@ -24,6 +24,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/features"
+	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -312,11 +313,13 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, account.id)
 		d.Exec(`INSERT INTO application_form (account, vacancy, url, system, state, read_at) VALUES (?, ?, 'https://example.com/apply', 'page', 'read', 'then')`, account.id, own)
 		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'story', 0, 'Story', 'long_text', 1, '["x"]', 'drafted' FROM application_form WHERE account=?`, account.id)
+		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'motivation', 1, 'What draws you to this role?', 'long_text', 1, '[]', '' FROM application_form WHERE account=?`, account.id)
 
 		left := map[string]string{
-			"shortlist_check":  shortlistcheck.Subject(profile, own),
-			"analyze_document": strconv.FormatInt(doc, 10),
-			"classify_facts":   strconv.FormatInt(account.id, 10),
+			"shortlist_check":   shortlistcheck.Subject(profile, own),
+			"analyze_document":  strconv.FormatInt(doc, 10),
+			"classify_facts":    strconv.FormatInt(account.id, 10),
+			formread.AnswerKind: runner.JobSubject(account.id, own),
 		}
 		for kind, subject := range left {
 			if _, err := d.Exec(`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, params, created, updated) VALUES (?, ?, 0, 'queued', 0, '2000-01-01T00:00:00Z', '{}', '', NULL, '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`, kind, subject); err != nil {
