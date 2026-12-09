@@ -1,0 +1,1 @@
+- New: your own OpenAI or Anthropic key, typed in Settings › Models, stays encrypted in the Sifty extension of your browser, and your model work runs through that browser; Sifty's server never sees the key. Extension 0.2.0.
