@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/analysis"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -557,10 +559,14 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	t.Cleanup(cancel)
 	go r.Start(ctx)
 
+	var tickLog bytes.Buffer
+	tickLogger := slog.New(slog.NewTextHandler(&tickLog, nil))
 	tick := func(after time.Duration) {
 		t.Helper()
-		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, withOwnModel); err != nil {
-			t.Fatal(err)
+		backgroundTick(r, d, src, false, tickLogger)(now().Add(after))
+		if strings.Contains(tickLog.String(), "shortlist checks not queued") {
+			t.Errorf("the periodic tick could not queue checks: %s", tickLog.String())
+			tickLog.Reset()
 		}
 	}
 	recomputed := func() {
@@ -609,6 +615,17 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 		t.Fatalf("checks queued with no model chosen: %v", got)
 	}
 	ready.Store(true)
+	recompute()
+	if got := queued(); len(got) != 0 {
+		t.Fatalf("checks queued for an account with no key: %v", got)
+	}
+	openai := "openai"
+	if _, err := auth.SetChoice(t.Context(), d, 1, auth.ChoicePatch{Provider: &openai}); err != nil {
+		t.Fatal(err)
+	}
+	if _, status := apiSend(t, http.MethodPost, base, "/api/extension/model-key", map[string]any{"state": "working"}); status != http.StatusNoContent {
+		t.Fatalf("POST /api/extension/model-key = %d, want 204", status)
+	}
 	recompute()
 	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {
 		t.Fatalf("queued checks = %v, want the outdated and the never checked one only", got)

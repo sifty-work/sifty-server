@@ -162,7 +162,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	defer database.Close()
 
-	gate := models.NewGate(database, store, offline, secrets, logger)
+	gate := newGate(database, store, offline, secrets, logger, time.Now, time.After)
 	defer gate.Stop(context.Background())
 
 	var fetcher fetch.Fetcher
@@ -484,7 +484,15 @@ func backgroundTick(r *runner.Runner, database *db.DB, gate modelSource, online 
 	ownModel := ownModelOf(database)
 	return func(now time.Time) {
 		queueDue(now, r, online, false)
-		if err := queueShortlistChecks(context.Background(), now, r, database, gate, ownModel); err != nil {
+		var keyErr error
+		has := func(ctx context.Context, account int64) bool {
+			ok, err := ownModel(ctx, account)
+			if err != nil && keyErr == nil {
+				keyErr = err
+			}
+			return ok
+		}
+		if err := errors.Join(queueShortlistChecks(context.Background(), now, r, database, gate, has), keyErr); err != nil {
 			logger.Warn("shortlist checks not queued", "err", err)
 		}
 	}
@@ -582,9 +590,10 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	r.Register(runner.Kind{
-		Name:   shortlistcheck.Kind,
-		Resume: true,
-		Serial: true,
+		Name:    shortlistcheck.Kind,
+		Resume:  true,
+		Serial:  true,
+		Grouped: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
 			account, err := jobAccount(runCtx, database, shortlistcheck.Kind, j.Subject)
 			var missing apperr.NotFound
@@ -624,7 +633,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	answerer := func(vacancy int64) answer.Answerer {
-		model := memberModel{gate, models.NamedTask("draft_answers").Work, "background", []int64{vacancy}}
+		model := memberModel{gate, models.NamedTask("draft_answers").Work, "asked", []int64{vacancy}}
 		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
 	}
 	r.Register(runner.Kind{

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,12 +43,83 @@ func (s keylessSource) ForAccount(kind, class string, account int64, vacancy ...
 	return s.gate.ForAccount(kind, class, account, vacancy...)
 }
 
+type frozenClock struct {
+	mu     sync.Mutex
+	frozen *time.Time
+	manual bool
+	timers []manualTimer
+}
+
+type manualTimer struct {
+	at time.Time
+	ch chan time.Time
+}
+
+func (c *frozenClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.frozen != nil {
+		return *c.frozen
+	}
+	return time.Now()
+}
+
+func (c *frozenClock) freeze(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.frozen = &t
+}
+
+func (c *frozenClock) holdTimers(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.frozen, c.manual = &t, true
+}
+
+func (c *frozenClock) after(d time.Duration) <-chan time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.manual {
+		return time.After(d)
+	}
+	ch := make(chan time.Time, 1)
+	if d <= 0 {
+		ch <- *c.frozen
+		return ch
+	}
+	c.timers = append(c.timers, manualTimer{c.frozen.Add(d), ch})
+	return ch
+}
+
+func (c *frozenClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := c.frozen.Add(d)
+	c.frozen = &t
+	kept := c.timers[:0]
+	for _, timer := range c.timers {
+		if timer.at.After(t) {
+			kept = append(kept, timer)
+			continue
+		}
+		timer.ch <- t
+	}
+	c.timers = kept
+}
+
+func (c *frozenClock) pending() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.timers)
+}
+
 type modelsFix struct {
 	formFix
 	accounts *auth.Store
 	admin    *http.Cookie
 	src      modelSource
 	gate     *models.Gate
+	clock    *frozenClock
 }
 
 func newModelsFix(t *testing.T) modelsFix {
@@ -62,9 +134,10 @@ func newModelsFix(t *testing.T) modelsFix {
 	if err := os.WriteFile(settings, []byte("providers:\n  box: {type: openai, model: m, cost: local, endpoint: \"http://127.0.0.1:1\"}\nwork: {shortlist_check: box}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	clock := &frozenClock{}
 	var gate *models.Gate
 	src := registerKindsOn(t, r, d, func(d *db.DB, store *config.Store) modelSource {
-		gate = models.NewGate(d, store, false, nil, logger)
+		gate = newGate(d, store, false, nil, logger, clock.now, clock.after)
 		return keylessSource{readySource{fixedModel{noDrafts{}}, ready}, gate}
 	}, settings, catalog.New(d, time.Now), time.Now, site)
 	accounts := addHarnessAccount(t, d)
@@ -75,7 +148,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	h := server.New(server.Options{
 		Version: "test", Port: l.Addr().(*net.TCPAddr).Port, Logger: logger, BinaryUploadPaths: []string{"/api/documents"}, Session: hasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
+		registerAllRoutes(mux, logger, gate, d, clock.now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l
@@ -87,7 +160,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer")
 	f := formFix{d: d, r: r, base: ts.URL, site: site, vacancy: insertFullVacancy(t, d, ashbyPage, "Backend Engineer", "Stackworks")}
-	return modelsFix{f, accounts, cookieOf(ts.URL), src, gate}
+	return modelsFix{f, accounts, cookieOf(ts.URL), src, gate, clock}
 }
 
 func (f modelsFix) member(t *testing.T, login string) (int64, *http.Cookie) {

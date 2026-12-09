@@ -5,6 +5,7 @@ const { collect } = require('./collect.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
 
 class Text {
   constructor(s) { this.s = s; this.tag = '#text'; }
@@ -182,22 +183,34 @@ const storageArea = (initial) => {
   return {
     get: async (defaults) => ({ ...defaults, ...structuredClone(Object.fromEntries(Object.entries(data).filter(([k]) => k in defaults))) }),
     set: async (values) => { Object.assign(data, structuredClone(values)); },
+    dump: () => structuredClone(data),
   };
 };
 
 const OWN = 'chrome-extension://sifty-test/';
 
+const fakeIndexedDB = (kept) => {
+  const reply = (result, work) => {
+    const req = {};
+    setImmediate(() => { if (work) work(); req.result = result(); req.onsuccess(); });
+    return req;
+  };
+  const store = { get: (k) => reply(() => kept[k]), put: (v, k) => reply(() => undefined, () => { kept[k] = v; }) };
+  return { open: () => reply(() => ({ createObjectStore() {}, transaction: () => ({ objectStore: () => store }) })) };
+};
+
 const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
-  const calls = { created: [], injected: [], removed: 0, tabs: {} };
+  const calls = { created: [], injected: [], removed: 0, tabs: {}, sync: [], alarms: [], kept: {} };
   const external = [];
   const internal = [];
   const updated = [];
   const modes = {};
   let nextTab = 7;
   const chrome = {
-    runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f },
+    runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f, getPlatformInfo: async () => ({}) },
+    alarms: { create: (name, info) => calls.alarms.push([name, info]), onAlarm: { addListener: (f) => { calls.alarm = f; } } },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
-    storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}) },
+    storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}), sync: { get: async () => { calls.sync.push('get'); return {}; }, set: async () => { calls.sync.push('set'); } } },
     scripting: {
       executeScript: async (o) => {
         calls.injected.push(o);
@@ -221,14 +234,15 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
     if (bytes === null) throw new TypeError('Failed to fetch');
     return { ok: true, status: 200, json: async () => JSON.parse(String(bytes)), arrayBuffer: async () => Uint8Array.from(bytes).buffer };
   };
-  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
+  const ctx = vm.createContext({ chrome, URL, setTimeout, clearTimeout, setInterval, clearInterval, AbortSignal, TextEncoder, TextDecoder, crypto: webcrypto, indexedDB: fakeIndexedDB(calls.kept), btoa, Uint8Array, fetch: fetchOwn, importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), ctx)) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
   const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
   const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
-  return { calls, send, fromPage, loaded, settle, stored };
+  const until = async (done) => { for (let i = 0; i < 200 && !done(); i++) await settle(); };
+  return { calls, send, fromPage, loaded, settle, stored, until, local: chrome.storage.local };
 };
 
 const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
@@ -1483,4 +1497,110 @@ test('a combobox and the text input inside it are one field, outlined on its box
   const own = bx('input', { type: 'text', name: 'place', role: 'combobox' });
   const single = collect(SiftyDom.page(boxes(bx('form', {}, bx('label', {}, 'Place', own))).doc));
   assert.deepEqual([single.fields.length, single.handles.place.widget.raw === own], [1, true]);
+});
+
+const modelKey = 'sk-test-invented-key-0123456789';
+const home = 'http://localhost:5173';
+const answerOf = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)), json: async () => body });
+const completion = { choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 3, completion_tokens: 1 } };
+
+const modelWorld = ({ provider = () => answerOf(200, completion), queue = [] } = {}) => {
+  const sent = [];
+  const w = startWorker(home, {
+    fetch: async (url, init = {}) => {
+      sent.push({ url, init });
+      if (url.startsWith('https://api.')) return provider(url, init);
+      if (url === home + '/api/extension/tasks') return queue.length ? answerOf(200, queue.shift()) : answerOf(204, '');
+      return answerOf(200, {});
+    },
+  });
+  const toSifty = () => sent.filter((r) => r.url.startsWith(home));
+  const toProvider = () => sent.filter((r) => r.url.startsWith('https://api.'));
+  const posted = () => toSifty().filter((r) => r.init.method === 'POST').map((r) => [r.url.slice(home.length), JSON.parse(r.init.body)]);
+  return { ...w, sent, toSifty, toProvider, posted };
+};
+
+const task = (extra = {}) => ({ id: 't1', type: 'model', prompt: 'Say ok.', provider: 'openai', model: 'gpt-test', kind: 'draft_answers', ...extra });
+
+test('the extension takes a key only from a listed Sifty page and answers every page without it', async () => {
+  const w = modelWorld();
+  const save = { kind: 'save-key', provider: 'openai', key: modelKey };
+  const answers = [];
+  for (const origin of ['https://evil.example', 'http://localhost:5174', 'https://www.sifty.work', 'http://example.com', undefined]) {
+    answers.push(await w.send(save, origin));
+  }
+  assert.deepEqual(answers, Array(5).fill({ error: 'refused' }));
+  assert.equal(w.sent.length, 0);
+  assert.equal((await w.local.get({ modelKey: null })).modelKey, null);
+  assert.deepEqual(w.calls.kept, {});
+
+  for (const bad of [{ provider: 'other', key: modelKey }, { provider: 'openai', key: '  ' }, { provider: 'openai', key: 7 }, { provider: 'openai' }]) {
+    assert.deepEqual(await w.send({ kind: 'save-key', ...bad }, home), { error: 'refused' });
+  }
+  assert.equal(w.sent.length, 0);
+
+  assert.deepEqual(await w.send(save, home), { state: 'working' });
+  assert.deepEqual(w.posted(), [['/api/extension/model-key', { state: 'working' }]]);
+  assert.equal((await w.local.get({ modelKey: null })).modelKey.provider, 'openai');
+
+  for (const msg of [save, { kind: 'ping' }, { kind: 'wake' }, { kind: 'status', url: 'https://jobs.lever.co/acme/1' }, { kind: 'answers' }, { kind: 'nothing' }]) {
+    for (const origin of [home, 'https://evil.example', 'http://localhost:5174']) answers.push(await w.send(msg, origin));
+  }
+  await w.settle();
+  const ping = await w.send({ kind: 'ping' }, home);
+  assert.ok(!ping.hosts.some((host) => host.startsWith('api.')));
+  for (const url of ['https://api.openai.com/v1/models', 'https://api.anthropic.com/v1/messages']) {
+    assert.deepEqual(await w.send({ kind: 'fill', url }, home), { error: 'host' }, url);
+    assert.deepEqual(await w.send({ kind: 'submit', url }, home), { error: 'host' }, url);
+  }
+  assert.equal(answers.length, 23);
+  for (const a of answers) assert.ok(!JSON.stringify(a).includes(modelKey), JSON.stringify(a));
+});
+
+test('the key goes only to its provider and an error echoing it is never posted to Sifty', async () => {
+  const echo = { error: { message: 'Incorrect API key provided: ' + modelKey } };
+  let calls = 0;
+  const w = modelWorld({
+    provider: () => (++calls === 1 ? answerOf(200, completion) : answerOf(401, echo)),
+    queue: [task(), task({ id: 't2', type: 'embed' }), task({ id: 't3', provider: 'anthropic' })],
+  });
+  assert.deepEqual(await w.send({ kind: 'save-key', provider: 'openai', key: modelKey }, home), { state: 'working' });
+  await w.send({ kind: 'wake' }, home);
+  await w.until(() => w.posted().length === 4);
+
+  assert.deepEqual(w.posted().slice(1), [
+    ['/api/extension/tasks/t1', { failure: 'refused' }],
+    ['/api/extension/tasks/t2', { failure: 'failed' }],
+    ['/api/extension/tasks/t3', { failure: 'failed' }],
+  ]);
+  assert.equal(w.toProvider().length, 2);
+  const providers = ['https://api.openai.com/v1/chat/completions', 'https://api.anthropic.com/v1/messages'];
+  for (const r of w.sent) {
+    if (JSON.stringify(r).includes(modelKey)) assert.ok(providers.includes(r.url), r.url);
+  }
+  assert.equal(w.toProvider().length, w.sent.filter((r) => JSON.stringify(r).includes(modelKey)).length);
+  for (const r of w.toSifty()) assert.ok(!JSON.stringify(r).includes(modelKey) && !JSON.stringify(r).includes('Incorrect'), r.url);
+  const status = (await w.local.get({ keyStatus: null })).keyStatus;
+  assert.equal(status.state, 'refused');
+  assert.ok(status.text.includes('Incorrect API key provided') && !status.text.includes(modelKey));
+
+  const claude = modelWorld();
+  assert.deepEqual(await claude.send({ kind: 'save-key', provider: 'anthropic', key: modelKey }, home), { state: 'working' });
+  const [only] = claude.toProvider();
+  assert.equal(only.url, 'https://api.anthropic.com/v1/messages');
+  assert.deepEqual([only.init.headers['x-api-key'], only.init.headers['anthropic-version'], only.init.headers['anthropic-dangerous-direct-browser-access']], [modelKey, '2023-06-01', 'true']);
+});
+
+test('the extension stores the key encrypted in local storage only and never in sync storage', async () => {
+  const w = modelWorld();
+  assert.deepEqual(await w.send({ kind: 'save-key', provider: 'anthropic', key: modelKey }, home), { state: 'working' });
+  assert.deepEqual(w.calls.sync, []);
+  const saved = (await w.local.get({ modelKey: null })).modelKey;
+  assert.equal(saved.provider, 'anthropic');
+  assert.ok(saved.iv.length === 12 && saved.data.length > modelKey.length);
+  const everything = JSON.stringify(w.local.dump());
+  assert.ok(!everything.includes(modelKey));
+  assert.ok(!Buffer.from(saved.data).toString('latin1').includes(modelKey));
+  assert.equal(w.calls.kept.model.extractable, false);
+  assert.ok(w.calls.alarms.some(([, info]) => info.periodInMinutes === 0.5));
 });

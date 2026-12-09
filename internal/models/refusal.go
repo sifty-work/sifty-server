@@ -59,6 +59,15 @@ var (
 		text: "the provider kept giving answers that could not be used",
 		say:  "The provider kept giving answers that could not be used. Check it in Settings.",
 	}
+	ErrNoBrowser = &refusal{
+		text:  "no browser of the account took the call",
+		say:   "Open Chrome with the Sifty extension on this computer.",
+		final: true,
+	}
+	ErrBrowserSilent = &refusal{
+		text: "the browser did not answer",
+		say:  "Your browser did not answer.",
+	}
 	ErrPromptTooLong = &refusal{
 		text:  "prompt is longer than the context of the provider",
 		say:   "The {item} is too long for the chosen model. Choose a model with a longer context in Settings.",

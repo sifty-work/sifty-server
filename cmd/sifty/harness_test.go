@@ -158,7 +158,7 @@ func (f fixedModel) For(string, string, ...int64) models.Model { return f.Model 
 
 func (f fixedModel) ForAccount(string, string, int64, ...int64) models.Model { return f.Model }
 
-func withOwnModel(context.Context, int64) bool { return true }
+func withOwnModel(context.Context, int64) (bool, error) { return true, nil }
 
 func (fixedModel) Ready(string) error { return errors.New("no model chosen") }
 
