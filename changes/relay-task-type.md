@@ -1,0 +1,1 @@
+- Internal: the browser extension's work queue carries a task type, so it can carry more than model calls; nothing you see changes.
