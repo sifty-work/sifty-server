@@ -273,6 +273,22 @@ func TestBackgroundWaitsAtDailyLimit(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected WaitError at daily limit, got %v", err)
 	}
+
+	t.Run("an account at its own limit waits while another account is handed out", func(t *testing.T) {
+		own := relayGate(t, fakeChoices{1: keyedAccount(true, 1), 2: keyedAccount(true, 1)})
+		browserAsks(own, 1)
+		browserAsks(own, 2)
+		if r := answered(t, own, 1, startOwnCall(own, "background", 1)); r.err != nil {
+			t.Fatalf("the first background call of the account ended with %v, want its answer", r.err)
+		}
+		if r := finished(t, startOwnCall(own, "background", 1)); !jobOnly(r.err) {
+			t.Fatalf("the background call at the account's limit ended with %v, want a wait for that job only", r.err)
+		}
+		notHanded(t, own, 1)
+		if r := answered(t, own, 2, startOwnCall(own, "background", 2)); r.err != nil {
+			t.Fatalf("the other account's first background call ended with %v, want its answer", r.err)
+		}
+	})
 }
 
 func TestDailyLimitOfZeroAllowsUnlimitedBackgroundCalls(t *testing.T) {
@@ -354,6 +370,21 @@ func TestBulkOnPaidRefusedUnlessAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected success with AllowPaidBulk=true, got %v", err)
 	}
+
+	t.Run("an account's bulk call is handed to its browser only with its own switch on", func(t *testing.T) {
+		own := relayGate(t, fakeChoices{1: keyedAccount(false, 0), 2: keyedAccount(true, 0)})
+		browserAsks(own, 1)
+		browserAsks(own, 2)
+		refused := startOwnCall(own, "background", 1)
+		if r := finished(t, refused); !errors.Is(r.err, models.ErrBulkOnPaid) {
+			t.Fatalf("a bulk call of the account with its switch off ended with %v, want ErrBulkOnPaid", r.err)
+		}
+		notHanded(t, own, 1)
+		allowed := startOwnCall(own, "background", 2)
+		if r := answered(t, own, 2, allowed); r.err != nil {
+			t.Fatalf("a bulk call of the account with its switch on ended with %v, want its answer", r.err)
+		}
+	})
 }
 
 func TestRevokedPaidBulkPermissionRefusesNextCallOnSameGate(t *testing.T) {

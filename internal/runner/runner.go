@@ -44,6 +44,7 @@ type Kind struct {
 	Run     func(ctx context.Context, j *Job) error
 	Resume  bool
 	Serial  bool
+	Grouped bool
 	Patient bool
 	Direct  bool
 	After   []string
@@ -570,11 +571,14 @@ func (r *Runner) pickOne(ctx context.Context) (*Job, error) {
 	names := make([]string, 0, len(r.kinds))
 	args := make([]any, 0, 1+len(r.kinds))
 	args = append(args, now)
+	var grouped []any
 	for name, k := range r.kinds {
 		if paused && !k.Direct {
 			continue
 		}
-		if k.Serial {
+		if k.Serial && k.Grouped {
+			grouped = append(grouped, name)
+		} else if k.Serial {
 			var n int
 			r.db.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND state='running' LIMIT 1`, name).Scan(&n)
 			if n > 0 {
@@ -595,12 +599,18 @@ func (r *Runner) pickOne(ctx context.Context) (*Job, error) {
 		return nil, nil
 	}
 	ph := strings.Join(names, ",")
+	free := ""
+	if len(grouped) > 0 {
+		free = ` AND NOT EXISTS (SELECT 1 FROM job p WHERE p.state = 'running' AND p.kind = job.kind AND p.kind IN (` + strings.TrimSuffix(strings.Repeat("?,", len(grouped)), ",") + `)
+		   AND substr(p.subject, 1, instr(p.subject || '/', '/') - 1) = substr(job.subject, 1, instr(job.subject || '/', '/') - 1))`
+		args = append(args, grouped...)
+	}
 
 	row := r.db.QueryRow(
 		`SELECT id, kind, subject, priority, state, attempts, not_before,
 		        progress, error, params, created, updated
 		 FROM job
-		 WHERE state = 'queued' AND not_before <= ? AND kind IN (`+ph+`)
+		 WHERE state = 'queued' AND not_before <= ? AND kind IN (`+ph+`)`+free+`
 		 ORDER BY priority DESC, created ASC, id ASC
 		 LIMIT 1`,
 		args...,

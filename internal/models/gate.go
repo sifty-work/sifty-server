@@ -3,10 +3,12 @@ package models
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,8 +28,24 @@ type Gate struct {
 
 	mu      sync.Mutex
 	entries map[string]*providerEntry
+	choices AccountChoices
+	relay   *Relay
 
 	lastUser atomic.Int64
+}
+
+type AccountChoice struct {
+	Provider      string
+	ModelCheck    string
+	ModelAnswers  string
+	AllowPaidBulk bool
+	DailyLimit    int
+	KeyState      string
+	KeyAt         time.Time
+}
+
+type AccountChoices interface {
+	Choice(ctx context.Context, account int64) (AccountChoice, error)
 }
 
 const userQuiet = 2 * time.Minute
@@ -64,7 +82,39 @@ func NewGate(database *db.DB, store *config.Store, offline bool, secrets *Secret
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Gate{db: database, store: store, offline: offline, secrets: secrets, logger: logger, now: time.Now, entries: map[string]*providerEntry{}}
+	g := &Gate{db: database, store: store, offline: offline, secrets: secrets, logger: logger, now: time.Now, entries: map[string]*providerEntry{}}
+	g.relay = newRelay(func() time.Time { return g.now() })
+	return g
+}
+
+func (g *Gate) Relay() *Relay { return g.relay }
+
+func (g *Gate) UseAccounts(c AccountChoices) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.choices = c
+}
+
+func (g *Gate) accountChoice(ctx context.Context, account int64) (AccountChoice, error) {
+	g.mu.Lock()
+	c := g.choices
+	g.mu.Unlock()
+	if c == nil {
+		return AccountChoice{}, nil
+	}
+	return c.Choice(ctx, account)
+}
+
+func (g *Gate) accountEntry(account int64) *providerEntry {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	name := "account:" + strconv.FormatInt(account, 10)
+	if e, ok := g.entries[name]; ok {
+		return e
+	}
+	e := newEntry(nil, "")
+	g.entries[name] = e
+	return e
 }
 
 func (g *Gate) Ready(work string) error {
@@ -88,7 +138,14 @@ func (g *Gate) For(kind, class string, vacancy ...int64) Model {
 
 const NoKeyText = "Add your key in Settings › Models."
 
-func (g *Gate) ForAccount(string, string, int64, ...int64) Model { return forbiddenCall{} }
+func (g *Gate) ForAccount(kind, class string, account int64, vacancy ...int64) Model {
+	if account == 0 {
+		return forbiddenCall{}
+	}
+	c := g.For(kind, class, vacancy...).(*gatedCall)
+	c.account = account
+	return c
+}
 
 type forbiddenCall struct{}
 
@@ -102,32 +159,88 @@ type gatedCall struct {
 	background bool
 	idle       bool
 	vacancyID  sql.NullInt64
+	account    int64
+}
+
+type route struct {
+	provider string
+	model    string
+	paid     bool
+	bulkOK   bool
+	limit    int
+	entry    func() (*providerEntry, error)
+	hold     func(e *providerEntry, now time.Time) (Hold, bool)
+}
+
+func answersWork(kind string) bool { return kind == "preparation" || kind == "rewriting" }
+
+func (c *gatedCall) route(ctx context.Context) (route, error) {
+	g := c.gate
+	if c.account != 0 {
+		ch, err := g.accountChoice(ctx, c.account)
+		if err != nil {
+			return route{}, err
+		}
+		if ch.Provider == "" || ch.KeyState == "" || ch.KeyState == KeyNone {
+			return route{}, apperr.Forbidden{Message: NoKeyText}
+		}
+		model := ch.ModelCheck
+		if answersWork(c.kind) {
+			model = ch.ModelAnswers
+		}
+		if model == "" {
+			for _, p := range config.AccountProviders {
+				if p.Name == ch.Provider && len(p.Models) > 0 {
+					model = p.Models[0]
+				}
+			}
+		}
+		return route{provider: ch.Provider, model: model, paid: true, bulkOK: ch.AllowPaidBulk, limit: ch.DailyLimit,
+			entry: func() (*providerEntry, error) { return g.accountEntry(c.account), nil },
+			hold: func(_ *providerEntry, now time.Time) (Hold, bool) {
+				switch ch.KeyState {
+				case KeyRefused:
+					return Hold{Until: now.Add(providerRetryDelay)}, true
+				case KeyWaiting:
+					until := ch.KeyAt.Add(KeyHoldFor)
+					return Hold{Until: until}, now.Before(until)
+				}
+				return Hold{}, false
+			}}, nil
+	}
+	cfg := g.store.Get()
+	name := cfg.WorkProviderFor(c.kind)
+	if name == "" {
+		return route{}, fmt.Errorf("%w for %s", ErrNoProvider, c.kind)
+	}
+	pc, ok := cfg.Providers[name]
+	if !ok {
+		return route{}, fmt.Errorf("provider %q not found", name)
+	}
+	return route{provider: name, model: pc.Model, paid: pc.Cost == "paid", bulkOK: cfg.AllowPaidBulk, limit: cfg.DailyModelLimit,
+		entry: func() (*providerEntry, error) { return g.getEntry(name, pc) },
+		hold:  (*providerEntry).hold}, nil
 }
 
 func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 	if c.gate.offline {
 		return Response{}, ErrOffline
 	}
-	cfg := c.gate.store.Get()
-	name := cfg.WorkProviderFor(c.kind)
-	if name == "" {
-		return Response{}, fmt.Errorf("%w for %s", ErrNoProvider, c.kind)
-	}
-	pc, ok := cfg.Providers[name]
-	if !ok {
-		return Response{}, fmt.Errorf("provider %q not found", name)
-	}
-
-	if c.background && pc.Cost == "paid" && !cfg.AllowPaidBulk {
-		return Response{}, ErrBulkOnPaid
-	}
-
-	entry, err := c.gate.getEntry(name, pc)
+	rt, err := c.route(ctx)
 	if err != nil {
 		return Response{}, err
 	}
 
-	if err := c.gate.admit(ctx, c.background); err != nil {
+	if c.background && rt.paid && !rt.bulkOK {
+		return Response{}, ErrBulkOnPaid
+	}
+
+	entry, err := rt.entry()
+	if err != nil {
+		return Response{}, err
+	}
+
+	if err := c.gate.admit(ctx, c.background, c.account, rt.limit); err != nil {
 		return Response{}, err
 	}
 
@@ -138,12 +251,12 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 			}
 		}
 		if atomic.LoadInt32(&entry.waitUser) > 0 {
-			return Response{}, WaitError{RetryAfter: time.Now().Add(5 * time.Second)}
+			return Response{}, WaitError{RetryAfter: time.Now().Add(5 * time.Second), Job: c.account != 0}
 		}
 		select {
 		case <-entry.mu:
 		default:
-			return Response{}, WaitError{RetryAfter: time.Now().Add(5 * time.Second)}
+			return Response{}, WaitError{RetryAfter: time.Now().Add(5 * time.Second), Job: c.account != 0}
 		}
 	} else {
 		atomic.AddInt32(&entry.waitUser, 1)
@@ -156,54 +269,75 @@ func (c *gatedCall) Complete(ctx context.Context, r Request) (Response, error) {
 		}
 	}
 	defer func() {
-		if !c.background {
+		if !c.background && c.account == 0 {
 			c.gate.lastUser.Store(c.gate.now().UnixNano())
 		}
 		entry.mu <- struct{}{}
 	}()
 
 	if c.background {
-		if h, held := entry.hold(c.gate.now()); held {
-			return Response{}, WaitError{RetryAfter: h.Until}
+		if h, held := rt.hold(entry, c.gate.now()); held {
+			return Response{}, WaitError{RetryAfter: h.Until, Job: c.account != 0}
 		}
 	}
 
+	account := sql.NullInt64{Int64: c.account, Valid: c.account != 0}
 	start := time.Now()
-	entry, err = c.gate.loadIfNeeded(ctx, entry, pc)
+	entry, err = c.gate.loadIfNeeded(ctx, entry)
 	if err != nil {
 		failure := c.gate.updateState(entry, err)
-		c.gate.journal(ctx, c.kind, name, pc.Model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID, sql.NullInt64{})
+		c.gate.journal(ctx, c.kind, rt.provider, rt.model, c.background, len(r.Prompt), 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), c.vacancyID, account)
 		return Response{}, failure
 	}
 
-	resp, callErr := entry.model.Complete(ctx, r)
+	var resp Response
+	var callErr, failure error
+	if c.account != 0 {
+		resp, callErr = c.gate.relay.call(ctx, c.account, c.task(rt, r), c.background)
+		failure = callErr
+	} else {
+		resp, callErr = entry.model.Complete(ctx, r)
+		failure = c.gate.updateState(entry, callErr)
+	}
 	dur := time.Since(start)
 
+	var wait WaitError
+	if errors.As(callErr, &wait) {
+		return resp, failure
+	}
 	outcome := "ok"
 	if callErr != nil {
 		outcome = callErr.Error()
 	}
-	failure := c.gate.updateState(entry, callErr)
-	c.gate.journal(ctx, c.kind, name, pc.Model, c.background,
+	c.gate.journal(ctx, c.kind, rt.provider, rt.model, c.background,
 		len(r.Prompt), resp.InTokens, len(resp.Text), resp.OutTokens,
-		int(dur.Milliseconds()), outcome, c.vacancyID, sql.NullInt64{})
+		int(dur.Milliseconds()), outcome, c.vacancyID, account)
 	return resp, failure
 }
 
-func (g *Gate) admit(ctx context.Context, background bool) error {
+func (c *gatedCall) task(rt route, r Request) RelayTask {
+	t := RelayTask{Prompt: r.Prompt, Temperature: r.Temperature, Think: r.Think, Kind: c.kind, Provider: rt.provider, Model: rt.model}
+	if len(r.Schema) > 0 {
+		json.Unmarshal(r.Schema, &t.Schema)
+	}
+	return t
+}
+
+func (g *Gate) admit(ctx context.Context, background bool, account int64, limit int) error {
 	if !background {
 		return nil
 	}
-	paused, err := g.IsPaused(ctx)
-	if err != nil || paused {
-		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+	if account == 0 {
+		if paused, err := g.IsPaused(ctx); err != nil || paused {
+			return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+		}
 	}
-	until, reached, err := g.dailyLimit(ctx, g.store.Get().DailyModelLimit)
+	until, reached, err := g.dailyLimit(ctx, limit, account)
 	if err != nil {
-		return WaitError{RetryAfter: g.now().Add(providerRetryDelay)}
+		return WaitError{RetryAfter: g.now().Add(providerRetryDelay), Job: account != 0}
 	}
 	if reached {
-		return WaitError{RetryAfter: until}
+		return WaitError{RetryAfter: until, Job: account != 0}
 	}
 	return nil
 }
@@ -223,7 +357,7 @@ func (g *Gate) SearchAllowed(ctx context.Context, class string, account int64) e
 	if g.offline || g.db == nil || len(g.store.Get().WebSearch) == 0 {
 		return nil
 	}
-	if err := g.admit(ctx, background); err != nil || account == 0 {
+	if err := g.admit(ctx, background, 0, g.store.Get().DailyModelLimit); err != nil || account == 0 {
 		return err
 	}
 	start := time.Now().UTC().Truncate(24 * time.Hour)
@@ -244,7 +378,7 @@ func (g *Gate) SearchDone(ctx context.Context, class, provider string, account, 
 	g.journal(ctx, "web_search", provider, "", class == "background", 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0}, sql.NullInt64{Int64: account, Valid: account != 0})
 }
 
-func (g *Gate) loadIfNeeded(ctx context.Context, e *providerEntry, pc config.ProviderConfig) (*providerEntry, error) {
+func (g *Gate) loadIfNeeded(ctx context.Context, e *providerEntry) (*providerEntry, error) {
 	loader, ok := e.model.(interface{ Load(context.Context) error })
 	if !ok || e.loaded {
 		return e, nil
@@ -318,14 +452,14 @@ func (g *Gate) Held(provider string) (Hold, bool) {
 }
 
 func (g *Gate) DailyLimitUntil(ctx context.Context) (time.Time, bool, error) {
-	return g.dailyLimit(ctx, g.store.Get().DailyModelLimit)
+	return g.dailyLimit(ctx, g.store.Get().DailyModelLimit, 0)
 }
 
-func (g *Gate) dailyLimit(ctx context.Context, limit int) (time.Time, bool, error) {
+func (g *Gate) dailyLimit(ctx context.Context, limit int, account int64) (time.Time, bool, error) {
 	if limit <= 0 {
 		return time.Time{}, false, nil
 	}
-	n, err := countTodayCalls(ctx, g.db, 0)
+	n, err := countTodayCalls(ctx, g.db, account)
 	if err != nil {
 		return time.Time{}, false, err
 	}
@@ -356,7 +490,7 @@ func (g *Gate) Check(ctx context.Context, name string) (string, error) {
 	}
 	defer func() { entry.mu <- struct{}{} }()
 	start := time.Now()
-	entry, err = g.loadIfNeeded(ctx, entry, pc)
+	entry, err = g.loadIfNeeded(ctx, entry)
 	if err != nil {
 		g.updateState(entry, err)
 		g.journal(ctx, "check", name, pc.Model, false, 0, 0, 0, 0, int(time.Since(start).Milliseconds()), err.Error(), sql.NullInt64{}, sql.NullInt64{})

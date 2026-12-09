@@ -582,9 +582,10 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	r.Register(runner.Kind{
-		Name:   shortlistcheck.Kind,
-		Resume: true,
-		Serial: true,
+		Name:    shortlistcheck.Kind,
+		Resume:  true,
+		Serial:  true,
+		Grouped: true,
 		Run: func(runCtx context.Context, j *runner.Job) error {
 			account, err := jobAccount(runCtx, database, shortlistcheck.Kind, j.Subject)
 			var missing apperr.NotFound
@@ -624,7 +625,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	})
 
 	answerer := func(vacancy int64) answer.Answerer {
-		model := memberModel{gate, models.NamedTask("draft_answers").Work, "background", []int64{vacancy}}
+		model := memberModel{gate, models.NamedTask("draft_answers").Work, "user", []int64{vacancy}}
 		return answer.Coded{Data: answerData{database}, Rest: answer.Drafter{Model: model}}
 	}
 	r.Register(runner.Kind{

@@ -8,12 +8,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
+
+const keyNotConnected = "not-connected"
 
 type Choice struct {
 	Provider      string `json:"provider"`
@@ -21,7 +25,9 @@ type Choice struct {
 	ModelAnswers  string `json:"modelAnswers"`
 	AllowPaidBulk bool   `json:"allowPaidBulk"`
 	DailyLimit    int    `json:"dailyLimit"`
+	KeyState      string `json:"keyState"`
 
+	KeyAt      time.Time                `json:"-"`
 	TodayCalls int                      `json:"todayCalls"`
 	Providers  []config.AccountProvider `json:"providers"`
 }
@@ -61,12 +67,50 @@ func readChoice(ctx context.Context, q querier, account int64) (Choice, error) {
 			c.AllowPaidBulk = value == "1"
 		case "model_daily_limit":
 			c.DailyLimit, _ = strconv.Atoi(value)
+		case "model_key_state":
+			c.KeyState = value
+		case "model_key_state_at":
+			c.KeyAt, _ = time.Parse(time.RFC3339, value)
 		}
 	}
 	return c, rows.Err()
 }
 
-func HasOwnModel(_ context.Context, _ *db.DB, _ int64) bool { return false }
+func ReadChoice(ctx context.Context, database *db.DB, account int64) (Choice, error) {
+	return readChoice(ctx, database, account)
+}
+
+func HasOwnModel(ctx context.Context, database *db.DB, account int64) bool {
+	var state string
+	err := database.QueryRowContext(ctx, `SELECT value FROM account_setting WHERE account = ? AND key = 'model_key_state'`, account).Scan(&state)
+	return err == nil && state != "" && state != models.KeyNone
+}
+
+func SetKeyState(ctx context.Context, database *db.DB, account int64, state string, at time.Time) error {
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, kv := range [][2]string{{"model_key_state", state}, {"model_key_state_at", at.UTC().Format(time.RFC3339)}} {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO account_setting (account, key, value) VALUES (?, ?, ?)`, account, kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (c Choice) shown(now time.Time, present bool) string {
+	switch {
+	case c.KeyState == "" || c.KeyState == models.KeyNone:
+		return models.KeyNone
+	case !present:
+		return keyNotConnected
+	case c.KeyState == models.KeyWaiting && !now.Before(c.KeyAt.Add(models.KeyHoldFor)):
+		return models.KeyWorking
+	}
+	return c.KeyState
+}
 
 func providerNames() string {
 	names := make([]string, len(config.AccountProviders))
@@ -101,6 +145,10 @@ func SetChoice(ctx context.Context, database *db.DB, account int64, p ChoicePatc
 		change = *p.Provider != c.Provider
 		c.Provider = *p.Provider
 		writes = append(writes, [2]string{"model_provider", c.Provider})
+		if change {
+			c.KeyState = models.KeyNone
+			writes = append(writes, [2]string{"model_key_state", c.KeyState})
+		}
 	}
 	for _, m := range []struct {
 		key  string
@@ -139,9 +187,20 @@ func SetChoice(ctx context.Context, database *db.DB, account int64, p ChoicePatc
 	return c, tx.Commit()
 }
 
-func RegisterChoiceRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, today func(context.Context, int64) int) {
+type ModelKeyView struct {
+	Provider string `json:"provider"`
+	KeyState string `json:"keyState"`
+}
+
+type ModelKeyPost struct {
+	State string `json:"state"`
+}
+
+func RegisterChoiceRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, today func(context.Context, int64) int, present func(int64) bool, now func() time.Time) {
 	resp := func(ctx context.Context, c Choice, err error) (Choice, error) {
-		c.TodayCalls, c.Providers = today(ctx, server.Account(ctx)), config.AccountProviders
+		account := server.Account(ctx)
+		c.TodayCalls, c.Providers = today(ctx, account), config.AccountProviders
+		c.KeyState = c.shown(now(), present(account))
 		return c, err
 	}
 	server.Handle(mux, "GET /api/account/models", logger, func(r *http.Request, _ struct{}) (Choice, error) {
@@ -151,5 +210,23 @@ func RegisterChoiceRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.
 	server.Handle(mux, "PATCH /api/account/models", logger, func(r *http.Request, p ChoicePatch) (Choice, error) {
 		c, err := SetChoice(r.Context(), database, server.Account(r.Context()), p)
 		return resp(r.Context(), c, err)
+	})
+	server.Handle(mux, "GET /api/extension/model-key", logger, func(r *http.Request, _ struct{}) (ModelKeyView, error) {
+		c, err := readChoice(r.Context(), database, server.Account(r.Context()))
+		return ModelKeyView{Provider: c.Provider, KeyState: c.shown(now(), true)}, err
+	})
+	server.Handle(mux, "POST /api/extension/model-key", logger, func(r *http.Request, p ModelKeyPost) (struct{}, error) {
+		if !slices.Contains([]string{models.KeyWorking, models.KeyRefused, models.KeyWaiting}, p.State) {
+			return struct{}{}, apperr.Invalid{Message: "The key state must be working, refused or waiting."}
+		}
+		account := server.Account(r.Context())
+		c, err := readChoice(r.Context(), database, account)
+		if err != nil {
+			return struct{}{}, err
+		}
+		if c.Provider == "" {
+			return struct{}{}, apperr.Invalid{Message: "Choose a provider in Settings › Models first."}
+		}
+		return struct{}{}, SetKeyState(r.Context(), database, account, p.State, now())
 	})
 }

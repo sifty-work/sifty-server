@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/analysis"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -559,7 +560,7 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 
 	tick := func(after time.Duration) {
 		t.Helper()
-		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, withOwnModel); err != nil {
+		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, ownModelOf(d)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -609,6 +610,17 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 		t.Fatalf("checks queued with no model chosen: %v", got)
 	}
 	ready.Store(true)
+	recompute()
+	if got := queued(); len(got) != 0 {
+		t.Fatalf("checks queued for an account with no key: %v", got)
+	}
+	openai := "openai"
+	if _, err := auth.SetChoice(t.Context(), d, 1, auth.ChoicePatch{Provider: &openai}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SetKeyState(t.Context(), d, 1, models.KeyWorking, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	recompute()
 	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {
 		t.Fatalf("queued checks = %v, want the outdated and the never checked one only", got)
