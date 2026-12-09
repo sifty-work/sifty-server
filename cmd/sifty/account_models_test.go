@@ -30,6 +30,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
+const noKeySentence = "Add your key in Settings › Models."
+
 type keylessSource struct {
 	readySource
 	gate *models.Gate
@@ -295,8 +297,8 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 	page := fmt.Sprintf("/api/vacancies/%d", own)
 	refusal := func(who, what, text string, status int) {
 		t.Helper()
-		if status != 403 || !strings.Contains(text, models.NoKeyText) {
-			t.Errorf("%s: %s without a key = %d %s, want 403 with %q", who, what, status, text, models.NoKeyText)
+		if status != 403 || !strings.Contains(text, noKeySentence) {
+			t.Errorf("%s: %s without a key = %d %s, want 403 with %q", who, what, status, text, noKeySentence)
 		}
 	}
 	for who, account := range map[string]struct {
@@ -359,12 +361,12 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 				d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, kind, subject).Scan(&state, &failure)
 				return state != "" && state != "queued" && state != "running"
 			})
-			if state != "failed" || !strings.Contains(failure, models.NoKeyText) {
-				t.Errorf("%s: the job of kind %s left in the queue ended %q %q, want failed with %q", who, kind, state, failure, models.NoKeyText)
+			if state != "failed" || !strings.Contains(failure, noKeySentence) {
+				t.Errorf("%s: the job of kind %s left in the queue ended %q %q, want failed with %q", who, kind, state, failure, noKeySentence)
 			}
 		}
-		if !strings.Contains(failure, models.NoKeyText) {
-			t.Errorf("%s: the preparation ended %q %q, want %q", who, state, failure, models.NoKeyText)
+		if !strings.Contains(failure, noKeySentence) {
+			t.Errorf("%s: the preparation ended %q %q, want %q", who, state, failure, noKeySentence)
 		}
 	}
 	if n := asked.Load() - before; n != 0 {
@@ -380,8 +382,11 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
 	f := newModelsFix(t)
 	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Fluent German")
-	member, _ := f.member(t, "grace")
+	member, memberCookie := f.member(t, "grace")
 	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reason, decided_at) VALUES (1, ?, 'shortlist', '', '2026-01-01T00:00:00Z')`, f.vacancy)
+	for _, who := range []*http.Cookie{memberCookie, f.admin} {
+		f.save(t, who, map[string]any{"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o"})
+	}
 	f.r.Enqueue(runner.Spec{Kind: "recompute_fit"})
 	waitFor(t, 5*time.Second, func() bool {
 		_, ok := f.r.Last("recompute_fit")
@@ -390,14 +395,27 @@ func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
 	if err := f.gate.Ready(models.NamedTask("shortlist_check").Work); err != nil {
 		t.Fatalf("the Shortlist check has no provider, so the tick would stop before any account: %v", err)
 	}
-	backgroundTick(f.r, f.d, f.gate, false, slog.New(slog.NewTextHandler(io.Discard, nil)))(time.Now().Add(3 * time.Minute))
-	for who, account := range map[string]int64{"a member": member, "the administrator": 1} {
+	accounts := map[string]int64{"a member": member, "the administrator": 1}
+	queued := func(account int64) int {
 		var profile int64
 		f.d.QueryRow(`SELECT id FROM profile WHERE account=? ORDER BY id LIMIT 1`, account).Scan(&profile)
 		var n int
 		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind=? AND subject=?`, shortlistcheck.Kind, shortlistcheck.Subject(profile, f.vacancy)).Scan(&n)
-		if n != 0 {
-			t.Errorf("%s: %d Shortlist checks queued for an account without a key, want none", who, n)
+		return n
+	}
+	now := time.Now().Add(3 * time.Minute)
+	backgroundTick(f.r, f.d, f.gate, false, slog.New(slog.NewTextHandler(io.Discard, nil)))(now)
+	for who, account := range accounts {
+		if n := queued(account); n != 0 {
+			t.Errorf("%s: %d Shortlist checks queued for an account with a chosen check model and no key, want none", who, n)
+		}
+	}
+	if err := queueShortlistChecks(context.Background(), now, f.r, f.d, f.gate, func(context.Context, int64) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	for who, account := range accounts {
+		if n := queued(account); n != 1 {
+			t.Fatalf("%s: the same tick with a key queued %d Shortlist checks, want 1, so nothing but the missing key held them back", who, n)
 		}
 	}
 }

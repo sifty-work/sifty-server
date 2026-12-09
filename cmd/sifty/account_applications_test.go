@@ -170,7 +170,7 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 			path = strings.TrimSuffix(path, "?"+query)
 		}
 		text, status := callAs(t, base, grace, method, path, body)
-		noKey := status == 403 && strings.Contains(text, models.NoKeyText)
+		noKey := status == 403 && strings.Contains(text, noKeySentence)
 		sentence, conflicts := ownConflicts[route.Pattern]
 		own := status == 409 && conflicts && strings.Contains(text, sentence)
 		if strings.Contains(text, "ada-marker") || (status != 404 && status/100 != 2 && !noKey && !own) {

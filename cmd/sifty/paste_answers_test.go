@@ -441,7 +441,7 @@ func TestPastedPreparationFailureAndInterruptionOfferRetry(t *testing.T) {
 
 		f.useQuestions(t, cards...)
 		view := f.prepared(t)
-		want := "Could not prepare answers: " + models.NoKeyText
+		want := "Could not prepare answers: " + noKeySentence
 		if view["state"] != "unchecked" || view["text"] != want || view["action"] != "Retry preparation" {
 			t.Errorf("view after a refused preparation = %v %q %v, want %q with Retry preparation", view["state"], view["text"], view["action"], want)
 		}
