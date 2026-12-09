@@ -165,6 +165,28 @@ func TestAccountModelsChangeLeavesOtherAccountsAsTheyWere(t *testing.T) {
 	}
 }
 
+func TestAccountModelsRefuseAnUnknownProvider(t *testing.T) {
+	f := newModelsFix(t)
+	_, member := f.member(t, "grace")
+	for name, who := range map[string]*http.Cookie{"a member": member, "the administrator": f.admin} {
+		saved := map[string]any{"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o", "allowPaidBulk": true, "dailyLimit": 12}
+		want := stored{Provider: "openai", ModelCheck: "gpt-4o-mini", ModelAnswers: "gpt-4o", AllowPaidBulk: true, DailyLimit: 12}
+		f.save(t, who, saved)
+		text, status := f.patch(t, who, map[string]any{"provider": "google", "modelCheck": "gemini-pro", "modelAnswers": "gemini-pro", "allowPaidBulk": false, "dailyLimit": 99})
+		if status != 422 {
+			t.Errorf("%s: PATCH with provider google = %d %s, want 422", name, status, text)
+		}
+		var answer struct{ Error string }
+		json.Unmarshal([]byte(text), &answer)
+		if answer.Error == "" || !strings.HasSuffix(answer.Error, ".") {
+			t.Errorf("%s: PATCH with provider google answered %s, want a sentence ending with a period", name, text)
+		}
+		if got := five(f.choice(t, who)); got != want {
+			t.Errorf("%s: after the refused PATCH the account reads %+v, want %+v as saved", name, got, want)
+		}
+	}
+}
+
 func TestAccountModelsPatchStoresNoKey(t *testing.T) {
 	f := newModelsFix(t)
 	_, member := f.member(t, "grace")
@@ -336,19 +358,27 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		text, status = callAs(t, base, account.cookie, "POST", "/api/facts/classify", nil)
 		refusal(who, "the topics of facts", text, status)
 
-		text, _ = callAs(t, base, account.cookie, "GET", page+"/application", nil)
-		var view struct {
-			Fields []struct {
-				Key      string
-				Revision int64
+		type storedField struct {
+			Key      string
+			Values   []string
+			Revision int64
+			Versions json.RawMessage
+		}
+		readFields := func() []storedField {
+			text, _ := callAs(t, base, account.cookie, "GET", page+"/application", nil)
+			var view struct{ Fields []storedField }
+			json.Unmarshal([]byte(text), &view)
+			if len(view.Fields) == 0 {
+				t.Fatalf("%s: the application page = %s, want the stored question", who, text)
 			}
+			return view.Fields
 		}
-		json.Unmarshal([]byte(text), &view)
-		if len(view.Fields) == 0 {
-			t.Fatalf("%s: the application page = %s, want the stored question", who, text)
-		}
-		text, status = callAs(t, base, account.cookie, "POST", fmt.Sprintf("%s/application/fields/%s/revise", page, view.Fields[0].Key), map[string]any{"message": "shorter", "revision": view.Fields[0].Revision, "values": []string{"x"}, "asked": ""})
+		fieldsBefore := readFields()
+		text, status = callAs(t, base, account.cookie, "POST", fmt.Sprintf("%s/application/fields/%s/revise", page, fieldsBefore[0].Key), map[string]any{"message": "shorter", "revision": fieldsBefore[0].Revision, "values": []string{"x"}, "asked": ""})
 		refusal(who, "a revision", text, status)
+		if fieldsAfter := readFields(); fmt.Sprintf("%+v", fieldsAfter) != fmt.Sprintf("%+v", fieldsBefore) {
+			t.Errorf("%s: after a refused revision the fields read %+v, want %+v as before", who, fieldsAfter, fieldsBefore)
+		}
 
 		if text, status := callAs(t, base, account.cookie, "POST", fmt.Sprintf("/api/vacancies/%d/application/retry", prepared), nil); status != 200 {
 			t.Fatalf("%s: Retry preparation = %d %s, want 200", who, status, text)

@@ -105,6 +105,19 @@ func TestWorkExplainsAHeldProviderWithoutItsErrorText(t *testing.T) {
 	if q.Reason.Text == "" || strings.Contains(q.Reason.Text, secret) || strings.Contains(q.Reason.Text, "status 500") {
 		t.Errorf("reason text = %q, want a sentence without the provider's error text", q.Reason.Text)
 	}
+	raw, status := callAs(t, s.base, cookieOf(s.base), "GET", "/api/work", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /api/work = %d %s, want 200", status, raw)
+	}
+	const sentence = "The provider did not answer. Check it in Settings. Trying again at "
+	if !strings.Contains(raw, sentence) {
+		t.Errorf("GET /api/work answered %s, want the sentence %q", raw, sentence)
+	}
+	for _, leak := range []string{secret, "status 500"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("GET /api/work answered %s, want no %q anywhere in the body", raw, leak)
+		}
+	}
 }
 
 func TestLogsListRecentFailuresWithSentencesAndNoGoText(t *testing.T) {
