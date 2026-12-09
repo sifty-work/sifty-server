@@ -63,9 +63,15 @@ chrome.tabs.onRemoved.addListener(async (id) => {
   if (run && run.tab === id) await finish(run, false, 'the page changed');
 });
 
+const PROVIDERS = {
+  openai: { url: 'https://api.openai.com/v1/chat/completions', test: 'gpt-4o-mini' },
+  anthropic: { url: 'https://api.anthropic.com/v1/messages', test: 'claude-haiku-5-5' },
+};
+
 const formHosts = () => chrome.runtime.getManifest().host_permissions
   .filter((p) => p.startsWith('https://') && p !== SIFTY_DEFAULT_ADDRESS + '/*')
-  .map((p) => new URL(p.replace(/\*$/, '')).hostname);
+  .map((p) => new URL(p.replace(/\*$/, '')).hostname)
+  .filter((host) => !Object.values(PROVIDERS).some((v) => new URL(v.url).hostname === host));
 
 const formPage = (raw) => {
   let u;
@@ -130,6 +136,123 @@ const submit = async (u, repeat, from, origin) => {
   }
 };
 
+const KEY_ALARM = 'model-key-poll';
+
+const keyStore = (act, mode) => new Promise((resolve, reject) => {
+  const open = indexedDB.open('sifty-model-key', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('keys');
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const req = act(open.result.transaction('keys', mode).objectStore('keys'));
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  };
+});
+
+const savedKey = async () => (await chrome.storage.local.get({ modelKey: null })).modelKey;
+
+const keepAlarm = () => chrome.alarms.create(KEY_ALARM, { periodInMinutes: 0.5 });
+
+const decrypted = async (saved) => {
+  const cryptoKey = await keyStore((s) => s.get('model'), 'readonly');
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(saved.iv) }, cryptoKey, new Uint8Array(saved.data));
+  return new TextDecoder().decode(plain);
+};
+
+const askProvider = async (provider, key, { model, prompt, schema, temperature, maxTokens }) => {
+  const messages = [{ role: 'user', content: prompt }];
+  const anthropic = provider === 'anthropic';
+  const body = anthropic
+    ? { model, max_tokens: maxTokens || 4096, messages, ...(typeof temperature === 'number' ? { temperature } : {}), ...(schema ? { tools: [{ name: 'answer', description: 'The answer.', input_schema: schema }], tool_choice: { type: 'tool', name: 'answer' } } : {}) }
+    : { model, messages, ...(maxTokens ? { max_tokens: maxTokens } : {}), ...(typeof temperature === 'number' ? { temperature } : {}), ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: 'output', strict: false, schema } } } : {}) };
+  const headers = anthropic
+    ? { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
+    : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+  const alive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
+  try {
+    const res = await fetch(PROVIDERS[provider].url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(240000) });
+    const raw = await res.text().catch(() => '');
+    if (!res.ok) return { status: res.status, refusal: raw.split(key).join('').slice(0, 300) };
+    const data = JSON.parse(raw);
+    if (anthropic) {
+      const part = (data.content || []).find((c) => (schema ? c.type === 'tool_use' : c.type === 'text'));
+      const text = part ? (schema ? JSON.stringify(part.input) : part.text) : null;
+      return { status: res.status, text, inTokens: (data.usage || {}).input_tokens || 0, outTokens: (data.usage || {}).output_tokens || 0 };
+    }
+    const text = data.choices && data.choices[0] && data.choices[0].message.content;
+    return { status: res.status, text: typeof text === 'string' ? text : null, inTokens: (data.usage || {}).prompt_tokens || 0, outTokens: (data.usage || {}).completion_tokens || 0 };
+  } catch {
+    return { status: 0 };
+  } finally {
+    clearInterval(alive);
+  }
+};
+
+const stateOf = (status) => (status === 401 || status === 403 ? 'refused' : status === 429 ? 'waiting' : status >= 200 && status < 500 ? 'working' : null);
+
+const remember = (state, text) => chrome.storage.local.set({ keyStatus: { state, at: Date.now(), ...(text ? { text } : {}) } });
+
+const postTo = (address, path, body) => fetch(address + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'include' });
+
+const saveKey = async (address, msg) => {
+  const key = typeof msg.key === 'string' ? msg.key.trim() : '';
+  if (!(msg.provider in PROVIDERS) || !key) return { error: 'refused' };
+  const cryptoKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, new TextEncoder().encode(key));
+  await keyStore((s) => s.put(cryptoKey, 'model'), 'readwrite');
+  await chrome.storage.local.set({ modelKey: { provider: msg.provider, iv: Array.from(iv), data: Array.from(new Uint8Array(data)), savedAt: Date.now() }, keyStatus: null });
+  keepAlarm();
+  const tried = await askProvider(msg.provider, key, { model: PROVIDERS[msg.provider].test, prompt: 'Reply with one word.', maxTokens: 1 });
+  const state = stateOf(tried.status);
+  if (!state) return { error: 'failed' };
+  await remember(state, state === 'refused' ? tried.refusal : '');
+  await postTo(address, '/api/extension/model-key', { state }).catch(() => null);
+  return { state };
+};
+
+const runTask = async (task) => {
+  const saved = await savedKey();
+  if (!saved || !task || task.type !== 'model' || task.provider !== saved.provider || typeof task.prompt !== 'string') return { failure: 'failed' };
+  let key;
+  try { key = await decrypted(saved); } catch { return { failure: 'failed' }; }
+  const done = await askProvider(saved.provider, key, { model: task.model, prompt: task.prompt, schema: task.schema, temperature: task.temperature });
+  const state = stateOf(done.status);
+  if (state && state !== 'working') await remember(state, state === 'refused' ? done.refusal : '');
+  if (state === 'refused') return { failure: 'refused' };
+  if (state === 'waiting') return { failure: 'limit' };
+  if (state !== 'working' || done.status !== 200 || typeof done.text !== 'string') return { failure: 'failed' };
+  await remember('working', '');
+  return { text: done.text, inTokens: done.inTokens, outTokens: done.outTokens };
+};
+
+const polling = new Set();
+
+const drain = async (address) => {
+  if (polling.has(address)) return;
+  polling.add(address);
+  try {
+    for (;;) {
+      const res = await fetch(address + '/api/extension/tasks', { credentials: 'include' }).catch(() => null);
+      if (!res || res.status !== 200) return;
+      const task = await res.json().catch(() => null);
+      if (!task || !['string', 'number'].includes(typeof task.id)) return;
+      const result = await runTask(task).catch(() => ({ failure: 'failed' }));
+      await postTo(address, '/api/extension/tasks/' + encodeURIComponent(task.id), result).catch(() => null);
+    }
+  } finally {
+    polling.delete(address);
+  }
+};
+
+const poll = async () => { await Promise.all((await siftyAddresses()).map(drain)); };
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === KEY_ALARM && (await savedKey())) poll();
+});
+
+savedKey().then((saved) => { if (saved) keepAlarm(); });
+
 const external = async (msg, sender) => {
   const origin = sender && sender.origin;
   if (!msg || typeof origin !== 'string') return { error: 'refused' };
@@ -145,6 +268,11 @@ const external = async (msg, sender) => {
   }
   if (!(await siftyAddresses()).includes(origin)) {
     return msg.kind === 'ping' && siftyOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
+  }
+  if (msg.kind === 'save-key') return saveKey(origin, msg);
+  if (msg.kind === 'wake') {
+    poll();
+    return {};
   }
   if (msg.kind === 'ping') {
     return { version: chrome.runtime.getManifest().version, hosts: formHosts(), ...((await broken()) ? { broken: true } : {}) };

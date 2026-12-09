@@ -1,26 +1,96 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Sifty</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Extension settings</title>
 <style>
-:root{color-scheme:dark}
-body{margin:0;min-height:100vh;display:flex;justify-content:center;padding:48px 16px;box-sizing:border-box;background:#0e0e10;color:#ececee;font:14px/1.5 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:520px;width:100%;height:max-content;box-sizing:border-box;background:#17171a;border-radius:14px;padding:24px}
-header{display:flex;align-items:center;gap:10px}
-header svg{height:18px;width:auto;display:block}
-h1{margin:0;font-size:18px;font-weight:600}
-label{display:block;margin:20px 0 8px;font-size:12px;font-weight:600;color:#a3a3aa}
-textarea{width:100%;height:8em;box-sizing:border-box;background:#222225;color:#ececee;border:0;border-radius:8px;padding:10px;font:13px 'IBM Plex Mono',ui-monospace,monospace}
-textarea:focus{outline:2px solid #3db328}
-.row{margin-top:12px;display:flex;align-items:center}
-button{background:#ececee;color:#0e0e10;font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}
-button:hover{background:#fff}
-#status{margin-left:10px;color:#a3a3aa}
+@font-face{font-family:'Tiny5';font-style:normal;font-weight:400;font-display:block;src:url(fonts/tiny5.woff2) format('woff2')}
+:root{
+  --chrome:#000000;--ink:#18181b;--ink-2:#55555b;--ink-3:#6b6b72;--card:#ffffff;--band:#f7f7f8;--tag:#f4f4f5;
+  --primary:#141416;--on-primary:#f4f4f5;--accent-strong:#2b8a1c;--broken-ink:#8a3b06;--decide-ink:#6b5300;--retry-ink:#3f3f46;
+  --mark-olive:#b2b04f;--mark-green:#3db328;--mark-jade:#22aa6e;--mark-teal:#258f99;--mark-blue:#3a95d0;
+  --radius-lg:14px;--radius-md:8px;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:36px;--space-10:40px;--space-11:44px;--space-12:48px;
+  --font-sans:"IBM Plex Sans",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace;--font-brand:"Tiny5",ui-monospace,monospace;
+  --text-title:600 36px/44px var(--font-sans);--text-section:600 20px/26px var(--font-sans);--text-body:400 16px/27px var(--font-sans);
+  --text-ui:500 14px/20px var(--font-sans);--text-small:400 12px/16px var(--font-sans);--text-wordmark:400 28.8px/18px var(--font-brand);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--chrome);color:var(--ink);font:var(--text-body);-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.top{height:64px;flex:none;display:flex;align-items:center;justify-content:center}
+.brand{display:flex;align-items:center;gap:10px}
+.brand .mark{height:18px;width:auto;display:block}
+.word{font:var(--text-wordmark);letter-spacing:0;background:linear-gradient(90deg,var(--mark-olive),var(--mark-green) 30%,var(--mark-jade) 55%,var(--mark-teal) 78%,var(--mark-blue));-webkit-background-clip:text;background-clip:text;color:transparent;padding-top:2px}
+.sheet{flex:1;margin:0 8px 8px;background:var(--card);border-radius:var(--radius-lg);padding:var(--space-11) 64px 64px}
+h1{margin:0;font:var(--text-title);letter-spacing:-0.01em}
+.sections{margin-top:var(--space-8);display:grid;gap:var(--space-12);max-width:1040px}
+.section{display:grid;grid-template-columns:280px minmax(0,1fr);column-gap:64px}
+.section h2{margin:0;font:var(--text-section)}
+.section .about{margin:var(--space-2) 0 0;font:400 14px/20px var(--font-sans);color:var(--ink-3)}
+.rows{display:grid;gap:var(--space-6);align-content:start;max-width:560px}
+.row{display:grid;gap:var(--space-2)}
+.label{font:var(--text-ui);color:var(--ink)}
+.value{font:var(--text-body);color:var(--ink-2)}
+.note{font:var(--text-small);color:var(--ink-3)}
+.field{display:block;width:100%;min-height:120px;padding:10px 14px;border:0;border-radius:var(--radius-md);background:var(--band);font:400 15px/20px var(--font-mono);color:var(--ink);resize:vertical}
+.actions{display:flex;gap:var(--space-2);margin-top:var(--space-1)}
+.btn{display:inline-block;text-decoration:none;border:0;border-radius:var(--radius-md);padding:10px 16px;font:var(--text-ui);cursor:pointer;background:var(--tag);color:var(--ink)}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.quiet{background:transparent;color:var(--ink-2);padding-left:0;padding-right:0}
+.state{display:flex;align-items:flex-start;gap:var(--space-2)}
+.state .word-ok{font:600 16px/27px var(--font-sans);color:var(--accent-strong)}
+.msg{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:var(--space-2)}
+.msg svg{width:18px;height:18px;margin-top:4px}
+.msg .t{font:600 16px/27px var(--font-sans)}
+.msg .d{font:var(--text-body);color:var(--ink-2)}
+.broken{color:var(--broken-ink)}
+.decide{color:var(--decide-ink)}
+.retry{color:var(--retry-ink)}
+.msg + .actions{margin-top:var(--space-3)}
+.quote{margin-top:var(--space-1);font:400 14px/22px var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere}
+.addr{font:var(--text-body);color:var(--ink-2)}
+[hidden]{display:none!important}
+@media (max-width:767px){
+  .top{height:56px}
+  .sheet{margin:0;border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:var(--space-8) 16px var(--space-12)}
+  h1{font-size:28px;line-height:34px}
+  .sections{margin-top:var(--space-8);gap:var(--space-10)}
+  .section{grid-template-columns:1fr;row-gap:var(--space-4)}
+  .actions .btn{min-height:40px}
+}
 </style>
-<main>
-<header><h1>Sifty</h1></header>
-<label for="addresses">Addresses of Sifty, one per line</label>
-<textarea id="addresses" spellcheck="false"></textarea>
-<div class="row"><button id="save">Save</button><span id="status"></span></div>
+<header class="top"><div class="brand" aria-label="Sifty"><span class="word" aria-hidden="true">SIFTY</span></div></header>
+<main class="sheet">
+  <h1>Extension settings</h1>
+  <div class="sections">
+    <section class="section" aria-labelledby="s-key">
+      <div>
+        <h2 id="s-key">Your model key</h2>
+        <p class="about" id="about"></p>
+      </div>
+      <div class="rows" id="key-rows"></div>
+    </section>
+    <section class="section" aria-labelledby="s-addr">
+      <div>
+        <h2 id="s-addr">Sifty address</h2>
+        <p class="about">The Sifty sites this extension works with.</p>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <div id="address-list"></div>
+          <div><button class="btn quiet" type="button" id="edit">Edit addresses</button></div>
+        </div>
+        <div class="row" id="editor" hidden>
+          <label class="label" for="addresses">Addresses of Sifty, one per line</label>
+          <textarea class="field" id="addresses" spellcheck="false"></textarea>
+          <div class="actions"><button class="btn primary" type="button" id="save">Save</button></div>
+          <div class="note" id="status"></div>
+        </div>
+      </div>
+    </section>
+  </div>
 </main>
 <script src="panel.js"></script>
 <script src="address.js"></script>
