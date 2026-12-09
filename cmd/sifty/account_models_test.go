@@ -456,7 +456,7 @@ func TestShortlistTickQueuesNothingWithoutKey(t *testing.T) {
 			t.Errorf("%s: %d Shortlist checks queued for an account with a chosen check model and no key, want none", who, n)
 		}
 	}
-	if err := queueShortlistChecks(context.Background(), now, f.r, f.d, f.gate, withOwnModel); err != nil {
+	if err := queueShortlistChecks(context.Background(), now, f.r, f.d, f.gate, func(context.Context, int64) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	for who, account := range accounts {

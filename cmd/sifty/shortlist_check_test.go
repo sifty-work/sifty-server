@@ -558,9 +558,17 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	t.Cleanup(cancel)
 	go r.Start(ctx)
 
+	ownModel := ownModelOf(d)
+	hasOwnModel := func(ctx context.Context, account int64) bool {
+		ok, err := ownModel(ctx, account)
+		if err != nil {
+			t.Error(err)
+		}
+		return ok
+	}
 	tick := func(after time.Duration) {
 		t.Helper()
-		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, ownModelOf(d)); err != nil {
+		if err := queueShortlistChecks(t.Context(), now().Add(after), r, d, src, hasOwnModel); err != nil {
 			t.Fatal(err)
 		}
 	}

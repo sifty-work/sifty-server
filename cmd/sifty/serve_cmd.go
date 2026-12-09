@@ -484,29 +484,28 @@ func backgroundTick(r *runner.Runner, database *db.DB, gate modelSource, online 
 	ownModel := ownModelOf(database)
 	return func(now time.Time) {
 		queueDue(now, r, online, false)
-		if err := queueShortlistChecks(context.Background(), now, r, database, gate, ownModel); err != nil {
+		var keyErr error
+		has := func(ctx context.Context, account int64) bool {
+			ok, err := ownModel(ctx, account)
+			if err != nil && keyErr == nil {
+				keyErr = err
+			}
+			return ok
+		}
+		if err := errors.Join(queueShortlistChecks(context.Background(), now, r, database, gate, has), keyErr); err != nil {
 			logger.Warn("shortlist checks not queued", "err", err)
 		}
 	}
 }
 
-func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, ownModel func(context.Context, int64) (bool, error)) error {
+func queueShortlistChecks(ctx context.Context, now time.Time, r *runner.Runner, database *db.DB, gate modelSource, ownModel func(context.Context, int64) bool) error {
 	last, ok := r.Last("recompute_fit")
 	if !ok || len(r.Active("recompute_fit", analysis.Kind, analysis.ReadKind)) > 0 || now.Before(last.Updated.Add(2*time.Minute)) || gate.Ready(models.NamedTask("shortlist_check").Work) != nil {
 		return nil
 	}
-	var keyErr error
-	has := func(ctx context.Context, account int64) bool {
-		ok, err := ownModel(ctx, account)
-		if err != nil && keyErr == nil {
-			keyErr = err
-		}
-		return ok
-	}
-	err := inbox.QueueDueChecks(ctx, database, has, func(kind, subject string) (int64, error) {
+	return inbox.QueueDueChecks(ctx, database, ownModel, func(kind, subject string) (int64, error) {
 		return r.Enqueue(runner.Spec{Kind: kind, Subject: subject})
 	})
-	return errors.Join(err, keyErr)
 }
 
 func queueDue(now time.Time, r *runner.Runner, online, start bool) {
