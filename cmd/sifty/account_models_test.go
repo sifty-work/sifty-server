@@ -172,7 +172,7 @@ func TestAccountModelsRefuseAnUnknownProvider(t *testing.T) {
 		saved := map[string]any{"provider": "openai", "modelCheck": "gpt-4o-mini", "modelAnswers": "gpt-4o", "allowPaidBulk": true, "dailyLimit": 12}
 		want := stored{Provider: "openai", ModelCheck: "gpt-4o-mini", ModelAnswers: "gpt-4o", AllowPaidBulk: true, DailyLimit: 12}
 		f.save(t, who, saved)
-		text, status := f.patch(t, who, map[string]any{"provider": "google", "modelCheck": "gemini-pro", "modelAnswers": "gemini-pro", "allowPaidBulk": false, "dailyLimit": 99})
+		text, status := f.patch(t, who, map[string]any{"provider": "google", "allowPaidBulk": false, "dailyLimit": 99})
 		if status != 422 {
 			t.Errorf("%s: PATCH with provider google = %d %s, want 422", name, status, text)
 		}
@@ -362,7 +362,7 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 			Key      string
 			Values   []string
 			Revision int64
-			Versions json.RawMessage
+			Versions any
 		}
 		readFields := func() []storedField {
 			text, _ := callAs(t, base, account.cookie, "GET", page+"/application", nil)
