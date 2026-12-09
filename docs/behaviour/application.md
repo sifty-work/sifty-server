@@ -130,7 +130,7 @@ The reason of a failure is a sentence made from the kind of error when the job f
 **Rules of background work:**
 
 - A user's action goes ahead of background work and is never queued behind it.
-- One model serves one call at a time; others wait and show "Waiting for the model: N ahead". Shortlist checks run one at a time, and the check of the vacancy asked for last (opened, moved into Shortlist or retried) goes first among the waiting ones; a check that is running is not interrupted and counts first in N.
+- One model serves one call at a time; others wait and show "Waiting for the model: N ahead". Shortlist checks run one at a time for each account, and among an account's waiting checks the check of the vacancy asked for last (opened, moved into Shortlist or retried) goes first; a check that is running is not interrupted and counts first in N.
 - One preparation per vacancy runs at a time, and one collection at a time.
 - Reading a form never waits for a model.
 - A failed or interrupted preparation, document analysis or collection keeps its state "failed" or "interrupted" with the reason and runs again only when the user asks; a restart does not retry it. Reading texts, recomputing and the Shortlist check resume by themselves after a restart, up to three attempts.
