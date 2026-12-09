@@ -74,8 +74,10 @@ func startWorkServe(t *testing.T, cost, extraYAML string, handler http.HandlerFu
 	b := insertFullVacancy(t, d, "https://jobs.example.com/work-b", "Data Engineer", "Northwind")
 	ts := time.Now().UTC().Format(time.RFC3339)
 	for _, id := range []int64{a, b} {
+		var companyKey string
+		d.QueryRow(`SELECT substr(identity, 1, instr(identity, '|') - 1) FROM vacancy WHERE id=?`, id).Scan(&companyKey)
 		if _, err := d.Exec(`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated)
-			VALUES ('shortlist_check',?,0,'queued',0,?,'{}','',NULL,?,?)`, fmt.Sprintf("1/%d", id), ts, ts, ts); err != nil {
+			VALUES ('read_model',?,10,'queued',0,?,'{}','',NULL,?,?)`, companyKey, ts, ts, ts); err != nil {
 			t.Fatalf("seed job: %v", err)
 		}
 		seedFacts(t, d, id, "work", "Fluent German")
@@ -97,11 +99,24 @@ func TestWorkExplainsAHeldProviderWithoutItsErrorText(t *testing.T) {
 	}, nil)
 	var q *workWaiting
 	waitFor(t, 5*time.Second, func() bool {
-		q = waitingFor(getWork(t, s.base), "shortlist_check")
+		q = waitingFor(getWork(t, s.base), "read_model")
 		return q != nil && q.Count == 2 && q.Reason != nil && q.Reason.Code == "held"
 	})
 	if q.Reason.Text == "" || strings.Contains(q.Reason.Text, secret) || strings.Contains(q.Reason.Text, "status 500") {
 		t.Errorf("reason text = %q, want a sentence without the provider's error text", q.Reason.Text)
+	}
+	raw, status := callAs(t, s.base, cookieOf(s.base), "GET", "/api/work", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET /api/work = %d %s, want 200", status, raw)
+	}
+	const sentence = "The provider did not answer. Check it in Settings. Trying again at "
+	if !strings.Contains(raw, sentence) {
+		t.Errorf("GET /api/work answered %s, want the sentence %q", raw, sentence)
+	}
+	for _, leak := range []string{secret, "status 500"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("GET /api/work answered %s, want no %q anywhere in the body", raw, leak)
+		}
 	}
 }
 

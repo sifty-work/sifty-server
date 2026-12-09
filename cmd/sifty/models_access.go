@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -32,22 +33,28 @@ func jobAccount(ctx context.Context, database *db.DB, kind, subject string) (int
 	return 0, nil
 }
 
-func mayQueue(ctx context.Context, database *db.DB, kind, subject string) error {
+func ownModelOf(database *db.DB) func(context.Context, int64) bool {
+	return func(ctx context.Context, account int64) bool { return auth.HasOwnModel(ctx, database, account) }
+}
+
+func mayQueue(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, kind, subject string) error {
 	account, err := jobAccount(ctx, database, kind, subject)
 	if err != nil || account == 0 {
 		return err
 	}
-	return auth.MayUseModels(ctx, database, account)
+	if !ownModel(ctx, account) {
+		return apperr.Forbidden{Message: models.NoKeyText}
+	}
+	return nil
 }
 
 type memberModel struct {
-	models.Model
-	database *db.DB
+	source  modelSource
+	kind    string
+	class   string
+	vacancy []int64
 }
 
 func (m memberModel) Complete(ctx context.Context, r models.Request) (models.Response, error) {
-	if err := auth.MayUseModels(ctx, m.database, server.Account(ctx)); err != nil {
-		return models.Response{}, err
-	}
-	return m.Model.Complete(ctx, r)
+	return m.source.ForAccount(m.kind, m.class, server.Account(ctx), m.vacancy...).Complete(ctx, r)
 }

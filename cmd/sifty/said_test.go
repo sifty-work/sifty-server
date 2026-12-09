@@ -32,6 +32,10 @@ type routed struct {
 
 func (r routed) For(kind, _ string, _ ...int64) models.Model { return routedCall{r, kind} }
 
+func (r routed) ForAccount(kind, _ string, _ int64, _ ...int64) models.Model {
+	return routedCall{r, kind}
+}
+
 func (routed) Ready(string) error { return errors.New("no model chosen") }
 
 func (routed) SearchAllowed(context.Context, string, int64) error { return nil }

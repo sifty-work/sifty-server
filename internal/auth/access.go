@@ -243,7 +243,7 @@ func (s *Store) Confirm(ctx context.Context, token, password string) (string, st
 		return "", "", apperr.Conflict{Message: takenText}
 	}
 
-	res, err := tx.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state, email, address, network, models) VALUES (?, ?, ?, 'member', 'active', ?, ?, ?, 0)`,
+	res, err := tx.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state, email, address, network) VALUES (?, ?, ?, 'member', 'active', ?, ?, ?)`,
 		email, hash, stamp(now), email, address, network)
 	if err != nil {
 		return "", "", err
@@ -294,7 +294,7 @@ func (s *Store) enrol(ctx context.Context, login, hash, email, address string, a
 	case total >= signupCap:
 		return apperr.ServiceUnavailable{Message: capText}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state, email, address, network, models) VALUES (?, ?, ?, 'member', 'active', ?, ?, ?, 0)`,
+	res, err := tx.ExecContext(ctx, `INSERT INTO account (login, password, created_at, role, state, email, address, network) VALUES (?, ?, ?, 'member', 'active', ?, ?, ?)`,
 		login, hash, stamp(now), email, own, network)
 	if err != nil {
 		return err

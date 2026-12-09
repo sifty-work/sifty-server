@@ -23,7 +23,6 @@ type Account struct {
 	Email      string `json:"email"`
 	Admin      bool   `json:"admin"`
 	Disabled   bool   `json:"disabled"`
-	Models     bool   `json:"models"`
 	CreatedAt  string `json:"createdAt"`
 	LastSignIn string `json:"lastSignIn"`
 	You        bool   `json:"you"`
@@ -31,11 +30,10 @@ type Account struct {
 
 type Change struct {
 	Disabled *bool `json:"disabled"`
-	Models   *bool `json:"models"`
 }
 
 func (s *Store) List(ctx context.Context, you int64) ([]Account, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, login, email, role = 'administrator', state = 'disabled', models, created_at, last_sign_in FROM account ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, login, email, role = 'administrator', state = 'disabled', created_at, last_sign_in FROM account ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -43,22 +41,13 @@ func (s *Store) List(ctx context.Context, you int64) ([]Account, error) {
 	out := []Account{}
 	for rows.Next() {
 		var a Account
-		if err = rows.Scan(&a.ID, &a.Login, &a.Email, &a.Admin, &a.Disabled, &a.Models, &a.CreatedAt, &a.LastSignIn); err != nil {
+		if err = rows.Scan(&a.ID, &a.Login, &a.Email, &a.Admin, &a.Disabled, &a.CreatedAt, &a.LastSignIn); err != nil {
 			return nil, err
 		}
 		a.You = a.ID == you
 		out = append(out, a)
 	}
 	return out, rows.Err()
-}
-
-func MayUseModels(ctx context.Context, database *db.DB, id int64) error {
-	var allowed bool
-	err := database.QueryRowContext(ctx, `SELECT COALESCE((SELECT models AND state = 'active' FROM account WHERE id = ?), 1)`, id).Scan(&allowed)
-	if err == nil && !allowed {
-		err = apperr.Forbidden{Message: "The administrator has not allowed this account to use Sifty's models."}
-	}
-	return err
 }
 
 func missing(id int64) apperr.NotFound {
@@ -69,7 +58,7 @@ func (s *Store) Update(ctx context.Context, actor, id int64, c Change) error {
 	if c.Disabled != nil && *c.Disabled && id == actor {
 		return apperr.Conflict{Message: ownText}
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE account SET state = CASE WHEN ?1 IS NULL THEN state WHEN ?1 THEN 'disabled' ELSE 'active' END, models = COALESCE(?2, models) WHERE id = ?3`, c.Disabled, c.Models, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE account SET state = CASE WHEN ?1 IS NULL THEN state WHEN ?1 THEN 'disabled' ELSE 'active' END WHERE id = ?2`, c.Disabled, id)
 	if err = changed(res, err, missing(id)); err == nil && c.Disabled != nil && *c.Disabled {
 		_, err = s.db.ExecContext(ctx, `DELETE FROM session WHERE account_id = ?`, id)
 	}
