@@ -241,7 +241,7 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
   const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
-  const until = async (done) => { for (let i = 0; i < 200 && !done(); i++) await settle(); };
+  const until = async (done) => { const end = Date.now() + 2000; while (!done() && Date.now() < end) await settle(); };
   return { calls, send, fromPage, loaded, settle, stored, until, local: chrome.storage.local };
 };
 
