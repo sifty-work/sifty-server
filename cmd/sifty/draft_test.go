@@ -23,9 +23,22 @@ type drafting struct {
 	prompts []string
 	team    string
 	empty   bool
+	once    bool
+	bare    bool
 	skip    bool
 	story   string
 	note    string
+}
+
+const (
+	knownFact  = "distributed systems"
+	knownLabel = "Resume · " + knownFact
+)
+
+func (f formFix) knows(t *testing.T, fact string) {
+	t.Helper()
+	doc := f.send(t, http.MethodPost, "/api/documents", map[string]any{"name": "cv.txt", "text": "Engineer who worked on " + fact + "."})
+	f.send(t, http.MethodPatch, fmt.Sprintf("/api/documents/%.0f", doc["id"]), map[string]any{"evidence": true})
 }
 
 func (m *drafting) Complete(_ context.Context, r models.Request) (models.Response, error) {
@@ -36,12 +49,17 @@ func (m *drafting) Complete(_ context.Context, r models.Request) (models.Respons
 	}
 	m.prompts = append(m.prompts, r.Prompt)
 	story := fmt.Sprintf("%q", orElse(m.story, "I built payment systems."))
-	if m.empty && len(m.prompts) <= 5 {
+	if m.empty && len(m.prompts) <= 5 || m.once && len(m.prompts) == 1 {
 		story = ""
 	}
+	sources := `"Vacancy · distributed systems","Resume · Quantum chef","Resume · distributed systems"`
+	if m.bare {
+		sources = ""
+	}
 	return models.Response{Text: fmt.Sprintf(`{"answers":[
-{"key":"story","skip":%t,"values":[`+story+`],"asks":["Distributed systems"],"sources":["Vacancy · distributed systems","Resume · Quantum chef","Resume · distributed systems"],"note":%q,"use":""},
+{"key":"story","skip":%t,"values":[`+story+`],"asks":["Distributed systems"],"sources":[`+sources+`],"note":%q,"use":""},
 {"key":"team","skip":false,"values":[%q],"asks":[],"sources":[],"note":"","use":""},
+{"key":"oncall","skip":false,"values":["Yes"],"asks":[],"sources":[],"note":"","use":""},
 {"key":"mailbox","skip":false,"values":["wrong@example.test"],"asks":[],"sources":[],"note":"","use":"email"}]}`, m.skip, m.note, m.team)}, nil
 }
 
@@ -131,6 +149,7 @@ func TestDraftingPromptHoldsEvidenceAnswersAndVacancyButNoContacts(t *testing.T)
 
 func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBesideTheOpenQuestions(t *testing.T) {
 	f, _ := draftingFix(t, "Marketing")
+	f.knows(t, knownFact)
 	f.shortlist(t)
 	view := f.settled(t)
 
@@ -148,13 +167,14 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBes
 		t.Errorf("a drafted choice outside the options was kept: %v", team)
 	}
 	story := f.field(t, "story")
-	if vals, _ := story["values"].([]any); len(vals) != 1 || vals[0] != "I built payment systems." || story["source"] != "drafted" || fmt.Sprint(story["asks"], story["sources"]) != "[Distributed systems] [Vacancy · distributed systems]" {
+	if vals, _ := story["values"].([]any); len(vals) != 1 || vals[0] != "I built payment systems." || story["source"] != "drafted" || fmt.Sprint(story["asks"], story["sources"]) != "[Distributed systems] [Vacancy · distributed systems Resume · distributed systems]" {
 		t.Errorf("story = %v", story)
 	}
 }
 
 func TestSecondPreparationDoesNotDraftAgainAndKeepsTheUsersEdit(t *testing.T) {
 	f, m := draftingFix(t, "Platform")
+	f.knows(t, knownFact)
 	f.shortlist(t)
 	f.settled(t)
 	story := f.field(t, "story")
@@ -220,6 +240,7 @@ func TestOpenQuestionWithNoAnswerIsAskedAgainOnceUnlessItsNoteSaysWhatToAddOrWha
 		t.Run(c.name, func(t *testing.T) {
 			f, m := draftingFix(t, "Platform")
 			m.empty, m.skip, m.story, m.note = c.empty, c.skip, c.story, c.note
+			f.knows(t, knownFact)
 			f.shortlist(t)
 			f.settled(t)
 
@@ -242,6 +263,64 @@ func TestOpenQuestionWithNoAnswerIsAskedAgainOnceUnlessItsNoteSaysWhatToAddOrWha
 			}
 			if sources, _ := story["sources"].([]any); c.wantValue == "" && len(sources) != 0 {
 				t.Errorf("story sources = %v, want none for a field with no answer", sources)
+			}
+		})
+	}
+}
+
+const onCallEntry = `,
+{"id":"e6","field":{"path":"oncall","title":"Are you comfortable with an on-call rota?","type":"Boolean"},"isRequired":false,"isHidden":null}
+]}]}}}}`
+
+func TestDraftedTextAnswerIsKeptOnlyWhenALabelAboutTheCandidateIsKept(t *testing.T) {
+	const kafka, needed = "Add: a project where you used Kafka", "Add: the fact this answer needs"
+	for _, c := range []struct {
+		name       string
+		bare, once bool
+		known      bool
+		onCall     bool
+		note       string
+		calls      int
+		wantKept   bool
+		wantNote   string
+	}{
+		{name: "only vacancy and unfound labels", calls: 1, wantNote: needed},
+		{name: "no label", bare: true, note: kafka, calls: 1, wantNote: kafka},
+		{name: "a label found in evidence", known: true, calls: 1, wantKept: true},
+		{name: "second reply", once: true, calls: 2, wantNote: needed},
+		{name: "optional yes no without options", onCall: true, calls: 1, wantNote: needed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, m := draftingFix(t, "Platform")
+			m.bare, m.once, m.note = c.bare, c.once, c.note
+			if c.known {
+				f.knows(t, knownFact)
+			}
+			if c.onCall {
+				f.site.answer(200, strings.TrimSuffix(ashbyForm, "\n]}]}}}}")+strings.TrimSuffix(mailboxEntry, "\n]}]}}}}")+onCallEntry)
+			}
+			f.shortlist(t)
+			f.settled(t)
+
+			if n := len(m.asked()); n != c.calls {
+				t.Fatalf("drafting calls = %d, want %d", n, c.calls)
+			}
+			story := f.field(t, "story")
+			vals, _ := story["values"].([]any)
+			sources, _ := story["sources"].([]any)
+			if c.wantKept {
+				if len(vals) != 1 || vals[0] != "I built payment systems." || story["source"] != "drafted" || fmt.Sprint(sources) != "[Vacancy · distributed systems Resume · distributed systems]" {
+					t.Errorf("story = %v, want the answer kept as drafted with the labels found", story)
+				}
+				return
+			}
+			if len(vals) != 0 || story["source"] == "drafted" || len(sources) != 0 || story["note"] != c.wantNote {
+				t.Errorf("story = %v, want no value, not drafted, no basis and the note %q", story, c.wantNote)
+			}
+			if c.onCall {
+				if oncall := f.field(t, "oncall"); oncall == nil || fmt.Sprint(oncall["values"]) != "[Yes]" || oncall["source"] != "drafted" {
+					t.Errorf("optional yes/no = %v, want the unlabelled answer kept as drafted", oncall)
+				}
 			}
 		})
 	}

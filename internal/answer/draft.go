@@ -153,7 +153,25 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answ
 		}
 		return Answer{Note: note}, true
 	}
-	return Answer{Values: []string{joined}, Source: formread.SourceDrafted, Note: note, Basis: basisOf(r.Asks, r.Sources, given)}, true
+	basis := basisOf(r.Asks, r.Sources, given)
+	if fl.Kind != formread.KindYesNo && !aboutCandidate(basis) {
+		if note == "" {
+			note = notePlaceholder
+		}
+		return Answer{Note: note}, true
+	}
+	return Answer{Values: []string{joined}, Source: formread.SourceDrafted, Note: note, Basis: basis}, true
+}
+
+func fromVacancy(where string) bool {
+	return strings.EqualFold(strings.TrimSpace(where), "vacancy")
+}
+
+func aboutCandidate(b formread.Basis) bool {
+	return slices.ContainsFunc(b.Sources, func(s string) bool {
+		where, _, _ := strings.Cut(s, " · ")
+		return !fromVacancy(where)
+	})
 }
 
 func usable(k Known) string {
@@ -252,7 +270,7 @@ func basisOf(asks, sources []string, g haystack) formread.Basis {
 	found := slices.DeleteFunc(tidy(sources, 5), func(s string) bool {
 		where, what, ok := strings.Cut(s, " · ")
 		from := g.candidate
-		if strings.EqualFold(strings.TrimSpace(where), "vacancy") {
+		if fromVacancy(where) {
 			from = g.vacancy
 		}
 		return !ok || !strings.Contains(" "+from+" ", " "+text.Key(what)+" ")

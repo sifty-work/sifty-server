@@ -102,7 +102,7 @@ func (m *blockedDrafting) Complete(ctx context.Context, r models.Request) (model
 		} else if !ok {
 			text = "A drafted answer for: " + q.Label
 		}
-		entries = append(entries, fmt.Sprintf(`{"key":%q,"skip":false,%s}`, q.Key, draft([]string{text}, "", []string{"Resume · invented"}, "")))
+		entries = append(entries, fmt.Sprintf(`{"key":%q,"skip":false,%s}`, q.Key, draft([]string{text}, "", []string{knownLabel}, "")))
 	}
 	return models.Response{Text: `{"answers":[` + strings.Join(entries, ",") + `]}`}, nil
 }
@@ -173,6 +173,7 @@ func TestPastedQuestionsAreRowsChoicesOrCards(t *testing.T) {
 		m := newBlockedDrafting(map[string]string{goQuestion: "5"})
 		m.release()
 		f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
+		f.knows(t, knownFact)
 		f.hold.Store(true)
 		f.send(t, http.MethodPatch, "/api/me", map[string]any{"currentLocation": map[string]any{"city": "Amsterdam", "country": "Netherlands"}})
 		f.send(t, http.MethodPatch, "/api/profiles/1", map[string]any{"relocation": "yes"})
@@ -399,6 +400,7 @@ func TestPastedPreparationFailureAndInterruptionOfferRetry(t *testing.T) {
 		m := newBlockedDrafting(nil)
 		m.failWith(runner.Permanent(errors.New("the provider broke")))
 		f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
+		f.knows(t, knownFact)
 		afterAFailedRead(t, f)
 
 		if view := f.useQuestions(t, cards...); view["state"] != "answering" || view["text"] != "Preparing answers…" {
