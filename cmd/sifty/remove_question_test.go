@@ -48,7 +48,6 @@ func pastedFormOfFour(t *testing.T) formFix {
 	m.release()
 	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
 	f.send(t, http.MethodPatch, "/api/me", map[string]any{"currentLocation": map[string]any{"city": "Lisbon", "country": "Portugal"}})
-	f.knows(t, knownFact)
 	f.useQuestions(t, pastedQuestion("City"), pastedQuestion("Phone number"), pastedQuestion(whyRole), pastedQuestion(arrangement, "On site", "Hybrid", "Remote"))
 	f.prepared(t)
 	return f

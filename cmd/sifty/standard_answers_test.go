@@ -137,7 +137,6 @@ func newStdFix(t *testing.T, form ...stdQ) stdFix {
 	m := &askLog{replies: map[string]string{}}
 	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
 	f.site.answer(200, ashbyJSON(form))
-	f.knows(t, knownFact)
 	return stdFix{f, m, form, map[string]bool{}}
 }
 

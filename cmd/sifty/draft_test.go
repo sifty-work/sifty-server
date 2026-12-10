@@ -101,8 +101,15 @@ const mailboxEntry = `,
 
 func draftingFix(t *testing.T, team string) (formFix, *drafting) {
 	t.Helper()
+	f, m := bareDraftingFix(t, team)
+	f.knows(t, knownFact)
+	return f, m
+}
+
+func bareDraftingFix(t *testing.T, team string) (formFix, *drafting) {
+	t.Helper()
 	m := &drafting{team: team}
-	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
+	f := newBareFormFix(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
 	f.site.answer(200, strings.TrimSuffix(ashbyForm, "\n]}]}}}}")+mailboxEntry)
 	f.send(t, http.MethodPatch, "/api/me", map[string]any{"email": "rowan@example.test"})
 	return f, m
@@ -149,7 +156,6 @@ func TestDraftingPromptHoldsEvidenceAnswersAndVacancyButNoContacts(t *testing.T)
 
 func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBesideTheOpenQuestions(t *testing.T) {
 	f, _ := draftingFix(t, "Marketing")
-	f.knows(t, knownFact)
 	f.shortlist(t)
 	view := f.settled(t)
 
@@ -174,7 +180,6 @@ func TestDraftedChoiceOutsideTheOptionsIsClearedAndAnswersFromMyDataAreListedBes
 
 func TestSecondPreparationDoesNotDraftAgainAndKeepsTheUsersEdit(t *testing.T) {
 	f, m := draftingFix(t, "Platform")
-	f.knows(t, knownFact)
 	f.shortlist(t)
 	f.settled(t)
 	story := f.field(t, "story")
@@ -240,7 +245,6 @@ func TestOpenQuestionWithNoAnswerIsAskedAgainOnceUnlessItsNoteSaysWhatToAddOrWha
 		t.Run(c.name, func(t *testing.T) {
 			f, m := draftingFix(t, "Platform")
 			m.empty, m.skip, m.story, m.note = c.empty, c.skip, c.story, c.note
-			f.knows(t, knownFact)
 			f.shortlist(t)
 			f.settled(t)
 
@@ -291,7 +295,7 @@ func TestDraftedTextAnswerIsKeptOnlyWhenALabelAboutTheCandidateIsKept(t *testing
 		{name: "optional yes no without options", onCall: true, calls: 1, wantNote: needed},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f, m := draftingFix(t, "Platform")
+			f, m := bareDraftingFix(t, "Platform")
 			m.bare, m.once, m.note = c.bare, c.once, c.note
 			if c.known {
 				f.knows(t, knownFact)

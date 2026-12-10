@@ -107,6 +107,13 @@ func newFormFix(t *testing.T, pageURL, dataPrefix string) formFix {
 
 func newFormFixWith(t *testing.T, pageURL, dataPrefix string, m models.Model) formFix {
 	t.Helper()
+	f := newBareFormFix(t, pageURL, dataPrefix, m)
+	f.knows(t, knownFact)
+	return f
+}
+
+func newBareFormFix(t *testing.T, pageURL, dataPrefix string, m models.Model) formFix {
+	t.Helper()
 	return newFormFixOn(t, pageURL, dataPrefix, func(*db.DB, *config.Store) modelSource { return fixedModel{m} }, filepath.Join(t.TempDir(), "sifty.yaml"))
 }
 

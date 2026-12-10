@@ -25,7 +25,6 @@ func (m *failingAfter) Complete(ctx context.Context, r models.Request) (models.R
 func TestAFailedRecheckKeepsThePreparedAnswers(t *testing.T) {
 	m := &failingAfter{inner: &drafting{team: "Platform"}}
 	f := newFormFixWith(t, ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", m)
-	f.knows(t, knownFact)
 	f.site.answer(200, ashbyForm)
 	f.shortlist(t)
 	if view := f.settled(t); view["state"] != "ready" {
