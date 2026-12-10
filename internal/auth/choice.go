@@ -135,7 +135,7 @@ func providerNames() string {
 
 func offered(provider, model string) bool {
 	return model == "" || slices.ContainsFunc(config.AccountProviders, func(p config.AccountProvider) bool {
-		return p.Name == provider && slices.Contains(p.Models, model)
+		return p.Name == provider && slices.ContainsFunc(p.Models, func(m config.AccountModel) bool { return m.Name == model })
 	})
 }
 

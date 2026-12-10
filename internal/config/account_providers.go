@@ -1,11 +1,25 @@
 package config
 
+type AccountModel struct {
+	Name        string `json:"name"`
+	CheckCost   string `json:"checkCost"`
+	AnswersCost string `json:"answersCost"`
+	Recommended bool   `json:"recommended"`
+}
+
 type AccountProvider struct {
-	Name   string   `json:"name"`
-	Models []string `json:"models"`
+	Name   string         `json:"name"`
+	Label  string         `json:"label"`
+	Models []AccountModel `json:"models"`
 }
 
 var AccountProviders = []AccountProvider{
-	{Name: "anthropic", Models: []string{"claude-haiku-5-5", "claude-sonnet-5-5"}},
-	{Name: "openai", Models: []string{"gpt-4o-mini", "gpt-4o"}},
+	{Name: "anthropic", Label: "Anthropic", Models: []AccountModel{
+		{Name: "claude-haiku-5-5", CheckCost: "About $0.001 per check", AnswersCost: "About $0.0009 per draft, $0.0008 per revision", Recommended: true},
+		{Name: "claude-sonnet-5-5", CheckCost: "About $0.015 per check", AnswersCost: "About $0.013 per draft, $0.012 per revision"},
+	}},
+	{Name: "openai", Label: "OpenAI", Models: []AccountModel{
+		{Name: "gpt-4o-mini", CheckCost: "About $0.0001 per check", AnswersCost: "About $0.0004 per draft, $0.00035 per revision"},
+		{Name: "gpt-4o", CheckCost: "About $0.004 per check", AnswersCost: "About $0.014 per draft, $0.013 per revision"},
+	}},
 }

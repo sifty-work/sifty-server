@@ -52,16 +52,35 @@ components:
                 - lastSignIn
                 - you
             type: object
+        AccountModel:
+            properties:
+                answersCost:
+                    type: string
+                checkCost:
+                    type: string
+                name:
+                    type: string
+                recommended:
+                    type: boolean
+            required:
+                - name
+                - checkCost
+                - answersCost
+                - recommended
+            type: object
         AccountProvider:
             properties:
+                label:
+                    type: string
                 models:
                     items:
-                        type: string
+                        $ref: '#/components/schemas/AccountModel'
                     type: array
                 name:
                     type: string
             required:
                 - name
+                - label
                 - models
             type: object
         Action:
