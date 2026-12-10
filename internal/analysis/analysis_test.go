@@ -361,6 +361,8 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"anywhere within a country with a following sentence is that country", "", "Canada · Remote", `<p>Working from anywhere, within Canada. Our team is small.</p>`, "Canada"},
 		{"anywhere within a dotted country with a following sentence is that country", "", "United States · Remote", `<p>Working from anywhere, within the U.S. Our team is small.</p>`, "U.S."},
 		{"a worldwide phrase qualified with a non-place capitalised word stays worldwide", "", "Germany · Remote", `<p>Work from anywhere in Engineering and Sales roles.</p>`, "Worldwide"},
+		{name: "a list of company offices gives no place beside the line under the title", title: "Lead CX Solution Manager", site: "Japan", body: `<h1>Lead CX Solution Manager</h1><p>Japan</p><p>Apply</p><h2>About Digital Asset &amp; the Canton Network</h2><p>Founded in 2014 and headquartered in New York City, with offices in London, Zurich, Budapest, Hong Kong, and Sydney— we are on a mission to transform finance by building the infrastructure for a new era of digital assets.</p>`, want: "Japan"},
+		{name: "a sentence on where the company is headquartered and has offices is no place", body: `<h2>About Digital Asset &amp; the Canton Network</h2><p>Founded in 2014 and headquartered in New York City, with offices in London, Zurich, Budapest, Hong Kong, and Sydney— we are on a mission to transform finance by building the infrastructure for a new era of digital assets.</p>`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

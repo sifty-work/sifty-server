@@ -1,0 +1,1 @@
+- Fixed: a vacancy's place no longer comes from a sentence listing the company's offices ("with offices in London, Zurich, …"); the role's own place, such as the line under its title, is kept, so a role in Japan no longer shows London or Budapest as a preferred place.
