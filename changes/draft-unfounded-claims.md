@@ -1,0 +1,1 @@
+- Fixed: a drafted text answer that rests on nothing in your data, such as a claim of experience your CV, documents and My data do not hold, is no longer kept; the field stays empty with an "Add: …" note saying what fact it needs.

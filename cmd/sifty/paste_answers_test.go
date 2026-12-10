@@ -102,7 +102,7 @@ func (m *blockedDrafting) Complete(ctx context.Context, r models.Request) (model
 		} else if !ok {
 			text = "A drafted answer for: " + q.Label
 		}
-		entries = append(entries, fmt.Sprintf(`{"key":%q,"skip":false,%s}`, q.Key, draft([]string{text}, "", []string{"Resume · invented"}, "")))
+		entries = append(entries, fmt.Sprintf(`{"key":%q,"skip":false,%s}`, q.Key, draft([]string{text}, "", []string{knownLabel}, "")))
 	}
 	return models.Response{Text: `{"answers":[` + strings.Join(entries, ",") + `]}`}, nil
 }

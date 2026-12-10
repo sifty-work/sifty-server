@@ -88,7 +88,7 @@ func (m *askLog) Complete(_ context.Context, r models.Request) (models.Response,
 		keys = append(keys, q.Key)
 		entry, ok := m.replies[q.Key]
 		if !ok {
-			entry = draft([]string{"Drafted text"}, "", nil, "")
+			entry = draft([]string{"Drafted text"}, "", []string{knownLabel}, "")
 		}
 		entries = append(entries, fmt.Sprintf(`{"key":%q,"skip":false,%s}`, q.Key, entry))
 	}

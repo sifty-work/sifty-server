@@ -69,7 +69,7 @@ func (m *speaking) Complete(_ context.Context, r models.Request) (models.Respons
 		return models.Response{Text: cmp.Or(m.reply, plainRevision)}, nil
 	case strings.Contains(r.Prompt, "\nQUESTIONS\n") && !m.noDraft:
 		m.drafts = append(m.drafts, r.Prompt)
-		return models.Response{Text: `{"answers":[{"key":"story","skip":false,"values":["I built payment systems."],"asks":[],"sources":[],"note":"","use":""},{"key":"team","skip":false,"values":["Product"],"asks":[],"sources":[],"note":"","use":""}]}`}, nil
+		return models.Response{Text: `{"answers":[{"key":"story","skip":false,"values":["I built payment systems."],"asks":[],"sources":["Resume · distributed systems"],"note":"","use":""},{"key":"team","skip":false,"values":["Product"],"asks":[],"sources":[],"note":"","use":""}]}`}, nil
 	}
 	return models.Response{Text: `{"answers":[]}`}, nil
 }
@@ -118,6 +118,7 @@ func speakingFix(t *testing.T) (formFix, *speaking) {
 		t.Fatalf("settings: %v", err)
 	}
 	f.site.answer(200, ashbyForm)
+	f.knows(t, knownFact)
 	f.shortlist(t)
 	f.settled(t)
 	return f, m
