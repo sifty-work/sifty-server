@@ -189,7 +189,7 @@ func (c *gatedCall) route(ctx context.Context) (route, error) {
 		if model == "" {
 			for _, p := range config.AccountProviders {
 				if p.Name == ch.Provider && len(p.Models) > 0 {
-					model = p.Models[0]
+					model = p.Models[0].Name
 				}
 			}
 		}
