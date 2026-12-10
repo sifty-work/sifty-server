@@ -23,6 +23,8 @@ type drafting struct {
 	prompts []string
 	team    string
 	empty   bool
+	skip    bool
+	story   string
 	note    string
 }
 
@@ -33,14 +35,14 @@ func (m *drafting) Complete(_ context.Context, r models.Request) (models.Respons
 		return models.Response{Text: `{"answers":[]}`}, nil
 	}
 	m.prompts = append(m.prompts, r.Prompt)
-	story := `"I built payment systems."`
+	story := fmt.Sprintf("%q", orElse(m.story, "I built payment systems."))
 	if m.empty && len(m.prompts) <= 5 {
 		story = ""
 	}
 	return models.Response{Text: fmt.Sprintf(`{"answers":[
-{"key":"story","skip":false,"values":[`+story+`],"asks":["Distributed systems"],"sources":["Vacancy · distributed systems","Resume · Quantum chef","Resume · distributed systems"],"note":%q,"use":""},
+{"key":"story","skip":%t,"values":[`+story+`],"asks":["Distributed systems"],"sources":["Vacancy · distributed systems","Resume · Quantum chef","Resume · distributed systems"],"note":%q,"use":""},
 {"key":"team","skip":false,"values":[%q],"asks":[],"sources":[],"note":"","use":""},
-{"key":"mailbox","skip":false,"values":["wrong@example.test"],"asks":[],"sources":[],"note":"","use":"email"}]}`, m.note, m.team)}, nil
+{"key":"mailbox","skip":false,"values":["wrong@example.test"],"asks":[],"sources":[],"note":"","use":"email"}]}`, m.skip, m.note, m.team)}, nil
 }
 
 func (m *drafting) asked() []string {
@@ -198,15 +200,26 @@ func TestPreparationOnPaidProviderIsRefusedBeforeAnyRequestWhileBulkWorkIsNotAll
 	}
 }
 
-func TestOpenQuestionLeftEmptyIsAskedAgainExactlyOnceUnlessItsNoteSaysWhatToAdd(t *testing.T) {
+func TestOpenQuestionWithNoAnswerIsAskedAgainOnceUnlessItsNoteSaysWhatToAddOrWhatItAsks(t *testing.T) {
+	const kafka, money = "Add: a project where you used Kafka", "Add: a specific view on the future of money."
 	for _, c := range []struct {
-		note     string
-		calls    int
-		wantNote string
-	}{{"", 2, ""}, {"Add: a project where you used Kafka", 1, "Add: a project where you used Kafka"}} {
-		t.Run(c.note, func(t *testing.T) {
+		name        string
+		empty, skip bool
+		story, note string
+		calls       int
+		wantValue   string
+		wantNote    string
+	}{
+		{name: "no text and no note", empty: true, calls: 2, wantNote: "Sifty has no answer for this yet"},
+		{name: "no text and an Add note", empty: true, note: kafka, calls: 1, wantNote: kafka},
+		{name: "empty skip", skip: true, calls: 2, wantNote: "Sifty has no answer for this yet"},
+		{name: "Add text as answer", story: money, calls: 1, wantNote: money},
+		{name: "skip with a note", skip: true, note: "a riddle", calls: 1, wantNote: "Not drafted: this does not ask about you. It asks: a riddle"},
+		{name: "answer with an Add note", note: kafka, calls: 1, wantValue: "I built payment systems.", wantNote: kafka},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			f, m := draftingFix(t, "Platform")
-			m.empty, m.note = true, c.note
+			m.empty, m.skip, m.story, m.note = c.empty, c.skip, c.story, c.note
 			f.shortlist(t)
 			f.settled(t)
 
@@ -216,15 +229,19 @@ func TestOpenQuestionLeftEmptyIsAskedAgainExactlyOnceUnlessItsNoteSaysWhatToAdd(
 			}
 			if c.calls == 2 {
 				if second := prompts[1][strings.Index(prompts[1], "\nQUESTIONS\n"):]; !strings.Contains(second, "Tell us about a hard project") || strings.Contains(second, "Team preference") {
-					t.Errorf("the second call must ask only the question left empty: %q", second)
+					t.Errorf("the second call must ask only the question left without an answer: %q", second)
 				}
 			}
 			story := f.field(t, "story")
-			if vals, _ := story["values"].([]any); len(vals) != 0 {
-				t.Errorf("story = %v, want no answer", story)
+			vals, _ := story["values"].([]any)
+			if c.wantValue == "" && len(vals) != 0 || c.wantValue != "" && (len(vals) != 1 || vals[0] != c.wantValue) {
+				t.Errorf("story values = %v, want %q", vals, c.wantValue)
 			}
-			if story["note"] != orElse(c.wantNote, "Sifty has no answer for this yet") {
-				t.Errorf("story note = %v, want %q", story["note"], orElse(c.wantNote, "Sifty has no answer for this yet"))
+			if story["note"] != c.wantNote {
+				t.Errorf("story note = %v, want %q", story["note"], c.wantNote)
+			}
+			if sources, _ := story["sources"].([]any); c.wantValue == "" && len(sources) != 0 {
+				t.Errorf("story sources = %v, want none for a field with no answer", sources)
 			}
 		})
 	}

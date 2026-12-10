@@ -107,17 +107,24 @@ func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answ
 		}
 		return fromMyData(fl, r.Use, vals, ""), true
 	}
+	note := strings.TrimSpace(r.Note)
 	var values []string
 	for _, s := range r.Values {
 		s = strings.TrimSpace(s)
 		s = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(s, "Has:"), "Does not have:"))
-		if s != "" {
+		switch {
+		case strings.HasPrefix(s, "Add:"):
+			if !strings.HasPrefix(note, "Add:") {
+				note = s
+			}
+		case s != "":
 			values = append(values, s)
 		}
 	}
-	note := strings.TrimSpace(r.Note)
 	required := fl.Required && (isChoice(fl.Kind, fl.Options) || fl.Kind == formread.KindYesNo)
 	switch {
+	case r.Skip && note == "":
+		return Answer{}, false
 	case r.Skip:
 		return Answer{Note: noteNotAbout + note}, true
 	case len(values) == 0 && strings.HasPrefix(note, "Add:"):

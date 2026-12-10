@@ -1,0 +1,1 @@
+- Fixed: a drafted reply that is only a hint starting with "Add:" leaves the field empty with that hint as its note, and a question skipped without saying what it asks instead is asked once more and, still unanswered, shows "Sifty has no answer for this yet" rather than an empty "Not drafted" mark.
