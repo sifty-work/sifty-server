@@ -1,0 +1,1 @@
+- New: Settings › Models has Your models, where you choose OpenAI or Anthropic, type your key, which stays only in the Sifty extension of that browser, pick the models for checking vacancies and for answers with the cost of a call beside each, and set your own paid bulk switch and daily limit.
