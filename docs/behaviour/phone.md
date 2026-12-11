@@ -54,7 +54,7 @@ What the user gets: on a phone the same Sifty as on a computer, laid out for one
 - As on the computer, a vacancy decided in this session stays in the Inbox list, marked, until the list is loaded again. Opened from the list, it shows the computer's line "Moved to Shortlist" or "Dismissed" with its Undo; a swipe does nothing on it, and the position and the arrows pass it by.
 - After the last vacancy of the list: "That’s all for now" with the time of the next collection; the list's tab stays lit.
 - **Hint.** On a phone's first vacancies the page shows small grey words at its bottom: "‹ Dismiss" at the left and "Select ›" at the right. Each disappears for good after the first completed swipe that way (Undo does not bring it back); when both are gone, the hint does not show again in this browser.
-- On a Shortlist vacancy a black "Apply" button sits at the bottom of the page above the arrows; it opens the vacancy's application as on the computer, at the phone's width, without the extension's hint and Auto-fill, which a phone's browser cannot use.
+- On a Shortlist vacancy a black "Apply" button sits at the bottom of the page above the arrows; it opens the vacancy's application as on the computer, at the phone's width, without the extension's hint and Auto-fill, which a phone's browser cannot use. Its stage actions are the computer's; "Not for me" there takes no reason.
 
 ## Profile sheet
 
