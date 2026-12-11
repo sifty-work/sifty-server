@@ -42,6 +42,10 @@ func (routed) SearchAllowed(context.Context, string, int64) error { return nil }
 
 func (routed) SearchDone(context.Context, string, string, int64, int64) {}
 
+func (routed) OwnSearch(context.Context, string, int64, int64, string, string) ([]models.SearchHit, error) {
+	return nil, nil
+}
+
 type routedCall struct {
 	routed
 	kind string

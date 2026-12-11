@@ -8,7 +8,7 @@
   --chrome:#000000;--ink:#18181b;--ink-2:#55555b;--ink-3:#6b6b72;--card:#ffffff;--band:#f7f7f8;--tag:#f4f4f5;
   --primary:#141416;--on-primary:#f4f4f5;--accent-strong:#2b8a1c;--broken-ink:#8a3b06;--decide-ink:#6b5300;--retry-ink:#3f3f46;
   --mark-olive:#b2b04f;--mark-green:#3db328;--mark-jade:#22aa6e;--mark-teal:#258f99;--mark-blue:#3a95d0;
-  --radius-lg:14px;--radius-md:8px;
+  --radius-lg:14px;--radius-md:8px;--radius-sm:7px;
   --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:36px;--space-10:40px;--space-11:44px;--space-12:48px;
   --font-sans:"IBM Plex Sans",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace;--font-brand:"Tiny5",ui-monospace,monospace;
   --text-title:600 36px/44px var(--font-sans);--text-section:600 20px/26px var(--font-sans);--text-body:400 16px/27px var(--font-sans);
@@ -35,6 +35,10 @@ h1{margin:0;font:var(--text-title);letter-spacing:-0.01em}
 .value{font:var(--text-body);color:var(--ink-2)}
 .note{font:var(--text-small);color:var(--ink-3)}
 .field{display:block;width:100%;min-height:120px;padding:10px 14px;border:0;border-radius:var(--radius-md);background:var(--band);font:400 15px/20px var(--font-mono);color:var(--ink);resize:vertical}
+.field.one{min-height:0;height:44px;resize:none}
+.seg{display:inline-flex;justify-self:start;padding:3px;border-radius:var(--radius-md);background:var(--tag)}
+.seg button{border:0;background:none;padding:7px 16px;border-radius:var(--radius-sm);font:var(--text-ui);color:var(--ink-3)}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600}
 .actions{display:flex;gap:var(--space-2);margin-top:var(--space-1)}
 .btn{display:inline-block;text-decoration:none;border:0;border-radius:var(--radius-md);padding:10px 16px;font:var(--text-ui);cursor:pointer;background:var(--tag);color:var(--ink)}
 .btn.primary{background:var(--primary);color:var(--on-primary)}
@@ -71,6 +75,31 @@ h1{margin:0;font:var(--text-title);letter-spacing:-0.01em}
         <p class="about" id="about"></p>
       </div>
       <div class="rows" id="key-rows"></div>
+    </section>
+    <section class="section" aria-labelledby="s-search">
+      <div>
+        <h2 id="s-search">Web search key</h2>
+        <p class="about">An optional key of your own for web search. It stays in this browser and goes only to Tavily or Firecrawl.</p>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <div class="label" id="search-provider-label">Provider</div>
+          <div class="seg" id="search-provider" role="radiogroup" aria-labelledby="search-provider-label"><button class="on" type="button" role="radio" aria-checked="true" data-provider="tavily">Tavily</button><button type="button" role="radio" aria-checked="false" data-provider="firecrawl">Firecrawl</button></div>
+        </div>
+        <div class="row">
+          <label class="label" for="search-key">Your key</label>
+          <input class="field one" id="search-key" type="password" autocomplete="off" spellcheck="false">
+          <div class="actions">
+            <button class="btn primary" type="button" id="search-save">Save</button>
+            <button class="btn" type="button" id="search-check">Check</button>
+            <button class="btn quiet" type="button" id="search-remove">Remove</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="state" id="search-state" role="status"></div>
+          <div class="note" id="search-note"></div>
+        </div>
+      </div>
     </section>
     <section class="section" aria-labelledby="s-addr">
       <div>

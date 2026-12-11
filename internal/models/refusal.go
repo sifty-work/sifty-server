@@ -61,8 +61,12 @@ var (
 	}
 	ErrNoBrowser = &refusal{
 		text:  "no browser of the account took the call",
-		say:   "Open Chrome with the Sifty extension on this computer.",
+		say:   NoBrowserText,
 		final: true,
+	}
+	ErrSearchKeyRefused = &refusal{
+		text: "the search provider refused the key",
+		say:  "Your web search key was refused. Save a new one in the Sifty extension.",
 	}
 	ErrBrowserSilent = &refusal{
 		text: "the browser did not answer",

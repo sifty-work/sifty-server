@@ -3,6 +3,7 @@ package locate_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,9 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/locate"
+	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/source"
+	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
 type boards struct{}
@@ -218,6 +221,81 @@ func TestListingTextLinksAndEmail(t *testing.T) {
 		for _, r := range web.Requests() {
 			if r == reply || r == nav || r == jobs {
 				t.Errorf("%s: %s was requested", c.name, r)
+			}
+		}
+	}
+}
+
+type anyPosting struct{ boards }
+
+func (anyPosting) Posting(raw string) (string, string, bool) {
+	return "test", raw, !strings.Contains(raw, "boardsample")
+}
+
+type browserResults []websearch.Result
+
+func (b browserResults) Search(_ context.Context, q string) ([]websearch.Result, string, error) {
+	if !strings.HasPrefix(q, `"`) {
+		return nil, "", nil
+	}
+	return b, "", nil
+}
+
+func TestBrowserSearchResultsGoThroughGuardedFetch(t *testing.T) {
+	const (
+		job      = "https://careers.fernhilllabs.example/jobs/platform-engineer"
+		eleventh = "https://careers.fernhilllabs.example/jobs/eleventh"
+	)
+	titled := func(address string) websearch.Result {
+		return websearch.Result{Title: "Platform Engineer at Fernhill Labs", URL: address}
+	}
+	var tenOthers []websearch.Result
+	for i := 0; i < 10; i++ {
+		tenOthers = append(tenOthers, websearch.Result{Title: "Office Manager at Fernhill Labs", URL: fmt.Sprintf("https://careers.fernhilllabs.example/jobs/other-%d", i)})
+	}
+	for _, c := range []struct {
+		name      string
+		results   []websearch.Result
+		pages     map[string]fetchtest.MapEntry
+		requested string
+		never     []string
+		want      locate.Link
+	}{
+		{"private, loopback, link-local and non-web addresses are dropped before any request",
+			[]websearch.Result{titled("http://10.0.0.5/jobs/platform-engineer"), titled("http://127.0.0.1/jobs/platform-engineer"), titled("http://169.254.1.1/jobs/platform-engineer"), titled("ftp://careers.fernhilllabs.example/jobs/platform-engineer"), titled(job)},
+			map[string]fetchtest.MapEntry{job: page(job, "Platform Engineer | Fernhill Labs", "")}, job,
+			[]string{"http://10.0.0.5/jobs/platform-engineer", "http://127.0.0.1/jobs/platform-engineer", "http://169.254.1.1/jobs/platform-engineer", "ftp://careers.fernhilllabs.example/jobs/platform-engineer"},
+			locate.Link{URL: job, System: "test", Way: locate.WayWeb}},
+		{"a result past the tenth is never used", append(tenOthers, titled(eleventh)),
+			map[string]fetchtest.MapEntry{eleventh: page(eleventh, "Platform Engineer | Fernhill Labs", "")}, "", []string{eleventh}, locate.Link{}},
+		{"a chosen page that turns out to be another job is not kept", []websearch.Result{titled(job)},
+			map[string]fetchtest.MapEntry{job: page(job, "Office Manager | Fernhill Labs", "")}, job, nil, locate.Link{}},
+	} {
+		web := fetchtest.NewMap()
+		for u, e := range c.pages {
+			web.Set(u, e)
+		}
+		chooser := &models.FakeModel{}
+		for i := 0; i < 3; i++ {
+			chooser.AddReply(models.Response{Text: `{"choice":1}`})
+		}
+		f := finder(t, web)
+		f.Boards = anyPosting{}
+		f.Model = func(string, string, ...int64) models.Model { return chooser }
+		f.Search = func(context.Context, string, int64, int64) (websearch.WebSearch, bool, error) {
+			return browserResults(c.results), true, nil
+		}
+		link, err := f.Locate(context.Background(), locate.Vacancy{Title: "Platform Engineer", Company: "Fernhill Labs", URL: "https://jobs.boardsample.example/view/1"}, true)
+		if err != nil || link != c.want {
+			t.Errorf("%s: link %+v (%v), want %+v", c.name, link, err, c.want)
+		}
+		requests := web.Requests()
+		if c.requested != "" && !slices.Contains(requests, c.requested) {
+			t.Errorf("%s: requests %v, want the chosen page %s fetched through the guarded fetcher", c.name, requests, c.requested)
+		}
+		for _, never := range c.never {
+			if slices.Contains(requests, never) {
+				t.Errorf("%s: %s was requested", c.name, never)
 			}
 		}
 	}

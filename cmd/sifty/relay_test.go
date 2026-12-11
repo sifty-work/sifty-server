@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,6 +209,48 @@ func TestRelayHandsOwnCallsOnlyToThatAccountsBrowser(t *testing.T) {
 			t.Errorf("the browser of account %s was handed a call of the shared account: %v", who, task)
 		}
 	}
+
+	t.Run("a search task names only its provider and query and goes only to the browser of its own account", func(t *testing.T) {
+		type outcome struct {
+			hits []models.SearchHit
+			err  error
+		}
+		done := make(chan outcome, 1)
+		go func() {
+			hits, err := f.gate.OwnSearch(t.Context(), "user", 1, 0, "tavily", "fernhill labs careers")
+			done <- outcome{hits, err}
+		}()
+		if task, ok := b.poll(t, 1); ok {
+			t.Fatalf("the browser of account B was handed a search of account A: %v", task)
+		}
+		task, ok := a.poll(t, 5)
+		if !ok {
+			t.Fatal("the browser of account A was handed no search task")
+		}
+		keys := make([]string, 0, len(task))
+		for k := range task {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		if !slices.Equal(keys, []string{"id", "provider", "query", "type"}) || task["type"] != "search" || task["provider"] != "tavily" || task["query"] != "fernhill labs careers" {
+			t.Fatalf("the search task = %v, want exactly id, type search, provider and query", task)
+		}
+		answer := map[string]any{"results": []map[string]string{{"title": "Fernhill Labs careers", "url": "https://careers.fernhilllabs.example/"}}}
+		if status := b.answer(t, task, answer); status != 404 {
+			t.Errorf("account B's answer to account A's search = %d, want 404", status)
+		}
+		select {
+		case r := <-done:
+			t.Fatalf("account A's search ended with %v, %v after account B's answer, want it still waiting", r.hits, r.err)
+		case <-time.After(200 * time.Millisecond):
+		}
+		if status := a.answer(t, task, answer); status != 204 {
+			t.Fatalf("account A's own answer = %d, want 204", status)
+		}
+		if r := <-done; r.err != nil || len(r.hits) != 1 || r.hits[0].URL != "https://careers.fernhilllabs.example/" {
+			t.Errorf("account A's search ended with %v, %v, want the results of its own browser", r.hits, r.err)
+		}
+	})
 }
 
 func TestRelayUserCallNoBrowserTakesEndsAfterTwentySeconds(t *testing.T) {

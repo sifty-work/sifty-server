@@ -196,19 +196,19 @@ const fakeIndexedDB = (kept) => {
     setImmediate(() => { if (work) work(); req.result = result(); req.onsuccess(); });
     return req;
   };
-  const store = { get: (k) => reply(() => kept[k]), put: (v, k) => reply(() => undefined, () => { kept[k] = v; }) };
+  const store = { get: (k) => reply(() => kept[k]), put: (v, k) => reply(() => undefined, () => { kept[k] = v; }), delete: (k) => reply(() => undefined, () => { delete kept[k]; }) };
   return { open: () => reply(() => ({ createObjectStore() {}, transaction: () => ({ objectStore: () => store }) })) };
 };
 
 const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
-  const calls = { created: [], injected: [], removed: 0, tabs: {}, sync: [], alarms: [], kept: {} };
+  const calls = { created: [], injected: [], removed: 0, tabs: {}, sync: [], alarms: [], kept: {}, options: 0 };
   const external = [];
   const internal = [];
   const updated = [];
   const modes = {};
   let nextTab = 7;
   const chrome = {
-    runtime: { onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f, getPlatformInfo: async () => ({}) },
+    runtime: { id: 'sifty-test', openOptionsPage: async () => { calls.options++; }, onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f, getPlatformInfo: async () => ({}) },
     alarms: { create: (name, info) => calls.alarms.push([name, info]), onAlarm: { addListener: (f) => { calls.alarm = f; } } },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
     storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}), sync: { get: async () => { calls.sync.push('get'); return {}; }, set: async () => { calls.sync.push('set'); } } },
@@ -239,6 +239,7 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'worker.js'), 'utf8'), ctx);
   const send = (msg, origin) => new Promise((resolve) => external[0](msg, { origin }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const fromPage = (msg, tabId) => new Promise((resolve) => internal[0](msg, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r)))));
+  const fromSender = (msg, sender) => new Promise((resolve) => internal[0](msg, sender, (r) => resolve(JSON.parse(JSON.stringify(r)))));
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
   const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
@@ -249,7 +250,7 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
       await settle();
     }
   };
-  return { calls, send, fromPage, loaded, settle, stored, until, local: chrome.storage.local };
+  return { calls, send, fromPage, fromSender, loaded, settle, stored, until, local: chrome.storage.local };
 };
 
 const scriptFiles = (calls) => calls.injected.filter((o) => o.files).map((o) => o.files);
@@ -1610,4 +1611,82 @@ test('the extension stores the key encrypted in local storage only and never in 
   assert.ok(!Buffer.from(saved.data).toString('latin1').includes(modelKey));
   assert.equal(w.calls.kept.model.extractable, false);
   assert.ok(w.calls.alarms.some(([, info]) => info.periodInMinutes === 0.5));
+});
+
+const searchKey = 'tvly-test-invented-key-0123456789';
+const optionsPage = { id: 'sifty-test', url: OWN + 'options.html', tab: { id: 3, url: OWN + 'options.html' } };
+const employerPage = { id: 'sifty-test', url: 'https://jobs.lever.co/acme/1', tab: { id: 7, url: 'https://jobs.lever.co/acme/1' } };
+const hit = (n) => ({ title: 'Opening ' + n, url: 'https://acme.example/jobs/' + n });
+const searchTask = (extra = {}) => ({ id: 's1', type: 'search', provider: 'tavily', query: 'data engineer remote', ...extra });
+
+test('the search key goes only to its search provider and an error echoing it is never posted to Sifty', async () => {
+  const echo = { detail: 'Unauthorized: invalid key ' + searchKey };
+  const listing = { results: [{ title: 'Skipped', url: 'ftp://acme.example/file' }, { title: 'No address' }, ...Array.from({ length: 11 }, (_, n) => hit(n))] };
+  let asked = 0;
+  const w = modelWorld({
+    provider: () => (++asked < 3 ? answerOf(200, listing) : answerOf(401, echo)),
+    queue: [searchTask(), searchTask({ id: 's2', provider: 'firecrawl' }), searchTask({ id: 's3', query: 7 }), searchTask({ id: 's4' })],
+  });
+  const save = { kind: 'search-key-save', provider: 'tavily', key: searchKey };
+
+  assert.deepEqual(await w.fromSender(save, employerPage), { error: 'refused' });
+  assert.deepEqual(await w.fromSender(save, { ...employerPage, tab: undefined }), { error: 'refused' });
+  assert.deepEqual(await w.fromSender(save, { id: 'other', url: OWN + 'options.html' }), { error: 'refused' });
+  assert.deepEqual(await w.fromSender(save, { id: 'sifty-test', url: OWN + 'options.html.evil' }), { error: 'refused' });
+  assert.deepEqual(await w.fromSender(save, { id: 'sifty-test', url: 'https://evil.example/?' + OWN + 'options.html' }), { error: 'refused' });
+  assert.deepEqual(await w.fromSender({ kind: 'search-key-status' }, employerPage), { error: 'refused' });
+  assert.deepEqual(await w.send(save, home), { error: 'refused' });
+  assert.deepEqual(await w.send({ kind: 'save-key', provider: 'tavily', key: searchKey }, home), { error: 'refused' });
+  assert.equal(w.sent.length, 0);
+  assert.deepEqual(await w.local.get({ searchKey: null }), { searchKey: null });
+
+  for (const provider of ['brave', 'langsearch', 'openai', 'toString', undefined]) {
+    assert.deepEqual(await w.fromSender({ ...save, provider }, optionsPage), { error: 'refused' }, String(provider));
+  }
+  assert.deepEqual(await w.fromSender({ ...save, key: '  ' }, optionsPage), { error: 'refused' });
+  assert.equal(w.sent.length, 0);
+
+  assert.deepEqual(await w.fromSender(save, optionsPage), { provider: 'tavily', state: 'working' });
+  assert.deepEqual(w.posted(), [['/api/extension/search-key', { provider: 'tavily', state: 'working' }]]);
+  const [first] = w.toProvider();
+  assert.equal(first.url, 'https://api.tavily.com/search');
+  assert.deepEqual([first.init.headers.Authorization, JSON.parse(first.init.body)], ['Bearer ' + searchKey, { query: 'Sifty', max_results: 10 }]);
+  assert.equal(w.calls.kept.search.extractable, false);
+  assert.ok(!JSON.stringify(w.local.dump()).includes(searchKey));
+  assert.deepEqual(await w.fromSender({ kind: 'search-key-status' }, optionsPage), { provider: 'tavily', state: 'working' });
+  assert.deepEqual(await w.send({ kind: 'open-options' }, 'https://evil.example'), { error: 'refused' });
+  assert.deepEqual([await w.send({ kind: 'open-options' }, home), w.calls.options], [{}, 1]);
+
+  const ours = Array.from({ length: 10 }, (_, n) => hit(n));
+  await w.calls.alarm({ name: 'model-key-poll' });
+  await w.until(() => w.posted().length === 5, 'four task answers posted to Sifty');
+  assert.deepEqual(w.posted().slice(1), [
+    ['/api/extension/tasks/s1', { results: ours }],
+    ['/api/extension/tasks/s2', { failure: 'failed' }],
+    ['/api/extension/tasks/s3', { failure: 'failed' }],
+    ['/api/extension/tasks/s4', { failure: 'refused' }],
+  ]);
+  assert.equal(w.toProvider().length, 3);
+  for (const r of w.sent) {
+    if (JSON.stringify(r).includes(searchKey)) assert.equal(r.url, 'https://api.tavily.com/search');
+  }
+  assert.equal(w.toProvider().length, w.sent.filter((r) => JSON.stringify(r).includes(searchKey)).length);
+  for (const r of w.toSifty()) assert.ok(!JSON.stringify(r).includes(searchKey) && !JSON.stringify(r).includes('Unauthorized'), r.url);
+  assert.equal((await w.local.get({ searchStatus: null })).searchStatus.state, 'refused');
+
+  assert.deepEqual(await w.fromSender({ kind: 'search-key-remove' }, optionsPage), {});
+  assert.deepEqual(w.posted().at(-1), ['/api/extension/search-key', { provider: 'tavily', state: 'none' }]);
+  assert.deepEqual([await w.local.get({ searchKey: null }), w.calls.kept.search], [{ searchKey: null }, undefined]);
+
+  let fired = 0;
+  const fire = modelWorld({ provider: () => (++fired <= 2 ? answerOf(200, { data: { web: [hit(1), { title: 'Bad', url: 'javascript:alert(1)' }] } }) : answerOf(429, 'slow down ' + searchKey)), queue: [searchTask({ provider: 'firecrawl' })] });
+  assert.deepEqual(await fire.fromSender({ ...save, provider: 'firecrawl' }, optionsPage), { provider: 'firecrawl', state: 'working' });
+  const [call] = fire.toProvider();
+  assert.deepEqual([call.url, call.init.headers.Authorization, JSON.parse(call.init.body)], ['https://api.firecrawl.dev/v2/search', 'Bearer ' + searchKey, { query: 'Sifty', limit: 10 }]);
+  await fire.send({ kind: 'wake' }, home);
+  await fire.until(() => fire.posted().length === 2, 'the firecrawl task answered');
+  assert.deepEqual(fire.posted()[1], ['/api/extension/tasks/s1', { results: [hit(1)] }]);
+  assert.deepEqual(await fire.fromSender({ kind: 'search-key-check' }, optionsPage), { provider: 'firecrawl', state: 'quota' });
+  assert.deepEqual(fire.posted().at(-1), ['/api/extension/search-key', { provider: 'firecrawl', state: 'quota' }]);
+  for (const r of fire.toSifty()) assert.ok(!JSON.stringify(r).includes(searchKey) && !JSON.stringify(r).includes('slow down'), r.url);
 });

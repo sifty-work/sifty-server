@@ -181,7 +181,7 @@ func Unsearched(ctx context.Context, database *db.DB, firstShortlists string) ([
 }
 
 func Notice(ctx context.Context, database *db.DB) (quota string, err error) {
-	err = database.QueryRowContext(ctx, `SELECT COALESCE((SELECT quota FROM employer_page WHERE quota<>? ORDER BY searched_at DESC LIMIT 1), '')`, models.CapText).Scan(&quota)
+	err = database.QueryRowContext(ctx, `SELECT COALESCE((SELECT quota FROM employer_page WHERE quota IN ('', ?) ORDER BY searched_at DESC LIMIT 1), '')`, models.SharedQuotaText).Scan(&quota)
 	return quota, err
 }
 

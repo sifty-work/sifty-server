@@ -375,6 +375,38 @@ func (g *Gate) SearchDone(ctx context.Context, class, provider string, account, 
 	g.journal(ctx, "web_search", provider, "", class == "background", 0, 0, 0, 0, 0, "counted", sql.NullInt64{Int64: vacancy, Valid: vacancy != 0}, sql.NullInt64{Int64: account, Valid: account != 0})
 }
 
+const OwnSearchKind = "own_web_search"
+
+func (g *Gate) OwnSearch(ctx context.Context, class string, account, vacancy int64, provider, query string) ([]SearchHit, error) {
+	background := class == "background"
+	if background {
+		choice, err := g.accountChoice(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		if err := g.admit(ctx, true, account, choice.DailyLimit); err != nil {
+			return nil, err
+		}
+	}
+	start := time.Now()
+	answer, err := g.relay.hand(ctx, account, TaskSearch, RelayTask{Provider: provider, Query: query}, background, !background)
+	var wait WaitError
+	if errors.As(err, &wait) {
+		return nil, err
+	}
+	var hits []SearchHit
+	if err == nil {
+		hits, err = answer.hits(provider)
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = err.Error()
+	}
+	g.journal(ctx, OwnSearchKind, provider, "", background, len(query), 0, 0, 0, int(time.Since(start).Milliseconds()), outcome,
+		sql.NullInt64{Int64: vacancy, Valid: vacancy != 0}, sql.NullInt64{Int64: account, Valid: true})
+	return hits, err
+}
+
 func (g *Gate) loadIfNeeded(ctx context.Context, e *providerEntry) (*providerEntry, error) {
 	loader, ok := e.model.(interface{ Load(context.Context) error })
 	if !ok || e.loaded {

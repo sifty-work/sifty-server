@@ -369,7 +369,8 @@ type viewData struct {
 	applyURL  string
 	employer  string
 	note      string
-	searching bool
+	search    string
+	searchErr string
 	onFill    bool
 	textState string
 	body      []byte
@@ -404,11 +405,10 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 	if err != nil {
 		return "", repoRow{}, viewData{}, fmt.Errorf("inbox: vacancy full: %w", err)
 	}
-	search, _, err := runner.Latest(ctx, database, "locate", runner.JobSubject(server.Account(ctx), vacancyID))
+	vd.search, vd.searchErr, err = runner.Latest(ctx, database, "locate", runner.JobSubject(server.Account(ctx), vacancyID))
 	if err != nil {
 		return "", repoRow{}, viewData{}, err
 	}
-	vd.searching = search == "queued" || search == "running"
 	row.unread = unread != 0
 	row.stage = stage
 	row.appliedAt = appliedAt.String

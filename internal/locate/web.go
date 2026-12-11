@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/text"
 	"github.com/sifty-works/sifty-server/internal/websearch"
@@ -68,19 +70,53 @@ func (f Finder) accept(v Vacancy, r websearch.Result) (Link, bool) {
 	return Link{URL: r.URL, System: "site", Way: WayWeb}, err == nil && titled && f.own(u.Hostname(), v.Company)
 }
 
-func (f Finder) search(ctx context.Context, v Vacancy, q string) ([]websearch.Result, error) {
-	if err := f.Check(ctx, v.class(), v.Account); err != nil {
-		return nil, err
+const browserResults = 10
+
+func (f Finder) search(ctx context.Context, v Vacancy, q string) ([]websearch.Result, bool, error) {
+	ws, browser, err := f.Search(ctx, v.class(), v.Account, v.ID)
+	if err != nil {
+		return nil, false, err
 	}
-	results, provider, err := f.Search.Search(ctx, q)
+	if browser {
+		results, _, err := ws.Search(ctx, q)
+		return f.vetted(results), true, err
+	}
+	if err := f.Check(ctx, v.class(), v.Account); err != nil {
+		return nil, false, err
+	}
+	results, provider, err := ws.Search(ctx, q)
 	if provider != "" {
 		f.Record(ctx, v.class(), provider, v.Account, v.ID)
 	}
-	return results, err
+	return results, false, err
+}
+
+func (f Finder) vetted(results []websearch.Result) []websearch.Result {
+	kept := slices.Clone(results[:min(len(results), browserResults)])
+	return slices.DeleteFunc(kept, func(r websearch.Result) bool {
+		u, err := url.Parse(r.URL)
+		if err != nil || u.Scheme != "http" && u.Scheme != "https" {
+			return true
+		}
+		ip := net.ParseIP(u.Hostname())
+		return ip != nil && !fetch.PublicOnly(ip)
+	})
+}
+
+func (f Finder) fetched(ctx context.Context, v Vacancy, chosen Link) Link {
+	resp, err := f.get(ctx, chosen.URL, true)
+	if err != nil {
+		return Link{}
+	}
+	link, ok := f.page(v, cmp.Or(resp.URL, chosen.URL), resp.Body, false)
+	if !ok {
+		return Link{}
+	}
+	return link
 }
 
 func (f Finder) byTitle(ctx context.Context, v Vacancy) (Link, error) {
-	results, err := f.search(ctx, v, `"`+v.Title+`" `+v.Company)
+	results, browser, err := f.search(ctx, v, `"`+v.Title+`" `+v.Company)
 	if err != nil {
 		return Link{}, err
 	}
@@ -94,6 +130,9 @@ func (f Finder) byTitle(ctx context.Context, v Vacancy) (Link, error) {
 		return Link{}, nil
 	}
 	link, _ := f.accept(v, passed[0])
+	if browser {
+		link = f.fetched(ctx, v, link)
+	}
 	return link, nil
 }
 
@@ -115,7 +154,7 @@ func (f Finder) choose(ctx context.Context, v Vacancy, passed []websearch.Result
 }
 
 func (f Finder) byCareers(ctx context.Context, v Vacancy) (Link, error) {
-	results, err := f.search(ctx, v, v.Company)
+	results, _, err := f.search(ctx, v, v.Company)
 	if err != nil {
 		return Link{}, err
 	}

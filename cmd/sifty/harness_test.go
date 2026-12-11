@@ -167,6 +167,10 @@ func (fixedModel) SearchAllowed(context.Context, string, int64) error { return n
 
 func (fixedModel) SearchDone(context.Context, string, string, int64, int64) {}
 
+func (fixedModel) OwnSearch(context.Context, string, int64, int64, string, string) ([]models.SearchHit, error) {
+	return nil, nil
+}
+
 func registerKindsWith(t *testing.T, r *runner.Runner, d *db.DB, m models.Model) {
 	t.Helper()
 	registerKindsAt(t, r, d, m, newCatalog(d, time.Now), time.Now)
@@ -242,7 +246,8 @@ func newRouteServerOwning(t *testing.T, d *db.DB, r *runner.Runner, readers cand
 		BinaryUploadPaths: []string{"/api/documents"},
 		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), ownModel, locate.Finder{Fetcher: readers.Pages, Boards: boardLists{readers.Pages}})
+		gate, _ := source.(*models.Gate)
+		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), ownModel, locate.Finder{Fetcher: readers.Pages, Boards: boardLists{readers.Pages}})
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

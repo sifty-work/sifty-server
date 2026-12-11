@@ -121,8 +121,9 @@ func newWebFixWith(t *testing.T, settingsYAML string, answers map[string]searchA
 	web := fetchtest.NewMap()
 	r := runner.New(d, nil, now, slog.Default())
 	search := websearch.New(store, key, false, slog.Default())
-	registerJobKinds(r, d, store, source(d, store), newCatalog(d, now), web, slog.Default(), false, now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
-	base := newRouteServerSearching(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, nil, search)
+	src := source(d, store)
+	registerJobKinds(r, d, store, src, newCatalog(d, now), web, slog.Default(), false, now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
+	base := newRouteServerSearching(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, src, search)
 	go r.Start(t.Context())
 	insertProfile(t, d, 1, "Backend Engineer")
 	return locateFix{d: d, base: base, web: web}, stub
@@ -216,6 +217,42 @@ func TestWebSearchQuotaRefusalIsStoredShownAndNotRetried(t *testing.T) {
 	}
 	if a := f.apply(t, id); a["note"] != quota || a["search"] != true {
 		t.Fatalf("apply after a manual search = %v, want the quota note and a new search offered again", a)
+	}
+}
+
+func TestOwnKeyQuotaUsedUpIsNotRetried(t *testing.T) {
+	const quota = "Web search: the Tavily quota is used up"
+	f := newSharedFix(t, allProviders, sharedKeys)
+	me := cookieOf(f.base)
+	f.saveOwnKey(t, me, "tavily", "working")
+	f.browserTakes(t, me, 1)
+
+	id := f.vacancy(t, 0)
+	f.shortlist(t, id)
+	f.browserAnswers(t, me, f.browserSearch(t, me, webTitle), map[string]any{"failure": "limit"})
+	f.searched(t, 1)
+
+	a := f.apply(t, id)
+	if a["note"] != quota || a["search"] != true || a["sharedSearch"] == true {
+		t.Fatalf("apply = %v, want the own quota note and a new search offered, not marked as a shared search note", a)
+	}
+	if work, _ := apiGet(t, f.base, "/api/work"); work["webSearch"] != quota {
+		t.Fatalf("work = %v, want the quota text for the status bar", work)
+	}
+	if task, ok := f.browserTakes(t, me, 1); ok {
+		t.Fatalf("the browser was handed %v after the quota answer, want nothing handed by itself", task)
+	}
+	var jobs int
+	f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate'`).Scan(&jobs)
+	if asked := f.stub.asked(); len(asked) != 0 || jobs != 1 {
+		t.Fatalf("shared requests %q and %d locate jobs, want none and one job", asked, jobs)
+	}
+
+	f.searchAgain(t, id)
+	f.browserAnswers(t, me, f.browserSearch(t, me, webTitle), map[string]any{"failure": "limit"})
+	f.searched(t, 2)
+	if a := f.apply(t, id); a["note"] != quota || a["search"] != true {
+		t.Fatalf("apply after a search by hand = %v, want the quota note and a new search offered again", a)
 	}
 }
 

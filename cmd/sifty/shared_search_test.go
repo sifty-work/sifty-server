@@ -15,6 +15,8 @@ import (
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fetch"
+	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -97,6 +99,47 @@ func (f sharedFix) searchAgain(t *testing.T, id int64) {
 	t.Helper()
 	if _, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/locate", id), map[string]any{"profile": 1}); status != http.StatusOK {
 		t.Fatalf("locate: status %d", status)
+	}
+}
+
+func (f sharedFix) saveOwnKey(t *testing.T, who *http.Cookie, provider, state string) {
+	t.Helper()
+	if text, status := callAs(t, f.base, who, "POST", "/api/extension/search-key", map[string]any{"provider": provider, "state": state}); status != http.StatusNoContent {
+		t.Fatalf("POST /api/extension/search-key = %d %s, want 204", status, text)
+	}
+}
+
+func (f sharedFix) browserTakes(t *testing.T, who *http.Cookie, wait int) (map[string]any, bool) {
+	t.Helper()
+	text, status := callAs(t, f.base, who, "GET", fmt.Sprintf("/api/extension/tasks?wait=%d", wait), nil)
+	if status == http.StatusNoContent {
+		return nil, false
+	}
+	var task map[string]any
+	if status != http.StatusOK || json.Unmarshal([]byte(text), &task) != nil {
+		t.Fatalf("GET /api/extension/tasks = %d %s, want a task or 204", status, text)
+	}
+	return task, true
+}
+
+func (f sharedFix) browserSearch(t *testing.T, who *http.Cookie, query string) map[string]any {
+	t.Helper()
+	var task map[string]any
+	waitFor(t, 20*time.Second, func() bool {
+		var ok bool
+		task, ok = f.browserTakes(t, who, 2)
+		return ok
+	})
+	if task["type"] != "search" || task["provider"] != "tavily" || task["query"] != query {
+		t.Fatalf("the browser was handed %v, want a Tavily search task for %q", task, query)
+	}
+	return task
+}
+
+func (f sharedFix) browserAnswers(t *testing.T, who *http.Cookie, task map[string]any, body map[string]any) {
+	t.Helper()
+	if text, status := callAs(t, f.base, who, "POST", fmt.Sprintf("/api/extension/tasks/%v", task["id"]), body); status != http.StatusNoContent {
+		t.Fatalf("POST /api/extension/tasks/%v = %d %s, want 204", task["id"], status, text)
 	}
 }
 
@@ -280,6 +323,35 @@ func TestEachAccountMakesAtMostTenSharedSearchesADay(t *testing.T) {
 	})
 	if n := f.count(t, "1=1"); n != 0 {
 		t.Errorf("journal rows after a search in which every provider was skipped = %d, want none", n)
+	}
+}
+
+func TestOwnKeySearchUsesNoSharedKeyOrQuota(t *testing.T) {
+	const posting = "https://boards.greenhouse.io/acme-robotics/jobs/4401"
+	f := newSharedFix(t, allProviders, sharedKeys)
+	me := cookieOf(f.base)
+	f.web.Set(posting, fetchtest.MapEntry{Response: fetch.Response{URL: posting, Status: 200, ContentType: "text/html", Body: []byte("<html><head><title>Backend Engineer at Acme Robotics</title></head></html>")}})
+	f.seed(t, "web_search", 1, 3, time.Now())
+	f.saveOwnKey(t, me, "tavily", "working")
+	f.browserTakes(t, me, 1)
+
+	id := f.vacancy(t, 0)
+	f.shortlist(t, id)
+	task := f.browserSearch(t, me, webTitle)
+	f.browserAnswers(t, me, task, map[string]any{"results": []map[string]string{{"title": "Backend Engineer at Acme Robotics", "url": posting}}})
+	f.searched(t, 1)
+
+	if a := f.apply(t, id); a["via"] != "via employer site" || a["url"] != posting {
+		t.Fatalf("apply = %v, want the page the browser's search found", a)
+	}
+	if asked := f.stub.asked(); len(asked) != 0 {
+		t.Errorf("requests %q to the shared providers, want none: the account searched with its own key", asked)
+	}
+	if n := f.count(t, "account=1"); n != 3 {
+		t.Errorf("the account's shared searches today = %d, want the 3 it had: an own search is not counted in the 10", n)
+	}
+	if got := scalar(t, f.d, `SELECT count(*) FROM model_call WHERE kind='own_web_search' AND account=1 AND background=1 AND provider='tavily'`); got != "1" {
+		t.Errorf("own search rows of the account = %s, want one background Tavily search listed", got)
 	}
 }
 

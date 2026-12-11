@@ -289,6 +289,32 @@ func TestBackgroundWaitsAtDailyLimit(t *testing.T) {
 			t.Fatalf("the other account's first background call ended with %v, want its answer", r.err)
 		}
 	})
+
+	t.Run("an account at its own limit waits for a background web search while another account's is handed out", func(t *testing.T) {
+		own := relayGate(t, fakeChoices{1: keyedAccount(true, 1), 2: keyedAccount(true, 1)})
+		browserAsks(own, 1)
+		browserAsks(own, 2)
+		if r := searchAnswered(t, own, 1, startOwnSearch(own, "background", 1)); r.err != nil {
+			t.Fatalf("the first background search of the account ended with %v, want its results", r.err)
+		}
+		atLimit := own.TodayAccountCalls(context.Background(), 1)
+		if atLimit != 1 {
+			t.Fatalf("the account's calls today after one background search = %d, want 1", atLimit)
+		}
+		if r := searchFinished(t, startOwnSearch(own, "background", 1)); !jobOnly(r.err) {
+			t.Fatalf("the background search at the account's limit ended with %v, want a wait for that job only", r.err)
+		}
+		notHanded(t, own, 1)
+		if r := searchAnswered(t, own, 2, startOwnSearch(own, "background", 2)); r.err != nil {
+			t.Fatalf("the other account's first background search ended with %v, want its results", r.err)
+		}
+		if r := searchAnswered(t, own, 1, startOwnSearch(own, "user", 1)); r.err != nil {
+			t.Fatalf("a search the user started at the account's limit ended with %v, want its results", r.err)
+		}
+		if got := own.TodayAccountCalls(context.Background(), 1); got != atLimit {
+			t.Errorf("the account's calls today after a search the user started = %d, want %d: it does not count", got, atLimit)
+		}
+	})
 }
 
 func TestDailyLimitOfZeroAllowsUnlimitedBackgroundCalls(t *testing.T) {

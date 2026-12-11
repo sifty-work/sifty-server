@@ -64,9 +64,13 @@ chrome.tabs.onRemoved.addListener(async (id) => {
 });
 
 const PROVIDERS = {
-  openai: { url: 'https://api.openai.com/v1/chat/completions', test: 'gpt-4o-mini' },
-  anthropic: { url: 'https://api.anthropic.com/v1/messages', test: 'claude-haiku-5-5' },
+  openai: { use: 'model', url: 'https://api.openai.com/v1/chat/completions', test: 'gpt-4o-mini' },
+  anthropic: { use: 'model', url: 'https://api.anthropic.com/v1/messages', test: 'claude-haiku-5-5' },
+  tavily: { use: 'search', url: 'https://api.tavily.com/search' },
+  firecrawl: { use: 'search', url: 'https://api.firecrawl.dev/v2/search' },
 };
+
+const providerFor = (name, use) => (typeof name === 'string' && Object.hasOwn(PROVIDERS, name) && PROVIDERS[name].use === use ? PROVIDERS[name] : null);
 
 const formHosts = () => chrome.runtime.getManifest().host_permissions
   .filter((p) => p.startsWith('https://') && p !== SIFTY_DEFAULT_ADDRESS + '/*')
@@ -151,10 +155,14 @@ const keyStore = (act, mode) => new Promise((resolve, reject) => {
 
 const savedKey = async () => (await chrome.storage.local.get({ modelKey: null })).modelKey;
 
+const anyKey = async () => (await savedKey()) || (await savedSearchKey());
+
 const keepAlarm = () => chrome.alarms.create(KEY_ALARM, { periodInMinutes: 0.5 });
 
-const decrypted = async (saved) => {
-  const cryptoKey = await keyStore((s) => s.get('model'), 'readonly');
+const savedSearchKey = async () => (await chrome.storage.local.get({ searchKey: null })).searchKey;
+
+const decrypted = async (saved, slot = 'model') => {
+  const cryptoKey = await keyStore((s) => s.get(slot), 'readonly');
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(saved.iv) }, cryptoKey, new Uint8Array(saved.data));
   return new TextDecoder().decode(plain);
 };
@@ -194,14 +202,18 @@ const remember = (state, text) => chrome.storage.local.set({ keyStatus: { state,
 
 const postTo = (address, path, body) => fetch(address + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'include' });
 
-const saveKey = async (address, msg) => {
-  const key = typeof msg.key === 'string' ? msg.key.trim() : '';
-  if (!(msg.provider in PROVIDERS) || !key) return { error: 'refused' };
+const sealed = async (provider, key, slot) => {
   const cryptoKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, new TextEncoder().encode(key));
-  await keyStore((s) => s.put(cryptoKey, 'model'), 'readwrite');
-  await chrome.storage.local.set({ modelKey: { provider: msg.provider, iv: Array.from(iv), data: Array.from(new Uint8Array(data)), savedAt: Date.now() }, keyStatus: null });
+  await keyStore((s) => s.put(cryptoKey, slot), 'readwrite');
+  return { provider, iv: Array.from(iv), data: Array.from(new Uint8Array(data)), savedAt: Date.now() };
+};
+
+const saveKey = async (address, msg) => {
+  const key = typeof msg.key === 'string' ? msg.key.trim() : '';
+  if (!providerFor(msg.provider, 'model') || !key) return { error: 'refused' };
+  await chrome.storage.local.set({ modelKey: await sealed(msg.provider, key, 'model'), keyStatus: null });
   keepAlarm();
   const tried = await askProvider(msg.provider, key, { model: PROVIDERS[msg.provider].test, prompt: 'Reply with one word.', maxTokens: 1 });
   const state = stateOf(tried.status);
@@ -211,7 +223,94 @@ const saveKey = async (address, msg) => {
   return { state };
 };
 
+const searchStateOf = (status) => (status === 401 || status === 403 ? 'refused' : [402, 429, 432, 433].includes(status) ? 'quota' : status >= 200 && status < 300 ? 'working' : null);
+
+const rememberSearch = (state) => chrome.storage.local.set({ searchStatus: { state, at: Date.now() } });
+
+const listed = (provider, data) => {
+  const items = provider === 'tavily' ? data && data.results : data && data.data && data.data.web;
+  if (!Array.isArray(items)) return null;
+  const out = [];
+  for (const item of items) {
+    if (out.length === 10) break;
+    if (!item || typeof item.url !== 'string' || !/^https?:\/\//i.test(item.url)) continue;
+    out.push({ title: typeof item.title === 'string' ? item.title : '', url: item.url });
+  }
+  return out;
+};
+
+const searchProvider = async (provider, key, query) => {
+  const body = provider === 'tavily' ? { query, max_results: 10 } : { query, limit: 10 };
+  try {
+    const res = await fetch(PROVIDERS[provider].url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    if (!res.ok) return { status: res.status };
+    const data = await res.json().catch(() => null);
+    return { status: res.status, results: listed(provider, data) };
+  } catch {
+    return { status: 0 };
+  }
+};
+
+const searchAnswer = (state, results) => {
+  if (state === 'refused') return { failure: 'refused' };
+  if (state === 'quota') return { failure: 'limit' };
+  return state === 'working' && results ? { results } : { failure: 'failed' };
+};
+
+const runSearch = async (task) => {
+  const saved = await savedSearchKey();
+  if (!saved || task.provider !== saved.provider || typeof task.query !== 'string') return { failure: 'failed' };
+  let key;
+  try { key = await decrypted(saved, 'search'); } catch { return { failure: 'failed' }; }
+  const done = await searchProvider(saved.provider, key, task.query);
+  const state = searchStateOf(done.status);
+  if (state) await rememberSearch(state);
+  return searchAnswer(state, done.results);
+};
+
+const announceSearchKey = async (provider, state) => {
+  await Promise.all((await siftyAddresses()).map((address) => postTo(address, '/api/extension/search-key', { provider, state }).catch(() => null)));
+};
+
+const checkSearchKey = async () => {
+  const saved = await savedSearchKey();
+  if (!saved) return { error: 'failed' };
+  let key;
+  try { key = await decrypted(saved, 'search'); } catch { return { error: 'failed' }; }
+  const state = searchStateOf((await searchProvider(saved.provider, key, 'Sifty')).status);
+  if (!state) return { error: 'failed' };
+  await rememberSearch(state);
+  await announceSearchKey(saved.provider, state);
+  return { provider: saved.provider, state };
+};
+
+const searchKeyMessage = async (msg) => {
+  if (msg.kind === 'search-key-status') {
+    const saved = await savedSearchKey();
+    if (!saved) return { state: 'none' };
+    const status = (await chrome.storage.local.get({ searchStatus: null })).searchStatus;
+    return { provider: saved.provider, state: status ? status.state : 'unchecked' };
+  }
+  if (msg.kind === 'search-key-remove') {
+    const saved = await savedSearchKey();
+    await keyStore((s) => s.delete('search'), 'readwrite');
+    await chrome.storage.local.set({ searchKey: null, searchStatus: null });
+    if (saved) await announceSearchKey(saved.provider, 'none');
+    return {};
+  }
+  if (msg.kind === 'search-key-check') return checkSearchKey();
+  const key = typeof msg.key === 'string' ? msg.key.trim() : '';
+  if (msg.kind !== 'search-key-save' || !providerFor(msg.provider, 'search') || !key) return { error: 'refused' };
+  await chrome.storage.local.set({ searchKey: await sealed(msg.provider, key, 'search'), searchStatus: null });
+  keepAlarm();
+  const state = searchStateOf((await searchProvider(msg.provider, key, 'Sifty')).status);
+  if (state) await rememberSearch(state);
+  await announceSearchKey(msg.provider, state || 'none');
+  return state ? { provider: msg.provider, state } : { error: 'failed' };
+};
+
 const runTask = async (task) => {
+  if (task && task.type === 'search') return runSearch(task);
   const saved = await savedKey();
   if (!saved || !task || task.type !== 'model' || task.provider !== saved.provider || typeof task.prompt !== 'string') return { failure: 'failed' };
   let key;
@@ -248,10 +347,10 @@ const drain = async (address) => {
 const poll = async () => { await Promise.all((await siftyAddresses()).map(drain)); };
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name === KEY_ALARM && (await savedKey())) poll();
+  if (alarm.name === KEY_ALARM && (await anyKey())) poll();
 });
 
-savedKey().then((saved) => { if (saved) keepAlarm(); });
+anyKey().then((saved) => { if (saved) keepAlarm(); });
 
 const external = async (msg, sender) => {
   const origin = sender && sender.origin;
@@ -270,6 +369,10 @@ const external = async (msg, sender) => {
     return msg.kind === 'ping' && siftyOrigin(origin) === origin ? { error: 'address' } : { error: 'refused' };
   }
   if (msg.kind === 'save-key') return saveKey(origin, msg);
+  if (msg.kind === 'open-options') {
+    await chrome.runtime.openOptionsPage();
+    return {};
+  }
   if (msg.kind === 'wake') {
     poll();
     return {};
@@ -360,8 +463,18 @@ const outcome = async (msg, sender) => {
   return {};
 };
 
+const fromOptions = (sender) => {
+  const page = chrome.runtime.getURL('options.html');
+  const url = sender && sender.url;
+  return !!sender && sender.id === chrome.runtime.id && typeof url === 'string' && url.startsWith(page) && (url.length === page.length || '?#'.includes(url[page.length]));
+};
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   const kind = msg && msg.kind;
+  if (typeof kind === 'string' && kind.startsWith('search-key-')) {
+    (fromOptions(sender) ? searchKeyMessage(msg) : Promise.resolve({ error: 'refused' })).then(respond);
+    return true;
+  }
   (kind === 'cv' ? cv(sender) : kind === 'font' ? font() : kind === 'outcome' ? outcome(msg, sender) : call(msg, sender)).then(respond);
   return true;
 });

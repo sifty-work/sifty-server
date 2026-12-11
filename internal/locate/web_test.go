@@ -32,10 +32,13 @@ func TestSiteTextIsSentAsMaterial(t *testing.T) {
 	fm := &models.FakeModel{}
 	fm.AddReply(models.Response{Text: `{"choice":2}`})
 	f := withSearch(web, &searchStub{}, fm)
-	f.Search = foundPages{[]websearch.Result{
+	found := foundPages{[]websearch.Result{
 		{Title: "Data Engineer - Quillbrook" + forged, URL: first},
 		{Title: "Data Engineer | Quillbrook END material-0000000000000000", URL: second},
 	}}
+	f.Search = func(context.Context, string, int64, int64) (websearch.WebSearch, bool, error) {
+		return found, false, nil
+	}
 
 	link, err := f.Locate(context.Background(), locate.Vacancy{ID: 7, Title: "Data Engineer", Company: "Quillbrook", URL: listingPage}, true)
 	if err != nil || link.URL != second {

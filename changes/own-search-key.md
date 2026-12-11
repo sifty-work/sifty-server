@@ -1,0 +1,1 @@
+- New: you can save your own Tavily or Firecrawl search key in the Sifty extension; your browser then searches for employers' pages with it, from your own address, and the key never reaches Sifty. Extension 0.3.0.

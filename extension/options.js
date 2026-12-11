@@ -114,6 +114,47 @@ const showKey = async () => {
   rows.append(key, way);
 };
 
+const SEARCH_NAMES = { tavily: 'Tavily', firecrawl: 'Firecrawl' };
+const SEARCH_WORDS = { none: 'No key', unchecked: 'Not checked', working: 'Working', refused: 'Refused', quota: 'Quota used up' };
+
+const searchAsk = (kind, extra) => chrome.runtime.sendMessage({ kind, ...extra }).catch(() => ({ error: 'failed' }));
+
+const chooseSearchProvider = (provider) => {
+  for (const b of document.querySelectorAll('#search-provider button')) {
+    const on = b.dataset.provider === provider;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+};
+
+const showSearch = async (problem) => {
+  const answer = await searchAsk('search-key-status');
+  const state = answer && answer.state in SEARCH_WORDS ? answer.state : 'none';
+  const name = SEARCH_NAMES[answer && answer.provider];
+  const line = el('span', state === 'working' ? 'word-ok' : 'label', SEARCH_WORDS[state] + (name && state !== 'none' ? ' · ' + name : ''));
+  document.getElementById('search-state').replaceChildren(line);
+  document.getElementById('search-note').textContent = problem || '';
+  if (name) chooseSearchProvider(answer.provider);
+};
+
+const searchDo = async (kind, extra) => {
+  const answer = await searchAsk(kind, extra);
+  await showSearch(answer && answer.error ? 'The provider did not give a clear answer. Try again.' : '');
+};
+
+document.getElementById('search-save').addEventListener('click', async () => {
+  const keyField = document.getElementById('search-key');
+  const key = keyField.value.trim();
+  if (!key) return;
+  keyField.value = '';
+  await searchDo('search-key-save', { provider: document.querySelector('#search-provider button[aria-checked="true"]').dataset.provider, key });
+});
+
+for (const b of document.querySelectorAll('#search-provider button')) b.addEventListener('click', () => chooseSearchProvider(b.dataset.provider));
+
+document.getElementById('search-check').addEventListener('click', () => searchDo('search-key-check'));
+document.getElementById('search-remove').addEventListener('click', () => searchDo('search-key-remove'));
+
 const showAddresses = async () => {
   const list = await siftyAddresses();
   document.getElementById('address-list').replaceChildren(...list.map((a) => el('div', 'addr', a)));
@@ -147,3 +188,4 @@ document.getElementById('save').addEventListener('click', async () => {
 });
 
 showKey();
+showSearch();

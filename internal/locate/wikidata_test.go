@@ -79,7 +79,9 @@ func (s *searchStub) Search(_ context.Context, q string) ([]websearch.Result, st
 }
 
 func withSearch(web *fetchtest.Map, stub *searchStub, modelCalls *models.FakeModel) locate.Finder {
-	return locate.Finder{Fetcher: web, Boards: boards{}, Search: stub,
+	return locate.Finder{Fetcher: web, Boards: boards{}, Search: func(context.Context, string, int64, int64) (websearch.WebSearch, bool, error) {
+		return stub, false, nil
+	},
 		Model: func(string, string, ...int64) models.Model { return modelCalls },
 		Check: func(context.Context, string, int64) error { return nil }}
 }

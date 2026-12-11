@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/sifty-works/sifty-server/internal/config"
 )
 
 type Model interface {
@@ -49,6 +51,7 @@ func cliRunFailure(err error) error {
 type WaitError struct {
 	RetryAfter time.Time
 	Job        bool
+	Reason     string
 }
 
 func (e WaitError) Error() string {
@@ -58,6 +61,19 @@ func (e WaitError) Error() string {
 func (e WaitError) RetryAt() time.Time { return e.RetryAfter }
 
 func (e WaitError) OnlyThisJob() bool { return e.Job }
+
+func (e WaitError) WaitSentence() string { return e.Reason }
+
+const (
+	SearchWaitText = "Waiting for your browser to search the web"
+	NoBrowserText  = "Open Chrome with the Sifty extension on this computer."
+)
+
+type OwnQuotaError struct{ Provider string }
+
+func (e OwnQuotaError) Error() string {
+	return "Web search: the " + config.OwnSearchLabel(e.Provider) + " quota is used up"
+}
 
 type ProviderState struct {
 	State   string       `json:"state"`

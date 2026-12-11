@@ -66,11 +66,15 @@ func registerAllRoutes(
 	finder locate.Finder,
 ) {
 	auth.RegisterChoiceRoutes(mux, logger, database, gate.TodayAccountCalls, func(account int64) bool { return gate.Relay().Present(account) }, now)
+	auth.RegisterSearchKeyRoutes(mux, logger, database)
 	server.HandleRaw(mux, "GET /api/extension/tasks", models.RelayTask{}, models.RelayTasksHandler(gate, server.Account))
 	recordAnswer := func(ctx context.Context, account int64, failure string) error {
 		return auth.RecordAnswer(ctx, database, account, failure, now())
 	}
-	server.Handle(mux, "POST /api/extension/tasks/{id}", logger, models.RelayAnswerHandler(gate, server.Account, recordAnswer))
+	recordSearch := func(ctx context.Context, account int64, failure string) error {
+		return auth.RecordSearchAnswer(ctx, database, account, failure)
+	}
+	server.Handle(mux, "POST /api/extension/tasks/{id}", logger, models.RelayAnswerHandler(gate, server.Account, recordAnswer, recordSearch))
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
 			return 0, nil

@@ -8,12 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/locate"
+	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/source"
 	"github.com/sifty-works/sifty-server/internal/websearch"
@@ -27,8 +29,42 @@ var boardRoots = map[string]string{
 
 var searchLimits = [2]time.Duration{60 * time.Second, 2 * time.Minute}
 
-func newFinder(fetcher fetch.Fetcher, search websearch.WebSearch, gate modelSource, logger *slog.Logger) locate.Finder {
-	return locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Check: gate.SearchAllowed, Record: gate.SearchDone, Log: logger}
+type browserSearch struct {
+	source   modelSource
+	class    string
+	account  int64
+	vacancy  int64
+	provider string
+}
+
+func (b browserSearch) Search(ctx context.Context, q string) ([]websearch.Result, string, error) {
+	hits, err := b.source.OwnSearch(ctx, b.class, b.account, b.vacancy, b.provider, q)
+	var quota models.OwnQuotaError
+	if errors.As(err, &quota) {
+		err = websearch.QuotaError{Text: quota.Error()}
+	}
+	results := make([]websearch.Result, len(hits))
+	for i, h := range hits {
+		results[i] = websearch.Result{Title: h.Title, URL: h.URL}
+	}
+	return results, "", err
+}
+
+func searchChoice(database *db.DB, source modelSource, shared websearch.WebSearch, offline bool) func(context.Context, string, int64, int64) (websearch.WebSearch, bool, error) {
+	return func(ctx context.Context, class string, account, vacancy int64) (websearch.WebSearch, bool, error) {
+		if offline {
+			return shared, false, nil
+		}
+		key, err := auth.ReadSearchKey(ctx, database, account)
+		if err != nil || !key.Has() {
+			return shared, false, err
+		}
+		return browserSearch{source, class, account, vacancy, key.Provider}, true, nil
+	}
+}
+
+func newFinder(database *db.DB, fetcher fetch.Fetcher, search websearch.WebSearch, gate modelSource, offline bool, logger *slog.Logger) locate.Finder {
+	return locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: searchChoice(database, gate, search, offline), Model: gate.For, Check: gate.SearchAllowed, Record: gate.SearchDone, Log: logger}
 }
 
 type boardLists struct{ fetcher fetch.Fetcher }

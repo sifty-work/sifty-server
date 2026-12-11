@@ -29,9 +29,9 @@ type WebSearch interface {
 	Search(ctx context.Context, q string) ([]Result, string, error)
 }
 
-type QuotaError struct{}
+type QuotaError struct{ Text string }
 
-func (QuotaError) Error() string { return models.SharedQuotaText }
+func (e QuotaError) Error() string { return cmp.Or(e.Text, models.SharedQuotaText) }
 
 var ErrNotConfigured = errors.New("No web search provider is set.")
 

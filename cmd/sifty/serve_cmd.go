@@ -266,7 +266,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 			return m
 		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), ownModel, newFinder(fetcher, search, gate, logger))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), ownModel, newFinder(database, fetcher, search, gate, offline, logger))
 	})
 
 	srv := &http.Server{
@@ -532,6 +532,7 @@ type modelSource interface {
 	ForAccount(kind, class string, account int64, vacancy ...int64) models.Model
 	SearchAllowed(ctx context.Context, class string, account int64) error
 	SearchDone(ctx context.Context, class, provider string, account, vacancy int64)
+	OwnSearch(ctx context.Context, class string, account, vacancy int64, provider, query string) ([]models.SearchHit, error)
 }
 
 func fitRules(store *config.Store, kept *upkeep.Rates) func() fit.Rules {
@@ -622,7 +623,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name:   locate.Kind,
 		Resume: true,
-		Run:    locate.Run(database, vacancyCatalogue{database}, newFinder(fetcher, search, gate, logger), now, searchLimits[0], searchLimits[1]),
+		Run:    locate.Run(database, vacancyCatalogue{database}, newFinder(database, fetcher, search, gate, offline, logger), now, searchLimits[0], searchLimits[1]),
 		Follow: func(runCtx context.Context, j *runner.Job, enqueue func(runner.Spec) (int64, error)) error {
 			return application.QueuePrepare(runCtx, database, applicationLists{database}, enqueue, j.Subject)
 		},

@@ -1937,6 +1937,8 @@ components:
                     type: string
                 provider:
                     type: string
+                query:
+                    type: string
                 schema:
                     additionalProperties:
                         type: string
@@ -1953,10 +1955,7 @@ components:
             required:
                 - id
                 - type
-                - prompt
-                - kind
                 - provider
-                - model
             type: object
         RequirementGroup:
             properties:
@@ -2115,6 +2114,26 @@ components:
                     oneOf:
                         - type: string
                         - type: "null"
+            type: object
+        SearchHit:
+            properties:
+                title:
+                    type: string
+                url:
+                    type: string
+            required:
+                - title
+                - url
+            type: object
+        SearchKey:
+            properties:
+                provider:
+                    type: string
+                state:
+                    type: string
+            required:
+                - provider
+                - state
             type: object
         SetActiveReq:
             properties:
@@ -2828,6 +2847,10 @@ components:
                 outTokens:
                     format: int64
                     type: integer
+                results:
+                    items:
+                        $ref: '#/components/schemas/SearchHit'
+                    type: array
                 text:
                     type: string
             type: object
@@ -3260,6 +3283,18 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Choice'
                     description: OK
+    /api/account/search-key:
+        get:
+            operationId: getApiAccountSearch-key
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "200":
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SearchKey'
+                    description: OK
     /api/active-profile:
         put:
             operationId: putApiActive-profile
@@ -3626,6 +3661,20 @@ paths:
                     application/json:
                         schema:
                             $ref: '#/components/schemas/ModelKeyPost'
+                required: true
+            responses:
+                4XX:
+                    $ref: '#/components/responses/Error'
+                "204":
+                    description: No Content
+    /api/extension/search-key:
+        post:
+            operationId: postApiExtensionSearch-key
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/SearchKey'
                 required: true
             responses:
                 4XX:

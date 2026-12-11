@@ -832,11 +832,16 @@ func buildApplyAction(vd viewData) Action {
 	switch {
 	case vd.employer != "":
 		a.Via = "via employer site"
-	case vd.searching:
+	case vd.search == "queued" && vd.searchErr == models.SearchWaitText:
+		a.Via = models.SearchWaitText
+	case vd.search == "queued" || vd.search == "running":
 		a.Via = "searching…"
 	default:
 		a.Via, a.Search = "search for employer site", true
 		a.Note = vd.note
+		if vd.search == "failed" && vd.searchErr == models.NoBrowserText {
+			a.Note = vd.searchErr
+		}
 		a.Shared = vd.note == models.CapText || vd.note == models.SharedQuotaText
 	}
 	for _, u := range []string{vd.employer, vd.applyURL, vd.url} {

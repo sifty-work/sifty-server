@@ -83,7 +83,7 @@ type Locator interface {
 type Finder struct {
 	Fetcher fetch.Fetcher
 	Boards  Boards
-	Search  websearch.WebSearch
+	Search  func(ctx context.Context, class string, account int64, vacancy int64) (ws websearch.WebSearch, browser bool, err error)
 	Model   func(kind, class string, vacancy ...int64) models.Model
 	Check   func(ctx context.Context, class string, account int64) error
 	Record  func(ctx context.Context, class, provider string, account, vacancy int64)

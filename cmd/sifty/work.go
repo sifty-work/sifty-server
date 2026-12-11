@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -178,6 +179,13 @@ func workHandler(database *db.DB, gate *models.Gate, r *runner.Runner, now func(
 			if out.Search, err = locate.Notice(ctx, database); err != nil {
 				return workResp{}, err
 			}
+		}
+		key, err := auth.ReadSearchKey(ctx, database, account)
+		if err != nil {
+			return workResp{}, err
+		}
+		if key.State == models.KeyQuota {
+			out.Search = models.OwnQuotaError{Provider: key.Provider}.Error()
 		}
 		for _, j := range r.Running() {
 			if !own(j) {

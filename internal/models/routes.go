@@ -188,6 +188,8 @@ type relayAnswerPost struct {
 	InTokens  int    `json:"inTokens,omitempty"`
 	OutTokens int    `json:"outTokens,omitempty"`
 	Failure   string `json:"failure,omitempty"`
+
+	Results []SearchHit `json:"results,omitempty"`
 }
 
 func RelayTasksHandler(gate *Gate, account func(context.Context) int64) http.HandlerFunc {
@@ -206,14 +208,18 @@ func RelayTasksHandler(gate *Gate, account func(context.Context) int64) http.Han
 	}
 }
 
-func RelayAnswerHandler(gate *Gate, account func(context.Context) int64, record func(ctx context.Context, account int64, failure string) error) func(*http.Request, relayAnswerPost) (struct{}, error) {
+func RelayAnswerHandler(gate *Gate, account func(context.Context) int64, record, recordSearch func(ctx context.Context, account int64, failure string) error) func(*http.Request, relayAnswerPost) (struct{}, error) {
 	return func(r *http.Request, p relayAnswerPost) (struct{}, error) {
 		if p.Failure != "" && !slices.Contains([]string{FailRefused, FailLimit, FailFailed}, p.Failure) {
 			return struct{}{}, apperr.Invalid{Message: "The failure must be refused, limit or failed."}
 		}
 		id := account(r.Context())
-		if !gate.Relay().Answer(id, r.PathValue("id"), RelayAnswer{Text: p.Text, InTokens: p.InTokens, OutTokens: p.OutTokens, Failure: p.Failure}) {
+		taskType, ok := gate.Relay().Answer(id, r.PathValue("id"), RelayAnswer{Text: p.Text, InTokens: p.InTokens, OutTokens: p.OutTokens, Failure: p.Failure, Results: p.Results})
+		switch {
+		case !ok:
 			return struct{}{}, apperr.NotFound{Message: "That call is not waiting for an answer."}
+		case taskType == TaskSearch:
+			return struct{}{}, recordSearch(r.Context(), id, p.Failure)
 		}
 		return struct{}{}, record(r.Context(), id, p.Failure)
 	}

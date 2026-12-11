@@ -253,6 +253,16 @@ func sentence(j *Job, err error) string {
 	return genericSentence(j.ID)
 }
 
+func waitSentence(err error) string {
+	var w Awaiting
+	if errors.As(err, &w) {
+		if s := w.WaitSentence(); s != "" {
+			return s
+		}
+	}
+	return waitingSentence
+}
+
 const genericPrefix = "Failed; the log has the details under job #"
 
 func genericSentence(id int64) string {
@@ -709,7 +719,7 @@ func (r *Runner) finishJob(ctx context.Context, j *Job, kind Kind, runErr error)
 		nbStr := at.UTC().Format(time.RFC3339)
 		j.State = stateQueued
 		j.NotBefore = at
-		j.Error = waitingSentence
+		j.Error = waitSentence(runErr)
 		j.Attempts--
 		_, dbErr = r.db.Exec(
 			`UPDATE job SET state='queued', attempts=?, error=?, not_before=?, updated=? WHERE id=?`,

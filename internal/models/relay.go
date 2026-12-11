@@ -20,6 +20,7 @@ const (
 	KeyWorking = "working"
 	KeyRefused = "refused"
 	KeyWaiting = "waiting"
+	KeyQuota   = "quota"
 
 	KeyHoldFor = 10 * time.Minute
 
@@ -28,16 +29,27 @@ const (
 	FailFailed  = "failed"
 )
 
+const (
+	TaskModel  = "model"
+	TaskSearch = "search"
+)
+
 type RelayTask struct {
 	ID          string         `json:"id"`
 	Type        string         `json:"type"`
-	Prompt      string         `json:"prompt"`
+	Prompt      string         `json:"prompt,omitempty"`
 	Schema      map[string]any `json:"schema,omitempty"`
 	Temperature *float64       `json:"temperature,omitempty"`
 	Think       string         `json:"think,omitempty"`
-	Kind        string         `json:"kind"`
+	Kind        string         `json:"kind,omitempty"`
 	Provider    string         `json:"provider"`
-	Model       string         `json:"model"`
+	Model       string         `json:"model,omitempty"`
+	Query       string         `json:"query,omitempty"`
+}
+
+type SearchHit struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
 }
 
 type RelayAnswer struct {
@@ -45,6 +57,7 @@ type RelayAnswer struct {
 	InTokens  int
 	OutTokens int
 	Failure   string
+	Results   []SearchHit
 }
 
 type Relay struct {
@@ -105,17 +118,17 @@ func (r *Relay) Take(ctx context.Context, account int64, wait time.Duration) (Re
 	}
 }
 
-func (r *Relay) Answer(account int64, id string, a RelayAnswer) bool {
+func (r *Relay) Answer(account int64, id string, a RelayAnswer) (taskType string, ok bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, c := range r.calls {
 		if c.task.ID == id && c.account == account && c.handed {
 			r.remove(c)
 			c.reply <- a
-			return true
+			return c.task.Type, true
 		}
 	}
-	return false
+	return "", false
 }
 
 func (r *Relay) remove(c *relayCall) {
@@ -143,8 +156,8 @@ func (r *Relay) unpark(c *relayCall) bool {
 	return true
 }
 
-func (r *Relay) park(account int64, task RelayTask) *relayCall {
-	task.ID, task.Type = rand.Text(), "model"
+func (r *Relay) park(account int64, taskType string, task RelayTask) *relayCall {
+	task.ID, task.Type = rand.Text(), taskType
 	c := &relayCall{account: account, task: task, taken: make(chan struct{}), reply: make(chan RelayAnswer, 1)}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -155,11 +168,23 @@ func (r *Relay) park(account int64, task RelayTask) *relayCall {
 }
 
 func (r *Relay) call(ctx context.Context, account int64, task RelayTask, background, asked bool) (Response, error) {
-	start := r.now()
-	if !asked && !r.Present(account) {
-		return Response{}, WaitError{RetryAfter: start.Add(relayPresence), Job: true}
+	a, err := r.hand(ctx, account, TaskModel, task, background, asked)
+	if err != nil {
+		return Response{}, err
 	}
-	c := r.park(account, task)
+	return a.result(background, r.now())
+}
+
+func (r *Relay) hand(ctx context.Context, account int64, taskType string, task RelayTask, background, asked bool) (RelayAnswer, error) {
+	start := r.now()
+	reason := ""
+	if taskType == TaskSearch {
+		reason = SearchWaitText
+	}
+	if !asked && !r.Present(account) {
+		return RelayAnswer{}, WaitError{RetryAfter: start.Add(relayPresence), Job: true, Reason: reason}
+	}
+	c := r.park(account, taskType, task)
 	takeWithin := relayTakeUser
 	if !asked {
 		takeWithin = relayTakeJob
@@ -168,13 +193,13 @@ func (r *Relay) call(ctx context.Context, account int64, task RelayTask, backgro
 	case <-c.taken:
 	case <-ctx.Done():
 		r.drop(c)
-		return Response{}, ctx.Err()
+		return RelayAnswer{}, ctx.Err()
 	case <-r.after(max(0, start.Add(takeWithin).Sub(r.now()))):
 		if r.unpark(c) {
 			if asked {
-				return Response{}, ErrNoBrowser
+				return RelayAnswer{}, ErrNoBrowser
 			}
-			return Response{}, WaitError{RetryAfter: r.now().Add(relayPresence), Job: true}
+			return RelayAnswer{}, WaitError{RetryAfter: r.now().Add(relayPresence), Job: true, Reason: reason}
 		}
 	}
 	answerBy := start.Add(relayAnswerUser)
@@ -183,17 +208,17 @@ func (r *Relay) call(ctx context.Context, account int64, task RelayTask, backgro
 	}
 	select {
 	case a := <-c.reply:
-		return a.result(background, r.now())
+		return a, nil
 	case <-ctx.Done():
 		r.drop(c)
-		return Response{}, ctx.Err()
+		return RelayAnswer{}, ctx.Err()
 	case <-r.after(max(0, answerBy.Sub(r.now()))):
 		r.drop(c)
 		select {
 		case a := <-c.reply:
-			return a.result(background, r.now())
+			return a, nil
 		default:
-			return Response{}, ErrBrowserSilent
+			return RelayAnswer{}, ErrBrowserSilent
 		}
 	}
 }
@@ -208,4 +233,16 @@ func (a RelayAnswer) result(background bool, now time.Time) (Response, error) {
 		return Response{}, WaitError{RetryAfter: now.Add(KeyHoldFor), Job: true}
 	}
 	return Response{}, ErrProviderUnavailable
+}
+
+func (a RelayAnswer) hits(provider string) ([]SearchHit, error) {
+	switch a.Failure {
+	case "":
+		return a.Results, nil
+	case FailLimit:
+		return nil, OwnQuotaError{Provider: provider}
+	case FailRefused:
+		return nil, ErrSearchKeyRefused
+	}
+	return nil, ErrProviderUnavailable
 }
