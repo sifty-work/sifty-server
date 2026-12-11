@@ -474,6 +474,20 @@ func TestWorkModeIsNotOnsiteFromALookAlike(t *testing.T) {
 	}
 }
 
+func TestRemoteRoleDoesNotTakeOnsiteFromInPersonPaymentsOrRefunds(t *testing.T) {
+	body := `<p>Acme | Senior Embedded Engineer | Remote, US</p><p>This role is remote in the US. You will build the terminal software that powers in-person payments and in-person refunds for merchants.</p>`
+	if got := factValues(read(t, "Acme", body), facts.WorkMode); got != "remote" {
+		t.Errorf("work mode = %q, want %q", got, "remote")
+	}
+}
+
+func TestRemoteRoleDoesNotTakeHybridFromCompanyTeam(t *testing.T) {
+	body := `<p>Remote, US</p><p>Acme builds budgeting tools. We are a distributed and hybrid team that ships every week.</p>`
+	if got := factValues(read(t, "Acme", body), facts.WorkMode); got != "remote" {
+		t.Errorf("work mode = %q, want %q", got, "remote")
+	}
+}
+
 func TestKeyFactsAreReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 	cases := []struct{ name, title, body, want string }{
 		{"the most years the requirement lines ask count", "", `<h2>Requirements</h2><ul><li>5+ years of backend experience</li><li>3+ years with Go</li></ul>`, "years 5"},
