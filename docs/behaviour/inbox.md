@@ -13,7 +13,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 - Changing the profile reloads the list for that profile.
 - The list width is changed by dragging its edge within limits; a double click resets it; the width is remembered in the browser.
 - When the server does not answer, a banner reads "Sifty server is not responding. Retrying…".
-- A list that cannot be loaded shows an error, not an empty list: when the server answers with an error, the list and the detail area show its sentence; Saved answers and the excluded words of a profile say that they could not be loaded.
+- A list that cannot be loaded shows an error, not an empty list: when the server answers with an error, the list and the detail area show its sentence; Saved answers and the blacklisted words of a profile say that they could not be loaded.
 - An action the user asked for that fails shows a message over the page, at the bottom right, that stays until it is closed with its cross or Escape, or the action is tried again; a new failure of the same action replaces it, so messages never stack up. An action whose result shows in place (a decision, a skill answer, a saved field) shows no message when it succeeds. A value a field refuses, and a page or list that cannot load, are said in place, not over the page. A background load or refresh that fails stays silent.
 - While a local model loads, a strip reads "Loading model <name> · m:ss", or "Model load failed: …".
 
@@ -25,20 +25,20 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
   - **Target roles and keywords.** When the profile has both, a vacancy fits when a target role is in its title and a keyword is in its title, tags or text. When it has only one of the two, only that one applies. A profile with neither sees an empty Inbox. Terms match whole words and phrases, ignoring case and punctuation. The last word of a term also matches its English plural ("Engineer" finds "Engineers", "Branch" finds "Branches") and, when it is a plural, its singular ("Smart contracts" finds "smart contract"); the other words of a term stay as written, and a term never matches inside another word ("Lead" does not find "Leadership"). Forms follow plain English spelling ("es" only after s, x, z, ch or sh; a plural is cut back to its singular only when the singular is at least four letters); a last word of two letters or fewer, or written with a capital after its first letter ("CSS", "AWS", "iOS"), takes no forms.
   - **All of these.** Every term listed under "All of these" must be in the vacancy's title, tags or text. Terms match as in the line above.
 - **Shortlist, Applied and Dismissed** show every vacancy the profile decided that way, whether or not it still fits the search, so a decision never disappears when the search changes or a vacancy's text is removed.
-- **Exclusions** hide a matching vacancy in every list (see below).
+- **The blacklist** hides a matching vacancy in every list (see below).
 - Counters count the same sets.
 
-## Exclusions
+## Blacklist
 
-Each account has one list of exclusions, managed in Settings › Exclusions: one row for each exclusion, with its value and under it its kind and scope ("company · All profiles"), and a remove icon; under the rows, a two-way choice "Word" or "Company", the value field and "Add".
+Each account has one blacklist, managed in Settings › Blacklist: one row for each entry, with its value and under it its kind and scope ("company · All profiles"), and a remove icon; under the rows, a two-way choice "Word" or "Company", the value field and "Add". With no entries the page says "The blacklist is empty."
 
-- An exclusion is a **word** or a **company**, and it applies to **all profiles** or to **one profile**.
-- A word matches as a case-insensitive substring of the title or the company. A company matches the exact company name after normalisation. A company exclusion also matches a vacancy whose apply address points to that company's Greenhouse board.
-- A matching vacancy is hidden everywhere: in every list, in counters and in search. When every account has an exclusion for all its profiles that matches, the vacancy's assessment and the fetching of its page stop as well (see `collection.md`).
+- An entry is a **word** or a **company**, and it applies to **all profiles** or to **one profile**.
+- A word matches as a case-insensitive substring of the title or the company. A company matches the exact company name after normalisation. A company entry also matches a vacancy whose apply address points to that company's Greenhouse board.
+- A matching vacancy is hidden everywhere: in every list, in counters and in search. When every account's blacklist has a matching entry for all its profiles, the vacancy's assessment and the fetching of its page stop as well (see `collection.md`).
 - While a word is typed, the form shows "Would hide N roles".
-- "Block company" on a vacancy adds a company exclusion for all profiles. It is offered only when the role names an employer, which a role stored before employers became required may not.
-- The "Except" field on a profile page shows and edits the word exclusions of that profile in the same list.
-- Removing an exclusion shows the hidden vacancies again at once.
+- "Block company" on a vacancy adds the company to the blacklist for all profiles. It is offered only when the role names an employer, which a role stored before employers became required may not.
+- The "Except" field on a profile page shows and edits the blacklisted words of that profile in the same blacklist.
+- Removing an entry shows the hidden vacancies again at once.
 
 ## The list
 
@@ -163,13 +163,13 @@ Two columns, one when the window is narrow. The Fit assessment in the columns is
 
 **The Application page** opens from "Apply →" in Shortlist and starts with "← <title> · <company>", which returns to the overview. The page has no tabs (see `application.md`).
 
-**The company block**, at the bottom of the right column, shows what the profile has with the same company (the company is matched the way a company exclusion matches it, and a vacancy with no company has no block):
+**The company block**, at the bottom of the right column, shows what the profile has with the same company (the company is matched the way a blacklisted company matches it, and a vacancy with no company has no block):
 
 - the company name, and "Block company" as a link;
 - "Also open here": the company's other roles in Inbox or Shortlist of this profile that are not expired and still listed, best Fit first, at most 5, each with its title, its Fit number ("Not scored" when it has none), its stage and its location as the list shows it; the role being viewed is never among them;
 - "Your history": the company's other roles this profile dismissed or applied to, newest decision first, at most 5, each with its title, "Dismissed — <reasons>" (as above, for example "Dismissed — Title, Terms"; "Dismissed" when the list is empty or absent; an old row shows its single reason as before) or "Applied", and the date of the decision.
 
-A list with no roles is not shown. Roles an exclusion hides do not appear in either list.
+A list with no roles is not shown. Roles the blacklist hides do not appear in either list.
 
 Opening a vacancy never makes a network request.
 
@@ -177,7 +177,7 @@ Opening a vacancy never makes a network request.
 
 - Search in the browser over all vacancy texts sent with the list.
 - Global search expressions and their unreachable editor, with the collection fallback that used them.
-- Four separate ways to hide a vacancy: global stop words, blocked companies hidden only in Inbox, profile except-words kept apart from the rest, and triage rules that were never finished. The one list of exclusions replaces them.
+- Four separate ways to hide a vacancy: global stop words, blocked companies hidden only in Inbox, profile except-words kept apart from the rest, and triage rules that were never finished. The one blacklist replaces them.
 - Dismissed without search and filters, and the Archive counter that ignored Dismissed.
 - The second Fit and the second Assess button on the page, raw JSON dumps, file paths, and the "AI analysis" note.
 - The "Candidate facts and corrections" form on the page; Confirmed by you holds these facts (see `profiles.md`).

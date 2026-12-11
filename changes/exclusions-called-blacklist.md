@@ -1,0 +1,1 @@
+- Changed: Exclusions is called Blacklist everywhere, on the computer and on the phone; it still holds words as well as companies.
