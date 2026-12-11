@@ -233,7 +233,7 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	beta := f.another(t, ashbyPageOf(2), "Beta Inc")
 	f.revise(t, m, beta, "Make it shorter.", plainRevision)
 	for name, prompt := range map[string]string{"drafting": m.lastDraft(), "revise": m.lastRevise()} {
-		_, prompt, _ = strings.Cut(prompt, "\nVACANCY\nTitle:")
+		_, prompt, _ = strings.Cut(prompt, "\nVACANCY\nBEGIN ")
 		if strings.Contains(strings.ToLower(prompt), "acme pay") {
 			t.Errorf("the %s prompt of another company's form holds the name: %q", name, prompt)
 		}
@@ -246,7 +246,7 @@ func TestAnswersAndWordsWrittenForAnotherCompanyReachItsFormsWithoutTheNameAndRe
 	}
 
 	f.another(t, ashbyPageOf(3), "Acme Pay Inc.")
-	_, draft, _ := strings.Cut(m.lastDraft(), "\nVACANCY\nTitle:")
+	_, draft, _ := strings.Cut(m.lastDraft(), "\nVACANCY\nBEGIN ")
 	if !strings.Contains(draft, "I like Acme Pay's wallet focus, note-qa-acme.") || !strings.Contains(draft, "I confirm ACME PAY Inc. ran my incident review, note-said-acme.") || strings.Contains(draft, "[another company]") {
 		t.Errorf("the drafting prompt of the same company must hold the entries as they are: %q", draft)
 	}

@@ -26,7 +26,7 @@ func (q Questioner) Find(ctx context.Context, pasted string) ([]formread.Field, 
 	if len(found) == 0 {
 		task := models.NamedTask("extract_questions")
 		var reply struct{ Questions []formread.Field }
-		if _, err := task.Ask(ctx, q.Model(), task.Prompt+"\nPASTED FORM\n"+pasted+"\n", models.Asks, &reply); err != nil {
+		if _, err := task.Ask(ctx, q.Model(), []models.Part{{Name: "PASTED FORM", Text: pasted}}, models.Asks, &reply); err != nil {
 			return nil, err
 		}
 		found = slices.DeleteFunc(reply.Questions, func(f formread.Field) bool { return isControl(f.Label) })

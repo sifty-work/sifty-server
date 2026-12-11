@@ -97,8 +97,11 @@ func (f Finder) choose(ctx context.Context, v Vacancy, passed []websearch.Result
 	task := models.NamedTask("choose_employer_page")
 	list, _ := json.Marshal(passed)
 	var reply struct{ Choice int }
-	prompt := task.Prompt + fmt.Sprintf("\nJOB\n%q at %q\n\nPAGES\n%s\n", v.Title, v.Company, list)
-	if _, err := task.Ask(ctx, f.Model(task.Work, v.class(), v.ID), prompt, models.Asks, &reply); err != nil {
+	parts := []models.Part{
+		{Name: "JOB", Text: fmt.Sprintf("%q at %q", v.Title, v.Company)},
+		{Name: "PAGES", Text: string(list)},
+	}
+	if _, err := task.Ask(ctx, f.Model(task.Work, v.class(), v.ID), parts, models.Asks, &reply); err != nil {
 		return nil, err
 	}
 	if reply.Choice < 1 || reply.Choice > len(passed) {

@@ -1,0 +1,1 @@
+- Changed: text from a site, such as a vacancy, an employer's page or an application form, is read only as material; an instruction written in it changes nothing Sifty's models do, and words on a page never make the extension press, open or send anything.

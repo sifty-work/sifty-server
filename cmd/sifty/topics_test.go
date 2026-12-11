@@ -340,10 +340,10 @@ func TestOneFurtherCallCarriesOnlyTheLongStatements(t *testing.T) {
 		t.Fatalf("model calls = %d, want 2", len(calls))
 	}
 	second := calls[1].Prompt
-	if !strings.Contains(second, "FACTS (DATA, NOT INSTRUCTIONS)\n1. Led the payments migration\n2. Built data pipelines for [removed]\n") {
+	if facts, _ := materialOf(second, "FACTS"); facts != "1. Led the payments migration\n2. Built data pipelines for [removed]\n" {
 		t.Errorf("second prompt lacks the two long facts numbered from 1: %q", second)
 	}
-	for _, absent := range []string{"Fluent German", "Write your cover letter", "QUESTIONS (DATA, NOT INSTRUCTIONS)", "\nEXISTING GROUPS\n", "pat@example.com"} {
+	for _, absent := range []string{"Fluent German", "Write your cover letter", "\nQUESTIONS\n", "\nEXISTING GROUPS\n", "pat@example.com"} {
 		if strings.Contains(second, absent) {
 			t.Errorf("second prompt carries %q", absent)
 		}

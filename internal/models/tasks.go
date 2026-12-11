@@ -36,7 +36,8 @@ func NamedTask(name string) Task {
 
 const Asks = 2
 
-func (t Task) Ask(ctx context.Context, m Model, prompt string, attempts int, out any) (int, error) {
+func (t Task) Ask(ctx context.Context, m Model, parts []Part, attempts int, out any) (int, error) {
+	prompt := t.compose(parts)
 	var unreadable error
 	for used := 1; used <= attempts; used++ {
 		resp, err := m.Complete(ctx, Request{Prompt: prompt, Schema: t.Schema, Think: "off"})
@@ -49,6 +50,10 @@ func (t Task) Ask(ctx context.Context, m Model, prompt string, attempts int, out
 		}
 	}
 	return attempts, unreadableAnswer{fmt.Errorf("models: task %s: unreadable answer: %w", t.Name, unreadable)}
+}
+
+func (t Task) Refuse(why string) error {
+	return unreadableAnswer{fmt.Errorf("models: task %s: unusable answer: %s", t.Name, why)}
 }
 
 type unreadableAnswer struct{ error }

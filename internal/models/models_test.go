@@ -795,7 +795,7 @@ func TestTaskAnswerUnreadableAskedOnce(t *testing.T) {
 				fm.AddReply(models.Response{Text: text})
 			}
 			var out struct{ Answers []string }
-			_, err := models.NamedTask("shortlist_check").Ask(context.Background(), fm, "prompt", models.Asks, &out)
+			_, err := models.NamedTask("shortlist_check").Ask(context.Background(), fm, []models.Part{{Name: "VACANCY TEXT", Text: "text"}}, models.Asks, &out)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("error = %v, want error %v", err, tc.wantErr)
 			}

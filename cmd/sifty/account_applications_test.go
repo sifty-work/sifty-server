@@ -223,7 +223,11 @@ func (m *checkingModel) Complete(_ context.Context, r models.Request) (models.Re
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.checks = append(m.checks, r.Prompt)
-	return germanReply(), nil
+	excerpt := "Go (Proficient)"
+	if strings.Contains(r.Prompt, "Rust (Proficient)") {
+		excerpt = "Rust (Proficient)"
+	}
+	return checkReply(map[string]string{"requirement": "Fluent German", "verdict": "met", "reason": "The candidate lists a skill.", "excerpt": excerpt}), nil
 }
 
 func btoi(b bool) int {

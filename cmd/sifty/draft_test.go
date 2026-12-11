@@ -405,3 +405,16 @@ func TestModelNamedMyDataFieldIsTakenOnlyWhenTheQuestionNamesIt(t *testing.T) {
 		t.Errorf("relocate = %v, want the city from My data", fl)
 	}
 }
+
+func materialOf(prompt, name string) (string, bool) {
+	i := strings.Index(prompt, "\n"+name+"\nBEGIN material-")
+	if i < 0 {
+		return "", false
+	}
+	boundary, text, _ := strings.Cut(prompt[i+len("\n"+name+"\nBEGIN "):], "\n")
+	end := strings.Index(text, "\nEND "+boundary+"\n")
+	if end < 0 {
+		return "", false
+	}
+	return text[:end], true
+}

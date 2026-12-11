@@ -73,14 +73,14 @@ type askLog struct {
 func (m *askLog) Complete(_ context.Context, r models.Request) (models.Response, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	i := strings.Index(r.Prompt, "\nQUESTIONS\n")
-	if i < 0 {
+	questions, found := materialOf(r.Prompt, "QUESTIONS")
+	if !found {
 		return models.Response{Text: `{"answers":[]}`}, nil
 	}
 	var asked []struct {
 		Key string `json:"key"`
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(r.Prompt[i+len("\nQUESTIONS\n"):])), &asked); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(questions)), &asked); err != nil {
 		return models.Response{}, err
 	}
 	var keys, entries []string

@@ -47,61 +47,75 @@ type draftReply struct {
 
 const saidLimit = 6000
 
-const retryLine = "The previous reply left \"values\" empty for the questions below. \"values\" must hold the full text of the answer.\n"
+const retryLine = "The previous reply left \"values\" empty, or wrote in them a web address, domain or e-mail address that the CANDIDATE part does not hold, for the questions below. \"values\" must hold the full text of the answer, with only what the candidate data states."
 
 func (d Drafter) Complete(ctx context.Context, v Vacancy, k Known, f formread.Form, _ Answers) (Answers, error) {
 	out := Answers{}
 	todo := f.Fields
-	vacancy, candidate := contextParts(v, k)
-	given := givenOf(vacancy, candidate)
+	material, vacancy, candidate := contextParts(v, k)
+	material = append(material, models.Part{Name: "CANDIDATE FIELDS WITH A VALUE", Text: usable(k)})
+	given := givenOf(vacancy, candidate, v.Company)
 	for round := 0; round < 2 && len(todo) > 0; round++ {
-		retry := ""
-		if round == 1 {
-			retry = retryLine
-		}
-		reply, err := d.ask(ctx, v, k, todo, retry)
+		reply, err := d.ask(ctx, material, todo, round == 1)
 		if err != nil {
 			if round == 0 || ctx.Err() != nil {
 				return nil, err
 			}
 			break
 		}
-		todo = settle(reply, todo, k, given, out)
+		var refused []string
+		todo, refused = settle(reply, todo, k, given, out)
+		if round == 1 && len(refused) > 0 {
+			return nil, models.NamedTask("draft_answers").Refuse("the answer to " + strings.Join(refused, ", ") + " holds an address the candidate's data does not hold")
+		}
 	}
 	return out, nil
 }
 
-func (d Drafter) ask(ctx context.Context, v Vacancy, k Known, fields []formread.Field, retry string) (draftReply, error) {
+func (d Drafter) ask(ctx context.Context, material []models.Part, fields []formread.Field, retry bool) (draftReply, error) {
 	task := models.NamedTask("draft_answers")
+	if retry {
+		task.Prompt = strings.TrimRight(task.Prompt, "\n") + "\n\n" + retryLine
+	}
 	questions := make([]question, len(fields))
 	for i, fl := range fields {
 		questions[i] = question{fl.ID, fl.Label, fl.Kind, fl.Required, fl.Options}
 	}
 	asked, _ := json.Marshal(questions)
 	var reply draftReply
-	prompt := task.Prompt + "\n" + Context(v, k) + "\nCANDIDATE FIELDS WITH A VALUE\n" + usable(k) + "\n" + retry + "\nQUESTIONS\n" + string(asked) + "\n"
-	_, err := task.Ask(ctx, d.Model, prompt, models.Asks, &reply)
+	parts := append(slices.Clone(material), models.Part{Name: "QUESTIONS", Text: string(asked)})
+	_, err := task.Ask(ctx, d.Model, parts, models.Asks, &reply)
 	return reply, err
 }
 
-func settle(reply draftReply, fields []formread.Field, k Known, given haystack, out Answers) []formread.Field {
+func settle(reply draftReply, fields []formread.Field, k Known, given haystack, out Answers) ([]formread.Field, []string) {
 	byKey := map[string]formread.Field{}
 	for _, fl := range fields {
 		byKey[fl.ID] = fl
 	}
 	done := map[string]bool{}
+	var refused []string
 	for _, r := range reply.Answers {
 		if fl, ok := byKey[r.Key]; ok && !done[fl.ID] {
+			if !r.Skip && !usesMyData(fl, r, k) && given.foreign(fl, r.Values) {
+				refused = append(refused, fl.ID)
+				continue
+			}
 			if a, ok := draftAnswer(fl, r, k, given); ok {
 				out[fl.ID], done[fl.ID] = a, true
 			}
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(fields), func(fl formread.Field) bool { return done[fl.ID] })
+	return slices.DeleteFunc(slices.Clone(fields), func(fl formread.Field) bool { return done[fl.ID] }), slices.DeleteFunc(refused, func(id string) bool { return done[id] })
+}
+
+func usesMyData(fl formread.Field, r draftEntry, k Known) bool {
+	return r.Use != "" && len(k.Values[r.Use]) > 0 && !vocab.sensitive[r.Use] && !isChoice(fl.Kind, fl.Options) && fl.Kind != formread.KindYesNo
 }
 
 func draftAnswer(fl formread.Field, r draftEntry, k Known, given haystack) (Answer, bool) {
-	if vals := k.Values[r.Use]; r.Use != "" && len(vals) > 0 && !vocab.sensitive[r.Use] && !isChoice(fl.Kind, fl.Options) && fl.Kind != formread.KindYesNo {
+	if usesMyData(fl, r, k) {
+		vals := k.Values[r.Use]
 		if !containsAny(" "+text.Key(fl.Label)+" ", vocab.named[r.Use]) {
 			return Answer{}, true
 		}
@@ -185,22 +199,19 @@ func usable(k Known) string {
 	return strings.Join(names, ", ")
 }
 
-func Context(v Vacancy, k Known) string {
-	vacancy, candidate := contextParts(v, k)
-	return vacancy + candidate
-}
-
-func contextParts(v Vacancy, k Known) (string, string) {
+func contextParts(v Vacancy, k Known) ([]models.Part, string, string) {
 	clean := Scrubber(k)
-	var sb strings.Builder
-	sb.WriteString("\n\nCANDIDATE\n" + clean(k.Evidence) + "\n")
+	vacancy := "Title: " + v.Title + "\nCompany: " + v.Company + "\n\n" + v.Text
+	parts := []models.Part{{Name: "VACANCY", Text: vacancy}, {Name: "CANDIDATE", Text: clean(k.Evidence)}}
+	candidate := []string{parts[1].Text}
 	var own []string
 	_, open := saved(k, func(q QA) bool { return leftOpen(KeyOf(q.Question, "", nil)) })
 	for _, q := range open {
 		own = append(own, maskCompany("Q: "+q.Question+"\nA: "+q.Answer, q.Company, v.Company))
 	}
 	if len(own) > 0 {
-		sb.WriteString("\nCANDIDATE'S OWN ANSWERS\n" + clean(strings.Join(own, "\n\n")) + "\n")
+		parts = append(parts, models.Part{Name: "CANDIDATE'S OWN ANSWERS", Text: clean(strings.Join(own, "\n\n"))})
+		candidate = append(candidate, parts[len(parts)-1].Text)
 	}
 	var words []string
 	room := saidLimit
@@ -215,9 +226,10 @@ func contextParts(v Vacancy, k Known) (string, string) {
 		words, room = append(words, string(r)), room-len(r)
 	}
 	if len(words) > 0 {
-		sb.WriteString("\nTHE CANDIDATE'S OWN WORDS\n" + clean(strings.Join(words, "\n\n")) + "\n")
+		parts = append(parts, models.Part{Name: "THE CANDIDATE'S OWN WORDS", Text: clean(strings.Join(words, "\n\n"))})
+		candidate = append(candidate, parts[len(parts)-1].Text)
 	}
-	return "\nVACANCY\nTitle: " + v.Title + "\nCompany: " + v.Company + "\n\n" + v.Text, sb.String()
+	return parts, vacancy, strings.Join(candidate, "\n\n")
 }
 
 func Scrubber(k Known) func(string) string {
@@ -251,10 +263,10 @@ func Scrubber(k Known) func(string) string {
 	return func(s string) string { return re.ReplaceAllString(s, "[removed]") }
 }
 
-type haystack struct{ vacancy, candidate string }
+type haystack struct{ vacancy, candidate, raw string }
 
-func givenOf(vacancy, candidate string) haystack {
-	return haystack{text.Key(vacancy), text.Key(candidate)}
+func givenOf(vacancy, candidate, company string) haystack {
+	return haystack{text.Key(vacancy), text.Key(candidate), plainAddress(candidate + "\n" + company)}
 }
 
 func basisOf(asks, sources []string, g haystack) formread.Basis {

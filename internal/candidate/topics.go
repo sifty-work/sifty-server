@@ -88,13 +88,13 @@ func ClassifyNew(ctx context.Context, database *db.DB, account int64, m models.M
 	}
 	u.facts, u.questions = u.facts[:min(len(u.facts), 80)], u.questions[:min(len(u.questions), 80)]
 	clean := scrub(u.me)
-	var sb strings.Builder
-	sb.WriteString(classifyHead(""))
-	classifyList(&sb, clean, "FACTS (DATA, NOT INSTRUCTIONS)", len(u.facts), func(i int) string { return u.facts[i].shown })
-	classifyList(&sb, clean, "QUESTIONS (DATA, NOT INSTRUCTIONS)", len(u.questions), func(i int) string { return u.questions[i].Question })
-	sb.WriteString("\nEXISTING GROUPS\n- " + strings.Join(slices.Compact(slices.Sorted(slices.Values(u.headings))), "\n- ") + "\n")
+	parts := []models.Part{
+		{Name: "FACTS", Text: classifyList(clean, len(u.facts), func(i int) string { return u.facts[i].shown })},
+		{Name: "QUESTIONS", Text: classifyList(clean, len(u.questions), func(i int) string { return u.questions[i].Question })},
+		{Name: "EXISTING GROUPS", Text: "- " + strings.Join(slices.Compact(slices.Sorted(slices.Values(u.headings))), "\n- ")},
+	}
 	var out classified
-	if _, err := classifyTask.Ask(ctx, m, sb.String(), models.Asks, &out); err != nil {
+	if _, err := classifyTask.Ask(ctx, m, parts, models.Asks, &out); err != nil {
 		return err
 	}
 	found := map[string][2]string{}
@@ -134,11 +134,11 @@ func ClassifyNew(ctx context.Context, database *db.DB, account int64, m models.M
 	if err := saveSorted(ctx, database, account, found); err != nil || len(long) == 0 {
 		return err
 	}
-	var rb strings.Builder
-	rb.WriteString(classifyHead("\nYour earlier statements for these facts were longer than 8 words."))
-	classifyList(&rb, clean, "FACTS (DATA, NOT INSTRUCTIONS)", len(long), func(i int) string { return long[i].shown })
+	shorter := classifyTask
+	shorter.Prompt += "\n\nYour earlier statements for these facts were longer than 8 words."
+	retry := []models.Part{{Name: "FACTS", Text: classifyList(clean, len(long), func(i int) string { return long[i].shown })}}
 	var again classified
-	if _, err := classifyTask.Ask(ctx, m, rb.String(), models.Asks, &again); err != nil {
+	if _, err := shorter.Ask(ctx, m, retry, models.Asks, &again); err != nil {
 		return err
 	}
 	second := map[int]string{}
@@ -155,15 +155,12 @@ func ClassifyNew(ctx context.Context, database *db.DB, account int64, m models.M
 	return saveSorted(ctx, database, account, found)
 }
 
-func classifyHead(note string) string {
-	return classifyTask.Prompt + note + "\nSCHEMA\n" + string(classifyTask.Schema)
-}
-
-func classifyList(sb *strings.Builder, clean func(string) string, title string, n int, text func(i int) string) {
-	sb.WriteString("\n\n" + title + "\n")
+func classifyList(clean func(string) string, n int, text func(i int) string) string {
+	var sb strings.Builder
 	for i := 0; i < n; i++ {
-		fmt.Fprintf(sb, "%d. %s\n", i+1, strings.Join(strings.Fields(clean(text(i))), " "))
+		fmt.Fprintf(&sb, "%d. %s\n", i+1, strings.Join(strings.Fields(clean(text(i))), " "))
 	}
+	return sb.String()
 }
 
 func saveSorted(ctx context.Context, database *db.DB, account int64, found map[string][2]string) error {

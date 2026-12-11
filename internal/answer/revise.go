@@ -43,17 +43,33 @@ func (r Reviser) Revise(ctx context.Context, v Vacancy, k Known, field formread.
 			said = "The candidate wrote: " + askedAbout + "\n" + said
 		}
 	}
-	section := "\nQUESTION OF THE FORM\n" + string(shown) + "\n\nON SCREEN\n" + string(screen) + "\n\nMESSAGE\n" + said + "\n"
 	clean := Scrubber(k)
-	vacancy, candidate := contextParts(v, k)
+	parts, vacancy, candidate := contextParts(v, k)
+	parts = append(parts,
+		models.Part{Name: "QUESTION OF THE FORM", Text: clean(string(shown))},
+		models.Part{Name: "ON SCREEN", Text: clean(string(screen))},
+		models.Part{Name: "MESSAGE", Text: clean(said), Request: true},
+	)
+	given := givenOf(vacancy, candidate+"\n\n"+clean(strings.Join(onScreen, "\n"))+"\n\n"+clean(said), v.Company)
 	var reply reviseReply
-	if _, err := task.Ask(ctx, r.Model, task.Prompt+"\n"+vacancy+candidate+clean(section), models.Asks, &reply); err != nil {
+	used, err := task.Ask(ctx, r.Model, parts, models.Asks, &reply)
+	if err != nil {
 		return Revision{}, err
+	}
+	if given.foreign(field, reply.Values) {
+		if used < models.Asks {
+			if _, err := task.Ask(ctx, r.Model, parts, models.Asks-used, &reply); err != nil {
+				return Revision{}, err
+			}
+		}
+		if given.foreign(field, reply.Values) {
+			return Revision{}, task.Refuse("the rewritten answer holds an address the candidate's data does not hold")
+		}
 	}
 	out := Revision{Question: strings.TrimSpace(reply.Question), Note: strings.TrimSpace(reply.Note), Values: proposed(field, reply.Values)}
 	switch {
 	case len(out.Values) > 0:
-		out.Basis = basisOf(reply.Asks, reply.Sources, givenOf(vacancy, candidate+clean(said)))
+		out.Basis = basisOf(reply.Asks, reply.Sources, given)
 	case len(reply.Values) > 0:
 		out.Note = ""
 	}

@@ -66,8 +66,8 @@ func (m *blockedDrafting) labelsAsked() []string {
 }
 
 func (m *blockedDrafting) Complete(ctx context.Context, r models.Request) (models.Response, error) {
-	i := strings.Index(r.Prompt, "\nQUESTIONS\n")
-	if i < 0 {
+	asked, found := materialOf(r.Prompt, "QUESTIONS")
+	if !found {
 		return models.Response{Text: `{"answers":[]}`}, nil
 	}
 	var questions []struct {
@@ -75,7 +75,7 @@ func (m *blockedDrafting) Complete(ctx context.Context, r models.Request) (model
 		Label   string   `json:"label"`
 		Options []string `json:"options"`
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(r.Prompt[i+len("\nQUESTIONS\n"):])), &questions); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(asked)), &questions); err != nil {
 		return models.Response{}, err
 	}
 	m.mu.Lock()
