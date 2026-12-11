@@ -16,18 +16,17 @@ web:
 	  exit 0; \
 	fi; \
 	echo "Downloading web client $$version from $$url"; \
-	archive=$$(mktemp /tmp/sifty-web-XXXXXX.tar.gz); \
+	archive=$$(mktemp "$${TMPDIR:-/tmp}/sifty-web.XXXXXX"); \
+	trap 'rm -f "$$archive"' EXIT; \
 	curl -fsSL "$$url" -o "$$archive"; \
 	got=$$(shasum -a 256 "$$archive" | awk '{print $$1}'); \
 	if [ "$$got" != "$$want" ]; then \
-	  rm -f "$$archive"; \
 	  echo "SHA-256 mismatch: got $$got, want $$want" >&2; \
 	  exit 1; \
 	fi; \
 	rm -rf web/dist; \
 	mkdir -p web/dist; touch web/dist/.gitkeep; \
 	tar -xzf "$$archive" -C web/dist --strip-components=0; \
-	rm -f "$$archive"; \
 	echo "$$want" > "$$marker"; \
 	echo "Unpacked web client $$version into web/dist"
 
