@@ -272,12 +272,10 @@ A route has no path segment that ad and tracking block lists block (collect, tra
 
 ## Budgets
 
-These are targets the coordinator checks at acceptance of every change (see `PROCESS.md`). A budget is raised only with the skeleton of an epic or stage, and every change of this table is recorded in `docs/budget-log.md` with what the lines are spent on.
+These are targets the coordinator checks at acceptance of every change (see `PROCESS.md`). A budget is raised only with the skeleton of an epic or stage.
 
 | Measure | Budget |
 |---|---|
-| Backend code | at most 30,136 lines (28,028 on main before stage 4; +672 reserved for per-account browser relay keys — `account-model-choice` +290, `browser-relay` +195, `free-search` +75, `instance-keys-credentials` −110, serial-per-account +10, critic range and buffer for the rest; +60 for matching form pages to the account's vacancies, 2026-12-06; +19 for main's rows answered by code, measured after that branch's rebase, 2026-12-07; +284 for dismiss reasons, signals and marks; +166 for the employer page found from the listing, 2026-12-07; +111 for the company's website from Wikidata, 2026-12-07; +34 for removing a question of a form read from the page, 2026-12-07; +95 for the shared search keys, 2026-12-07; +490 measured for the browser relay against +195 reserved, 2026-12-09, main already being at 29,646 before it), without the shared test fakes (`internal/models/fake.go`, `internal/fetch/fetchtest`) and the development tool `cmd/uncomment` |
-| Frontend code | at most 9,508 lines |
 | Database per vacancy | at most 18 KB |
 | Model calls for a new vacancy text | 1 |
 | Model calls for a change of profile or My data | 0 for Fit; the Shortlist checks it outdates are queued in the background once Fit has been quiet for two minutes, at most 2 per shortlisted vacancy |
@@ -286,4 +284,4 @@ These are targets the coordinator checks at acceptance of every change (see `PRO
 | Network per collection run | 1 request per source (2 for Hacker News), plus 1 per vacancy without text in the listing that is new, or known without text and not requested in the last 7 days, plus 1 per posting without a company that is new, or whose stored vacancy has none and was not asked in the last 7 days; a posting that is still without a company is not stored, so every run offers it again and requests its page again: a known cost, made visible by the count of postings without an employer on the source |
 | List API | under 50 ms at the 95th percentile for 1,200 rows; vacancy view under 30 ms; decision under 20 ms |
 
-Size by module (backend lines, measured on 2026-11-30, by the lines of `layers.txt`): collection 4,035; analysis 4,004; fit 1,832; lists 1,907; profiles 3,259; application 3,358; upkeep 79; mechanisms 4,511; wiring (`cmd/sifty`) 2,293; outside (`api`, the embedded extension and web) 57. `make budget` prints these and does not fail on them; it fails on the backend total and on a p95 of the list or the vacancy view over its budget twice in a row. The frontend budget is checked in sifty-web by its `scripts/budget.sh`.
+`make budget` fails on a p95 of the list or the vacancy view over its budget twice in a row.

@@ -65,7 +65,7 @@ Once it is published, install the extension from the Chrome Web Store instead of
   - `profiles.md`: My data, profiles, documents and suggested facts;
   - `application.md`: application forms, draft answers, background work;
   - `settings-and-data.md`: settings, model providers, where data lives.
-- `docs/ARCHITECTURE.md` describes how the code, the data and the background work are arranged, and the size and cost budgets the code must stay within.
+- `docs/ARCHITECTURE.md` describes how the code, the data and the background work are arranged, and the cost and speed budgets the code must stay within.
 - `docs/PROCESS.md` describes how the repository is developed.
 
 ## License

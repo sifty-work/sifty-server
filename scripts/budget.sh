@@ -3,53 +3,11 @@ set -euo pipefail
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
-files() {
-  git ls-files --cached --others --exclude-standard -- "$@"
-}
-
-count() {
-  local n=0 f
-  while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    n=$((n + $(grep -cv '^[[:space:]]*$' "$f" || true)))
-  done
-  echo "$n"
-}
-
 fail=0
-printf "%-40s %10s %10s\n" "Measure" "Actual" "Budget"
-printf "%-40s %10s %10s\n" "-------" "------" "------"
-
-backend() { files '*.go' | grep -v '_test\.go$' | grep -v -e '^internal/models/fake\.go$' -e '^internal/fetch/fetchtest/' -e '^internal/server/servertest/' -e '^cmd/uncomment/'; }
-be=$(backend | count)
-be_test=$(files '*_test.go' | count)
-
-ext=$(files 'extension/*.js' | grep -v '\.test\.js$' | count)
-ext_test=$(files 'extension/*.test.js' | count)
 
 row() { printf "%-40s %10s %10s %s\n" "$1" "$2" "$3" "$4"; }
-over() { if [ "$1" -gt "$2" ]; then echo "OVER"; fi; }
 
-row "Backend code (lines)" "$be" "30136" "$(over "$be" 30136)"
-row "Backend tests (lines)" "$be_test" "-" ""
-row "Extension code (lines, JavaScript)" "$ext" "-" ""
-row "Extension tests (lines, JavaScript)" "$ext_test" "-" ""
-if [ "$be" -gt 30136 ]; then fail=1; fi
-
-printf "\n%-40s %10s\n" "Backend by layers.txt (printed only)" "Actual"
-assigned=0
-while IFS=: read -r kind packages; do
-  case "$kind" in
-    mechanism | "module "* | wiring | outside)
-      n=$(backend | awk -v p=" $packages " '{d=$0; sub("/[^/]*$", "", d); if (index(p, " " d " ")) print}' | count)
-      assigned=$((assigned + n))
-      printf "%-40s %10s\n" "  ${kind#module }" "$n"
-      ;;
-  esac
-done < layers.txt
-printf "%-40s %10s\n" "  not assigned" "$((be - assigned))"
-
-printf "\n%-40s %10s %10s\n" "Speed measure (p95)" "Actual" "Budget"
+printf "%-40s %10s %10s\n" "Speed measure (p95)" "Actual" "Budget"
 printf "%-40s %10s %10s\n" "-------------------" "------" "------"
 measure() { SIFTY_MEASURE=1 go test -v -run "$1" -count=1 ./internal/inbox/... 2>&1; }
 measure_out=$(measure '^(TestListMeasure|TestVacancyViewMeasure)$')

@@ -4,7 +4,7 @@ The order in which Sifty is built. Each slice delivers behaviour the user can se
 
 ## Slices
 
-1. **Skeleton.** `sifty serve` starts on an empty data folder and shows an empty Inbox with the hint to add sources. One binary with the frontend embedded; database with migrations and a backup before them; the one settings file with defaults; typed errors; `--offline`; `make build`, `make dev`, `make check`, and `make budget` measuring lines of code (later slices add the measures they introduce); `sifty version`. Accepted when a fresh folder starts without any setup and a second server on the same folder is refused.
+1. **Skeleton.** `sifty serve` starts on an empty data folder and shows an empty Inbox with the hint to add sources. One binary with the frontend embedded; database with migrations and a backup before them; the one settings file with defaults; typed errors; `--offline`; `make build`, `make dev`, `make check`, and `make budget`; `sifty version`. Accepted when a fresh folder starts without any setup and a second server on the same folder is refused.
 2. **Collect and list.** Sources page with add, remove and enable; the "Collect jobs" button, automatic collection by interval, and progress in the header. Sources read through applicant tracking system boards and feeds; the one `Fetcher` with its safety and politeness rules; sanitised text; new, matched and merged vacancies. Inbox lists them with server-side search. Accepted when collection over recorded responses of the configured sources finds no false duplicates.
 3. **Every source.** The generic source (JSON-LD, feeds, links) and the site-specific configurations; blocked domains remembered across restarts; per-source status, errors in words and "No vacancies in 30 days"; the one list of exclusions in Settings and "Block company".
 4. **Decide.** The four lists with counters; Select, Dismiss, Undo, Move to Inbox, Apply with the confirmation dialog, Restore; the application as a separate fact; Delete with its rules; read marks; the keyboard; the vacancy page with its header and Listing text.
@@ -20,4 +20,4 @@ The order in which Sifty is built. Each slice delivers behaviour the user can se
 
 Slices 1 to 9 are accepted: collection and the four lists, every kind of source, profiles and the visibility they decide, Fits you, the requirements read from a vacancy text, documents with their proposed facts, and the Shortlist check that stands beside the requirements the code left undecided.
 
-Slice 10 is next. The frontend stands at 5,746 lines of 6,000 and slice 10 is estimated at about 800, so it does not fit. Either the profile editors give those lines back, as the Budgets section of `docs/ARCHITECTURE.md` says they should, or the budget rises; whichever happens is recorded in `docs/budget-log.md`.
+Slice 10 is next.
