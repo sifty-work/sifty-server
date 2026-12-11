@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/models"
@@ -54,7 +55,7 @@ func heldKeys(store *config.Store, secrets *models.Secrets, mailPassword string)
 		for _, p := range config.SearchProviders {
 			keys = append(keys, os.Getenv(p.KeyEnv))
 		}
-		for _, p := range providerAddresses {
+		for _, p := range auth.ProviderAddresses {
 			keys = append(keys, os.Getenv(clientVar(p.Name, "ID")), os.Getenv(clientVar(p.Name, "SECRET")))
 		}
 		if mailPassword != "" {

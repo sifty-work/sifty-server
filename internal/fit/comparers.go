@@ -81,10 +81,6 @@ func Countries(v Vacancy) []string {
 	return nil
 }
 
-func RelocatesTo(chosen, countries []string) bool {
-	return slices.ContainsFunc(chosen, func(t string) bool { return overlap(places.Codes(t), countries) == 1 })
-}
-
 func result(u float64, src facts.Source, s Strictness, match, mismatch, unknown string) Verdict {
 	switch {
 	case u < 0:
@@ -165,7 +161,7 @@ func compareAuthorization(v Vacancy, p ProfileView, s Strictness) Verdict {
 		if has(v.WorkModes, "hybrid") {
 			mode = "Hybrid"
 		}
-		moves := p.Goals.Relocation == "yes" || v.Visa == "offered" || RelocatesTo(p.Goals.RelocateTo, g.countries)
+		moves := p.Goals.Relocation == "yes" || v.Visa == "offered" || places.RelocatesTo(p.Goals.RelocateTo, g.countries)
 		u, _ := restriction(p.Authorizations, g.places, moves, g.known && len(g.countries) > 0)
 		if len(v.Locations) == 0 && p.Goals.Relocation == "places" && !moves {
 			u, where = 0, "a place not stated"

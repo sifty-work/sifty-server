@@ -86,7 +86,7 @@ func signInHarness(t *testing.T, host string, accounts *auth.Store) {
 	if err != nil {
 		t.Fatalf("sign the harness in: %v", err)
 	}
-	harnessKeys.Store(host, &http.Cookie{Name: sessionCookie, Value: token})
+	harnessKeys.Store(host, &http.Cookie{Name: auth.SessionCookie, Value: token})
 }
 
 func startServer(t *testing.T, dir string, offline bool, extra ...string) (port int, cancel func()) {
@@ -234,7 +234,7 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		Port:              port,
 		Logger:            logger,
 		BinaryUploadPaths: []string{"/api/documents"},
-		Session:           hasSession(accounts),
+		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
 		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), withOwnModel)
 	})
@@ -350,4 +350,9 @@ func insertProfile(t *testing.T, d *db.DB, id int, roles ...string) {
 	if err != nil {
 		t.Fatalf("insert profile: %v", err)
 	}
+}
+
+type signInReq struct {
+	Login    string `json:"login"`
+	Password string `json:"password"`
 }

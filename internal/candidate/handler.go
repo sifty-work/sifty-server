@@ -302,7 +302,7 @@ func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger
 	w.Write(body)
 }
 
-func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool) {
+func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool, classifyReady func() error) {
 	notify := func() {
 		if changed != nil {
 			changed()
@@ -701,6 +701,23 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 
 	server.Handle(mux, "POST /api/proposals/{id}/accept", logger, AcceptProposalHandler(database, changed))
 	server.Handle(mux, "POST /api/proposals/{id}/reject", logger, RejectProposalHandler(database))
+	server.Handle(mux, "POST /api/facts/classify", logger, classifyFactsHandler(database, enqueue, classifyReady))
+}
+
+type classifyFactsResp struct {
+	Pending bool `json:"pending"`
+}
+
+func classifyFactsHandler(database *db.DB, enqueue func(kind, subject string) (int64, error), classifyReady func() error) func(*http.Request, struct{}) (classifyFactsResp, error) {
+	return func(r *http.Request, _ struct{}) (classifyFactsResp, error) {
+		account := server.Account(r.Context())
+		waiting, err := HasUnclassified(r.Context(), database, account)
+		if err != nil || !waiting || (classifyReady != nil && classifyReady() != nil) {
+			return classifyFactsResp{}, err
+		}
+		id, err := enqueue("classify_facts", strconv.FormatInt(account, 10))
+		return classifyFactsResp{Pending: id != 0}, err
+	}
 }
 
 func parseProfileID(r *http.Request) (int64, error) {

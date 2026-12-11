@@ -13,8 +13,10 @@ import (
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/config"
+	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/places"
+	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/skills"
 	"github.com/sifty-works/sifty-server/internal/text"
 )
@@ -655,4 +657,10 @@ func amount(x float64) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
+}
+
+func FactSourcesHandler(database *db.DB) func(*http.Request, struct{}) (map[string]string, error) {
+	return func(r *http.Request, _ struct{}) (map[string]string, error) {
+		return FactSources(r.Context(), database, server.Account(r.Context()))
+	}
 }

@@ -248,7 +248,7 @@ func TestTwoAccountsDraftingOneVacancyKeepTheirOwnJobsAndAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	token, _, _ := accounts.SignIn(context.Background(), "grace", testPassword, "127.0.0.1")
-	ada, grace := cookieOf(f.base), &http.Cookie{Name: sessionCookie, Value: token}
+	ada, grace := cookieOf(f.base), &http.Cookie{Name: auth.SessionCookie, Value: token}
 	res, _ := f.d.Exec(`INSERT INTO profile (account, data) VALUES (?, '{"name":"Grace"}')`, id)
 	graceProfile, _ := res.LastInsertId()
 	callAs(t, f.base, ada, "PATCH", "/api/me", map[string]any{"legalName": "Ada Example", "skills": []map[string]any{{"name": "Go", "level": "Proficient"}}})

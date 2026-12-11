@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -235,7 +236,11 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 
 	accounts := auth.New(database, serveClock)
-	accounts.Offer(flags.site, offered(flags.site, secrets))
+	credential := func(provider, part string) string {
+		v := clientVar(provider, part)
+		return cmp.Or(os.Getenv(v), secrets.Get(v))
+	}
+	accounts.Offer(flags.site, auth.OfferedProviders(flags.site, credential))
 	handler := server.New(server.Options{
 		Version:           version,
 		Port:              port,
@@ -249,7 +254,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		Recovered:         recovered,
 		ExtensionOrigin:   extensionOrigin,
 		Site:              flags.site,
-		Session:           hasSession(accounts),
+		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
 		sourceNames := func() map[string]string {
 			cfg := store.Get()
@@ -308,6 +313,10 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		}
 		return nil
 	}
+}
+
+func clientVar(provider, part string) string {
+	return strings.ToUpper(provider) + "_CLIENT_" + part
 }
 
 func acquireLock(path string) (*os.File, error) {

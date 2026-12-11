@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
@@ -510,7 +511,7 @@ func TestCatalogueCopyStartsWithoutAccountsAndNewAccountGetsFit(t *testing.T) {
 		t.Fatalf("sign in = %d %v, want 200 with the login", resp.StatusCode, body)
 	}
 	for _, c := range resp.Cookies() {
-		if c.Name == sessionCookie {
+		if c.Name == auth.SessionCookie {
 			harnessKeys.Store(host, c)
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/sifty-works/sifty-server/extension"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
@@ -115,7 +116,7 @@ func TestTheSiteIsAnsweredOnlyWithASessionAndItsCookieIsSecure(t *testing.T) {
 	signIn := siteSend(t, "POST", port, "/api/session", testSite, siteOrigin, signInReq{Login: "harness", Password: harnessPassword}, nil)
 	var cookie *http.Cookie
 	for _, c := range signIn.Cookies() {
-		if c.Name == sessionCookie {
+		if c.Name == auth.SessionCookie {
 			cookie = c
 		}
 	}
@@ -148,7 +149,7 @@ func TestExtensionRoutesNeedASessionOnEveryHost(t *testing.T) {
 		signIn := siteSend(t, "POST", port, "/api/session", host, nil, signInReq{Login: "harness", Password: harnessPassword}, nil)
 		var cookie *http.Cookie
 		for _, c := range signIn.Cookies() {
-			if c.Name == sessionCookie {
+			if c.Name == auth.SessionCookie {
 				cookie = c
 			}
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -48,7 +49,7 @@ func (m *drafting) Complete(_ context.Context, r models.Request) (models.Respons
 		return models.Response{Text: `{"answers":[]}`}, nil
 	}
 	m.prompts = append(m.prompts, r.Prompt)
-	story := fmt.Sprintf("%q", orElse(m.story, "I built payment systems."))
+	story := fmt.Sprintf("%q", cmp.Or(m.story, "I built payment systems."))
 	if m.empty && len(m.prompts) <= 5 || m.once && len(m.prompts) == 1 {
 		story = ""
 	}

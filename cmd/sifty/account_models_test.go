@@ -146,7 +146,7 @@ func newModelsFix(t *testing.T) modelsFix {
 		t.Fatal(err)
 	}
 	h := server.New(server.Options{
-		Version: "test", Port: l.Addr().(*net.TCPAddr).Port, Logger: logger, BinaryUploadPaths: []string{"/api/documents"}, Session: hasSession(accounts),
+		Version: "test", Port: l.Addr().(*net.TCPAddr).Port, Logger: logger, BinaryUploadPaths: []string{"/api/documents"}, Session: auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
 		registerAllRoutes(mux, logger, gate, d, clock.now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
 	})
@@ -177,7 +177,7 @@ func (f modelsFix) member(t *testing.T, login string) (int64, *http.Cookie) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return id, &http.Cookie{Name: sessionCookie, Value: token}
+	return id, &http.Cookie{Name: auth.SessionCookie, Value: token}
 }
 
 func (f modelsFix) choice(t *testing.T, who *http.Cookie) auth.Choice {

@@ -69,7 +69,7 @@ table model_call: internal/models
 table settings: internal/models
 table job: internal/runner
 
-count wiring-routes: 27
+count wiring-routes: 2
 
 never internal/runner -> internal/models
 

@@ -3,9 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -89,7 +86,12 @@ func (vacancyCatalogue) PlainText(html string) string { return listing.PlainText
 
 type knownValues map[string][]answer.Value
 
-var choiceSynonyms = map[string][]string{"man": {"male"}, "woman": {"female"}}
+var stances = map[candidate.Stance]answer.Stance{
+	candidate.StanceNone:    answer.StanceNone,
+	candidate.StanceYes:     answer.StanceYes,
+	candidate.StanceNo:      answer.StanceNo,
+	candidate.StanceOutside: answer.StanceOutside,
+}
 
 func (k knownValues) put(key, text string, match ...string) {
 	if text = strings.TrimSpace(text); text != "" {
@@ -127,15 +129,11 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		return answer.Known{}, err
 	}
 	k := knownValues{}
-	legal := strings.Fields(orElse(me.LegalName, me.DisplayName))
-	if len(legal) > 0 {
-		k.put("full_name", strings.Join(legal, " "))
-		k.put("first_name", legal[0])
-		k.put("last_name", strings.Join(legal[1:], " "))
-	}
-	if shown := strings.Fields(orElse(me.DisplayName, me.LegalName)); len(shown) > 0 {
-		k.put("preferred_name", shown[0])
-	}
+	names := me.Names()
+	k.put("full_name", names.Full)
+	k.put("first_name", names.First)
+	k.put("last_name", names.Last)
+	k.put("preferred_name", names.Preferred)
 	k.put("email", me.Email)
 	k.put("phone", me.Phone)
 	k.put("linkedin", me.LinkedIn)
@@ -145,20 +143,9 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	if loc := me.CurrentLocation; loc != nil {
 		k.put("city", loc.City)
 		k.put("country", loc.Country)
-		k.put("location", joinFilled(", ", loc.City, loc.Country), loc.City, loc.Country)
+		k.put("location", loc.Text(), loc.City, loc.Country)
 	}
-	var latest *candidate.Experience
-	for i := range me.Experience {
-		e := &me.Experience[i]
-		if e.Current {
-			latest = e
-			break
-		}
-		if latest == nil || e.Start > latest.Start {
-			latest = e
-		}
-	}
-	if latest != nil {
+	if latest := me.LatestJob(); latest != nil {
 		k.put("current_company", latest.Company)
 		k.put("current_title", latest.Title)
 	}
@@ -166,30 +153,24 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 		k.put("languages", l.Name)
 	}
 	if a := me.Availability; a != nil {
-		if n := a.NoticeValue; n != nil && a.NoticeUnit != "" {
-			switch {
-			case *n == 0:
-				k.put("notice_period", "Immediately")
-			case *n == 1:
-				k.put("notice_period", "1 "+a.NoticeUnit)
-			default:
-				k.put("notice_period", fmt.Sprintf("%d %ss", *n, a.NoticeUnit))
-			}
-		}
+		k.put("notice_period", a.NoticeText())
 		k.put("start_date", a.StartDate)
 	}
-	if c := prof.Compensation; c != nil && c.CashTarget != nil {
-		per := ""
-		if c.Period != "" {
-			per = "per " + c.Period
-		}
-		k.put("salary", joinFilled(" ", strconv.FormatFloat(*c.CashTarget, 'f', -1, 64), c.Currency, per))
+	if c := prof.Compensation; c != nil {
+		k.put("salary", c.SalaryText())
 	}
 	known := privateTerms(me)
 	known.Values, known.Evidence = k, candidate.EvidenceText(me, prof, docs)
-	known.ExtensionValues = extensionValues()
-	have := eligibleOrVisa(me.WorkAuthorizations)
-	known.Countries, known.Covered, known.Authorizations = countriesIn, covered(have), len(have) > 0
+	known.ExtensionValues = map[string][]answer.Value{}
+	for key, choices := range candidate.ExtensionChoices() {
+		values := make([]answer.Value, len(choices))
+		for i, c := range choices {
+			values[i] = answer.Value{Text: c.Label, Match: c.Match}
+		}
+		known.ExtensionValues[key] = values
+	}
+	have := me.HeldAuthorizations()
+	known.Countries, known.Covered, known.Authorizations = places.CountriesIn, places.Covered(have), len(have) > 0
 	known.AppliedTo = func(company string, except int64) (bool, error) {
 		return inbox.AppliedBefore(ctx, d.database, except, company)
 	}
@@ -229,119 +210,19 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 		if err != nil {
 			return facts, err
 		}
-		h := answer.Holder{Remote: modeStance(p.WorkMode, "remote"), Hybrid: modeStance(p.WorkMode, "hybrid")}
-		h.Relocation = map[string]answer.Stance{"yes": answer.StanceYes, "no": answer.StanceNo}[p.Relocation]
-		if p.Relocation == "places" {
-			h.Relocation = answer.StanceOutside
-			if fit.RelocatesTo(p.RelocationPlaces, facts.Countries) {
-				h.Relocation = answer.StanceYes
-			}
-		}
-		facts.Holders = append(facts.Holders, h)
+		facts.Holders = append(facts.Holders, answer.Holder{
+			Relocation: stances[p.RelocationStance(facts.Countries)],
+			Remote:     stances[p.WorkMode.ModeStance("remote")],
+			Hybrid:     stances[p.WorkMode.ModeStance("hybrid")],
+		})
 	}
 	return facts, nil
 }
 
 func (d answerData) Holding(ctx context.Context, id int64) (string, int64, bool, error) {
-	held, err := inbox.HoldingProfiles(ctx, d.database, time.Now(), id)
-	if err != nil || len(held) == 0 {
-		return "", 0, false, err
-	}
-	list, profile, latest := "Inbox", int64(0), ""
-	for _, h := range held {
-		if h.DecidedAt > latest {
-			list, profile, latest = strings.ToUpper(h.Stage[:1])+h.Stage[1:], h.Profile, h.DecidedAt
-		}
-	}
-	return list, profile, true, nil
-}
-
-func modeStance(b candidate.Buckets, mode string) answer.Stance {
-	switch b.Of(mode) {
-	case candidate.Preferred, candidate.Possible:
-		return answer.StanceYes
-	case candidate.Unwanted, candidate.Never:
-		return answer.StanceNo
-	}
-	return answer.StanceNone
-}
-
-func eligibleOrVisa(auths []candidate.WorkAuthorization) []places.Authorization {
-	have := []places.Authorization{}
-	for _, a := range auths {
-		if a.Status == "eligible" || a.Status == "need_visa" {
-			have = append(have, places.Authorization{Country: a.Country, Eligible: a.Status == "eligible"})
-		}
-	}
-	return have
-}
-
-func covered(have []places.Authorization) func(codes []string) (all, any bool) {
-	return func(codes []string) (all, any bool) {
-		all = len(codes) > 0
-		for _, c := range codes {
-			if eligible, _ := places.Authorized(have, []string{c}); eligible {
-				any = true
-			} else {
-				all = false
-			}
-		}
-		return all, any
-	}
-}
-
-func extensionValues() map[string][]answer.Value {
-	o := candidate.Options()
-	ev := map[string][]answer.Value{}
-	for key, items := range map[string][]candidate.OptionItem{
-		"gender":     o.Gender,
-		"race":       o.Race,
-		"ethnicity":  o.Ethnicity,
-		"disability": o.Disability,
-		"veteran":    o.VeteranStatus,
-	} {
-		vals := make([]answer.Value, len(items))
-		for i, item := range items {
-			match := append([]string{item.Value}, choiceSynonyms[item.Value]...)
-			vals[i] = answer.Value{Text: item.Label, Match: match}
-		}
-		ev[key] = vals
-	}
-	return ev
+	return inbox.Holding(ctx, d.database, time.Now(), id)
 }
 
 func privateTerms(me candidate.MeData) answer.Known {
 	return answer.Known{Contacts: []string{me.Email, me.Phone, me.LinkedIn, me.GitHub, me.X, me.Website}, Names: []string{me.LegalName, me.DisplayName}}
-}
-
-func joinFilled(sep string, parts ...string) string {
-	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), sep)
-}
-
-func orElse(a, b string) string {
-	if strings.TrimSpace(a) != "" {
-		return a
-	}
-	return b
-}
-
-func countriesIn(label string) (codes []string) {
-	words := strings.Fields(label)
-	for i := 0; i < len(words); i++ {
-		for n := min(4, len(words)-i); n > 0; n-- {
-			phrase := strings.Trim(strings.Join(words[i:i+n], " "), `?,;:!"'()`)
-			cs := places.Codes(phrase)
-			if len(cs) == 0 {
-				phrase = strings.TrimSuffix(phrase, ".")
-				cs = places.Codes(phrase)
-			}
-			if len(cs) == 0 || !answer.ProperName(phrase) || (len(strings.ReplaceAll(phrase, ".", "")) <= 3 && phrase != strings.ToUpper(phrase)) {
-				continue
-			}
-			codes = append(codes, cs...)
-			i += n - 1
-			break
-		}
-	}
-	return codes
 }

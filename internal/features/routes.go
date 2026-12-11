@@ -1,11 +1,9 @@
-package main
+package features
 
 import (
 	"log/slog"
 	"net/http"
 
-	"github.com/sifty-works/sifty-server/internal/auth"
-	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -14,12 +12,12 @@ type flagsResp struct {
 }
 
 type flagStates struct {
-	Flags []features.FlagState `json:"flags"`
+	Flags []FlagState `json:"flags"`
 }
 
-func registerFlags(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store, flags *features.Flags) {
+func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, flags *Flags, session func(*http.Request) (server.Who, error)) {
 	server.Handle(mux, "GET /api/flags", logger, func(r *http.Request, _ struct{}) (flagsResp, error) {
-		who, err := hasSession(accounts)(r)
+		who, err := session(r)
 		if err != nil {
 			return flagsResp{}, err
 		}
@@ -30,7 +28,7 @@ func registerFlags(mux *http.ServeMux, logger *slog.Logger, accounts *auth.Store
 		states, err := flags.States(r.Context())
 		return flagStates{states}, err
 	})
-	server.HandleAdmin(mux, "PATCH /api/admin/flags/{name}", logger, func(r *http.Request, change features.FlagChange) (struct{}, error) {
+	server.HandleAdmin(mux, "PATCH /api/admin/flags/{name}", logger, func(r *http.Request, change FlagChange) (struct{}, error) {
 		return struct{}{}, flags.Set(r.Context(), r.PathValue("name"), change)
 	})
 }

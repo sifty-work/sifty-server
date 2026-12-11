@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -247,13 +246,4 @@ func joinTexts(vals []Value) string {
 		texts[i] = v.Text
 	}
 	return strings.Join(texts, ", ")
-}
-
-func ProperName(phrase string) bool {
-	for i, w := range strings.Fields(phrase) {
-		if r := []rune(w)[0]; !unicode.IsUpper(r) && (i == 0 || (w != "of" && w != "and" && w != "the")) {
-			return false
-		}
-	}
-	return true
 }

@@ -351,7 +351,7 @@ func companyIn(rest string) (string, bool) {
 	switch {
 	case listed("company_words", text.Key(rest)):
 		return "", true
-	case rest != "" && ProperName(rest):
+	case rest != "" && text.ProperName(rest):
 		return rest, true
 	}
 	return "", false

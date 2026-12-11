@@ -2,10 +2,13 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -175,5 +178,43 @@ func PutSettingsFileHandler(gate *Gate, changed func()) func(*http.Request, sett
 			changed()
 		}
 		return settingsFile{Text: req.Text, Backups: store.BackupsDir(), Ignored: config.IgnoredSentence(unknown)}, nil
+	}
+}
+
+const relayLongPoll = 20
+
+type relayAnswerPost struct {
+	Text      string `json:"text,omitempty"`
+	InTokens  int    `json:"inTokens,omitempty"`
+	OutTokens int    `json:"outTokens,omitempty"`
+	Failure   string `json:"failure,omitempty"`
+}
+
+func RelayTasksHandler(gate *Gate, account func(context.Context) int64) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		wait := relayLongPoll
+		if n, err := strconv.Atoi(r.URL.Query().Get("wait")); err == nil && n > 0 && n < wait {
+			wait = n
+		}
+		task, ok := gate.Relay().Take(r.Context(), account(r.Context()), time.Duration(wait)*time.Second)
+		if !ok {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(task)
+	}
+}
+
+func RelayAnswerHandler(gate *Gate, account func(context.Context) int64, record func(ctx context.Context, account int64, failure string) error) func(*http.Request, relayAnswerPost) (struct{}, error) {
+	return func(r *http.Request, p relayAnswerPost) (struct{}, error) {
+		if p.Failure != "" && !slices.Contains([]string{FailRefused, FailLimit, FailFailed}, p.Failure) {
+			return struct{}{}, apperr.Invalid{Message: "The failure must be refused, limit or failed."}
+		}
+		id := account(r.Context())
+		if !gate.Relay().Answer(id, r.PathValue("id"), RelayAnswer{Text: p.Text, InTokens: p.InTokens, OutTokens: p.OutTokens, Failure: p.Failure}) {
+			return struct{}{}, apperr.NotFound{Message: "That call is not waiting for an answer."}
+		}
+		return struct{}{}, record(r.Context(), id, p.Failure)
 	}
 }

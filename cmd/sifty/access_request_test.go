@@ -86,7 +86,7 @@ func newSignupServerOn(t *testing.T, d *db.DB, sender *mockSender, flags *featur
 		Port:    port,
 		Logger:  logger,
 		Site:    testSite,
-		Session: hasSession(accounts),
+		Session: auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
 		registerAllRoutes(mux, logger, nil, d, serveClock, nil, nil, nil, nil, t.TempDir(),
 			candidate.Readers{},

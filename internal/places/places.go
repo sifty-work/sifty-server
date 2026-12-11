@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/sifty-works/sifty-server/internal/text"
 )
 
 //go:embed places.yaml
@@ -493,4 +495,49 @@ func Authorized(auths []Authorization, codes []string) (eligible, listed bool) {
 		listed = true
 	}
 	return false, listed
+}
+
+func RelocatesTo(chosen, countries []string) bool {
+	return slices.ContainsFunc(chosen, func(t string) bool {
+		return slices.ContainsFunc(Codes(t), func(c string) bool {
+			return slices.ContainsFunc(countries, func(x string) bool {
+				return strings.EqualFold(strings.TrimSpace(x), strings.TrimSpace(c))
+			})
+		})
+	})
+}
+
+func Covered(have []Authorization) func(codes []string) (all, any bool) {
+	return func(codes []string) (all, any bool) {
+		all = len(codes) > 0
+		for _, c := range codes {
+			if eligible, _ := Authorized(have, []string{c}); eligible {
+				any = true
+			} else {
+				all = false
+			}
+		}
+		return all, any
+	}
+}
+
+func CountriesIn(label string) (codes []string) {
+	words := strings.Fields(label)
+	for i := 0; i < len(words); i++ {
+		for n := min(4, len(words)-i); n > 0; n-- {
+			phrase := strings.Trim(strings.Join(words[i:i+n], " "), `?,;:!"'()`)
+			cs := Codes(phrase)
+			if len(cs) == 0 {
+				phrase = strings.TrimSuffix(phrase, ".")
+				cs = Codes(phrase)
+			}
+			if len(cs) == 0 || !text.ProperName(phrase) || (len(strings.ReplaceAll(phrase, ".", "")) <= 3 && phrase != strings.ToUpper(phrase)) {
+				continue
+			}
+			codes = append(codes, cs...)
+			i += n - 1
+			break
+		}
+	}
+	return codes
 }

@@ -74,7 +74,7 @@ func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil,
 				func(context.Context, int64) bool { return o.dismissReasons })
 			if o.withCandidate {
-				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false })
+				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false }, nil)
 			}
 		})
 	ts := httptest.NewServer(h)

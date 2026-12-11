@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	siftyapi "github.com/sifty-works/sifty-server/api"
@@ -28,20 +27,6 @@ import (
 	srcsource "github.com/sifty-works/sifty-server/internal/source"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
-
-type VersionResp struct {
-	Version    string `json:"version"`
-	API        string `json:"api"`
-	Collecting bool   `json:"collecting"`
-
-	Controller     *config.ControllerConfig `json:"controller,omitempty"`
-	SignIn         []string                 `json:"signIn"`
-	SignInMessages map[string]string        `json:"signInMessages,omitempty"`
-}
-
-type classifyFactsResp struct {
-	Pending bool `json:"pending"`
-}
 
 func enqueueRecomputeFit(database *db.DB, r *runner.Runner, log *slog.Logger, rd *reading) func() {
 	return func() {
@@ -82,7 +67,11 @@ func registerAllRoutes(
 	ownModel func(context.Context, int64) (bool, error),
 ) {
 	auth.RegisterChoiceRoutes(mux, logger, database, gate.TodayAccountCalls, func(account int64) bool { return gate.Relay().Present(account) }, now)
-	registerRelayRoutes(mux, logger, gate, database, now)
+	server.HandleRaw(mux, "GET /api/extension/tasks", models.RelayTask{}, models.RelayTasksHandler(gate, server.Account))
+	recordAnswer := func(ctx context.Context, account int64, failure string) error {
+		return auth.RecordAnswer(ctx, database, account, failure, now())
+	}
+	server.Handle(mux, "POST /api/extension/tasks/{id}", logger, models.RelayAnswerHandler(gate, server.Account, recordAnswer))
 	enqueueSpec := func(s runner.Spec) (int64, error) {
 		if r == nil {
 			return 0, nil
@@ -127,16 +116,8 @@ func registerAllRoutes(
 		}
 		return id, err
 	}
-	server.Handle(mux, "GET /api/version", logger, func(*http.Request, struct{}) (VersionResp, error) {
-		resp := VersionResp{Version: version, API: siftyapi.Sha256(), Collecting: collectActive != nil && collectActive(), SignIn: accounts.Providers()}
-		if len(resp.SignIn) > 0 {
-			resp.SignInMessages = auth.Messages
-		}
-		if c := gate.Store().Get().Controller; c.Name != "" || c.Address != "" || c.Email != "" {
-			resp.Controller = &c
-		}
-		return resp, nil
-	})
+	controller := func() config.ControllerConfig { return gate.Store().Get().Controller }
+	server.Handle(mux, "GET /api/version", logger, server.VersionHandler(version, siftyapi.Sha256(), collectActive, accounts.Providers, auth.Messages, controller))
 	server.HandleAdmin(mux, "POST /api/providers/{name}/check", logger, models.CheckProviderHandler(gate))
 	server.Handle(mux, "GET /api/work", logger, workHandler(database, gate, r, now))
 	server.HandleAdmin(mux, "GET /api/logs", logger, logsHandler(database, r, now, logsDir, heldKeys))
@@ -159,27 +140,21 @@ func registerAllRoutes(
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source, kind, class, vacancy}
 	}, answerData{database}, vacancyCatalogue{database}, now)
-	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel)
-	server.Handle(mux, "GET /api/facts/sources", logger, func(r *http.Request, _ struct{}) (map[string]string, error) {
-		return fit.FactSources(r.Context(), database, server.Account(r.Context()))
-	})
-	server.Handle(mux, "POST /api/facts/classify", logger, func(r *http.Request, _ struct{}) (classifyFactsResp, error) {
-		account := server.Account(r.Context())
-		waiting, err := candidate.HasUnclassified(r.Context(), database, account)
-		if err != nil || !waiting || (modelReady != nil && modelReady(jobKinds["classify_facts"].work) != nil) {
-			return classifyFactsResp{}, err
-		}
-		id, err := enqueue("classify_facts", strconv.FormatInt(account, 10))
-		return classifyFactsResp{Pending: id != 0}, err
-	})
+	var classifyReady func() error
+	if modelReady != nil {
+		classifyReady = func() error { return modelReady(jobKinds["classify_facts"].work) }
+	}
+	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel, classifyReady)
+	server.Handle(mux, "GET /api/facts/sources", logger, fit.FactSourcesHandler(database))
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
 	if accounts != nil {
 		accounts.AdmitNewAccounts(func(ctx context.Context) (bool, error) { return flags.Enabled(ctx, features.SignUp, 0) })
 	}
-	registerSession(mux, logger, accounts, site, sender, flags)
-	registerOAuth(mux, logger, accounts, site)
-	registerAdmin(mux, logger, accounts, filesDir)
-	registerFlags(mux, logger, accounts, flags)
+	auth.RegisterSessionRoutes(mux, logger, accounts, site, sender)
+	auth.RegisterOAuthRoutes(mux, logger, accounts, site)
+	removeFiles := func(account int64) error { return candidate.RemoveAccountFiles(filesDir, account) }
+	auth.RegisterAdminRoutes(mux, logger, accounts, removeFiles)
+	features.RegisterRoutes(mux, logger, flags, auth.HasSession(accounts))
 	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.Posting, answerData{database}.Holding)
 }

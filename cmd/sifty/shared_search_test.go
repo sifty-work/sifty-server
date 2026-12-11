@@ -135,7 +135,7 @@ func (f sharedFix) member(t *testing.T) (*http.Cookie, int64) {
 		t.Fatal(err)
 	}
 	profile, _ := res.LastInsertId()
-	return &http.Cookie{Name: sessionCookie, Value: token}, profile
+	return &http.Cookie{Name: auth.SessionCookie, Value: token}, profile
 }
 
 func (f sharedFix) waiting(t *testing.T, id int64, account int64) string {

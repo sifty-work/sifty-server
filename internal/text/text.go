@@ -173,3 +173,12 @@ func Spans(source, phrase string) [][2]int {
 	}
 	return spans
 }
+
+func ProperName(phrase string) bool {
+	for i, w := range strings.Fields(phrase) {
+		if r := []rune(w)[0]; !unicode.IsUpper(r) && (i == 0 || (w != "of" && w != "and" && w != "the")) {
+			return false
+		}
+	}
+	return true
+}

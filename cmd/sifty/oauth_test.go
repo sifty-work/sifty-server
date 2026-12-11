@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
@@ -43,11 +44,11 @@ func newFakeProvider(t *testing.T, who map[string]map[string]any) *fakeProvider 
 	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
-	was := providerAddresses
-	t.Cleanup(func() { providerAddresses = was })
-	providerAddresses = slices.Clone(was)
-	for i := range providerAddresses {
-		p := &providerAddresses[i]
+	was := auth.ProviderAddresses
+	t.Cleanup(func() { auth.ProviderAddresses = was })
+	auth.ProviderAddresses = slices.Clone(was)
+	for i := range auth.ProviderAddresses {
+		p := &auth.ProviderAddresses[i]
 		p.Auth, p.Token, p.User = f.URL+"/authorize", f.URL+"/token", f.URL+"/userinfo"
 		if p.Emails != "" {
 			p.User, p.Emails = f.URL+"/ghuser", f.URL+"/ghemails"
@@ -164,8 +165,8 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 	}
 	expect := func(what, got, want string, resp *http.Response) {
 		t.Helper()
-		if got != want || cookieNamed(resp, sessionCookie) != nil {
-			t.Errorf("%s = %s with session %v, want %s and no session", what, got, cookieNamed(resp, sessionCookie) != nil, want)
+		if got != want || cookieNamed(resp, auth.SessionCookie) != nil {
+			t.Errorf("%s = %s with session %v, want %s and no session", what, got, cookieNamed(resp, auth.SessionCookie) != nil, want)
 		}
 	}
 
@@ -192,7 +193,7 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 
 	loc, jar = start("google", testSite)
 	to, resp = finish("google", loc, "active", jar)
-	session := cookieNamed(resp, sessionCookie)
+	session := cookieNamed(resp, auth.SessionCookie)
 	if to != "/" || session == nil || !session.HttpOnly || session.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("a callback of a known active identity = %s with session %+v, want / and a Strict session", to, session)
 	}
@@ -212,7 +213,7 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 	}
 	loc, jar = start("google", testSite)
 	to, resp = finish("google", loc, "fresh", jar)
-	freshSession := cookieNamed(resp, sessionCookie)
+	freshSession := cookieNamed(resp, auth.SessionCookie)
 	if to != "/" || freshSession == nil || !freshSession.HttpOnly || freshSession.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("a callback of an unknown identity = %s with session %+v, want / and a Strict session", to, freshSession)
 	}
@@ -223,7 +224,7 @@ func TestProviderSignInMakesASessionOnlyForAStateThisBrowserStartedOnce(t *testi
 	}
 	loc, jar = start("github", testSite)
 	to, resp = finish("github", loc, "any", jar)
-	githubSession := cookieNamed(resp, sessionCookie)
+	githubSession := cookieNamed(resp, auth.SessionCookie)
 	if to != "/" || githubSession == nil {
 		t.Errorf("a github callback of an unknown identity = %s with session %v, want / with a session", to, githubSession)
 	}
@@ -273,7 +274,7 @@ func TestLinkingAttachesTheIdentityOnlyToTheAccountTheStateWasStartedFor(t *test
 	hash := sha256.Sum256([]byte(token))
 	at := time.Now().UTC().Format(time.RFC3339)
 	d.Exec(`INSERT INTO session (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)`, hash[:], idC, at, at)
-	c := &http.Cookie{Name: sessionCookie, Value: token}
+	c := &http.Cookie{Name: auth.SessionCookie, Value: token}
 
 	linkStart := func(session *http.Cookie) (*http.Response, *url.URL, *http.Cookie) {
 		resp := oauthGet(t, port, testSite, "/api/oauth/google/start?link=1", session)
@@ -336,7 +337,7 @@ func TestAProviderSignInWhileSignUpIsClosedJoinsTheWaitlistOnceWithoutAnAccount(
 			t.Fatalf("starting google: %v", err)
 		}
 		resp := oauthGet(t, port, testSite, "/api/oauth/google/callback?code="+code+"&state="+url.QueryEscape(loc.Query().Get("state")), cookieNamed(start, "sifty_oauth"))
-		return resp.Header.Get("Location"), cookieNamed(resp, sessionCookie)
+		return resp.Header.Get("Location"), cookieNamed(resp, auth.SessionCookie)
 	}
 
 	for try := 1; try <= 2; try++ {
