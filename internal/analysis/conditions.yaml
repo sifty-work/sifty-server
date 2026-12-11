@@ -142,6 +142,8 @@ place:
   soft_zone: [overlap, try to, ideally, prefer, preferred, preferably, some working hours, flexible]
   notice_words: [your personal data, your personal information, data protection officer, data portability, lodge a complaint, "collects, uses"]
   other_parties: [customers, clients, users, developers, partners, stakeholders, vendors, suppliers, merchants, sellers, buyers, patients, students, teachers, contributors, communities, community]
+  served_phrases: [companion for, tools for, platform for, products for, services for, solutions for]
+  law_phrases: [applicable law, applicable laws, local law, local laws, employment law, employment laws, labor law, labor laws, labour law, labour laws, laws in, laws of, required by law]
   willing_cues: [willing to work from, willing to work in, willing to work at, willing to commute to, willing to relocate to, able to work from, able to work in, prepared to work from, prepared to work in]
 mode:
   demand_verbs: [expect, require, mandate, need, ask]

@@ -366,6 +366,8 @@ func TestPlaceIsReadOnlyFromWhatTheVacancyStates(t *testing.T) {
 		{"a worldwide phrase qualified with a non-place capitalised word stays worldwide", "", "Germany · Remote", `<p>Work from anywhere in Engineering and Sales roles.</p>`, "Worldwide"},
 		{name: "a list of company offices gives no place beside the line under the title", title: "Lead CX Solution Manager", site: "Japan", body: `<h1>Lead CX Solution Manager</h1><p>Japan</p><p>Apply</p><h2>About Digital Asset &amp; the Canton Network</h2><p>Founded in 2014 and headquartered in New York City, with offices in London, Zurich, Budapest, Hong Kong, and Sydney— we are on a mission to transform finance by building the infrastructure for a new era of digital assets.</p>`, want: "Japan"},
 		{name: "a sentence on where the company is headquartered and has offices is no place", body: `<h2>About Digital Asset &amp; the Canton Network</h2><p>Founded in 2014 and headquartered in New York City, with offices in London, Zurich, Budapest, Hong Kong, and Sydney— we are on a mission to transform finance by building the infrastructure for a new era of digital assets.</p>`},
+		{"customers in another country are not a place", "", "Brazil · Remote", `<p>Felix is the indispensable financial companion for Latinos living in the US.</p>`, "Brazil"},
+		{"laws in other countries are not a place", "", "", `<p>You must be located in the United States.</p><p>We hire applicants located in the US, UK, Australia, Germany in accordance with applicable laws.</p>`, "United States"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

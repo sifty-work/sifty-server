@@ -81,6 +81,8 @@ var (
 	eeoRe                                                                                           = regexp.MustCompile(`(?i)(?:` + alt(vocab.Engagement["eeo_cues"]) + `)`)
 	noticeRe                                                                                        = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["notice_words"]) + `)\b`)
 	partyRe                                                                                         = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["other_parties"]) + `)\b[^.;!?]{0,50}$`)
+	servedRe                                                                                        = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["served_phrases"]) + `)\b[^.;!?]{0,50}$`)
+	lawRe                                                                                           = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Place["law_phrases"]) + `)\b`)
 	worldwideTimeLimitRe                                                                            = regexp.MustCompile(`(?i)^[^.?!<]{0,10}(?:for\s+(?:a\s+period|up\s+to|\d+\s+(?:days?|weeks?|months?))|per\s+year|per\s+annum|annually)\b`)
 	perkRe                                                                                          = regexp.MustCompile(`(?i)\b(?:` + alt(vocab.Mode["perk_words"]) + `)\b[^.;]{0,40}$`)
 	shareRemoteRe                                                                                   = regexp.MustCompile(`(?i)(\d{1,3})\s?%\s+(?:of\s+(?:the\s+)?time\s+)?(?:telecommut\w*|remote\w*|work(?:ing)?\s+from\s+home|wfh)`)
@@ -647,11 +649,20 @@ func placesIn(line Line) []facts.Fact {
 	return out
 }
 
+func sentenceDescribesOthers(text string, cue, place int) bool {
+	before := text[sentenceStart(text, cue):cue]
+	if partyRe.MatchString(before) {
+		return true
+	}
+	around := sentenceAround(text, cue)
+	return noticeRe.MatchString(around) || (servedRe.MatchString(before) || lawRe.MatchString(around)) && !restrictionRe.MatchString(text[cue:place])
+}
+
 func cuePlaces(line Line, res ...*regexp.Regexp) []facts.Fact {
 	var out []facts.Fact
 	for _, re := range res {
 		for _, m := range re.FindAllStringSubmatchIndex(line.Text, -1) {
-			if !partyRe.MatchString(line.Text[sentenceStart(line.Text, m[0]):m[0]]) && !noticeRe.MatchString(sentenceAround(line.Text, m[0])) {
+			if !sentenceDescribesOthers(line.Text, m[0], m[2]) {
 				out = append(out, placeFacts(line, line.Text[m[2]:m[3]], m[2])...)
 			}
 		}
