@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
@@ -213,7 +212,7 @@ func TestSortingFactsOnAPaidProviderIsRefusedBeforeAnyRequestWhileBulkWorkIsNotA
 	r := runner.New(d, nil, time.Now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	src := registerKindsOn(t, r, d, func(d *db.DB, store *config.Store) modelSource {
 		return models.NewGate(d, store, false, nil, nil)
-	}, settings, catalog.New(d, time.Now), time.Now, fetchtest.NewMap())
+	}, settings, newCatalog(d, time.Now), time.Now, fetchtest.NewMap())
 	base := newRouteServerOn(t, d, r, candidate.Readers{}, nil, src)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

@@ -107,12 +107,12 @@ type Filter struct {
 	Args []any
 }
 
-func Visibility(p Profile) Filter {
-	return VisibilityAfter(p, 0)
+func Visibility(p Profile, match TextMatch) Filter {
+	return VisibilityAfter(p, 0, match)
 }
 
-func VisibilityAfter(p Profile, after int64) Filter {
-	role, term := Clauses(after)
+func VisibilityAfter(p Profile, after int64, match TextMatch) Filter {
+	role, term := Clauses(after, match)
 	return VisibilityWith(p, role, term)
 }
 
@@ -240,12 +240,12 @@ func normalizeLocation(l *Location) *Location {
 	return l
 }
 
-func Clauses(after int64) (role, term func(string) (string, []any)) {
-	return func(r string) (string, []any) { return formsClause("title", r, after) },
-		func(t string) (string, []any) { return formsClause("{title tags text}", t, after) }
+func Clauses(after int64, match TextMatch) (role, term func(string) (string, []any)) {
+	return func(r string) (string, []any) { return formsClause("title", r, after, match) },
+		func(t string) (string, []any) { return formsClause("{title tags text}", t, after, match) }
 }
 
-func formsClause(columns, term string, after int64) (string, []any) {
+func formsClause(columns, term string, after int64, match TextMatch) (string, []any) {
 	words := strings.Fields(listing.FTSNorm(term))
 	if len(words) == 0 {
 		return "1=0", nil
@@ -264,7 +264,7 @@ func formsClause(columns, term string, after int64) (string, []any) {
 		phrases[i] = `" ` + head + form + ` "`
 	}
 	matchArg := columns + ": (" + strings.Join(phrases, " OR ") + ")"
-	return `v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ? AND rowid > ?)`, []any{matchArg, after}
+	return match(matchArg, after)
 }
 
 func takesForms(term string) bool {
@@ -334,7 +334,11 @@ func SaveMe(ctx context.Context, x execer, account int64, me MeData) error {
 }
 
 func ActiveProfileID(ctx context.Context, database *db.DB, account int64) (int64, error) {
-	if id, ok := selectActiveProfileSetting(ctx, database, account); ok {
+	id, ok, err := selectActiveProfileSetting(ctx, database, account)
+	if err != nil {
+		return 0, err
+	}
+	if ok {
 		return id, nil
 	}
 	return firstProfileID(ctx, database, account)
@@ -377,7 +381,7 @@ func createProfile(ctx context.Context, database *db.DB, account int64, name str
 	return id, pd, nil
 }
 
-func deleteProfile(ctx context.Context, database *db.DB, account, id int64) error {
+func deleteProfile(ctx context.Context, database *db.DB, owners Owners, account, id int64) error {
 	firstID, err := firstProfileID(ctx, database, account)
 	if err != nil {
 		return err
@@ -393,7 +397,7 @@ func deleteProfile(ctx context.Context, database *db.DB, account, id int64) erro
 		return fmt.Errorf("candidate: delete profile tx: %w", err)
 	}
 	defer tx.Rollback()
-	if err := deleteProfileCascade(ctx, tx, account, id); err != nil {
+	if err := deleteProfileCascade(ctx, tx, owners, account, id); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -454,9 +458,12 @@ func loadProfileDetail(ctx context.Context, database *db.DB, account, id int64, 
 	}, nil
 }
 
-func SavedAnswers(ctx context.Context, database *db.DB, account int64) ([]QAItem, error) {
+func SavedAnswers(ctx context.Context, database *db.DB, owners Owners, account int64) ([]QAItem, error) {
 	items, err := selectQAs(ctx, database, account)
 	if err != nil {
+		return nil, err
+	}
+	if err := fillQATitles(ctx, owners, items); err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(items, func(it QAItem) bool {
@@ -464,9 +471,12 @@ func SavedAnswers(ctx context.Context, database *db.DB, account int64) ([]QAItem
 	}), nil
 }
 
-func listQA(ctx context.Context, database *db.DB, account int64) (QAListResp, error) {
+func listQA(ctx context.Context, database *db.DB, owners Owners, account int64) (QAListResp, error) {
 	items, err := selectQAs(ctx, database, account)
 	if err != nil {
+		return QAListResp{}, err
+	}
+	if err := fillQATitles(ctx, owners, items); err != nil {
 		return QAListResp{}, err
 	}
 	if items == nil {
@@ -511,11 +521,22 @@ func SaveQA(ctx context.Context, database *db.DB, account int64, question, answe
 	return err
 }
 
-func SaidItems(ctx context.Context, database *db.DB, account, vacancy int64, states ...string) ([]SaidItem, error) {
+func SaidItems(ctx context.Context, database *db.DB, owners Owners, account, vacancy int64, states ...string) ([]SaidItem, error) {
 	if slices.IndexFunc(states, func(s string) bool { return !slices.Contains([]string{"proposed", "kept", "dismissed"}, s) }) >= 0 {
 		return nil, apperr.Invalid{Message: "The state is not known."}
 	}
-	return selectSaid(ctx, database, account, vacancy, states)
+	if vacancy != 0 {
+		current, err := owners.CurrentVacancy(ctx, vacancy)
+		if err != nil {
+			return nil, fmt.Errorf("candidate: current vacancy: %w", err)
+		}
+		vacancy = current
+	}
+	rows, err := selectSaid(ctx, database, account, vacancy, states)
+	if err != nil {
+		return nil, err
+	}
+	return fillSaidTitles(ctx, owners, rows)
 }
 
 func PatchSaid(ctx context.Context, database *db.DB, account, id int64, req SaidPatchReq) error {
@@ -541,7 +562,7 @@ func SaveSaid(ctx context.Context, database *db.DB, account int64, fact, company
 	return SaidItem{ID: id, Text: words, State: "proposed", Company: company, Question: question, CreatedAt: now}, err
 }
 
-func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq, isSensitive func(string) bool) (QAItem, error) {
+func patchQA(ctx context.Context, database *db.DB, owners Owners, account int64, req QAPatchReq, isSensitive func(string) bool) (QAItem, error) {
 	if req.ID == 0 {
 		return QAItem{}, apperr.Invalid{Message: "ID is required."}
 	}
@@ -549,6 +570,11 @@ func patchQA(ctx context.Context, database *db.DB, account int64, req QAPatchReq
 	if err != nil {
 		return QAItem{}, err
 	}
+	shown := []QAItem{current}
+	if err := fillQATitles(ctx, owners, shown); err != nil {
+		return QAItem{}, err
+	}
+	current = shown[0]
 	if req.Question != nil {
 		if q := strings.TrimSpace(*req.Question); q != current.Question {
 			if isSensitive(q) {

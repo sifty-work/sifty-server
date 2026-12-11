@@ -65,6 +65,17 @@ type Boards interface {
 	Links(body []byte, base string) (apply string, links []string, text string)
 }
 
+type Hit struct {
+	Vacancy
+	Address string
+}
+
+type Catalogue interface {
+	Vacancy(ctx context.Context, id int64) (Vacancy, bool, error)
+	AtAddress(ctx context.Context, host, path string) ([]Hit, error)
+	VacancyExists() string
+}
+
 type Locator interface {
 	Locate(ctx context.Context, v Vacancy, deep bool) (Link, error)
 }

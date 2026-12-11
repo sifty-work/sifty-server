@@ -61,18 +61,18 @@ type domainAnswer struct {
 
 type ModelFor func(class string, vacancy int64) models.Model
 
-func ReadJob(database *db.DB, load Loader, model ModelFor, precise func() bool) func(ctx context.Context, j *runner.Job) error {
+func ReadJob(database *db.DB, cat Catalogue, load Loader, model ModelFor, precise func() bool) func(ctx context.Context, j *runner.Job) error {
 	return func(ctx context.Context, j *runner.Job) error {
 		opened := j.Priority >= OpenedPriority
 		if !opened && !precise() {
 			return nil
 		}
-		return Read(ctx, database, load, model, j.Subject, opened)
+		return Read(ctx, database, cat, load, model, j.Subject, opened)
 	}
 }
 
-func Read(ctx context.Context, database *db.DB, load Loader, model ModelFor, subject string, opened bool) error {
-	members, err := companyVacancies(ctx, database, subject)
+func Read(ctx context.Context, database *db.DB, cat Catalogue, load Loader, model ModelFor, subject string, opened bool) error {
+	members, err := companyVacancies(ctx, database, cat, subject)
 	if err != nil || len(members) == 0 {
 		return err
 	}

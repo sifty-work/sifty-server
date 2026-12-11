@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
+	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 )
 
@@ -24,6 +27,36 @@ func openTestDB(t *testing.T) *db.DB {
 	}
 	t.Cleanup(func() { d.Close() })
 	return d
+}
+
+type testOwners struct{}
+
+func newCatalog(d *db.DB, now func() time.Time) *catalog.Catalog {
+	return catalog.New(d, now, testOwners{})
+}
+
+func (testOwners) MoveDecisions(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveDecisions(ctx, x, keep, from)
+}
+
+func (testOwners) MoveApplications(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveApplications(ctx, x, keep, from)
+}
+
+func (testOwners) MoveSaid(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return candidate.MoveSaid(ctx, x, keep, from)
+}
+
+func (testOwners) MoveReadMarks(ctx context.Context, x catalog.Execer, keep, from int64) error {
+	return inbox.MoveReadMarks(ctx, x, keep, from)
+}
+
+func (testOwners) Clauses() catalog.Clauses {
+	return catalog.Clauses{
+		VacancyHasNoApplication: inbox.VacancyHasNoApplication,
+		VacancyHasNoDecision:    inbox.VacancyHasNoDecision,
+		NotExcluded:             inbox.NotExcluded,
+	}
 }
 
 func fixedNow() func() time.Time {
@@ -43,7 +76,7 @@ func posting(rawURL, title, company string) listing.Posting {
 
 func TestUpsert_NewVacancy(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	id, outcome, err := cat.Upsert(context.Background(), posting("https://example.com/jobs/1", "Engineer", "Acme"), "src1")
 	if err != nil {
@@ -79,7 +112,7 @@ func TestUpsert_NewVacancy(t *testing.T) {
 
 func TestUpsert_MatchedByAddress(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	p0 := posting("https://example.com/jobs/10", "Engineer", "Acme")
 	cat.Upsert(context.Background(), p0, "src")
@@ -129,7 +162,7 @@ func TestUpsert_MatchedByAddress(t *testing.T) {
 	t0 := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
 	t1 := time.Date(2024, 2, 1, 9, 0, 0, 0, time.UTC)
 	call := 0
-	cat2 := catalog.New(d, func() time.Time {
+	cat2 := newCatalog(d, func() time.Time {
 		call++
 		if call == 1 {
 			return t0
@@ -150,7 +183,7 @@ func TestUpsert_MatchedByAddress(t *testing.T) {
 
 func TestUpsert_MatchedByApplyAddress(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	applyURL := "https://jobs.lever.co/acme/550e8400-e29b-41d4-a716-446655440000"
 
@@ -171,7 +204,7 @@ func TestUpsert_MatchedByApplyAddress(t *testing.T) {
 		t.Error("outcome: should not be OutcomeNew")
 	}
 	ats := "https://jobs.ashbyhq.com/acme/550e8400-e29b-41d4-a716-446655440000"
-	cat2 := catalog.New(openTestDB(t), fixedNow())
+	cat2 := newCatalog(openTestDB(t), fixedNow())
 	agg := posting("https://aggregator.example/jobs/9", "Platform Engineer", "Acme")
 	agg.ApplyURL = ats + "/application"
 	atsID1, _, _ := cat2.Upsert(context.Background(), agg, "agg")
@@ -184,7 +217,7 @@ func TestUpsert_MatchedByApplyAddress(t *testing.T) {
 
 func TestUpsert_MatchedByIdentityOnAnotherHost(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	p1 := posting("https://acme.com/jobs/engineer", "Software Engineer", "Acme Corp")
 	id1, _, _ := cat.Upsert(context.Background(), p1, "src1")
@@ -227,7 +260,7 @@ func TestUpsert_NoMatchCases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			d := openTestDB(t)
-			cat := catalog.New(d, fixedNow())
+			cat := newCatalog(d, fixedNow())
 			p1 := posting(tc.p1.url, tc.p1.title, tc.p1.company)
 			p1.ApplyURL = tc.p1.applyURL
 			id1, _, _ := cat.Upsert(context.Background(), p1, "src")
@@ -263,7 +296,7 @@ func TestUpsert_TextReplacement(t *testing.T) {
 	}
 	for _, tc := range cases {
 		d := openTestDB(t)
-		cat := catalog.New(d, fixedNow())
+		cat := newCatalog(d, fixedNow())
 		p := posting("https://example.com/jobs/"+tc.url, "Engineer", "Acme")
 		p.Text = tc.initText
 		p.TextState = tc.init
@@ -282,9 +315,9 @@ func TestUpsert_TextReplacement(t *testing.T) {
 	d2 := openTestDB(t)
 	pw := posting("https://example.com/jobs/u31", "Analyst", "Acme")
 	pw.Text, pw.TextState = "<p>Headquarters:</p><p>Remote</p>", listing.TextFull
-	idw, _, _ := catalog.New(d2, fixedNow()).Upsert(context.Background(), pw, "src")
+	idw, _, _ := newCatalog(d2, fixedNow()).Upsert(context.Background(), pw, "src")
 	pw.Text = "<p>Headquarters: Remote</p>"
-	if _, out, _ := catalog.New(d2, fixedNow()).Upsert(context.Background(), pw, "src"); out != catalog.OutcomeUnchanged {
+	if _, out, _ := newCatalog(d2, fixedNow()).Upsert(context.Background(), pw, "src"); out != catalog.OutcomeUnchanged {
 		t.Fatalf("whitespace-only change: outcome %v, want Unchanged", out)
 	}
 	var v int
@@ -295,7 +328,7 @@ func TestUpsert_TextReplacement(t *testing.T) {
 
 func TestUpsert_PublicationDateRules(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	past := time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC)
 	future := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
 	p1 := posting("https://example.com/jobs/30", "Engineer", "Acme")
@@ -333,7 +366,7 @@ func TestUpsert_PublicationDateRules(t *testing.T) {
 
 func TestUpsert_TombstonedURLIsRejected(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	canonURL := "https://example.com/jobs/60"
 	d.Exec(`INSERT INTO tombstone (key) VALUES (?)`, "url:"+canonURL)
@@ -364,7 +397,7 @@ func TestUpsert_TombstonedURLIsRejected(t *testing.T) {
 
 func TestUpsert_ApplyURLRules(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	p1 := posting("https://example.com/jobs/70", "Engineer", "Acme")
 	id1, _, _ := cat.Upsert(context.Background(), p1, "src")
 	p1.ApplyURL = "https://jobs.lever.co/acme/550e8400-e29b-41d4-a716-446655440000"
@@ -422,7 +455,7 @@ func TestUpsert_ApplyURLRules(t *testing.T) {
 
 func TestNonATSApplyAddressDoesNotJoinVacancies(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	const shared = "https://apply.acmecorp.example/roles/open-application"
 	a := posting("https://board-one.example/jobs/1", "Data Analyst", "Acme")
 	a.ApplyURL = shared
@@ -440,7 +473,7 @@ func TestNonATSApplyAddressDoesNotJoinVacancies(t *testing.T) {
 
 func TestUpsert_MergeVacancies(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	p1 := posting("https://acme.com/jobs/e1", "Site Reliability Engineer", "Acme Co")
 	id1, out1, err := cat.Upsert(context.Background(), p1, "src1")
@@ -455,7 +488,16 @@ func TestUpsert_MergeVacancies(t *testing.T) {
 	if id1 == id2 {
 		t.Fatal("expected separate vacancies on same host")
 	}
-	d.Exec(`INSERT INTO said (text, company, vacancy, question, created_at) VALUES ('I ran a migration.', 'Acme Co', ?, 'Q', 'x'), ('I led a team.', 'Acme Co', ?, 'Q', 'x')`, id1, id2)
+	account, err := auth.New(d, fixedNow()).Add(context.Background(), "ada", "an invented password")
+	if err != nil {
+		t.Fatalf("add account: %v", err)
+	}
+	if _, err := candidate.SaveSaid(context.Background(), d, account, "I ran a migration.", "Acme Co", id1, "Q", fixedNow()()); err != nil {
+		t.Fatalf("save first fact: %v", err)
+	}
+	if _, err := candidate.SaveSaid(context.Background(), d, account, "I led a team.", "Acme Co", id2, "Q", fixedNow()()); err != nil {
+		t.Fatalf("save second fact: %v", err)
+	}
 	keptID2, outcome2, err := cat.Upsert(context.Background(),
 		posting("https://other.com/jobs/sre", "Site Reliability Engineer", "Acme Co"), "src3")
 	if err != nil {
@@ -504,7 +546,7 @@ func TestUpsert_MergeVacancies(t *testing.T) {
 
 func TestUpsert_MergeTransfersBestText(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	lowP := listing.Posting{URL: "https://c.io/j1", Title: "AI Dev", Company: "C",
 		Text: "Brief.", TextState: listing.TextSummary}
 	idLow, _, _ := cat.Upsert(context.Background(), lowP, "s1")
@@ -528,7 +570,7 @@ func TestUpsert_MergeTransfersBestText(t *testing.T) {
 
 func TestUpsert_MergeAliasRowsAndSources(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 
 	p1 := posting("https://acme.com/jobs/a1", "Data Engineer", "Gamma Ltd")
 	id1, _, _ := cat.Upsert(context.Background(), p1, "src1")
@@ -585,7 +627,7 @@ func TestUpsert_MergeAliasRowsAndSources(t *testing.T) {
 
 func TestUpsert_CrossATSApplyRules(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	p1 := posting("https://acme.com/jobs/engineer", "Platform Engineer", "Acme Corp")
 	p1.ApplyURL = "https://jobs.ashbyhq.com/acme/550e8400-e29b-41d4-a716-446655440000"
 	id1, _, _ := cat.Upsert(context.Background(), p1, "src1")
@@ -607,7 +649,7 @@ func TestUpsert_CrossATSApplyRules(t *testing.T) {
 	}
 
 	d2 := openTestDB(t)
-	cat2 := catalog.New(d2, fixedNow())
+	cat2 := newCatalog(d2, fixedNow())
 	p12 := posting("https://acme.com/jobs/sre", "Site Reliability Engineer", "Acme Corp")
 	p12.ApplyURL = "https://boards.greenhouse.io/acme/jobs/1111"
 	id12, _, _ := cat2.Upsert(context.Background(), p12, "src1")
@@ -627,7 +669,7 @@ func TestUpsert_CrossATSApplyRules(t *testing.T) {
 
 func TestUpsert_SameEuropeanGreenhouseVacancyFromTwoSourcesIsOne(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	p1 := posting("https://acme.com/jobs/a", "Platform Engineer", "Acme Corp")
 	p1.ApplyURL = "https://boards.eu.greenhouse.io/acme/jobs/77/apply"
 	id1, _, _ := cat.Upsert(context.Background(), p1, "src1")
@@ -638,7 +680,7 @@ func TestUpsert_SameEuropeanGreenhouseVacancyFromTwoSourcesIsOne(t *testing.T) {
 	}
 	d.Exec(`INSERT INTO account (id, login, password, created_at, state) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z', 'active')`)
 	d.Exec(`INSERT INTO exclusion (account, kind, value, norm, profile_id, created) VALUES (1, 'company', 'acme', 'acme', 0, datetime('now'))`)
-	if ok, _ := catalog.Excluded(context.Background(), d, "Role", "Unrelated", p1.ApplyURL); !ok {
+	if ok, _ := cat.Excluded(context.Background(), "Role", "Unrelated", p1.ApplyURL); !ok {
 		t.Error("company exclusion does not match the apply address on a European board")
 	}
 }
@@ -649,7 +691,7 @@ func TestUpsert_GuessedCompanyRules(t *testing.T) {
 		{"", "acme-board", "acme-board"},
 	} {
 		d := openTestDB(t)
-		cat := catalog.New(d, fixedNow())
+		cat := newCatalog(d, fixedNow())
 		p := posting("https://acme.com/jobs/role", "Role", tc.init)
 		id, _, _ := cat.Upsert(context.Background(), p, "src1")
 		p.Company = tc.next
@@ -661,7 +703,7 @@ func TestUpsert_GuessedCompanyRules(t *testing.T) {
 		}
 	}
 	dg := openTestDB(t)
-	catg := catalog.New(dg, fixedNow())
+	catg := newCatalog(dg, fixedNow())
 	pg := posting("https://newboard.com/jobs/dev", "Developer", "newboard-slug")
 	pg.CompanyGuessed = true
 	idg, outcome, err := catg.Upsert(context.Background(), pg, "src1")
@@ -676,7 +718,7 @@ func TestUpsert_GuessedCompanyRules(t *testing.T) {
 
 func TestKnown(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	ctx := context.Background()
 	d.Exec(`INSERT INTO tombstone (key) VALUES ('url:https://example.com/jobs/t1')`)
 	if k, err := cat.Known(ctx, listing.Posting{URL: "https://example.com/jobs/t1", Title: "X", Company: "Y"}); err != nil || !k.Removed {
@@ -705,7 +747,7 @@ func TestKnown(t *testing.T) {
 
 func TestUpsert_BlockedStateStoredWithoutText(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	p := listing.Posting{URL: "https://example.com/jobs/b1", Title: "Eng", Company: "Co", TextState: listing.TextNotFetched}
 	id, _, _ := cat.Upsert(context.Background(), p, "s")
 	p.TextState = listing.TextBlocked
@@ -718,7 +760,7 @@ func TestUpsert_BlockedStateStoredWithoutText(t *testing.T) {
 
 func TestUpsert_EmptyBodyNotFetchedDoesNotError(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	const vacURL = "https://board.example.com/jobs/imported-42"
 	_, err := d.Exec(`
 		INSERT INTO vacancy (identity, title, company, url, text_state, body,
@@ -752,7 +794,7 @@ func TestUpsert_EmptyBodyNotFetchedDoesNotError(t *testing.T) {
 
 func TestUpsert_MergePreservesBestDecision(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	id1, _, _ := cat.Upsert(context.Background(), posting("https://a.example.com/jobs/1", "Engineer", "Acme"), "src")
 	id2, _, _ := cat.Upsert(context.Background(), posting("https://b.example.com/jobs/2", "Engineer", "Acme"), "src")
 	now := "2024-01-15T12:00:00Z"
@@ -774,12 +816,12 @@ func TestUpsert_MergePreservesBestDecision(t *testing.T) {
 
 func TestUpsert_DeleteTombstonesAddress(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	id, _, _ := cat.Upsert(context.Background(), posting("https://example.com/jobs/del", "Engineer", "Acme"), "src")
 	d.Exec(`INSERT INTO profile (id, data) VALUES (1, '{"name":"P"}') ON CONFLICT DO NOTHING`)
 	now := "2024-01-15T12:00:00Z"
 	d.Exec(`INSERT OR REPLACE INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,?,?,?)`, id, "shortlist", "", now)
-	if err := cat.Delete(context.Background(), id); err != nil {
+	if err := catalog.Delete(context.Background(), d, id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	var vcount int
@@ -794,7 +836,7 @@ func TestUpsert_DeleteTombstonesAddress(t *testing.T) {
 
 func TestUpsert_FTSPreservedOnUnchangedUpsert(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, fixedNow())
+	cat := newCatalog(d, fixedNow())
 	p := posting("https://example.com/jobs/fts1", "Site Reliability Engineer", "Ops")
 	id, _, _ := cat.Upsert(context.Background(), p, "src")
 
@@ -820,7 +862,7 @@ func TestUpsert_AWorkModeTailInTheTitleIsTheSameVacancy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cat := catalog.New(openTestDB(t), fixedNow())
+			cat := newCatalog(openTestDB(t), fixedNow())
 			id1, _, _ := cat.Upsert(context.Background(), posting("https://acme.example/jobs/1", tc.first, "Acme Corp"), "src1")
 			id2, _, err := cat.Upsert(context.Background(), posting("https://board.example/acme/2", tc.second, "Acme Corp"), "src2")
 			if err != nil {

@@ -4,9 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -27,6 +25,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/places"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
+	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
 type Filters struct {
@@ -112,31 +111,23 @@ func reqText(state string, analysed, inAnalysisSet bool) string {
 }
 
 func queryAnalysisSet(ctx context.Context, database *db.DB) (map[int64]bool, []int64, error) {
-	rows, err := database.QueryContext(ctx,
-		`SELECT id, kind, subject FROM job WHERE kind IN ('analyze_vacancy','shortlist_check') AND state IN ('queued','running')
-		 ORDER BY (state='running') DESC, priority DESC, created ASC, id ASC`)
+	jobs, err := runner.Waiting(ctx, database, "analyze_vacancy", shortlistcheck.Kind)
 	if err != nil {
 		return nil, nil, fmt.Errorf("inbox: analysis set: %w", err)
 	}
-	defer rows.Close()
 	out := map[int64]bool{}
 	var order []int64
-	for rows.Next() {
-		var id int64
-		var kind, subject string
-		if err := rows.Scan(&id, &kind, &subject); err != nil {
-			return nil, nil, fmt.Errorf("inbox: analysis set: %w", err)
-		}
-		if kind == "shortlist_check" {
-			order = append(order, id)
+	for _, j := range jobs {
+		if j.Kind == shortlistcheck.Kind {
+			order = append(order, j.ID)
 			continue
 		}
-		part, _, _ := strings.Cut(subject, "/")
+		part, _, _ := strings.Cut(j.Subject, "/")
 		if vacancyID, err := strconv.ParseInt(part, 10, 64); err == nil {
 			out[vacancyID] = true
 		}
 	}
-	return out, order, rows.Close()
+	return out, order, nil
 }
 
 func fitMark(s fit.Stored, inputs int64, vacancyID int64, analysisSet map[int64]bool) FitMark {
@@ -213,13 +204,12 @@ var (
 )
 
 func vacancyRows(ctx context.Context, database *db.DB, before int64) (int64, string, string, error) {
-	var last int64
-	var all, old string
-	err := database.QueryRowContext(ctx,
-		`SELECT COALESCE(MAX(id), 0), COALESCE(group_concat(r, char(30)), ''), COALESCE(group_concat(CASE WHEN id <= ? THEN r END, char(30)), '')
-		 FROM (SELECT id, id||char(31)||version||char(31)||title||char(31)||tags AS r FROM vacancy ORDER BY id)`, before).Scan(&last, &all, &old)
+	last, all, old, err := catalog.VacancyRows(ctx, database, before)
+	if err != nil {
+		return 0, "", "", err
+	}
 	a, o := sha256.Sum256([]byte(all)), sha256.Sum256([]byte(old))
-	return last, string(a[:]), string(o[:]), err
+	return last, string(a[:]), string(o[:]), nil
 }
 
 func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidate.Filter, error) {
@@ -227,10 +217,10 @@ func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidat
 	if err != nil {
 		return candidate.Filter{}, err
 	}
-	vis := candidate.Visibility(p)
+	vis := candidate.Visibility(p, catalog.TextMatch)
 	query := vis.SQL + fmt.Sprint(vis.Args)
-	var mark []byte
-	if err := database.QueryRowContext(ctx, `SELECT block FROM vacancy_fts_data WHERE id = 10`).Scan(&mark); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	mark, err := catalog.SearchIndexMark(ctx, database)
+	if err != nil {
 		return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
 	}
 	key := visibleKey{database, profileID}
@@ -246,12 +236,10 @@ func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidat
 		if same && before == hit.fingerprint {
 			after, base = hit.upTo, hit.ids
 		}
-		found := candidate.VisibilityAfter(p, after)
+		found := candidate.VisibilityAfter(p, after, catalog.TextMatch)
 		hit = visibleIDsOf{query, string(mark), fingerprint, "", upTo}
-		if err := database.QueryRowContext(ctx,
-			`SELECT json_group_array(value) FROM (SELECT value FROM json_each(?) UNION ALL SELECT v.id FROM vacancy v WHERE v.id <= ? AND `+found.SQL+`)`,
-			append([]any{base, upTo}, found.Args...)...).Scan(&hit.ids); err != nil {
-			return candidate.Filter{}, fmt.Errorf("inbox: visibility: %w", err)
+		if hit.ids, err = visibleIDList(ctx, database, base, upTo, found); err != nil {
+			return candidate.Filter{}, err
 		}
 		visibleMu.Lock()
 		visibleCache[key] = hit
@@ -265,7 +253,7 @@ func profileReach(ctx context.Context, database *db.DB, now time.Time, account, 
 	if err != nil {
 		return ReachResp{}, err
 	}
-	ids, err := fit.ProfileIDs(ctx, database)
+	ids, err := candidate.ProfileIDs(ctx, database)
 	if err != nil {
 		return ReachResp{}, err
 	}
@@ -283,7 +271,7 @@ func profileReach(ctx context.Context, database *db.DB, now time.Time, account, 
 			return fmt.Sprintf("v.c%d", i), nil
 		}
 	}
-	roleClause, termClause := candidate.Clauses(0)
+	roleClause, termClause := candidate.Clauses(0, catalog.TextMatch)
 	role, term := column(roleClause), column(termClause)
 	profiles := make([]profileFilter, len(ids))
 	for i, id := range ids {
@@ -402,16 +390,9 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, now func() time.Time, enqueue func(kind, subject string) (int64, error),
 	vacancyID, profileID int64, from, to, reason string, reasons []ReasonCode, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
-	var currentStage, company string
-	var unlisted bool
-	err := database.QueryRowContext(ctx,
-		`SELECT COALESCE(d.stage,'inbox'), `+unlistedSQL+`, v.company FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? WHERE v.id=?`,
-		profileID, vacancyID).Scan(&currentStage, &unlisted, &company)
-	if err == sql.ErrNoRows {
-		return Row{}, Counts{}, apperr.NotFound{Message: "Role not found."}
-	}
+	currentStage, unlisted, company, err := decisionStateOf(ctx, database, profileID, vacancyID)
 	if err != nil {
-		return Row{}, Counts{}, fmt.Errorf("inbox: decision: load stage: %w", err)
+		return Row{}, Counts{}, err
 	}
 
 	if from != currentStage {
@@ -425,8 +406,8 @@ func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, no
 	}
 
 	if from == to {
-		if _, err := database.ExecContext(ctx, `UPDATE application SET on_fill=0 WHERE vacancy=? AND profile=? AND ?`, vacancyID, profileID, to == "applied"); err != nil {
-			return Row{}, Counts{}, fmt.Errorf("inbox: decision: confirm: %w", err)
+		if err := confirmApplication(ctx, database, vacancyID, profileID, to == "applied"); err != nil {
+			return Row{}, Counts{}, err
 		}
 		return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
 	}
@@ -454,46 +435,18 @@ func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, no
 		}
 	}
 
-	nowStr := now().UTC().Format(time.RFC3339)
-	tx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		return Row{}, Counts{}, fmt.Errorf("inbox: decision: begin tx: %w", err)
+	var reasonsVal, outcomeVal any
+	if reasons != nil {
+		reasonsVal = jsonList(reasons)
 	}
-	defer tx.Rollback()
-
-	switch to {
-	case "inbox":
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM decision WHERE profile=? AND vacancy=?`, profileID, vacancyID); err != nil {
-			return Row{}, Counts{}, fmt.Errorf("inbox: decision: delete: %w", err)
-		}
-	default:
-		var reasonsVal, outcomeVal any
-		if reasons != nil {
-			reasonsVal = jsonList(reasons)
-		}
-		if outcome != "" {
-			outcomeVal = outcome
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT OR REPLACE INTO decision (profile, vacancy, stage, reason, reasons, signals, outcome, decided_at) VALUES (?,?,?,?,?,?,?,?)`,
-			profileID, vacancyID, to, reason, reasonsVal, signals, outcomeVal, nowStr); err != nil {
-			return Row{}, Counts{}, fmt.Errorf("inbox: decision: upsert: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM application WHERE vacancy=? AND profile=? AND on_fill=1 AND ?`, vacancyID, profileID, from == "applied"); err != nil {
-			return Row{}, Counts{}, fmt.Errorf("inbox: decision: erase fill: %w", err)
-		}
-		if to == "applied" {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO application (vacancy, applied_at, profile, profile_name) SELECT ?,?,id,json_extract(data,'$.name') FROM profile WHERE id=?`,
-				vacancyID, nowStr, profileID); err != nil {
-				return Row{}, Counts{}, fmt.Errorf("inbox: decision: application: %w", err)
-			}
-		}
+	if outcome != "" {
+		outcomeVal = outcome
 	}
-
-	if err := tx.Commit(); err != nil {
-		return Row{}, Counts{}, fmt.Errorf("inbox: decision: commit: %w", err)
+	if err := saveDecision(ctx, database, decisionWrite{
+		profile: profileID, vacancy: vacancyID, from: from, to: to, reason: reason,
+		reasons: reasonsVal, signals: signals, outcome: outcomeVal, at: now().UTC().Format(time.RFC3339),
+	}); err != nil {
+		return Row{}, Counts{}, err
 	}
 	if to == string(StageShortlist) && !unlisted {
 		loadCheck(ctx, database, enqueue, profileID, vacancyID, to, true)
@@ -552,14 +505,9 @@ func withCompanyHistory(ctx context.Context, database *db.DB, fired []fit.Signal
 	if cond == "" {
 		return fired, nil
 	}
-	var n int
-	err := database.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM decision d JOIN vacancy v ON v.id=d.vacancy
-		WHERE d.profile=? AND d.stage='dismissed' AND `+cond+`
-		AND EXISTS (SELECT 1 FROM json_each(d.reasons) WHERE value='company')`,
-		append([]any{profileID}, args...)...).Scan(&n)
+	n, err := companyDismissals(ctx, database, profileID, cond, args)
 	if err != nil {
-		return nil, fmt.Errorf("inbox: company dismissals: %w", err)
+		return nil, err
 	}
 	if n < 2 {
 		return fired, nil

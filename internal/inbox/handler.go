@@ -140,7 +140,6 @@ type SkillsDecisionResp struct {
 func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, logger *slog.Logger, collectActive func() bool, getSourceNames func() map[string]string, rules func() fit.Rules, changed func(), enqueue func(kind, subject string) (int64, error), opened func(ctx context.Context, vacancyID int64) error,
 	requestSearch func(ctx context.Context, database *db.DB, vacancyID int64) error, page func(ctx context.Context, database *db.DB, vacancyID int64) (url, note string, err error),
 	flagEnabled func(ctx context.Context, accountID int64) bool) {
-	cat := catalog.New(database, now)
 	marksOn := func(ctx context.Context) bool { return flagEnabled != nil && flagEnabled(ctx, server.Account(ctx)) }
 	if rules == nil {
 		rules = func() fit.Rules { d := config.Defaults(); return fit.Rules{Weights: d.Weights, Rates: d.Rates} }
@@ -300,10 +299,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return struct{}{}, err
 		}
-		_, err = database.ExecContext(r.Context(),
-			`INSERT OR IGNORE INTO vacancy_seen (account, vacancy, seen_at) VALUES (?, ?, ?)`,
-			server.Account(r.Context()), vacancyID, time.Now().UTC().Format(time.RFC3339))
-		return struct{}{}, err
+		return struct{}{}, markSeen(r.Context(), database, server.Account(r.Context()), vacancyID)
 	})
 
 	server.HandleAdmin(mux, "DELETE /api/vacancies/{id}", logger, func(r *http.Request, _ struct{}) (DeleteVacancyResp, error) {
@@ -315,10 +311,11 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if err != nil {
 			return DeleteVacancyResp{}, err
 		}
-		var hasDecision int
-		database.QueryRowContext(r.Context(),
-			`SELECT count(*) FROM decision WHERE vacancy=? AND profile=?`, vacancyID, pid).Scan(&hasDecision)
-		if hasDecision == 0 {
+		decided, err := hasDecision(r.Context(), database, vacancyID, pid)
+		if err != nil {
+			return DeleteVacancyResp{}, err
+		}
+		if !decided {
 			return DeleteVacancyResp{}, apperr.Conflict{Message: "Dismiss roles in Inbox; permanent Delete is available outside Inbox"}
 		}
 		if collectActive != nil && collectActive() {
@@ -327,7 +324,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 		if _, err := fit.LoadProfile(r.Context(), database, pid, rules()); err != nil {
 			return DeleteVacancyResp{}, err
 		}
-		if err := cat.Delete(r.Context(), vacancyID); err != nil {
+		if err := catalog.Delete(r.Context(), database, vacancyID); err != nil {
 			return DeleteVacancyResp{}, err
 		}
 		counts, err := loadCounts(r.Context(), database, now(), pid)

@@ -168,7 +168,7 @@ func (fixedModel) SearchDone(context.Context, string, string, int64, int64) {}
 
 func registerKindsWith(t *testing.T, r *runner.Runner, d *db.DB, m models.Model) {
 	t.Helper()
-	registerKindsAt(t, r, d, m, catalog.New(d, time.Now), time.Now)
+	registerKindsAt(t, r, d, m, newCatalog(d, time.Now), time.Now)
 }
 
 func registerKindsAt(t *testing.T, r *runner.Runner, d *db.DB, m models.Model, cat *catalog.Catalog, now func() time.Time) {
@@ -323,7 +323,7 @@ func (c *testClock) Advance(d time.Duration) {
 
 func insertFullVacancy(t *testing.T, d *db.DB, url, title, company string) (id int64) {
 	t.Helper()
-	cat := catalog.New(d, func() time.Time { return time.Now() })
+	cat := newCatalog(d, func() time.Time { return time.Now() })
 	body := "<p>Join our " + title + " team at " + company + ". Full-time position with competitive salary. The role involves building distributed systems and collaborating with cross-functional teams.</p>"
 	id, _, err := cat.Upsert(context.Background(), listing.Posting{
 		URL:       url,

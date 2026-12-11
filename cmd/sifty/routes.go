@@ -139,12 +139,12 @@ func registerAllRoutes(
 		})
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source, kind, class, vacancy}
-	}, answerData{database}, vacancyCatalogue{database}, now)
+	}, answerData{database}, vacancyCatalogue{database}, applicationLists{database}, now)
 	var classifyReady func() error
 	if modelReady != nil {
 		classifyReady = func() error { return modelReady(jobKinds["classify_facts"].work) }
 	}
-	candidate.RegisterRoutes(mux, database, filesDir, readers, logger, recomputeFit, enqueue, answer.IsSensitiveLabel, classifyReady)
+	candidate.RegisterRoutes(mux, database, filesDir, readers, profileOwners{database}, logger, recomputeFit, enqueue, answer.IsSensitiveLabel, classifyReady)
 	server.Handle(mux, "GET /api/facts/sources", logger, fit.FactSourcesHandler(database))
 	server.Handle(mux, "POST /api/documents/{id}/cancel", logger, candidate.CancelAnalysisHandler(database, cancel))
 	col.RegisterRoutes(mux)
@@ -154,7 +154,7 @@ func registerAllRoutes(
 	auth.RegisterSessionRoutes(mux, logger, accounts, site, sender)
 	auth.RegisterOAuthRoutes(mux, logger, accounts, site)
 	removeFiles := func(account int64) error { return candidate.RemoveAccountFiles(filesDir, account) }
-	auth.RegisterAdminRoutes(mux, logger, accounts, removeFiles)
+	auth.RegisterAdminRoutes(mux, logger, accounts, accountOwners{}, removeFiles)
 	features.RegisterRoutes(mux, logger, flags, auth.HasSession(accounts))
-	answer.RegisterExtensionRoutes(mux, logger, database, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.Posting, answerData{database}.Holding)
+	answer.RegisterExtensionRoutes(mux, logger, database, vacancyCatalogue{database}, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.Posting, answerData{database}.Holding)
 }

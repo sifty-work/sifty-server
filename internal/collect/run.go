@@ -280,7 +280,7 @@ func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s con
 }
 
 func (c *Collector) excluded(ctx context.Context, p listing.Posting) bool {
-	excl, err := catalog.Excluded(ctx, c.db, p.Title, p.Company, p.ApplyURL)
+	excl, err := c.catalog.Excluded(ctx, p.Title, p.Company, p.ApplyURL)
 	if err != nil {
 		c.log.Warn("collect: exclusion check", "error", err)
 	}

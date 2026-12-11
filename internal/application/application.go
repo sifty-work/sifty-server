@@ -37,7 +37,13 @@ type Profiles interface {
 	SaveSaid(ctx context.Context, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error)
 }
 
+type Lists interface {
+	ShortlistingAccounts(ctx context.Context, vacancy int64) ([]int64, error)
+	HasConfirmedApplication(ctx context.Context, account, vacancy int64) (bool, error)
+}
+
 type Catalogue interface {
+	locate.Catalogue
 	ResolveVacancy(ctx context.Context, id int64) (int64, error)
 	VacancyText(ctx context.Context, id int64) (answer.Vacancy, error)
 	Company(ctx context.Context, id int64) (string, error)
@@ -111,7 +117,7 @@ func Prepare(ctx context.Context, j *runner.Job, database *db.DB, cat Catalogue,
 	if err != nil {
 		return runner.Permanent(err)
 	}
-	pages, err := locate.Addresses(ctx, database, vacancy)
+	pages, err := locate.Addresses(ctx, database, cat, vacancy)
 	if errors.As(err, new(apperr.NotFound)) {
 		return nil
 	}
@@ -206,12 +212,24 @@ func answerStored(ctx context.Context, j *runner.Job, database *db.DB, cat Catal
 	return err
 }
 
-func QueuePrepare(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), subject string) error {
+func stale(ctx context.Context, database *db.DB, lists Lists, account, vacancy int64, now time.Time) (bool, error) {
+	fromSite, err := formread.ReadFromSite(ctx, database, account, vacancy)
+	if err != nil || !fromSite {
+		return false, err
+	}
+	confirmed, err := lists.HasConfirmedApplication(ctx, account, vacancy)
+	if err != nil || confirmed {
+		return false, err
+	}
+	return formread.CheckDue(ctx, database, account, vacancy, now)
+}
+
+func QueuePrepare(ctx context.Context, database *db.DB, lists Lists, enqueue func(runner.Spec) (int64, error), subject string) error {
 	_, vacancy, err := locate.ParseSubject(subject)
 	if err != nil {
 		return err
 	}
-	accounts, err := formread.Shortlisting(ctx, database, vacancy)
+	accounts, err := lists.ShortlistingAccounts(ctx, vacancy)
 	if err != nil {
 		return err
 	}

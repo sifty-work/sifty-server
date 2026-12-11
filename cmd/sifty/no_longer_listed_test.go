@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -56,12 +55,12 @@ func TestAVacancyItsWholeListSourceDroppedIsMarkedUntilItReturns(t *testing.T) {
 	now := func() time.Time { return time.Unix(clock.Load(), 0).UTC() }
 	d := openTestDB(t)
 	r := runner.New(d, nil, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	src := registerKindsOn(t, r, d, func(*db.DB, *config.Store) modelSource { return fixedModel{nil} }, settings, catalog.New(d, now), now, site)
+	src := registerKindsOn(t, r, d, func(*db.DB, *config.Store) modelSource { return fixedModel{nil} }, settings, newCatalog(d, now), now, site)
 	store, _, err := config.Open(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	collect.New(store, catalog.New(d, now), r, site, d, false, now, slog.New(slog.NewTextHandler(io.Discard, nil))).Register()
+	collect.New(store, newCatalog(d, now), r, site, d, false, now, slog.New(slog.NewTextHandler(io.Discard, nil))).Register()
 	base := newRouteServerOn(t, d, r, candidate.Readers{}, nil, src)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

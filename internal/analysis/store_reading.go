@@ -8,14 +8,9 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
-
-const companyKey = `substr(v.identity, 1, instr(v.identity, '|') - 1)`
-
-const noDomainRow = `NOT EXISTS (SELECT 1 FROM fact a WHERE a.vacancy=v.id AND a.version=v.version AND a.kind='analysed' AND a.worker=? AND a.worker_version=?)`
-
-const publishedOrSeen = `COALESCE(NULLIF(v.published_at, ''), v.first_seen)`
 
 type member struct {
 	ID, Version   int64
@@ -23,14 +18,15 @@ type member struct {
 	Marker        string
 }
 
-func companyVacancies(ctx context.Context, database *db.DB, subject string) ([]member, error) {
+func companyVacancies(ctx context.Context, database *db.DB, cat Catalogue, subject string) ([]member, error) {
+	marker, args := facts.AnalysedMarker(DomainWorker, domainVersion)
+	args = append(args, subject, time.Now().UTC().Format(time.RFC3339))
 	rows, err := database.QueryContext(ctx,
 		`SELECT v.id, v.version, v.url, v.apply_url,
-		        COALESCE((SELECT a.value FROM fact a WHERE a.vacancy=v.id AND a.version=v.version AND a.kind='analysed' AND a.worker=? AND a.worker_version=?), '')
-		 FROM vacancy v
-		 WHERE `+companyKey+`=? AND v.text_state='full' AND (v.expires_at='' OR v.expires_at>?)
-		 ORDER BY `+publishedOrSeen+` DESC, v.id DESC`,
-		DomainWorker, domainVersion, subject, time.Now().UTC().Format(time.RFC3339))
+		        `+marker+`
+		 FROM `+cat.Vacancies+`
+		 WHERE `+cat.CompanyKey+`=? AND `+cat.FullText+` AND `+cat.NotExpired+`
+		 ORDER BY `+cat.PublishedOrSeen+` DESC, v.id DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("analysis: company vacancies: %w", err)
 	}
@@ -84,14 +80,15 @@ func saveAnswer(ctx context.Context, database *db.DB, subject, hash string, answ
 	return nil
 }
 
-func ReadSubjects(ctx context.Context, database *db.DB, eligible string, args []any) ([]string, error) {
-	query := append([]any{DomainWorker, domainVersion, time.Now().UTC().Format(time.RFC3339)}, args...)
+func ReadSubjects(ctx context.Context, database *db.DB, cat Catalogue, eligible string, args []any) ([]string, error) {
+	noDomain, query := facts.NotAnalysedBy(DomainWorker, domainVersion)
+	query = append(append(query, time.Now().UTC().Format(time.RFC3339)), args...)
 	rows, err := database.QueryContext(ctx,
-		`SELECT `+companyKey+` AS k FROM vacancy v
-		 WHERE v.text_state='full' AND instr(v.identity, '|') > 1 AND `+noDomainRow+`
-		 AND (v.expires_at='' OR v.expires_at>?)
+		`SELECT `+cat.CompanyKey+` AS k FROM `+cat.Vacancies+`
+		 WHERE `+cat.FullText+` AND `+cat.HasCompanyKey+` AND `+noDomain+`
+		 AND `+cat.NotExpired+`
 		 AND `+eligible+`
-		 GROUP BY k ORDER BY max(`+publishedOrSeen+`) DESC, k ASC`, query...)
+		 GROUP BY k ORDER BY max(`+cat.PublishedOrSeen+`) DESC, k ASC`, query...)
 	if err != nil {
 		return nil, fmt.Errorf("analysis: reading subjects: %w", err)
 	}
@@ -107,20 +104,21 @@ func ReadSubjects(ctx context.Context, database *db.DB, eligible string, args []
 	return out, rows.Err()
 }
 
-func QueueReading(ctx context.Context, database *db.DB, eligible string, args []any, r *runner.Runner) error {
-	subjects, err := ReadSubjects(ctx, database, eligible, args)
+func QueueReading(ctx context.Context, database *db.DB, cat Catalogue, eligible string, args []any, r *runner.Runner) error {
+	subjects, err := ReadSubjects(ctx, database, cat, eligible, args)
 	if err != nil {
 		return err
 	}
 	return enqueueNew(r, ReadKind, subjects)
 }
 
-func ReadSubjectOf(ctx context.Context, database *db.DB, vacancy int64) (string, bool, error) {
+func ReadSubjectOf(ctx context.Context, database *db.DB, cat Catalogue, vacancy int64) (string, bool, error) {
 	var subject string
 	var needed bool
+	noDomain, args := facts.NotAnalysedBy(DomainWorker, domainVersion)
 	err := database.QueryRowContext(ctx,
-		`SELECT `+companyKey+`, v.text_state='full' AND instr(v.identity, '|') > 1 AND `+noDomainRow+` FROM vacancy v WHERE v.id=?`,
-		DomainWorker, domainVersion, vacancy).Scan(&subject, &needed)
+		`SELECT `+cat.CompanyKey+`, `+cat.FullText+` AND `+cat.HasCompanyKey+` AND `+noDomain+` FROM `+cat.Vacancies+` WHERE v.id=?`,
+		append(args, vacancy)...).Scan(&subject, &needed)
 	if err == sql.ErrNoRows {
 		return "", false, nil
 	}

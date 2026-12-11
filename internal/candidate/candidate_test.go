@@ -2,6 +2,7 @@ package candidate_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -16,9 +17,25 @@ import (
 	"testing"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
+
+type testOwners struct{ d *db.DB }
+
+func (o testOwners) VacancyTitles(ctx context.Context, ids []int64) (map[int64]string, error) {
+	return catalog.VacancyTitles(ctx, o.d, ids)
+}
+
+func (o testOwners) CurrentVacancy(ctx context.Context, id int64) (int64, error) {
+	return catalog.CurrentVacancyID(ctx, o.d, id)
+}
+
+func (testOwners) DeleteProfileExclusions(ctx context.Context, x candidate.Execer, account, profile int64) error {
+	return inbox.DeleteProfileExclusions(ctx, x, account, profile)
+}
 
 func openTestDB(t *testing.T) *db.DB {
 	t.Helper()
@@ -54,7 +71,7 @@ func newServerWithFiles(t *testing.T, d *db.DB, filesDir string, changed ...func
 		if len(changed) > 0 {
 			notify = changed[0]
 		}
-		candidate.RegisterRoutes(mux, d, filesDir, candidate.Readers{}, logger, notify, nil, func(string) bool { return false }, nil)
+		candidate.RegisterRoutes(mux, d, filesDir, candidate.Readers{}, testOwners{d}, logger, notify, nil, func(string) bool { return false }, nil)
 	})
 	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)

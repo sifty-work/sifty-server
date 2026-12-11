@@ -30,6 +30,8 @@ const Join = `LEFT JOIN fit f ON f.profile=? AND f.vacancy=v.id`
 
 const Columns = `f.state, f.score, f.inputs, f.version IS v.version, f.analysed, f.broken`
 
+const NotOnlyBroken = `NOT (EXISTS (SELECT 1 FROM fit fb WHERE fb.vacancy=v.id AND fb.broken=1) AND NOT EXISTS (SELECT 1 FROM fit fo WHERE fo.vacancy=v.id AND fo.broken=0))`
+
 const OrderBestFit = `ORDER BY CASE WHEN ` + current + ` AND f.state IS 'scored' THEN f.score - 1000*f.broken ELSE -1 END DESC, v.id ASC`
 
 type Stored struct {
@@ -131,16 +133,8 @@ func LoadProfile(ctx context.Context, database *db.DB, id int64, r Rules) (Profi
 	return Profile{id, v, Inputs(v, r)}, nil
 }
 
-func ProfileIDs(ctx context.Context, database *db.DB) ([]int64, error) {
-	ids, err := database.IDs(ctx, `SELECT id FROM profile ORDER BY id`)
-	if err != nil {
-		return nil, fmt.Errorf("fit: profiles: %w", err)
-	}
-	return ids, nil
-}
-
 func LoadProfiles(ctx context.Context, database *db.DB, r Rules) ([]Profile, error) {
-	ids, err := ProfileIDs(ctx, database)
+	ids, err := candidate.ProfileIDs(ctx, database)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +150,7 @@ func LoadProfiles(ctx context.Context, database *db.DB, r Rules) ([]Profile, err
 }
 
 func LoadVacancy(ctx context.Context, database *db.DB, id int64) (Vacancy, string, int64, bool, error) {
-	batch, err := catalog.New(database, nil).VacancyTexts(ctx, id-1, 1)
+	batch, err := catalog.VacancyTexts(ctx, database, id-1, 1)
 	if err != nil || len(batch) == 0 || batch[0].ID != id {
 		return Vacancy{}, "", 0, false, err
 	}
@@ -165,7 +159,7 @@ func LoadVacancy(ctx context.Context, database *db.DB, id int64) (Vacancy, strin
 	if err != nil {
 		return Vacancy{}, "", 0, false, fmt.Errorf("fit: vacancy %d: %w", t.ID, err)
 	}
-	sets, err := facts.Load(ctx, database, id)
+	sets, err := facts.Load(ctx, database, catalog.JoinCurrentVersion, id)
 	if err != nil {
 		return Vacancy{}, "", 0, false, err
 	}
@@ -188,26 +182,17 @@ func (l listed) key() int64 {
 }
 
 func listAfter(ctx context.Context, database *db.DB, after int64, limit int) ([]listed, map[int64]facts.Set, error) {
-	rows, err := database.QueryContext(ctx,
-		`SELECT v.id, v.version, v.title, v.location, v.tags, v.source_fields, v.text_state
-		 FROM vacancy v WHERE v.id>? ORDER BY v.id LIMIT ?`, after, limit)
+	heads, err := catalog.VacancyHeads(ctx, database, after, limit)
 	if err != nil {
-		return nil, nil, fmt.Errorf("fit: vacancies: %w", err)
+		return nil, nil, err
 	}
-	defer rows.Close()
-	var out []listed
-	var ids []int64
-	for rows.Next() {
-		var l listed
-		if err := rows.Scan(&l.id, &l.version, &l.title, &l.location, &l.tags, &l.fields, &l.textState); err != nil {
-			return nil, nil, fmt.Errorf("fit: vacancies: scan: %w", err)
-		}
-		out, ids = append(out, l), append(ids, l.id)
+	out := make([]listed, len(heads))
+	ids := make([]int64, len(heads))
+	for i, h := range heads {
+		out[i] = listed{id: h.ID, version: h.Version, title: h.Title, location: h.Location, tags: h.TagsJSON, fields: h.FieldsJSON, textState: h.TextState}
+		ids[i] = h.ID
 	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("fit: vacancies: %w", err)
-	}
-	sets, err := facts.Load(ctx, database, ids...)
+	sets, err := facts.Load(ctx, database, catalog.JoinCurrentVersion, ids...)
 	for i := range out {
 		out[i].factsKey = sets[out[i].id].Key
 	}
@@ -243,9 +228,9 @@ func recomputePass(ctx context.Context, database *db.DB, r Rules, progress func(
 	}
 	stale, total := map[int64][]Profile{}, 0
 	for _, p := range profiles {
-		rows, err := database.QueryContext(ctx, `SELECT v.id, v.version, v.title, v.location, v.tags, v.source_fields, `+facts.KeySQL+`,
+		rows, err := database.QueryContext(ctx, `SELECT `+catalog.ListedColumns+`, `+facts.KeySQL+`,
 			`+current+`, f.listing
-			FROM vacancy v `+Join,
+			FROM `+catalog.Vacancies+` `+Join,
 			p.Inputs, p.ID)
 		if err != nil {
 			return 0, fmt.Errorf("fit: out of date: %w", err)
@@ -314,7 +299,7 @@ func writeBatch(ctx context.Context, database *db.DB, batch []listed, sets map[i
 	n := int64(0)
 	for _, row := range rows {
 		res, err := tx.ExecContext(ctx, `INSERT INTO fit (profile, vacancy, version, inputs, listing, state, score, analysed, broken)
-			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM profile WHERE id=?) AND EXISTS (SELECT 1 FROM vacancy WHERE id=?)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE `+candidate.ProfileExists+` AND `+catalog.VacancyExists+`
 			ON CONFLICT (profile, vacancy) DO UPDATE SET version=excluded.version, inputs=excluded.inputs,
 			listing=excluded.listing, state=excluded.state, score=excluded.score,
 			analysed=excluded.analysed, broken=excluded.broken`, row...)
@@ -336,8 +321,9 @@ func FactSources(ctx context.Context, database *db.DB, account int64) (map[strin
 	for _, f := range me.ConfirmedFacts {
 		own[normalizeKey(f.Text)] = f.Text
 	}
+	requirements, args := facts.OfKind(facts.Requirement)
 	rows, err := database.QueryContext(ctx,
-		`SELECT f.value, v.id, v.title || ' · ' || v.company FROM fact f JOIN vacancy v ON v.id=f.vacancy AND v.version=f.version WHERE f.kind=?`, facts.Requirement)
+		`SELECT f.value, v.id, `+catalog.VacancyLabel+` FROM `+requirements+` `+catalog.JoinCurrentVersion, args...)
 	if err != nil {
 		return nil, fmt.Errorf("fit: fact sources: %w", err)
 	}

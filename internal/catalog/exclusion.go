@@ -2,31 +2,18 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/listing"
 )
 
-const exclInner = `(e.kind='word' AND (instr(lower(title),e.norm)>0 OR (company!='' AND instr(lower(company),e.norm)>0)))
-		OR (e.kind='company' AND (
-			substr(identity,1,instr(identity,'|')-1)=e.norm
-			OR (apply_url!='' AND instr(apply_url,'.greenhouse.io/'||lower(e.value)||'/jobs/')>0)
-		))`
-
-const NotExcluded = `((SELECT count(DISTINCT e.account) FROM exclusion e WHERE e.profile_id=0 AND e.account IN (SELECT id FROM account WHERE state='active') AND (` + exclInner + `)) < max(1, (SELECT count(*) FROM account WHERE state='active')))`
-
-const NotExcludedBy = `NOT EXISTS (SELECT 1 FROM exclusion e WHERE e.account=? AND e.profile_id=0 AND (` + exclInner + `))`
-
-const NotExcludedFor = `NOT EXISTS (SELECT 1 FROM exclusion e JOIN profile p ON p.id=? WHERE e.account=p.account AND (e.profile_id=0 OR e.profile_id=p.id) AND (` + exclInner + `))`
-
-func Excluded(ctx context.Context, database *db.DB, title, company, applyURL string) (bool, error) {
+func (c *Catalog) Excluded(ctx context.Context, title, company, applyURL string) (bool, error) {
+	if c.owners.Clauses().NotExcluded == "" {
+		return false, errors.New("catalog: excluded: no exclusion clause")
+	}
 	identity := listing.Identity(company, title)
-	var n int
-	err := database.QueryRowContext(ctx,
-		`SELECT count(*) FROM (SELECT ? AS title, ? AS company, ? AS identity, ? AS apply_url) WHERE NOT `+NotExcluded,
-		title, company, identity, applyURL,
-	).Scan(&n)
+	n, err := c.excludedCount(ctx, c.owners.Clauses().NotExcluded, title, company, identity, applyURL)
 	if err != nil {
 		return false, fmt.Errorf("catalog: excluded: %w", err)
 	}

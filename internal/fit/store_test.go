@@ -13,10 +13,37 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 )
 
 var ctx = context.Background()
+
+type catalogOwners struct{}
+
+func (catalogOwners) MoveDecisions(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveDecisions(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveApplications(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveApplications(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveSaid(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return candidate.MoveSaid(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveReadMarks(ctx context.Context, x catalog.Execer, keep, from int64) error {
+	return inbox.MoveReadMarks(ctx, x, keep, from)
+}
+
+func (catalogOwners) Clauses() catalog.Clauses {
+	return catalog.Clauses{
+		VacancyHasNoApplication: inbox.VacancyHasNoApplication,
+		VacancyHasNoDecision:    inbox.VacancyHasNoDecision,
+		NotExcluded:             inbox.NotExcluded,
+	}
+}
 
 func fixture(t *testing.T) (*db.DB, *catalog.Catalog, []int64) {
 	t.Helper()
@@ -28,7 +55,7 @@ func fixture(t *testing.T) (*db.DB, *catalog.Catalog, []int64) {
 	d.Exec(`INSERT INTO account (id, login, password, created_at) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z')`)
 	d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"One","targetRoles":["Backend Engineer"]}')`)
 	d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"Two","targetRoles":["Data Analyst"]}')`)
-	cat := catalog.New(d, func() time.Time { return time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC) })
+	cat := catalog.New(d, func() time.Time { return time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC) }, catalogOwners{})
 	var ids []int64
 	for i, p := range []listing.Posting{
 		{URL: "https://jobs.example.org/1", Title: "Backend Engineer", Company: "Acme", Text: "<p>Salary: EUR 90,000 per year. Fully remote.</p>", TextState: listing.TextFull},

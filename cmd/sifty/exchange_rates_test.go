@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/upkeep"
@@ -33,7 +32,7 @@ func fitAfterRatesJob(t *testing.T, status int, usd, settings string) (score int
 	}
 	addHarnessAccount(t, probe)
 	defer probe.Close()
-	vacancy, _, err := catalog.New(probe, time.Now).Upsert(context.Background(), listing.Posting{
+	vacancy, _, err := newCatalog(probe, time.Now).Upsert(context.Background(), listing.Posting{
 		URL: "https://jobs.example.com/xr1", Title: "Platform Engineer", Company: "Stackworks", TextState: listing.TextFull,
 		Text: "<p>Salary: USD 100,000 per year. Fully remote.</p>",
 	}, "src")

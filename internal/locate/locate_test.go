@@ -160,7 +160,7 @@ func TestFindVacancyByPostingIdentity(t *testing.T) {
 		{"another job of the same board", "https://job-boards.greenhouse.io/fernhill/jobs/4002", nil},
 		{"the same job number on another board", "https://job-boards.greenhouse.io/northwind/jobs/4001", nil},
 	} {
-		found, err := locate.FindVacancy(context.Background(), database, listing.Canonical, source.Posting, c.page, "")
+		found, err := locate.FindVacancy(context.Background(), database, testCatalogue{database}, listing.Canonical, source.Posting, c.page, "")
 		var ids []int64
 		for _, v := range found {
 			ids = append(ids, v.ID)

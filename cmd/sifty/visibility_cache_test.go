@@ -23,7 +23,7 @@ func TestTheListAndTheCountsFollowAChangedProfileOrCatalogueAtOnce(t *testing.T)
 	insertProfile(t, seed, 1, "engineer")
 	first := insertFullVacancy(t, seed, "https://example.com/jobs/1", "Platform Engineer", "Acme")
 	post := listing.Posting{URL: "https://example.com/jobs/2", Title: "Brand Designer", Company: "Bolt", Text: "<p>Join our studio.</p>", TextState: listing.TextFull}
-	designer, _, err := catalog.New(seed, time.Now).Upsert(context.Background(), post, "src")
+	designer, _, err := newCatalog(seed, time.Now).Upsert(context.Background(), post, "src")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestTheListAndTheCountsFollowAChangedProfileOrCatalogueAtOnce(t *testing.T)
 		t.Fatalf("list after a new engineer vacancy = %s, want both engineer vacancies", got)
 	}
 	post.Title = "Design Engineer"
-	if id, outcome, err := catalog.New(d, time.Now).Upsert(context.Background(), post, "src"); err != nil || id != designer || outcome != catalog.OutcomeUnchanged {
+	if id, outcome, err := newCatalog(d, time.Now).Upsert(context.Background(), post, "src"); err != nil || id != designer || outcome != catalog.OutcomeUnchanged {
 		t.Fatalf("collected title change: id %d (want %d), outcome %v, error %v, want the same vacancy unchanged", id, designer, outcome, err)
 	}
 	if got := listed(); got != "[Backend Engineer Design Engineer Platform Engineer]" {

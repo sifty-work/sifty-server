@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/analysis"
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/listing"
@@ -643,6 +644,18 @@ func TestOriginFollowsTheRoleOfTheHost(t *testing.T) {
 	}
 }
 
+func catalogue() analysis.Catalogue {
+	return analysis.Catalogue{
+		Vacancies:       catalog.Vacancies,
+		FullText:        catalog.FullText,
+		NotExpired:      catalog.NotExpired,
+		CompanyKey:      catalog.CompanyKey,
+		HasCompanyKey:   catalog.HasCompanyKey,
+		PublishedOrSeen: catalog.PublishedOrSeen,
+		OldestSeenFirst: catalog.OldestSeenFirst,
+	}
+}
+
 var firstBegin = regexp.MustCompile(`\nBEGIN (material-[0-9a-f]{16})\n`)
 
 func TestSiteTextIsSentAsMaterial(t *testing.T) {
@@ -661,7 +674,7 @@ func TestSiteTextIsSentAsMaterial(t *testing.T) {
 	fm := &models.FakeModel{}
 	fm.AddReply(models.Response{Text: `{"domains":[]}`})
 	model := func(string, int64) models.Model { return fm }
-	if err := analysis.Read(context.Background(), database, load, model, "acmelabs", false); err != nil {
+	if err := analysis.Read(context.Background(), database, catalogue(), load, model, "acmelabs", false); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	calls := fm.Calls()

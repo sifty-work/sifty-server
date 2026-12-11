@@ -30,7 +30,7 @@ import (
 func TestAnalysisSavesFactsWithoutModelCall(t *testing.T) {
 	d := openTestDB(t)
 	insertProfile(t, d, 1, "Platform Engineer")
-	cat := catalog.New(d, time.Now)
+	cat := newCatalog(d, time.Now)
 	ctx := context.Background()
 	full, _, err := cat.Upsert(ctx, listing.Posting{
 		URL: "https://jobs.example.com/an1", Title: "Platform Engineer", Company: "Stackworks", TextState: listing.TextFull,
@@ -71,7 +71,7 @@ func TestAnalysisSavesFactsWithoutModelCall(t *testing.T) {
 		return n == len(analysis.Workers)
 	})
 
-	sets, err := facts.Load(ctx, d, full)
+	sets, err := facts.Load(ctx, d, catalog.JoinCurrentVersion, full)
 	if err != nil {
 		t.Fatalf("load facts: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestAnalysisRunsBeforeFitsYouAndFitsYouReadsTheFacts(t *testing.T) {
 		`{"name":"Tester","targetRoles":["Platform Engineer"],"compensation":{"cashMin":50000,"currency":"EUR","period":"year"}}`); err != nil {
 		t.Fatal(err)
 	}
-	cat := catalog.New(seed, time.Now)
+	cat := newCatalog(seed, time.Now)
 	add := func(url, title, text string) int64 {
 		id, _, err := cat.Upsert(context.Background(), listing.Posting{URL: url, Title: title, Company: "Stackworks", TextState: listing.TextFull, Text: text}, "src")
 		if err != nil {
@@ -156,7 +156,7 @@ func TestAnalysisRunsBeforeFitsYouAndFitsYouReadsTheFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	rules := fit.Rules{Weights: config.Defaults().Weights, Rates: config.Defaults().Rates}
-	sets, err := facts.Load(context.Background(), probe, visible, hidden)
+	sets, err := facts.Load(context.Background(), probe, catalog.JoinCurrentVersion, visible, hidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestAnUnreadableProfileDoesNotStopAnalysisOfTheOthersAndIsReported(t *testi
 func TestVacancyIsAnalysedAgainWhenTheDataTheWorkersReadChanges(t *testing.T) {
 	d := openTestDB(t)
 	ctx := context.Background()
-	id, _, err := catalog.New(d, time.Now).Upsert(ctx, listing.Posting{
+	id, _, err := newCatalog(d, time.Now).Upsert(ctx, listing.Posting{
 		URL: "https://jobs.example.com/dv1", Title: "Platform Engineer", Company: "Stackworks", TextState: listing.TextFull,
 		Text: "<p>Fully remote.</p><h2>Requirements</h2><ul><li>5 years of Go</li></ul>",
 	}, "src")
@@ -201,7 +201,7 @@ func TestVacancyIsAnalysedAgainWhenTheDataTheWorkersReadChanges(t *testing.T) {
 		t.Fatalf("upsert: %v", err)
 	}
 	pending := func() int {
-		got, err := analysis.Pending(ctx, d, "1=1", nil)
+		got, err := analysis.Pending(ctx, d, analysisCatalogue(), "1=1", nil)
 		if err != nil {
 			t.Fatalf("pending: %v", err)
 		}
@@ -231,7 +231,7 @@ func TestVacancyIsAnalysedAgainWhenTheDataTheWorkersReadChanges(t *testing.T) {
 
 func TestOriginFollowsTheRoleOfTheHost(t *testing.T) {
 	d := openTestDB(t)
-	cat := catalog.New(d, time.Now)
+	cat := newCatalog(d, time.Now)
 	ctx := context.Background()
 	registerKindsAt(t, runner.New(d, nil, time.Now, slog.Default()), d, &models.FakeModel{}, cat, time.Now)
 	id, _, err := cat.Upsert(ctx, listing.Posting{

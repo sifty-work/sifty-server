@@ -45,7 +45,7 @@ type Set struct {
 	Key      string
 }
 
-func Load(ctx context.Context, database *db.DB, vacancies ...int64) (map[int64]Set, error) {
+func Load(ctx context.Context, database *db.DB, currentVersion string, vacancies ...int64) (map[int64]Set, error) {
 	out := map[int64]Set{}
 	if len(vacancies) == 0 {
 		return out, nil
@@ -56,7 +56,7 @@ func Load(ctx context.Context, database *db.DB, vacancies ...int64) (map[int64]S
 	}
 	rows, err := database.QueryContext(ctx,
 		`SELECT f.vacancy, f.version, f.worker, f.kind, f.value, f.flag, f.quote_start, f.quote_end, f.way, f.origin, f.worker_version
-		 FROM fact f JOIN vacancy v ON v.id=f.vacancy AND v.version=f.version
+		 FROM fact f `+currentVersion+`
 		 WHERE f.vacancy IN (`+strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")+`) ORDER BY f.vacancy, f.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("facts: load: %w", err)

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -28,9 +27,13 @@ func runShortlistCheck(
 	if err != nil {
 		return runner.Permanent(err)
 	}
-	digest, err := shortlistcheck.Digest(ctx, database, profileID, vacancyID)
+	version, found, err := catalog.VacancyVersion(ctx, database, vacancyID)
+	if err != nil || !found {
+		return err
+	}
+	digest, err := shortlistcheck.Digest(ctx, database, profileID, vacancyID, version)
 	var missing apperr.NotFound
-	if errors.Is(err, sql.ErrNoRows) || errors.As(err, &missing) {
+	if errors.As(err, &missing) {
 		return nil
 	}
 	if err != nil {

@@ -30,7 +30,7 @@ type emailEdit struct {
 	Address string `json:"address"`
 }
 
-func keepEmail(ctx context.Context, database *db.DB, now func() time.Time, vacancy int64, address string) error {
+func keepEmail(ctx context.Context, database *db.DB, cat Catalogue, now func() time.Time, vacancy int64, address string) error {
 	stored, have, err := formread.Load(ctx, database, server.Account(ctx), vacancy)
 	if err != nil {
 		return err
@@ -38,7 +38,7 @@ func keepEmail(ctx context.Context, database *db.DB, now func() time.Time, vacan
 	if have && stored.System != formread.SystemEmail && stored.State != formread.StateUnsupported && stored.State != formread.StateUnreadable {
 		return apperr.Conflict{Message: "This role has an application form."}
 	}
-	return locate.SetEmail(ctx, database, vacancy, strings.TrimSpace(address), now())
+	return locate.SetEmail(ctx, database, cat, vacancy, strings.TrimSpace(address), now())
 }
 
 type versionPick struct {
@@ -110,7 +110,7 @@ func storeQuestions(ctx context.Context, database *db.DB, profiles Profiles, cat
 		return formread.ApplicationView{}, err
 	}
 	answer.ClassifyPasted(fields)
-	pages, err := locate.Addresses(ctx, database, vacancy)
+	pages, err := locate.Addresses(ctx, database, cat, vacancy)
 	if err != nil {
 		return formread.ApplicationView{}, err
 	}
@@ -237,10 +237,10 @@ func onVacancy[Req, Resp any](cat Catalogue, do func(*http.Request, int64, Req) 
 	}
 }
 
-func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, now func() time.Time) {
+func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, enqueue func(runner.Spec) (int64, error), source func(kind, class string, vacancy ...int64) models.Model, profiles Profiles, cat Catalogue, lists Lists, now func() time.Time) {
 	server.Handle(mux, "GET /api/vacancies/{id}/application", logger, onVacancy(cat, func(r *http.Request, vacancy int64, _ struct{}) (formread.ApplicationView, error) {
 		account := server.Account(r.Context())
-		stale, err := formread.Stale(r.Context(), database, account, vacancy, now())
+		stale, err := stale(r.Context(), database, lists, account, vacancy, now())
 		if err == nil && stale {
 			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(account, vacancy), Params: json.RawMessage(formread.Recheck)})
 		}
@@ -265,7 +265,7 @@ func RegisterRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, en
 		return view(r.Context(), database, profiles, cat, vacancy)
 	}))
 	server.Handle(mux, "PUT /api/vacancies/{id}/application/email", logger, onVacancy(cat, func(r *http.Request, vacancy int64, body emailEdit) (formread.ApplicationView, error) {
-		err := keepEmail(r.Context(), database, now, vacancy, body.Address)
+		err := keepEmail(r.Context(), database, cat, now, vacancy, body.Address)
 		if err == nil {
 			_, err = enqueue(runner.Spec{Kind: formread.Kind, Subject: runner.JobSubject(server.Account(r.Context()), vacancy)})
 		}

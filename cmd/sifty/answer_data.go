@@ -66,7 +66,7 @@ func (c vacancyCatalogue) ResolveVacancy(ctx context.Context, id int64) (int64, 
 }
 
 func (c vacancyCatalogue) VacancyText(ctx context.Context, id int64) (answer.Vacancy, error) {
-	t, err := catalog.New(c.database, nil).VacancyText(ctx, id)
+	t, err := catalog.VacancyTextByID(ctx, c.database, id)
 	if err != nil {
 		return answer.Vacancy{}, err
 	}
@@ -78,7 +78,7 @@ func (c vacancyCatalogue) VacancyText(ctx context.Context, id int64) (answer.Vac
 }
 
 func (c vacancyCatalogue) Company(ctx context.Context, id int64) (string, error) {
-	_, company, err := catalog.New(c.database, nil).TitleCompany(ctx, id)
+	_, company, err := catalog.TitleCompany(ctx, c.database, id)
 	return company, err
 }
 
@@ -116,11 +116,11 @@ func (d answerData) Known(ctx context.Context) (answer.Known, error) {
 	if err != nil {
 		return answer.Known{}, err
 	}
-	items, err := candidate.SavedAnswers(ctx, d.database, account)
+	items, err := candidate.SavedAnswers(ctx, d.database, profileOwners{d.database}, account)
 	if err != nil {
 		return answer.Known{}, err
 	}
-	said, err := candidate.SaidItems(ctx, d.database, account, 0, "kept")
+	said, err := candidate.SaidItems(ctx, d.database, profileOwners{d.database}, account, 0, "kept")
 	if err != nil {
 		return answer.Known{}, err
 	}

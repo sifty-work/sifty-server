@@ -48,7 +48,7 @@ func newReadFix(t *testing.T, precise bool) readFix {
 	logger := slog.New(slog.DiscardHandler)
 	r := runner.New(d, nil, time.Now, logger)
 	fm := &models.FakeModel{}
-	cat := catalog.New(d, time.Now)
+	cat := newCatalog(d, time.Now)
 	registerJobKinds(r, d, store, fixedModel{fm}, cat, fetchtest.NewMap(), logger, false, time.Now, nil, nil, t.TempDir(), t.TempDir())
 	rd := &reading{database: d, store: store, runner: r}
 	base := newRouteServerWithReading(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, rd)

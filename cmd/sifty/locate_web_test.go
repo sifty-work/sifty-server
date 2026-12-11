@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
@@ -122,7 +121,7 @@ func newWebFixWith(t *testing.T, settingsYAML string, answers map[string]searchA
 	web := fetchtest.NewMap()
 	r := runner.New(d, nil, now, slog.Default())
 	search := websearch.New(store, key, false, slog.Default())
-	registerJobKinds(r, d, store, source(d, store), catalog.New(d, now), web, slog.Default(), false, now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
+	registerJobKinds(r, d, store, source(d, store), newCatalog(d, now), web, slog.Default(), false, now, formread.NewReader(web, formread.Embedded()), search, t.TempDir(), t.TempDir())
 	base := newRouteServerSearching(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}}, nil, nil, search)
 	go r.Start(t.Context())
 	insertProfile(t, d, 1, "Backend Engineer")

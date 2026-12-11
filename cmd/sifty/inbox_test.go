@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/listing"
@@ -34,7 +33,7 @@ func newDismissFix(t *testing.T) *dismissFix {
 func (f *dismissFix) vacancy(t *testing.T, title, company string) int64 {
 	t.Helper()
 	f.n++
-	id, _, err := catalog.New(f.d, time.Now).Upsert(context.Background(), listing.Posting{
+	id, _, err := newCatalog(f.d, time.Now).Upsert(context.Background(), listing.Posting{
 		URL: fmt.Sprintf("https://jobs.example.com/dismiss-%d", f.n), Title: title, Company: company, TextState: listing.TextFull, Text: "Description.",
 	}, "src")
 	if err != nil {

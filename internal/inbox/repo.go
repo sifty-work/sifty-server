@@ -10,6 +10,7 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/candidate"
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/fit"
@@ -36,17 +37,15 @@ type repoRow struct {
 	fit            fit.Stored
 }
 
-const unlistedSQL = `COALESCE((SELECT MIN(missed)>=2 FROM vacancy_source WHERE vacancy_id=v.id),0)`
-
 const unreadSQL = `NOT EXISTS (SELECT 1 FROM vacancy_seen s WHERE s.vacancy=v.id AND s.account=?)`
 
-const ownApplication = `FROM application WHERE vacancy=v.id AND profile IN (SELECT id FROM profile WHERE account=?) ORDER BY applied_at DESC LIMIT 1`
+const ownApplication = `FROM application WHERE vacancy=v.id AND profile IN (` + candidate.AccountProfileIDsSQL + `) ORDER BY applied_at DESC LIMIT 1`
 
 const listCols = `v.id, v.company, v.title, v.location, v.published_at, v.published_basis,
     ` + unreadSQL + ` AS unread, COALESCE(d.reason,'') AS reason,
     (SELECT applied_at ` + ownApplication + `),
     (SELECT profile_name ` + ownApplication + `),
-    v.expires_at, ` + unlistedSQL + `, ` + fit.Columns
+    v.expires_at, ` + catalog.VacancyUnlisted + `, ` + fit.Columns
 
 func accountArgs(ctx context.Context) []any {
 	account := server.Account(ctx)
@@ -62,27 +61,16 @@ func resolveProfile(ctx context.Context, database *db.DB, pid int64) (int64, err
 	if pid == 0 {
 		return candidate.ActiveProfileID(ctx, database, account)
 	}
-	var id int64
-	err := database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=? AND account=?`, pid, account).Scan(&id)
-	if err == sql.ErrNoRows {
-		return 0, apperr.NotFound{Message: "Profile not found."}
-	}
-	if err != nil {
-		return 0, fmt.Errorf("inbox: resolve profile: %w", err)
-	}
-	return id, nil
+	return candidate.OwnProfileID(ctx, database, account, pid)
 }
 
 func ResolveVacancy(ctx context.Context, database *db.DB, id int64) (int64, error) {
-	var realID int64
-	err := database.QueryRowContext(ctx,
-		`SELECT id FROM vacancy WHERE id=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?),?)`,
-		id, id).Scan(&realID)
-	if err == sql.ErrNoRows {
-		return 0, apperr.NotFound{Message: "Role not found."}
-	}
+	realID, found, err := catalog.LiveVacancyID(ctx, database, id)
 	if err != nil {
 		return 0, fmt.Errorf("inbox: resolve vacancy: %w", err)
+	}
+	if !found {
+		return 0, apperr.NotFound{Message: "Role not found."}
 	}
 	return realID, nil
 }
@@ -96,7 +84,7 @@ const notExpiredSQL = `(v.expires_at='' OR v.expires_at>?)`
 
 func shownSQL(hideUnlisted bool) string {
 	if hideUnlisted {
-		return notExpiredSQL + ` AND NOT ` + unlistedSQL
+		return notExpiredSQL + ` AND NOT ` + catalog.VacancyUnlisted
 	}
 	return notExpiredSQL
 }
@@ -116,12 +104,12 @@ func leadershipClause() (string, []any) {
 	leadGenMatch := mk("lead generation")
 	args := []any{mk("CTO"), mk("Head"), mk("Director"), mk("Manager"), leadMatch, leadGenMatch}
 	sql := `(` +
-		`v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?) OR ` +
-		`v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?) OR ` +
-		`v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?) OR ` +
-		`v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?) OR ` +
-		`(v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?) AND ` +
-		`v.id NOT IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?))` +
+		`v.id IN (` + catalog.VacanciesMatching + `) OR ` +
+		`v.id IN (` + catalog.VacanciesMatching + `) OR ` +
+		`v.id IN (` + catalog.VacanciesMatching + `) OR ` +
+		`v.id IN (` + catalog.VacanciesMatching + `) OR ` +
+		`(v.id IN (` + catalog.VacanciesMatching + `) AND ` +
+		`v.id NOT IN (` + catalog.VacanciesMatching + `))` +
 		`)`
 	return sql, args
 }
@@ -147,12 +135,9 @@ func filterClauses(now time.Time, f Filters, skipSources bool) ([]string, []any)
 	}
 
 	if !skipSources && len(f.Sources) > 0 {
-		ph := make([]string, len(f.Sources))
-		for i, s := range f.Sources {
-			ph[i] = "?"
-			args = append(args, s)
-		}
-		parts = append(parts, "v.id IN (SELECT vacancy_id FROM vacancy_source WHERE source IN ("+strings.Join(ph, ",")+"))")
+		sourceSQL, sourceArgs := catalog.VacancyHasSource(f.Sources)
+		parts = append(parts, sourceSQL)
+		args = append(args, sourceArgs...)
 	}
 
 	if f.Unread {
@@ -190,7 +175,7 @@ func scopeClause(now time.Time, profileID int64, stage, q string, vis candidate.
 		if len([]rune(q)) >= 3 {
 			normQ := strings.TrimSpace(listing.FTSNorm(q))
 			if normQ != "" {
-				where += ` AND (instr(lower(v.title),?)>0 OR instr(lower(v.company),?)>0 OR instr(lower(v.tags),?)>0 OR v.id IN (SELECT rowid FROM vacancy_fts WHERE vacancy_fts MATCH ?))`
+				where += ` AND (instr(lower(v.title),?)>0 OR instr(lower(v.company),?)>0 OR instr(lower(v.tags),?)>0 OR v.id IN (` + catalog.VacanciesMatching + `))`
 				args = append(args, low, low, low, `text: "`+strings.ReplaceAll(normQ, `"`, `""`)+`"`)
 			} else {
 				where += ` AND (instr(lower(v.title),?)>0 OR instr(lower(v.company),?)>0 OR instr(lower(v.tags),?)>0)`
@@ -221,9 +206,9 @@ func sourceCounts(ctx context.Context, database *db.DB, now time.Time, profileID
 
 	rows, err := database.QueryContext(ctx, `
 		SELECT vs.source, COUNT(DISTINCT v.id)
-		FROM vacancy v
+		FROM `+catalog.Vacancies+`
 		`+join+`
-		JOIN vacancy_source vs ON vs.vacancy_id=v.id
+		`+catalog.JoinSourcesAsVS+`
 		WHERE `+where+`
 		GROUP BY vs.source
 		ORDER BY vs.source`,
@@ -250,7 +235,7 @@ func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 
 	decidedRows, err := database.QueryContext(ctx, `
 		SELECT d.stage, COUNT(*)
-		FROM vacancy v
+		FROM `+catalog.Vacancies+`
 		JOIN decision d ON d.vacancy=v.id AND d.profile=?
 		WHERE `+notExcludedFor+` AND (d.stage='applied' OR (d.stage='dismissed' AND `+shownSQL(false)+`) OR (d.stage='shortlist' AND `+shownSQL(!includeUnlisted)+`))
 		GROUP BY d.stage`,
@@ -278,7 +263,7 @@ func stageCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 	var inboxCount, newToday int
 	if err := database.QueryRowContext(ctx, `
 		SELECT COUNT(*), COALESCE(SUM(v.first_seen >= ?), 0)
-		FROM vacancy v
+		FROM `+catalog.Vacancies+`
 		LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=?
 		WHERE d.vacancy IS NULL AND `+notExcludedFor+` AND (`+vis.SQL+`) AND `+shownSQL(!includeUnlisted),
 		inboxArgs...).Scan(&inboxCount, &newToday); err != nil {
@@ -309,7 +294,7 @@ func reachCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 		args = append(args, p.id)
 	}
 	query := `WITH t AS MATERIALIZED (SELECT v.id, v.title, v.company, v.identity, v.apply_url, ` + notExcludedFor + ` AS ok` + cols +
-		` FROM vacancy v WHERE ` + notExpiredSQL + `) SELECT COUNT(*), COALESCE(SUM(NOT (` + strings.Join(sees, ` OR `) + `)),0)`
+		` FROM ` + catalog.Vacancies + ` WHERE ` + notExpiredSQL + `) SELECT COUNT(*), COALESCE(SUM(NOT (` + strings.Join(sees, ` OR `) + `)),0)`
 	for _, sum := range sums {
 		query += `, COALESCE(SUM(` + sum + ` AND v.ok),0)`
 	}
@@ -323,7 +308,7 @@ func countRows(ctx context.Context, database *db.DB, now time.Time, profileID in
 	join, where, args := scopeClause(now, profileID, stage, q, vis, f, false)
 	var n int
 	if err := database.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM vacancy v `+join+` WHERE `+where, args...).Scan(&n); err != nil {
+		`SELECT COUNT(*) FROM `+catalog.Vacancies+` `+join+` WHERE `+where, args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("inbox: count matching: %w", err)
 	}
 	return n, nil
@@ -342,7 +327,7 @@ func listRows(ctx context.Context, database *db.DB, now time.Time, profileID int
 	}
 
 	sqlRows, err := database.QueryContext(ctx,
-		`SELECT `+listCols+` FROM vacancy v `+join+` WHERE `+where+` `+order+` LIMIT ? OFFSET ?`,
+		`SELECT `+listCols+` FROM `+catalog.Vacancies+` `+join+` WHERE `+where+` `+order+` LIMIT ? OFFSET ?`,
 		append(append(accountArgs(ctx), args...), limit, offset)...)
 	if err != nil {
 		return nil, fmt.Errorf("inbox: list: %w", err)
@@ -400,11 +385,11 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		       `+unreadSQL+` AS unread, COALESCE(d.reason,'') AS reason, d.reasons,
 		       (SELECT applied_at `+ownApplication+`),
 		       (SELECT profile_name `+ownApplication+`),
-		       v.expires_at, `+unlistedSQL+`,
+		       v.expires_at, `+catalog.VacancyUnlisted+`,
 		       v.url, v.apply_url, v.text_state, v.body,
 		       COALESCE(d.stage='applied', 0) AND EXISTS (SELECT 1 FROM application WHERE vacancy=v.id AND profile=d.profile AND on_fill=1),
 		       `+fit.Columns+`
-		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
+		FROM `+catalog.Vacancies+` LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
 		WHERE v.id=? AND `+notExcludedFor,
 		append(accountArgs(ctx), profileID, profileID, vacancyID, profileID)...).Scan(append([]any{
 		&stage,
@@ -432,20 +417,10 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		return "", repoRow{}, viewData{}, err
 	}
 
-	rows2, err2 := database.QueryContext(ctx,
-		`SELECT source FROM vacancy_source WHERE vacancy_id=? ORDER BY rowid`, vacancyID)
-	if err2 != nil {
-		return "", repoRow{}, viewData{}, fmt.Errorf("inbox: vacancy sources: %w", err2)
+	if vd.sources, err = catalog.VacancySources(ctx, database, vacancyID); err != nil {
+		return "", repoRow{}, viewData{}, err
 	}
-	defer rows2.Close()
-	for rows2.Next() {
-		var src string
-		if err2 := rows2.Scan(&src); err2 != nil {
-			return "", repoRow{}, viewData{}, fmt.Errorf("inbox: vacancy sources scan: %w", err2)
-		}
-		vd.sources = append(vd.sources, src)
-	}
-	return stage, row, vd, rows2.Err()
+	return stage, row, vd, nil
 }
 
 type companyRoles struct {
@@ -494,7 +469,7 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 	args = append(args, inputs, companyLimit)
 	rows, err := database.QueryContext(ctx,
 		`SELECT `+listCols+`, COALESCE(d.stage,'inbox')
-		FROM vacancy v LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
+		FROM `+catalog.Vacancies+` LEFT JOIN decision d ON d.vacancy=v.id AND d.profile=? `+fit.Join+`
 		WHERE`+same+` AND `+shownSQL(true)+` AND (d.stage='shortlist' OR (d.vacancy IS NULL`+visible+`))
 		`+fit.OrderBestFit+` LIMIT ?`, args...)
 	if err != nil {
@@ -506,7 +481,7 @@ func queryCompany(ctx context.Context, database *db.DB, now time.Time, profileID
 
 	hrows, err := database.QueryContext(ctx,
 		`SELECT v.id, v.title, d.stage, d.reason, d.reasons, d.decided_at
-		FROM vacancy v JOIN decision d ON d.vacancy=v.id AND d.profile=? AND d.stage IN ('dismissed','applied')
+		FROM `+catalog.Vacancies+` JOIN decision d ON d.vacancy=v.id AND d.profile=? AND d.stage IN ('dismissed','applied')
 		WHERE`+same+` ORDER BY d.decided_at DESC, v.id DESC LIMIT ?`,
 		append(append([]any{profileID}, sameArgs...), companyLimit)...)
 	if err != nil {
@@ -535,7 +510,7 @@ type Held struct {
 }
 
 func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacancyID int64) ([]Held, error) {
-	ids, err := database.IDs(ctx, `SELECT id FROM profile WHERE account=? ORDER BY id`, server.Account(ctx))
+	ids, err := candidate.AccountProfileIDs(ctx, database, server.Account(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("inbox: account profiles: %w", err)
 	}
@@ -553,7 +528,7 @@ func HoldingProfiles(ctx context.Context, database *db.DB, now time.Time, vacanc
 		}
 		join, where, args := scopeClause(now, id, stage, "", vis, Filters{IncludeUnlisted: true}, false)
 		var n int
-		if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM vacancy v `+join+` WHERE `+where+` AND v.id=?`, append(args, vacancyID)...).Scan(&n); err != nil {
+		if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+catalog.Vacancies+` `+join+` WHERE `+where+` AND v.id=?`, append(args, vacancyID)...).Scan(&n); err != nil {
 			return nil, fmt.Errorf("inbox: holds vacancy: %w", err)
 		}
 		if n > 0 {
@@ -592,8 +567,8 @@ func AppliedBefore(ctx context.Context, database *db.DB, vacancyID int64, compan
 	}
 	var found bool
 	err := database.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM decision d JOIN vacancy v ON v.id=d.vacancy
-		WHERE d.stage='applied' AND d.profile IN (SELECT id FROM profile WHERE account=?) AND `+cond+`)`,
+		`SELECT EXISTS (SELECT 1 FROM decision d JOIN `+catalog.Vacancies+` ON v.id=d.vacancy
+		WHERE d.stage='applied' AND d.profile IN (`+candidate.AccountProfileIDsSQL+`) AND `+cond+`)`,
 		append([]any{server.Account(ctx)}, args...)...).Scan(&found)
 	if err != nil {
 		return false, fmt.Errorf("inbox: applied before: %w", err)
@@ -603,7 +578,7 @@ func AppliedBefore(ctx context.Context, database *db.DB, vacancyID int64, compan
 
 func titleCounts(ctx context.Context, database *db.DB, now time.Time, word string) (out []RoleTitle, err error) {
 	var raw string
-	if err = database.QueryRowContext(ctx, `SELECT json_group_array(json_object('title', t, 'count', n)) FROM (SELECT MIN(v.title) AS t, COUNT(*) AS n FROM vacancy v WHERE `+notExpiredSQL+` AND instr(lower(v.title), ?) > 0 GROUP BY lower(v.title))`, now.UTC().Format(time.RFC3339), word).Scan(&raw); err != nil {
+	if err = database.QueryRowContext(ctx, `SELECT json_group_array(json_object('title', t, 'count', n)) FROM (SELECT MIN(v.title) AS t, COUNT(*) AS n FROM `+catalog.Vacancies+` WHERE `+notExpiredSQL+` AND instr(lower(v.title), ?) > 0 GROUP BY lower(v.title))`, now.UTC().Format(time.RFC3339), word).Scan(&raw); err != nil {
 		return nil, fmt.Errorf("inbox: role titles: %w", err)
 	}
 	err = json.Unmarshal([]byte(raw), &out)
@@ -613,20 +588,16 @@ func titleCounts(ctx context.Context, database *db.DB, now time.Time, word strin
 const maxWarningQuote = 300
 
 func loadWarnings(ctx context.Context, database *db.DB, vacancyID int64, plain string) ([]Warning, error) {
-	rows, err := database.QueryContext(ctx,
-		`SELECT f.value, f.quote_start, f.quote_end FROM fact f JOIN vacancy v ON v.id=f.vacancy AND v.version=f.version
-		 WHERE f.vacancy=? AND f.kind=? ORDER BY f.id`, vacancyID, facts.Warning)
+	loaded, err := facts.Load(ctx, database, catalog.JoinCurrentVersion, vacancyID)
 	if err != nil {
 		return nil, fmt.Errorf("inbox: warnings: %w", err)
 	}
-	defer rows.Close()
 	out := []Warning{}
-	for rows.Next() {
-		var kind WarningKind
-		var start, end int
-		if err := rows.Scan(&kind, &start, &end); err != nil {
-			return nil, fmt.Errorf("inbox: warnings: scan: %w", err)
+	for _, f := range loaded[vacancyID].Facts {
+		if f.Kind != facts.Warning {
+			continue
 		}
+		start, end := f.Start, f.End
 		if start < 0 || start >= end || end > len(plain) {
 			continue
 		}
@@ -634,7 +605,17 @@ func loadWarnings(ctx context.Context, database *db.DB, vacancyID int64, plain s
 		if len(quote) > maxWarningQuote {
 			quote = append(quote[:maxWarningQuote-1], '…')
 		}
-		out = append(out, Warning{Kind: kind, Quote: string(quote)})
+		out = append(out, Warning{Kind: WarningKind(f.Value), Quote: string(quote)})
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+func visibleIDList(ctx context.Context, database *db.DB, base string, upTo int64, found candidate.Filter) (string, error) {
+	var ids string
+	if err := database.QueryRowContext(ctx,
+		`SELECT json_group_array(value) FROM (SELECT value FROM json_each(?) UNION ALL SELECT v.id FROM `+catalog.Vacancies+` WHERE v.id <= ? AND `+found.SQL+`)`,
+		append([]any{base, upTo}, found.Args...)...).Scan(&ids); err != nil {
+		return "", fmt.Errorf("inbox: visibility: %w", err)
+	}
+	return ids, nil
 }

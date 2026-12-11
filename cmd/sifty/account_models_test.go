@@ -20,7 +20,6 @@ import (
 
 	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/candidate"
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -139,7 +138,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	src := registerKindsOn(t, r, d, func(d *db.DB, store *config.Store) modelSource {
 		gate = newGate(d, store, false, nil, logger, clock.now, clock.after)
 		return keylessSource{readySource{fixedModel{noDrafts{}}, ready}, gate}
-	}, settings, catalog.New(d, time.Now), time.Now, site)
+	}, settings, newCatalog(d, time.Now), time.Now, site)
 	accounts := addHarnessAccount(t, d)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

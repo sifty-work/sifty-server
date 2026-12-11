@@ -2,18 +2,12 @@ package inbox
 
 import (
 	"context"
-	"fmt"
 	"strings"
-	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/listing"
 )
-
-const notExcludedBy = catalog.NotExcludedBy
-const notExcludedFor = catalog.NotExcludedFor
 
 type exclRow struct {
 	id          int64
@@ -25,25 +19,6 @@ func normFor(kind, value string) string {
 		return strings.TrimSuffix(listing.Identity(value, ""), "|")
 	}
 	return strings.ToLower(strings.TrimSpace(value))
-}
-
-func queryExclusions(ctx context.Context, database *db.DB, account, profileID int64) ([]exclRow, error) {
-	rows, err := database.QueryContext(ctx,
-		`SELECT id,kind,value FROM exclusion WHERE account=? AND profile_id=? ORDER BY id DESC`,
-		account, profileID)
-	if err != nil {
-		return nil, fmt.Errorf("inbox: list exclusions: %w", err)
-	}
-	defer rows.Close()
-	var out []exclRow
-	for rows.Next() {
-		var r exclRow
-		if err := rows.Scan(&r.id, &r.kind, &r.value); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 func addExclusion(ctx context.Context, database *db.DB, account int64, kind, value string, profileID int64) ([]exclRow, error) {
@@ -65,18 +40,15 @@ func addExclusion(ctx context.Context, database *db.DB, account int64, kind, val
 			return nil, err
 		}
 	}
-	_, err := database.ExecContext(ctx,
-		`INSERT OR IGNORE INTO exclusion (account,kind,value,norm,profile_id,created) VALUES (?,?,?,?,?,?)`,
-		account, kind, value, normFor(kind, value), profileID, time.Now().UTC().Format(time.RFC3339))
-	if err != nil {
-		return nil, fmt.Errorf("inbox: add exclusion: %w", err)
+	if err := insertExclusion(ctx, database, account, kind, value, normFor(kind, value), profileID); err != nil {
+		return nil, err
 	}
 	return queryExclusions(ctx, database, account, profileID)
 }
 
 func removeExclusion(ctx context.Context, database *db.DB, account, id, profileID int64) ([]exclRow, error) {
-	if _, err := database.ExecContext(ctx, `DELETE FROM exclusion WHERE id=? AND account=?`, id, account); err != nil {
-		return nil, fmt.Errorf("inbox: remove exclusion: %w", err)
+	if err := deleteExclusion(ctx, database, account, id); err != nil {
+		return nil, err
 	}
 	return queryExclusions(ctx, database, account, profileID)
 }
@@ -86,26 +58,9 @@ func previewCount(ctx context.Context, database *db.DB, account int64, kind, val
 	if value == "" || (kind != "word" && kind != "company") {
 		return 0, nil
 	}
-	norm := normFor(kind, value)
-
-	tx, err := database.BeginTx(ctx, nil)
+	before, after, err := previewExclusion(ctx, database, account, kind, value, normFor(kind, value))
 	if err != nil {
-		return 0, fmt.Errorf("inbox: preview: begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	var before int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM vacancy WHERE `+notExcludedBy, account).Scan(&before); err != nil {
-		return 0, fmt.Errorf("inbox: preview: count before: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO exclusion (account,kind,value,norm,profile_id,created) VALUES (?,?,?,?,0,'preview')`,
-		account, kind, value, norm); err != nil {
-		return 0, fmt.Errorf("inbox: preview: insert: %w", err)
-	}
-	var after int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM vacancy WHERE `+notExcludedBy, account).Scan(&after); err != nil {
-		return 0, fmt.Errorf("inbox: preview: count after: %w", err)
+		return 0, err
 	}
 	return before - after, nil
 }

@@ -21,7 +21,7 @@ func TestAFailedReadingKeepsTheStoredFormAndSaysItCouldNotCheck(t *testing.T) {
 	f.site.answer(403, "")
 	for _, address := range []string{"", "jobs@stackworks.example"} {
 		if address != "" {
-			if err := locate.SetEmail(context.Background(), f.d, f.vacancy, address, time.Now()); err != nil {
+			if err := locate.SetEmail(context.Background(), f.d, vacancyCatalogue{f.d}, f.vacancy, address, time.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}

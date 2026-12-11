@@ -10,8 +10,7 @@
 # "table <name>: <owner>", where the owner is a module name or a mechanism package; "count wiring-routes: <n>".
 #   The count is the routes cmd/sifty registers (server.Handle, HandleAdmin, HandleRaw) with a handler written there: a function literal or a function of cmd/sifty;
 #   a handler of another package is not counted. Above the number the check fails and lists each route; lowering the count lowers the number in the same commit.
-# The packages of a module are those of today that go into the package of that name; upkeep holds the exchange rates (the daily retention run and the
-# model-call journal cleanup are still in cmd/sifty); application holds the orchestrator of the application (jobs, view, routes), the Shortlist check and the interfaces of locating, web search, form reading and answers.
+# The packages of a module are those of today that go into the package of that name; upkeep holds the exchange rates (the daily retention run is still in cmd/sifty); application holds the orchestrator of the application (jobs, view, routes), the Shortlist check and the interfaces of locating, web search, form reading and answers.
 # A deviation of today's code is one line "<package> -> <import, database/sql or table <name>>" or "<file> -> sql" with "# until: <change>",
 # the change that removes it; a line nothing uses any more is reported; remove it. New lines need the owner's decision.
 
@@ -81,60 +80,3 @@ internal/inbox -> internal/fit  # until: lists
 internal/inbox -> internal/shortlistcheck  # until: lists
 internal/shortlistcheck -> internal/candidate  # until: application
 internal/shortlistcheck -> internal/fit  # until: application
-
-cmd/sifty -> database/sql  # until: application
-cmd/sifty/serve_cmd.go -> sql  # until: upkeep
-internal/catalog -> database/sql  # until: collection
-internal/catalog/catalog.go -> sql  # until: collection
-internal/catalog/exclusion.go -> sql  # until: collection
-internal/collect/source_run.go -> sql  # until: collection
-internal/fetch/blocks.go -> sql  # until: stores
-internal/inbox/exclusion.go -> sql  # until: lists
-internal/inbox/handler.go -> sql  # until: lists
-internal/inbox/service.go -> sql  # until: lists
-internal/inbox/shortlist_check.go -> sql  # until: lists
-
-cmd/sifty -> table decision  # until: storage-at-table-owners
-cmd/sifty -> table fit  # until: storage-at-table-owners
-cmd/sifty -> table model_call  # until: storage-at-table-owners
-internal/analysis -> table fact  # until: storage-at-table-owners
-internal/analysis -> table vacancy  # until: storage-at-table-owners
-internal/auth -> table application  # until: storage-at-table-owners
-internal/auth -> table document  # until: storage-at-table-owners
-internal/auth -> table job  # until: storage-at-table-owners
-internal/auth -> table profile  # until: storage-at-table-owners
-internal/candidate -> table account_setting  # until: storage-at-table-owners
-internal/candidate -> table exclusion  # until: storage-at-table-owners
-internal/candidate -> table job  # until: storage-at-table-owners
-internal/candidate -> table vacancy  # until: storage-at-table-owners
-internal/candidate -> table vacancy_alias  # until: storage-at-table-owners
-internal/candidate -> table vacancy_fts  # until: storage-at-table-owners
-internal/catalog -> table account  # until: storage-at-table-owners
-internal/catalog -> table application  # until: storage-at-table-owners
-internal/catalog -> table decision  # until: storage-at-table-owners
-internal/catalog -> table exclusion  # until: storage-at-table-owners
-internal/catalog -> table profile  # until: storage-at-table-owners
-internal/catalog -> table said  # until: storage-at-table-owners
-internal/catalog -> table vacancy_seen  # until: storage-at-table-owners
-internal/facts -> table vacancy  # until: storage-at-table-owners
-internal/features -> table account  # until: storage-at-table-owners
-internal/fit -> table fact  # until: storage-at-table-owners
-internal/fit -> table profile  # until: storage-at-table-owners
-internal/fit -> table vacancy  # until: storage-at-table-owners
-internal/formread -> table application  # until: storage-at-table-owners
-internal/formread -> table decision  # until: storage-at-table-owners
-internal/formread -> table job  # until: storage-at-table-owners
-internal/formread -> table profile  # until: storage-at-table-owners
-internal/inbox -> table fact  # until: storage-at-table-owners
-internal/inbox -> table job  # until: storage-at-table-owners
-internal/inbox -> table profile  # until: storage-at-table-owners
-internal/inbox -> table vacancy  # until: storage-at-table-owners
-internal/inbox -> table vacancy_alias  # until: storage-at-table-owners
-internal/inbox -> table vacancy_fts  # until: storage-at-table-owners
-internal/inbox -> table vacancy_source  # until: storage-at-table-owners
-internal/locate -> table decision  # until: storage-at-table-owners
-internal/locate -> table job  # until: storage-at-table-owners
-internal/locate -> table profile  # until: storage-at-table-owners
-internal/locate -> table vacancy  # until: storage-at-table-owners
-internal/shortlistcheck -> table me  # until: storage-at-table-owners
-internal/shortlistcheck -> table vacancy  # until: storage-at-table-owners

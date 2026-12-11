@@ -57,8 +57,8 @@ func loadUnsorted(ctx context.Context, database *db.DB, account int64) (u unsort
 		return u, err
 	}
 	for _, s := range said {
-		if s.Topic == "" {
-			u.facts = append(u.facts, unsortedFact{shown: s.Text, said: s.ID})
+		if s.item.Topic == "" {
+			u.facts = append(u.facts, unsortedFact{shown: s.item.Text, said: s.item.ID})
 		}
 	}
 	if u.answers, err = selectQAs(ctx, database, account); err != nil {

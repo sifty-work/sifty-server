@@ -13,14 +13,26 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
-	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
+func analysisCatalogue() analysis.Catalogue {
+	return analysis.Catalogue{
+		Vacancies:       catalog.Vacancies,
+		FullText:        catalog.FullText,
+		NotExpired:      catalog.NotExpired,
+		CompanyKey:      catalog.CompanyKey,
+		HasCompanyKey:   catalog.HasCompanyKey,
+		PublishedOrSeen: catalog.PublishedOrSeen,
+		OldestSeenFirst: catalog.OldestSeenFirst,
+	}
+}
+
 func loadForAnalysis(database *db.DB) analysis.Loader {
 	return func(ctx context.Context, id int64) (*analysis.Doc, int64, bool, error) {
-		t, err := catalog.New(database, nil).VacancyText(ctx, id)
+		t, err := catalog.VacancyTextByID(ctx, database, id)
 		if errors.As(err, new(apperr.NotFound)) || (err == nil && listing.TextState(t.TextState) != listing.TextFull) {
 			return nil, 0, false, nil
 		}
@@ -40,11 +52,11 @@ func loadForAnalysis(database *db.DB) analysis.Loader {
 }
 
 func visibleInAProfile(ctx context.Context, database *db.DB) (string, []any, error) {
-	ids, err := fit.ProfileIDs(ctx, database)
+	ids, err := candidate.ProfileIDs(ctx, database)
 	if err != nil {
 		return "", nil, err
 	}
-	clauses := []string{"EXISTS (SELECT 1 FROM decision d2 WHERE d2.vacancy=v.id)"}
+	clauses := []string{inbox.DecidedAsV}
 	var args []any
 	var failed []error
 	for _, id := range ids {
@@ -57,7 +69,7 @@ func visibleInAProfile(ctx context.Context, database *db.DB) (string, []any, err
 			failed = append(failed, fmt.Errorf("analysis: profile %d: %w", id, err))
 			continue
 		}
-		f := candidate.Visibility(p)
+		f := candidate.Visibility(p, catalog.TextMatch)
 		if f.SQL != "" && f.SQL != "1=0" {
 			clauses = append(clauses, "("+f.SQL+")")
 			args = append(args, f.Args...)
@@ -71,7 +83,7 @@ func queueAnalysis(ctx context.Context, database *db.DB, r *runner.Runner) error
 	if visible == "" {
 		return profileErr
 	}
-	if err := analysis.Queue(ctx, database, catalog.NotExcluded+" AND "+visible, args, r); err != nil {
+	if err := analysis.Queue(ctx, database, analysisCatalogue(), inbox.NotExcluded+" AND "+visible, args, r); err != nil {
 		return err
 	}
 	return profileErr

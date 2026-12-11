@@ -185,7 +185,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return cmp.Or(os.Getenv(env), gate.Secrets().Get(env))
 	}, offline, logger)
 
-	cat := catalog.New(database, time.Now)
+	cat := newCatalog(database, time.Now)
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1}, time.Now, logger)
 	r.SetPause(gate.IsPaused)
 
@@ -437,7 +437,7 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := cat.Delete(ctx, id); err != nil {
+		if err := catalog.Delete(ctx, database, id); err != nil {
 			return fmt.Errorf("retention: delete %d: %w", id, err)
 		}
 		j.Progress(done+1, len(ids), "")
@@ -456,7 +456,7 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 		return fmt.Errorf("retention: signups: %w", err)
 	}
 
-	purged, err := auth.PurgeUnused(ctx, database, now, func(id int64) error {
+	purged, err := auth.PurgeUnused(ctx, database, now, accountOwners{}, func(id int64) error {
 		return candidate.RemoveAccountFiles(filesDir, id)
 	})
 	if err != nil {
@@ -465,7 +465,7 @@ func runRetention(ctx context.Context, j *runner.Job, cat *catalog.Catalog, data
 	log.Info("retention: removed expired member accounts", "count", len(purged))
 
 	modelCallCutoff := now.UTC().Add(-90 * 24 * time.Hour)
-	if _, err := database.ExecContext(ctx, `DELETE FROM model_call WHERE created_at < ?`, modelCallCutoff.Format(time.RFC3339)); err != nil {
+	if err := models.PurgeCallsBefore(ctx, database, modelCallCutoff); err != nil {
 		return fmt.Errorf("retention: model_call: %w", err)
 	}
 
@@ -591,7 +591,7 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 		Serial:  true,
 		Patient: true,
 		Then:    []string{"recompute_fit"},
-		Run: analysis.ReadJob(database, loadForAnalysis(database),
+		Run: analysis.ReadJob(database, analysisCatalogue(), loadForAnalysis(database),
 			func(class string, vid int64) models.Model {
 				return gate.For(models.NamedTask("read_domain").Work, class, vid)
 			},
@@ -622,9 +622,9 @@ func registerJobKinds(r *runner.Runner, database *db.DB, store *config.Store, ga
 	r.Register(runner.Kind{
 		Name:   locate.Kind,
 		Resume: true,
-		Run:    locate.Run(database, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Check: gate.SearchAllowed, Record: gate.SearchDone, Log: logger}, now, searchLimits[0], searchLimits[1]),
+		Run:    locate.Run(database, vacancyCatalogue{database}, locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Check: gate.SearchAllowed, Record: gate.SearchDone, Log: logger}, now, searchLimits[0], searchLimits[1]),
 		Follow: func(runCtx context.Context, j *runner.Job, enqueue func(runner.Spec) (int64, error)) error {
-			return application.QueuePrepare(runCtx, database, enqueue, j.Subject)
+			return application.QueuePrepare(runCtx, database, applicationLists{database}, enqueue, j.Subject)
 		},
 	})
 

@@ -52,8 +52,48 @@ func seedAccount(t *testing.T, d *db.DB) {
 	}
 }
 
+type candidateOwners struct{ d *db.DB }
+
+func (o candidateOwners) VacancyTitles(ctx context.Context, ids []int64) (map[int64]string, error) {
+	return catalog.VacancyTitles(ctx, o.d, ids)
+}
+
+func (o candidateOwners) CurrentVacancy(ctx context.Context, id int64) (int64, error) {
+	return catalog.CurrentVacancyID(ctx, o.d, id)
+}
+
+func (candidateOwners) DeleteProfileExclusions(ctx context.Context, x candidate.Execer, account, profile int64) error {
+	return inbox.DeleteProfileExclusions(ctx, x, account, profile)
+}
+
+type catalogOwners struct{}
+
+func (catalogOwners) MoveDecisions(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveDecisions(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveApplications(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveApplications(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveSaid(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return candidate.MoveSaid(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveReadMarks(ctx context.Context, x catalog.Execer, keep, from int64) error {
+	return inbox.MoveReadMarks(ctx, x, keep, from)
+}
+
+func (catalogOwners) Clauses() catalog.Clauses {
+	return catalog.Clauses{
+		VacancyHasNoApplication: inbox.VacancyHasNoApplication,
+		VacancyHasNoDecision:    inbox.VacancyHasNoDecision,
+		NotExcluded:             inbox.NotExcluded,
+	}
+}
+
 func newCat(d *db.DB) *catalog.Catalog {
-	return catalog.New(d, func() time.Time { return time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC) })
+	return catalog.New(d, func() time.Time { return time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC) }, catalogOwners{})
 }
 
 type serverOpts struct {
@@ -74,7 +114,7 @@ func newServer(t *testing.T, d *db.DB, o serverOpts) *httptest.Server {
 				func() bool { return o.collecting }, o.sourceNames, o.rules, o.changed, nil, nil, nil, nil,
 				func(context.Context, int64) bool { return o.dismissReasons })
 			if o.withCandidate {
-				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, logger, nil, nil, func(string) bool { return false }, nil)
+				candidate.RegisterRoutes(mux, d, "", candidate.Readers{}, candidateOwners{d}, logger, nil, nil, func(string) bool { return false }, nil)
 			}
 		})
 	ts := httptest.NewServer(h)
@@ -368,9 +408,9 @@ func TestOrder_TieBreakByFirstSeenThenID(t *testing.T) {
 	setProfileData(t, d, nil, []string{"description"}, nil)
 	t1 := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 	t2 := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
-	add(t, catalog.New(d, func() time.Time { return t1 }),
+	add(t, catalog.New(d, func() time.Time { return t1 }, catalogOwners{}),
 		post("https://example.com/jobs/tie1", "Tie Early", "Co"))
-	id2 := add(t, catalog.New(d, func() time.Time { return t2 }),
+	id2 := add(t, catalog.New(d, func() time.Time { return t2 }, catalogOwners{}),
 		post("https://example.com/jobs/tie2", "Tie Later", "Co"))
 	rs := getRows(apiGet(t, newTestServer(t, d), "/api/vacancies?sort=newest"))
 	if len(rs) < 2 {
@@ -963,7 +1003,7 @@ func TestVacancyView_Sources(t *testing.T) {
 
 func TestVacancyView_SourceNameFromLiveConfig(t *testing.T) {
 	d := openTestDB(t)
-	id := addWithSrc(t, catalog.New(d, testNowFn),
+	id := addWithSrc(t, catalog.New(d, testNowFn, catalogOwners{}),
 		post("https://live.example.com/jobs/1", "Staff Engineer", "LiveCo"), "live-board")
 	var mu sync.Mutex
 	names := map[string]string{}

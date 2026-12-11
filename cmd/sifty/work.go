@@ -77,7 +77,7 @@ func vacancySubject(ctx context.Context, database *db.DB, subject string) (strin
 }
 
 func vacancyName(ctx context.Context, database *db.DB, id int64) (string, error) {
-	title, company, err := catalog.New(database, nil).TitleCompany(ctx, id)
+	title, company, err := catalog.TitleCompany(ctx, database, id)
 	if err != nil || company == "" {
 		return title, err
 	}

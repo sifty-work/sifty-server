@@ -79,7 +79,7 @@ func TestRetentionExpiredVacanciesWithoutApplicationRemoved(t *testing.T) {
 	twoDaysAgo := now.Add(-48 * time.Hour)
 	fewHoursAgo := now.Add(-6 * time.Hour)
 
-	cat := catalog.New(d, func() time.Time { return now })
+	cat := newCatalog(d, func() time.Time { return now })
 	ctx := context.Background()
 
 	id1, _, _ := cat.Upsert(ctx, expiryPosting("https://example.com/jobs/e1", twoDaysAgo), "src")
@@ -129,7 +129,7 @@ func TestRetentionExpiredVacanciesWithoutApplicationRemoved(t *testing.T) {
 func TestRetentionSecondRunRemovesNothing(t *testing.T) {
 	d := openTestDB(t)
 	now := retentionBase
-	cat := catalog.New(d, func() time.Time { return now })
+	cat := newCatalog(d, func() time.Time { return now })
 	ctx := context.Background()
 
 	cat.Upsert(ctx, expiryPosting("https://example.com/jobs/once", now.Add(-48*time.Hour)), "src")
@@ -148,7 +148,7 @@ func TestRetentionRemovesUndecidedVacanciesOlderThanCollectionAgeLimit(t *testin
 	d := openTestDB(t)
 	now := retentionBase
 	day := 24 * time.Hour
-	cat := catalog.New(d, func() time.Time { return now })
+	cat := newCatalog(d, func() time.Time { return now })
 	ctx := context.Background()
 	d.Exec(`INSERT INTO profile (id,data) VALUES (2,'{"name":"P2"}')`)
 	decide := func(profile int, stage string) func(int64) {
@@ -248,7 +248,7 @@ func TestTheDailyRunDeletesOnlyAMemberAccountUnusedForTwelveMonths(t *testing.T)
 	thirteenMonthsAgo := now.AddDate(-1, -1, 0)
 	yesterday := now.Add(-25 * time.Hour)
 	filesDir := t.TempDir()
-	cat := catalog.New(d, func() time.Time { return now })
+	cat := newCatalog(d, func() time.Time { return now })
 
 	idA := makeRetentionMember(t, d, "member-old", thirteenMonthsAgo)
 	vacID, _, _ := cat.Upsert(ctx, listing.Posting{URL: "https://jobs.example.com/shared", Title: "Engineer", Company: "SharedCo", TextState: listing.TextFull, Text: "text"}, "src")
@@ -317,7 +317,7 @@ func TestTheDailyRunDeletesOnlyAMemberAccountUnusedForTwelveMonths(t *testing.T)
 func TestTheDailyRunClearsAddressesAfterADayAndWaitlistEmailsAfterAYear(t *testing.T) {
 	d := openTestDB(t)
 	now := retentionBase
-	cat := catalog.New(d, func() time.Time { return now })
+	cat := newCatalog(d, func() time.Time { return now })
 	at := func(ago time.Duration) string { return now.Add(-ago).UTC().Format(time.RFC3339) }
 
 	d.Exec(`INSERT INTO waitlist (email,joined_at,address,network) VALUES ('w25h@example.com',?,'203.0.113.1','203.0.113.0/24')`, at(25*time.Hour))

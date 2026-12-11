@@ -13,6 +13,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/fit"
@@ -190,7 +191,11 @@ func TestDismissMarkWhys(t *testing.T) {
 			}
 			if c.check != nil {
 				decide(t, d, id, "shortlist", "")
-				digest, err := shortlistcheck.Digest(context.Background(), d, 1, id)
+				version, _, err := catalog.VacancyVersion(context.Background(), d, id)
+				var digest string
+				if err == nil {
+					digest, err = shortlistcheck.Digest(context.Background(), d, 1, id, version)
+				}
 				if err == nil {
 					err = shortlistcheck.Save(context.Background(), d, 1, id, digest, shortlistcheck.Check{Answers: c.check}, testNow)
 				}

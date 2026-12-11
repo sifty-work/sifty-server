@@ -21,13 +21,13 @@ func ParseSubject(subject string) (account, vacancy int64, err error) {
 	return 0, vacancy, err
 }
 
-func Run(database *db.DB, finder Locator, now func() time.Time, auto, manual time.Duration) func(context.Context, *runner.Job) error {
+func Run(database *db.DB, cat Catalogue, finder Locator, now func() time.Time, auto, manual time.Duration) func(context.Context, *runner.Job) error {
 	return func(ctx context.Context, j *runner.Job) error {
 		account, id, err := ParseSubject(j.Subject)
 		if err != nil {
 			return runner.Permanent(err)
 		}
-		v, page, exists, err := load(ctx, database, id)
+		v, page, exists, err := load(ctx, database, cat, id)
 		if err != nil || page != "" || !exists {
 			return err
 		}
@@ -50,6 +50,6 @@ func Run(database *db.DB, finder Locator, now func() time.Time, auto, manual tim
 		if err != nil && (ctx.Err() != nil || sctx.Err() == nil) {
 			return err
 		}
-		return save(ctx, database, id, link, now())
+		return save(ctx, database, cat, id, link, now())
 	}
 }

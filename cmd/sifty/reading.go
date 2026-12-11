@@ -4,15 +4,13 @@ import (
 	"context"
 
 	"github.com/sifty-works/sifty-server/internal/analysis"
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
-
-const undecidedAndNotBroken = `NOT EXISTS (SELECT 1 FROM decision dr WHERE dr.vacancy=v.id)
-	AND NOT (EXISTS (SELECT 1 FROM fit fb WHERE fb.vacancy=v.id AND fb.broken=1) AND NOT EXISTS (SELECT 1 FROM fit fo WHERE fo.vacancy=v.id AND fo.broken=0))`
 
 type reading struct {
 	database *db.DB
@@ -44,7 +42,7 @@ func (rd *reading) queue(ctx context.Context) error {
 	if visible == "" {
 		return profileErr
 	}
-	if err := analysis.QueueReading(ctx, rd.database, catalog.NotExcluded+" AND "+visible+" AND "+undecidedAndNotBroken, args, rd.runner); err != nil {
+	if err := analysis.QueueReading(ctx, rd.database, analysisCatalogue(), inbox.NotExcluded+" AND "+visible+" AND "+inbox.UndecidedAsV+" AND "+fit.NotOnlyBroken, args, rd.runner); err != nil {
 		return err
 	}
 	return profileErr
@@ -54,7 +52,7 @@ func (rd *reading) opened(ctx context.Context, vacancy int64) error {
 	if !rd.usable() {
 		return nil
 	}
-	subject, needed, err := analysis.ReadSubjectOf(ctx, rd.database, vacancy)
+	subject, needed, err := analysis.ReadSubjectOf(ctx, rd.database, analysisCatalogue(), vacancy)
 	if err != nil || !needed {
 		return err
 	}

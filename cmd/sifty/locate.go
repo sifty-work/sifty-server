@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/inbox"
@@ -75,13 +76,13 @@ func (boardLists) Role(host string) string { return source.Role(host) }
 func (boardLists) Links(b []byte, s string) (string, []string, string) { return source.PageLinks(b, s) }
 
 func queueUnsearched(ctx context.Context, database *db.DB, r *runner.Runner, log *slog.Logger) {
-	pending, err := locate.Unsearched(ctx, database)
+	pending, err := locate.Unsearched(ctx, database, inbox.FirstShortlistsAsS)
 	if err != nil {
 		log.Warn("employer pages not queued", "err", err)
 		return
 	}
 	for _, p := range pending {
-		if listed, err := inbox.Listed(ctx, database, p.Vacancy); err != nil || !listed {
+		if listed, err := catalog.Listed(ctx, database, p.Vacancy); err != nil || !listed {
 			if err != nil {
 				log.Warn("employer page not queued", "vacancy", p.Vacancy, "err", err)
 			}

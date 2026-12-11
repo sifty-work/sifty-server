@@ -17,15 +17,47 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
+
+type testOwners struct{}
+
+func newCatalog(d *db.DB, now func() time.Time) *catalog.Catalog {
+	return catalog.New(d, now, testOwners{})
+}
+
+func (testOwners) MoveDecisions(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveDecisions(ctx, x, keep, from)
+}
+
+func (testOwners) MoveApplications(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveApplications(ctx, x, keep, from)
+}
+
+func (testOwners) MoveSaid(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return candidate.MoveSaid(ctx, x, keep, from)
+}
+
+func (testOwners) MoveReadMarks(ctx context.Context, x catalog.Execer, keep, from int64) error {
+	return inbox.MoveReadMarks(ctx, x, keep, from)
+}
+
+func (testOwners) Clauses() catalog.Clauses {
+	return catalog.Clauses{
+		VacancyHasNoApplication: inbox.VacancyHasNoApplication,
+		VacancyHasNoDecision:    inbox.VacancyHasNoDecision,
+		NotExcluded:             inbox.NotExcluded,
+	}
+}
 
 var base = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
@@ -102,7 +134,7 @@ func newEnvFetcher(t *testing.T, now func() time.Time, offline bool, real func(*
 		f = real(database)
 	}
 	r := runner.New(database, map[string]int{"net": 4, "cpu": 1, "browser": 1}, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	cat := catalog.New(database, now)
+	cat := newCatalog(database, now)
 	col := collect.New(store, cat, r, f, database, offline, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	col.Register()
 

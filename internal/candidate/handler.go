@@ -302,7 +302,7 @@ func serveStoredFile(w http.ResponseWriter, r *http.Request, logger *slog.Logger
 	w.Write(body)
 }
 
-func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool, classifyReady func() error) {
+func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, readers Readers, owners Owners, logger *slog.Logger, changed func(), enqueue func(kind, subject string) (int64, error), isSensitive func(string) bool, classifyReady func() error) {
 	notify := func() {
 		if changed != nil {
 			changed()
@@ -411,7 +411,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		if err != nil {
 			return ProfileListResp{}, err
 		}
-		if err := deleteProfile(ctx, database, account, id); err != nil {
+		if err := deleteProfile(ctx, database, owners, account, id); err != nil {
 			return ProfileListResp{}, err
 		}
 		return listProfiles(ctx, database, account)
@@ -481,7 +481,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "GET /api/qa", logger, func(r *http.Request, _ struct{}) (QAListResp, error) {
-		return listQA(r.Context(), database, server.Account(r.Context()))
+		return listQA(r.Context(), database, owners, server.Account(r.Context()))
 	})
 
 	server.Handle(mux, "POST /api/qa", logger, func(r *http.Request, req QACreateReq) (QAItem, error) {
@@ -489,7 +489,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 	})
 
 	server.Handle(mux, "PATCH /api/qa", logger, func(r *http.Request, req QAPatchReq) (QAItem, error) {
-		return patchQA(r.Context(), database, server.Account(r.Context()), req, isSensitive)
+		return patchQA(r.Context(), database, owners, server.Account(r.Context()), req, isSensitive)
 	})
 
 	server.Handle(mux, "DELETE /api/qa", logger, func(r *http.Request, req QADeleteReq) (struct{}, error) {
@@ -504,7 +504,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 				return SaidListResp{}, apperr.Invalid{Message: "The vacancy is not a number."}
 			}
 		}
-		items, err := SaidItems(r.Context(), database, server.Account(r.Context()), vacancy, strings.Split(cmp.Or(r.URL.Query().Get("state"), "kept"), ",")...)
+		items, err := SaidItems(r.Context(), database, owners, server.Account(r.Context()), vacancy, strings.Split(cmp.Or(r.URL.Query().Get("state"), "kept"), ",")...)
 		if items == nil {
 			items = []SaidItem{}
 		}

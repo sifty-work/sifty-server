@@ -14,24 +14,27 @@ import (
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
-func load(ctx context.Context, database *db.DB, id int64) (v Vacancy, page string, exists bool, err error) {
-	err = database.QueryRowContext(ctx,
-		`SELECT v.id, v.title, v.company, v.url, v.apply_url, COALESCE(e.url,''), e.vacancy IS NOT NULL, COALESCE(e.manual,0)
-		 FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id WHERE v.id=?`, id).
-		Scan(&v.ID, &v.Title, &v.Company, &v.URL, &v.ApplyURL, &page, &v.Searched, &v.Manual)
+func load(ctx context.Context, database *db.DB, cat Catalogue, id int64) (v Vacancy, page string, exists bool, err error) {
+	v, exists, err = cat.Vacancy(ctx, id)
+	if err != nil || !exists {
+		return Vacancy{}, "", false, err
+	}
+	err = database.QueryRowContext(ctx, `SELECT url, manual FROM employer_page WHERE vacancy=?`, id).Scan(&page, &v.Manual)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Vacancy{}, "", false, nil
+		return v, "", true, nil
 	}
 	if err != nil {
 		return Vacancy{}, "", false, fmt.Errorf("locate: load vacancy: %w", err)
 	}
+	v.Searched = true
 	return v, page, true, nil
 }
 
-func Addresses(ctx context.Context, database *db.DB, vacancy int64) ([]string, error) {
-	v, page, exists, err := load(ctx, database, vacancy)
+func Addresses(ctx context.Context, database *db.DB, cat Catalogue, vacancy int64) ([]string, error) {
+	v, page, exists, err := load(ctx, database, cat, vacancy)
 	if err == nil && !exists {
 		err = apperr.NotFound{Message: "Role not found."}
 	}
@@ -47,53 +50,79 @@ func postingKey(posting func(string) (string, string, bool), raw string) (key, p
 	return system + u.Path, u.Path
 }
 
-func FindVacancy(ctx context.Context, database *db.DB, canonical func(string) (string, error), posting func(string) (string, string, bool), page, embedded string) ([]Vacancy, error) {
+func employerPageHits(ctx context.Context, database *db.DB, cat Catalogue, host, path string) ([]Hit, error) {
+	rows, err := database.QueryContext(ctx, `SELECT vacancy, url FROM employer_page WHERE instr(url, ?)>0 OR instr(url, ?)>0`, host, path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type page struct {
+		vacancy int64
+		address string
+	}
+	var pages []page
+	for rows.Next() {
+		var p page
+		if err := rows.Scan(&p.vacancy, &p.address); err != nil {
+			return nil, err
+		}
+		pages = append(pages, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	var hits []Hit
+	for _, p := range pages {
+		v, ok, err := cat.Vacancy(ctx, p.vacancy)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			hits = append(hits, Hit{Vacancy: v, Address: p.address})
+		}
+	}
+	return hits, nil
+}
+
+func FindVacancy(ctx context.Context, database *db.DB, cat Catalogue, canonical func(string) (string, error), posting func(string) (string, string, bool), page, embedded string) ([]Vacancy, error) {
 	u, _ := url.Parse(page)
 	want, path := postingKey(posting, page)
 	if want == "" {
 		want, path = postingKey(posting, embedded)
 	}
-	rows, err := database.QueryContext(ctx,
-		`SELECT v.id, v.title, v.company, a.value FROM vacancy v LEFT JOIN employer_page e ON e.vacancy=v.id,
-		 json_each(json_array(v.url, v.apply_url, e.url)) a WHERE instr(a.value, ?)>0 OR instr(a.value, ?)>0 ORDER BY v.id DESC`,
-		u.Hostname(), cmp.Or(path, u.Hostname()))
+	host, needle := u.Hostname(), cmp.Or(path, u.Hostname())
+	hits, err := cat.AtAddress(ctx, host, needle)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	type hit struct {
-		Vacancy
-		address string
+	pages, err := employerPageHits(ctx, database, cat, host, needle)
+	if err != nil {
+		return nil, err
 	}
-	var hits []hit
-	for rows.Next() {
-		var h hit
-		if err := rows.Scan(&h.ID, &h.Title, &h.Company, &h.address); err != nil {
-			return nil, err
-		}
-		hits = append(hits, h)
-	}
+	hits = append(hits, pages...)
+	slices.SortStableFunc(hits, func(a, b Hit) int { return cmp.Compare(b.ID, a.ID) })
 	var found []Vacancy
 	for _, same := range []func(string) bool{
 		func(a string) bool { c, err := canonical(a); return err == nil && c == page },
 		func(a string) bool { k, _ := postingKey(posting, a); return want != "" && k == want },
 	} {
 		for _, h := range hits {
-			if same(h.address) && !slices.ContainsFunc(found, func(v Vacancy) bool { return v.ID == h.ID }) {
+			if same(h.Address) && !slices.ContainsFunc(found, func(v Vacancy) bool { return v.ID == h.ID }) {
 				found = append(found, h.Vacancy)
 			}
 		}
 	}
-	return found, rows.Err()
+	return found, nil
 }
 
-func save(ctx context.Context, database *db.DB, id int64, l Link, now time.Time) error {
+func save(ctx context.Context, database *db.DB, cat Catalogue, id int64, l Link, now time.Time) error {
 	_, err := database.ExecContext(ctx,
 		`INSERT INTO employer_page (vacancy, url, system, way, searched_at, email, quota)
-		 SELECT id, ?, ?, ?, ?, ?, ? FROM vacancy WHERE id=?
+		 SELECT ?, ?, ?, ?, ?, ?, ? WHERE `+cat.VacancyExists()+`
 		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, way=excluded.way, searched_at=excluded.searched_at,
 		   email=CASE WHEN employer_page.typed=1 THEN employer_page.email ELSE excluded.email END, quota=excluded.quota, manual=0`,
-		l.URL, l.System, l.Way, now.UTC().Format(time.RFC3339), l.Email, l.Quota, id)
+		id, l.URL, l.System, l.Way, now.UTC().Format(time.RFC3339), l.Email, l.Quota, id)
 	if err != nil {
 		return fmt.Errorf("locate: save: %w", err)
 	}
@@ -109,15 +138,15 @@ func Email(ctx context.Context, database *db.DB, vacancy int64) (string, error) 
 	return address, err
 }
 
-func SetEmail(ctx context.Context, database *db.DB, vacancy int64, address string, now time.Time) error {
+func SetEmail(ctx context.Context, database *db.DB, cat Catalogue, vacancy int64, address string, now time.Time) error {
 	if address != "" && (strings.Count(address, "@") != 1 || strings.ContainsAny(address, " \t\r\n")) {
 		return apperr.Invalid{Message: "Enter an e-mail address."}
 	}
 	_, err := database.ExecContext(ctx,
 		`INSERT INTO employer_page (vacancy, url, system, way, searched_at, email, typed)
-		 SELECT id, '', '', '', ?, ?, ? FROM vacancy WHERE id=?
+		 SELECT ?, '', '', '', ?, ?, ? WHERE `+cat.VacancyExists()+`
 		 ON CONFLICT(vacancy) DO UPDATE SET email=excluded.email, typed=excluded.typed`,
-		now.UTC().Format(time.RFC3339), address, address != "", vacancy)
+		vacancy, now.UTC().Format(time.RFC3339), address, address != "", vacancy)
 	if err != nil {
 		return fmt.Errorf("locate: set e-mail: %w", err)
 	}
@@ -126,13 +155,12 @@ func SetEmail(ctx context.Context, database *db.DB, vacancy int64, address strin
 
 type Pending struct{ Account, Vacancy int64 }
 
-func Unsearched(ctx context.Context, database *db.DB) ([]Pending, error) {
+func Unsearched(ctx context.Context, database *db.DB, firstShortlists string) ([]Pending, error) {
 	rows, err := database.QueryContext(ctx,
-		`SELECT p.account, d.vacancy, MIN(d.decided_at) FROM decision d JOIN profile p ON p.id=d.profile
-		 WHERE d.stage='shortlist'
-		   AND NOT EXISTS (SELECT 1 FROM employer_page e WHERE e.vacancy=d.vacancy)
-		   AND NOT EXISTS (SELECT 1 FROM job j WHERE j.kind=? AND (j.subject=CAST(d.vacancy AS TEXT) OR j.subject LIKE '%:'||d.vacancy))
-		 GROUP BY d.vacancy ORDER BY d.vacancy`, Kind)
+		`SELECT s.account, s.vacancy FROM `+firstShortlists+`
+		 WHERE NOT EXISTS (SELECT 1 FROM employer_page e WHERE e.vacancy=s.vacancy)
+		   AND NOT `+runner.JobOfKindForVacancyAsS+`
+		 ORDER BY s.vacancy`, Kind)
 	if err != nil {
 		return nil, fmt.Errorf("locate: unsearched: %w", err)
 	}
@@ -140,13 +168,15 @@ func Unsearched(ctx context.Context, database *db.DB) ([]Pending, error) {
 	var out []Pending
 	for rows.Next() {
 		var p Pending
-		var at string
-		if err := rows.Scan(&p.Account, &p.Vacancy, &at); err != nil {
+		if err := rows.Scan(&p.Account, &p.Vacancy); err != nil {
 			return nil, fmt.Errorf("locate: unsearched: %w", err)
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("locate: unsearched: %w", err)
+	}
+	return out, nil
 }
 
 func Notice(ctx context.Context, database *db.DB) (quota string, err error) {

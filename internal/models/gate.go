@@ -619,6 +619,13 @@ func countTodayCalls(ctx context.Context, database *db.DB, account int64) (int, 
 	return n, err
 }
 
+func PurgeCallsBefore(ctx context.Context, database *db.DB, cutoff time.Time) error {
+	if _, err := database.ExecContext(ctx, `DELETE FROM model_call WHERE created_at < ?`, cutoff.Format(time.RFC3339)); err != nil {
+		return fmt.Errorf("models: purge calls: %w", err)
+	}
+	return nil
+}
+
 func (g *Gate) journal(ctx context.Context, kind, provider, model string, background bool, charsIn, tokensIn, charsOut, tokensOut, durMS int, outcome string, vacancyID, account sql.NullInt64) {
 	if g.db == nil {
 		return

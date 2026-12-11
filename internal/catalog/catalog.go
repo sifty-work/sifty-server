@@ -11,9 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/url"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,13 +32,32 @@ const (
 	OutcomeTombstoned
 )
 
-type Catalog struct {
-	db  *db.DB
-	now func() time.Time
+type Execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func New(database *db.DB, now func() time.Time) *Catalog {
-	return &Catalog{db: database, now: now}
+type Clauses struct {
+	VacancyHasNoApplication string
+	VacancyHasNoDecision    string
+	NotExcluded             string
+}
+
+type Owners interface {
+	MoveDecisions(ctx context.Context, x Execer, keep int64, from []int64) error
+	MoveApplications(ctx context.Context, x Execer, keep int64, from []int64) error
+	MoveSaid(ctx context.Context, x Execer, keep int64, from []int64) error
+	MoveReadMarks(ctx context.Context, x Execer, keep, from int64) error
+	Clauses() Clauses
+}
+
+type Catalog struct {
+	db     *db.DB
+	now    func() time.Time
+	owners Owners
+}
+
+func New(database *db.DB, now func() time.Time, owners Owners) *Catalog {
+	return &Catalog{db: database, now: now, owners: owners}
 }
 
 func Encode(html string) (body []byte, hash string, err error) {
@@ -64,29 +81,6 @@ func Body(blob []byte) (string, error) {
 		return "", fmt.Errorf("catalog: body: decompress: %w", err)
 	}
 	return listing.Normalize(string(b)), nil
-}
-
-func WriteFTS(ctx context.Context, tx *sql.Tx, id int64, title, tagsJSON string, body []byte) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM vacancy_fts WHERE rowid = ?`, id); err != nil {
-		return fmt.Errorf("catalog: fts delete %d: %w", id, err)
-	}
-	var plainText string
-	if len(body) > 0 {
-		h, err := Body(body)
-		if err != nil {
-			return fmt.Errorf("catalog: fts body %d: %w", id, err)
-		}
-		plainText = listing.PlainText(h)
-	}
-	var tags []string
-	json.Unmarshal([]byte(tagsJSON), &tags)
-	tagsText := strings.Join(tags, " ")
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO vacancy_fts(rowid, title, tags, text) VALUES(?, ?, ?, ?)`,
-		id, listing.FTSNorm(title), listing.FTSNorm(tagsText), listing.FTSNorm(plainText)); err != nil {
-		return fmt.Errorf("catalog: fts insert %d: %w", id, err)
-	}
-	return nil
 }
 
 type resolved struct {
@@ -145,7 +139,7 @@ func (c *Catalog) Upsert(ctx context.Context, p listing.Posting, src string) (in
 		textState = string(listing.TextNotFetched)
 	}
 
-	tx, err := c.db.BeginTx(ctx, nil)
+	tx, err := c.begin(ctx, nil)
 	if err != nil {
 		return 0, 0, fmt.Errorf("catalog: upsert: begin tx: %w", err)
 	}
@@ -201,7 +195,7 @@ func (c *Catalog) Upsert(ctx context.Context, p listing.Posting, src string) (in
 
 	if len(matchIDs) > 1 {
 		sort.Slice(matchIDs, func(i, j int) bool { return matchIDs[i] < matchIDs[j] })
-		if err := performMerge(ctx, tx, matchIDs); err != nil {
+		if err := c.performMerge(ctx, tx, matchIDs); err != nil {
 			return 0, 0, fmt.Errorf("catalog: upsert: merge: %w", err)
 		}
 	}
@@ -309,110 +303,37 @@ type vacancyRow struct {
 	detailRequestedAt string
 }
 
-func save(ctx context.Context, tx *sql.Tx, v vacancyRow) (int64, error) {
-	if v.body == nil {
-		v.body = []byte{}
-	}
-	if v.id == 0 {
-		res, err := tx.ExecContext(ctx, `
-			INSERT INTO vacancy
-				(identity, title, company, url, apply_url, location, tags, source_fields,
-				 published_at, published_basis, expires_at,
-				 first_seen, last_seen, text_state, content_hash, version, body,
-				 detail_requested_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			v.identity, v.title, v.company, v.url, v.applyURL, v.location,
-			v.tagsJSON, v.fieldsJSON,
-			v.publishedAt, v.publishedBasis, v.expiresAt,
-			v.firstSeen, v.lastSeen, v.textState, v.contentHash, v.version, v.body,
-			v.detailRequestedAt)
-		if err != nil {
-			return 0, err
-		}
-		return res.LastInsertId()
-	}
-	_, err := tx.ExecContext(ctx, `
-		UPDATE vacancy SET
-			identity=?, title=?, company=?, location=?, tags=?, source_fields=?,
-			apply_url=?, published_at=?, published_basis=?, expires_at=?,
-			last_seen=?, text_state=?, content_hash=?, version=?, body=?,
-			detail_requested_at=?
-		WHERE id=?`,
-		v.identity, v.title, v.company, v.location, v.tagsJSON, v.fieldsJSON,
-		v.applyURL, v.publishedAt, v.publishedBasis, v.expiresAt,
-		v.lastSeen, v.textState, v.contentHash, v.version, v.body,
-		v.detailRequestedAt, v.id)
-	return v.id, err
-}
-
-func loadVacancy(ctx context.Context, tx *sql.Tx, id int64) (vacancyRow, error) {
-	var ex vacancyRow
-	err := tx.QueryRowContext(ctx, `
-		SELECT id, identity, title, company, url, apply_url, location, tags, source_fields,
-		       published_at, published_basis, expires_at,
-		       first_seen, last_seen, text_state, content_hash, version, body,
-		       detail_requested_at
-		FROM vacancy WHERE id = ?`, id).Scan(
-		&ex.id, &ex.identity, &ex.title, &ex.company, &ex.url, &ex.applyURL, &ex.location,
-		&ex.tagsJSON, &ex.fieldsJSON,
-		&ex.publishedAt, &ex.publishedBasis, &ex.expiresAt,
-		&ex.firstSeen, &ex.lastSeen, &ex.textState, &ex.contentHash, &ex.version, &ex.body,
-		&ex.detailRequestedAt)
-	return ex, err
-}
-
-func saveSource(ctx context.Context, tx *sql.Tx, vacancyID int64, src, u, seenAt string) error {
-	_, err := tx.ExecContext(ctx, `
-		INSERT INTO vacancy_source (vacancy_id, source, url, seen_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT(url) DO UPDATE SET seen_at = excluded.seen_at, missed = 0`,
-		vacancyID, src, u, seenAt)
-	return err
-}
-
 func findMatches(ctx context.Context, tx *sql.Tx, canonURL, atsApply, identity, company string) ([]int64, error) {
 	var ids []int64
 
-	var aid int64
-	err := tx.QueryRowContext(ctx, `SELECT vacancy_id FROM vacancy_source WHERE url = ?`, canonURL).Scan(&aid)
-	if err != nil && err != sql.ErrNoRows {
+	aid, found, err := vacancyIDBySourceURL(ctx, tx, canonURL)
+	if err != nil {
 		return nil, fmt.Errorf("match by url: %w", err)
 	}
-	if err == nil {
+	if found {
 		ids = appendUnique(ids, aid)
 	}
 
 	newHost := urlHost(canonURL)
-	rows, err := tx.QueryContext(ctx, `
-		SELECT id, url, apply_url FROM vacancy
-		WHERE (? != '' AND apply_url = ?) OR (identity = ? AND company != '')`,
-		atsApply, atsApply, identity)
+	rows, err := matchRows(ctx, tx, atsApply, identity)
 	if err != nil {
 		return nil, fmt.Errorf("match by apply/identity: %w", err)
 	}
-	for rows.Next() {
-		var rid int64
-		var rURL, rApply string
-		if err := rows.Scan(&rid, &rURL, &rApply); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if atsApply != "" && rApply == atsApply {
-			ids = appendUnique(ids, rid)
+	for _, r := range rows {
+		if atsApply != "" && r.apply == atsApply {
+			ids = appendUnique(ids, r.id)
 			continue
 		}
 		if company == "" {
 			continue
 		}
-		if urlHost(rURL) == newHost {
+		if urlHost(r.url) == newHost {
 			continue
 		}
-		if _, rATS := source.ConcreteATS(rApply); atsApply != "" && rATS && atsApply != rApply && urlHost(atsApply) == urlHost(rApply) {
+		if _, rATS := source.ConcreteATS(r.apply); atsApply != "" && rATS && atsApply != r.apply && urlHost(atsApply) == urlHost(r.apply) {
 			continue
 		}
-		ids = appendUnique(ids, rid)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
+		ids = appendUnique(ids, r.id)
 	}
 
 	return ids, nil
@@ -532,58 +453,6 @@ func tombstoneKeys(canonURL, rawURL, applyURL string) []string {
 	return keys
 }
 
-func (c *Catalog) OptimizeIndex(ctx context.Context) error {
-	if _, err := c.db.ExecContext(ctx, `INSERT INTO vacancy_fts(vacancy_fts) VALUES('optimize')`); err != nil {
-		return fmt.Errorf("catalog: optimize index: %w", err)
-	}
-	return nil
-}
-
-func dropVacancy(ctx context.Context, tx *sql.Tx, id int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM vacancy_alias WHERE new_id=?`, id); err != nil {
-		return fmt.Errorf("catalog: drop: aliases %d: %w", id, err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM vacancy_fts WHERE rowid=?`, id); err != nil {
-		return fmt.Errorf("catalog: drop: fts %d: %w", id, err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM vacancy WHERE id=?`, id); err != nil {
-		return fmt.Errorf("catalog: drop: vacancy %d: %w", id, err)
-	}
-	return nil
-}
-
-func (c *Catalog) Delete(ctx context.Context, id int64) error {
-	tx, err := c.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("catalog: delete: begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	var vacURL, applyURL string
-	if err := tx.QueryRowContext(ctx,
-		`SELECT url, apply_url FROM vacancy WHERE id=?`, id).Scan(&vacURL, &applyURL); err != nil {
-		if err == sql.ErrNoRows {
-			return nil
-		}
-		return fmt.Errorf("catalog: delete: load: %w", err)
-	}
-
-	for _, k := range tombstoneKeys(vacURL, vacURL, applyURL) {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tombstone (key) VALUES (?)`, k); err != nil {
-			return fmt.Errorf("catalog: delete: tombstone: %w", err)
-		}
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO tombstone (key) SELECT 'url:'||url FROM vacancy_source WHERE vacancy_id=?`, id); err != nil {
-		return fmt.Errorf("catalog: delete: tombstone sources: %w", err)
-	}
-
-	if err := dropVacancy(ctx, tx, id); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 type Known struct {
 	ID         int64
 	Removed    bool
@@ -594,7 +463,7 @@ type Known struct {
 }
 
 func (c *Catalog) Known(ctx context.Context, p listing.Posting) (Known, error) {
-	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := c.begin(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Known{}, fmt.Errorf("catalog: known: begin tx: %w", err)
 	}
@@ -611,10 +480,8 @@ func (c *Catalog) Known(ctx context.Context, p listing.Posting) (Known, error) {
 		return Known{New: true}, nil
 	}
 	sort.Slice(r.matchIDs, func(i, j int) bool { return r.matchIDs[i] < r.matchIDs[j] })
-	var textState, requestedAt, company, hash string
-	if err := tx.QueryRowContext(ctx,
-		`SELECT text_state, detail_requested_at, company, content_hash FROM vacancy WHERE id = ?`, r.matchIDs[0]).
-		Scan(&textState, &requestedAt, &company, &hash); err != nil {
+	textState, requestedAt, company, hash, err := knownRow(ctx, tx, r.matchIDs[0])
+	if err != nil {
 		return Known{}, fmt.Errorf("catalog: known: load: %w", err)
 	}
 	hasText := hash != "" && (textState == string(listing.TextFull) || textState == string(listing.TextSummary))
@@ -625,47 +492,7 @@ func (c *Catalog) Known(ctx context.Context, p listing.Posting) (Known, error) {
 	return Known{ID: r.matchIDs[0], HasText: hasText, HasCompany: company != "", Requested: requested}, nil
 }
 
-func (c *Catalog) TitleCompany(ctx context.Context, id int64) (string, string, error) {
-	var title, company string
-	err := c.db.QueryRowContext(ctx, `SELECT title, company FROM vacancy WHERE id = ?`, id).Scan(&title, &company)
-	if err == sql.ErrNoRows {
-		return "", "", nil
-	}
-	if err != nil {
-		return "", "", fmt.Errorf("catalog: title and company: %w", err)
-	}
-	return title, company, nil
-}
-
-func (c *Catalog) MarkRequested(ctx context.Context, id int64, at time.Time) error {
-	_, err := c.db.ExecContext(ctx,
-		`UPDATE vacancy SET detail_requested_at=? WHERE id=?`, at.UTC().Format(time.RFC3339), id)
-	if err != nil {
-		return fmt.Errorf("catalog: mark requested: %w", err)
-	}
-	return nil
-}
-
-func anyTombstoned(ctx context.Context, tx *sql.Tx, keys []string) (bool, error) {
-	if len(keys) == 0 {
-		return false, nil
-	}
-	ph := strings.Repeat("?,", len(keys))
-	args := make([]any, len(keys))
-	for i, k := range keys {
-		args[i] = k
-	}
-	var n int
-	err := tx.QueryRowContext(ctx,
-		`SELECT count(*) FROM tombstone WHERE key IN (`+ph[:len(ph)-1]+`)`,
-		args...).Scan(&n)
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
-}
-
-func performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
+func (c *Catalog) performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
 	rows := make([]vacancyRow, len(matchIDs))
 	for i, id := range matchIDs {
 		r, err := loadVacancy(ctx, tx, id)
@@ -706,29 +533,13 @@ func performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
 		}
 	}
 
-	ph := strings.Repeat("?,", len(matchIDs))
-	mergeArgs := make([]any, len(matchIDs)+1)
-	mergeArgs[0] = upd.id
-	for i, id := range matchIDs {
-		mergeArgs[i+1] = id
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO decision (profile, vacancy, stage, reason, decided_at)
-		SELECT profile, ?, stage, reason, decided_at FROM (
-			SELECT *, row_number() OVER (PARTITION BY profile ORDER BY
-				CASE stage WHEN 'applied' THEN 3 WHEN 'shortlist' THEN 2 ELSE 1 END DESC,
-				decided_at DESC) AS rn
-			FROM decision WHERE vacancy IN (`+ph[:len(ph)-1]+`)) WHERE rn=1`,
-		mergeArgs...); err != nil {
+	if err := c.owners.MoveDecisions(ctx, tx, upd.id, matchIDs); err != nil {
 		return fmt.Errorf("merge decisions: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE application SET vacancy=? WHERE vacancy IN (`+ph[:len(ph)-1]+`)`,
-		mergeArgs...); err != nil {
+	if err := c.owners.MoveApplications(ctx, tx, upd.id, matchIDs); err != nil {
 		return fmt.Errorf("move applications: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE said SET vacancy=? WHERE vacancy IN (`+ph[:len(ph)-1]+`)`,
-		mergeArgs...); err != nil {
+	if err := c.owners.MoveSaid(ctx, tx, upd.id, matchIDs); err != nil {
 		return fmt.Errorf("move said: %w", err)
 	}
 
@@ -738,24 +549,16 @@ func performMerge(ctx context.Context, tx *sql.Tx, matchIDs []int64) error {
 
 	for _, r := range rows[1:] {
 		oldID := r.id
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE vacancy_source SET vacancy_id = ? WHERE vacancy_id = ?`,
-			upd.id, oldID); err != nil {
+		if err := moveSources(ctx, tx, upd.id, oldID); err != nil {
 			return fmt.Errorf("move sources from %d: %w", oldID, err)
 		}
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE vacancy_alias SET new_id = ? WHERE new_id = ?`,
-			upd.id, oldID); err != nil {
+		if err := repointAliases(ctx, tx, upd.id, oldID); err != nil {
 			return fmt.Errorf("repoint aliases from %d: %w", oldID, err)
 		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO vacancy_alias (old_id, new_id) VALUES (?, ?)`,
-			oldID, upd.id); err != nil {
+		if err := insertAlias(ctx, tx, oldID, upd.id); err != nil {
 			return fmt.Errorf("insert alias for %d: %w", oldID, err)
 		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT OR IGNORE INTO vacancy_seen (account, vacancy, seen_at) SELECT account, ?, seen_at FROM vacancy_seen WHERE vacancy = ?`,
-			upd.id, oldID); err != nil {
+		if err := c.owners.MoveReadMarks(ctx, tx, upd.id, oldID); err != nil {
 			return fmt.Errorf("move read marks from %d: %w", oldID, err)
 		}
 		if err := dropVacancy(ctx, tx, oldID); err != nil {
@@ -778,29 +581,8 @@ type VacancyText struct {
 	Body                                           []byte
 }
 
-func (c *Catalog) VacancyTexts(ctx context.Context, after int64, limit int) ([]VacancyText, error) {
-	rows, err := c.db.QueryContext(ctx,
-		`SELECT v.id, v.version, v.url, v.apply_url, v.title, v.company, v.location, v.tags, v.source_fields, v.text_state, v.first_seen, v.body
-		 FROM vacancy v
-		 WHERE v.id>? ORDER BY v.id LIMIT ?`, after, limit)
-	if err != nil {
-		return nil, fmt.Errorf("catalog: vacancy texts: %w", err)
-	}
-	defer rows.Close()
-	var out []VacancyText
-	for rows.Next() {
-		var r VacancyText
-		if err := rows.Scan(&r.ID, &r.Version, &r.URL, &r.ApplyURL, &r.Title, &r.Company, &r.Location, &r.TagsJSON, &r.FieldsJSON,
-			&r.TextState, &r.FirstSeen, &r.Body); err != nil {
-			return nil, fmt.Errorf("catalog: vacancy texts: scan: %w", err)
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-func (c *Catalog) VacancyText(ctx context.Context, id int64) (VacancyText, error) {
-	batch, err := c.VacancyTexts(ctx, id-1, 1)
+func VacancyTextByID(ctx context.Context, database *db.DB, id int64) (VacancyText, error) {
+	batch, err := VacancyTexts(ctx, database, id-1, 1)
 	if err != nil {
 		return VacancyText{}, err
 	}
@@ -822,14 +604,4 @@ func pickEarlier(a, b string) string {
 		return b
 	}
 	return a
-}
-
-func (c *Catalog) MarkMissed(ctx context.Context, sources []string, listed map[string]bool) error {
-	srcs, _ := json.Marshal(sources)
-	seen, _ := json.Marshal(slices.Collect(maps.Keys(listed)))
-	if _, err := c.db.ExecContext(ctx, `UPDATE vacancy_source SET missed = missed + 1 WHERE missed < 2
-		AND source IN (SELECT value FROM json_each(?)) AND url NOT IN (SELECT value FROM json_each(?))`, string(srcs), string(seen)); err != nil {
-		return fmt.Errorf("catalog: mark missed: %w", err)
-	}
-	return nil
 }

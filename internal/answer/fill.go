@@ -121,18 +121,18 @@ func saveRows(ctx context.Context, database *db.DB, vacancy int64, rows []formre
 	return formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, slices.DeleteFunc(slices.Clone(rows), func(r formread.Field) bool { return r.ExtensionKey != "" }))
 }
 
-func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (string, int64, bool, error)) {
+func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, cat locate.Catalogue, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (string, int64, bool, error)) {
 	server.Handle(mux, "POST /api/extension/fill", logger, func(r *http.Request, req FillRequest) (FillResponse, error) {
-		return fill(r.Context(), database, a, canonical, posting, holding, req)
+		return fill(r.Context(), database, cat, a, canonical, posting, holding, req)
 	})
 }
 
-func fill(ctx context.Context, database *db.DB, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (string, int64, bool, error), req FillRequest) (FillResponse, error) {
+func fill(ctx context.Context, database *db.DB, cat locate.Catalogue, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (string, int64, bool, error), req FillRequest) (FillResponse, error) {
 	page, err := canonical(req.URL)
 	if err != nil || len(req.Fields) == 0 {
 		return FillResponse{}, apperr.Invalid{Message: "The page has no address or no form fields."}
 	}
-	candidates, err := locate.FindVacancy(ctx, database, canonical, posting, page, req.Posting)
+	candidates, err := locate.FindVacancy(ctx, database, cat, canonical, posting, page, req.Posting)
 	if err != nil {
 		return FillResponse{}, err
 	}

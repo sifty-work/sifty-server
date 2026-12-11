@@ -65,7 +65,7 @@ func newCheckFix(t *testing.T, o checkOpts) checkFix {
 	clk := newTestClock()
 	r := runner.New(d, nil, clk.Now, slog.Default())
 	fm := &models.FakeModel{}
-	registerKindsAt(t, r, d, fm, catalog.New(d, time.Now), clk.Now)
+	registerKindsAt(t, r, d, fm, newCatalog(d, time.Now), clk.Now)
 	base := newRouteServerWithReaders(t, d, r, candidate.Readers{PDF: candidate.ProgramText{Program: filepath.Join(t.TempDir(), "absent")}})
 	if !o.idle {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -526,7 +526,7 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	ready := &atomic.Bool{}
 	src := readySource{fixedModel{fm}, ready}
 	registerKindsOn(t, r, d, func(*db.DB, *config.Store) modelSource { return src },
-		filepath.Join(t.TempDir(), "sifty.yaml"), catalog.New(d, time.Now), time.Now, fetchtest.NewMap())
+		filepath.Join(t.TempDir(), "sifty.yaml"), newCatalog(d, time.Now), time.Now, fetchtest.NewMap())
 	r.Register(runner.Kind{Name: shortlistcheck.Kind, Serial: true, Run: func(ctx context.Context, _ *runner.Job) error {
 		<-ctx.Done()
 		return ctx.Err()
@@ -544,7 +544,11 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 		d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'shortlist','','2026-01-01T00:00:00Z')`, v)
 	}
 	d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'dismissed','','2026-01-01T00:00:00Z')`, dismissed)
-	digest, err := shortlistcheck.Digest(t.Context(), d, 1, current)
+	version, _, err := catalog.VacancyVersion(t.Context(), d, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, err := shortlistcheck.Digest(t.Context(), d, 1, current, version)
 	if err != nil {
 		t.Fatal(err)
 	}

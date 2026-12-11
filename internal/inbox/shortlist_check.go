@@ -2,13 +2,13 @@ package inbox
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -56,7 +56,14 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	if stage == string(StageInbox) {
 		return cs, nil
 	}
-	digest, err := shortlistcheck.Digest(ctx, database, profileID, vacancyID)
+	version, found, err := catalog.VacancyVersion(ctx, database, vacancyID)
+	if err == nil && !found {
+		err = fmt.Errorf("inbox: check: vacancy %d is missing", vacancyID)
+	}
+	if err != nil {
+		return cs, err
+	}
+	digest, err := shortlistcheck.Digest(ctx, database, profileID, vacancyID, version)
 	if err != nil {
 		return cs, err
 	}
@@ -65,10 +72,8 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	}
 	cs.current = cs.have && cs.stored.Digest == digest
 	subject := shortlistcheck.Subject(profileID, vacancyID)
-	err = database.QueryRowContext(ctx,
-		`SELECT id, state, error FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`,
-		shortlistcheck.Kind, subject).Scan(&cs.jobID, &cs.jobState, &cs.jobError)
-	if err != nil && err != sql.ErrNoRows {
+	cs.jobID, cs.jobState, cs.jobError, err = runner.LatestID(ctx, database, shortlistcheck.Kind, subject)
+	if err != nil {
 		return cs, fmt.Errorf("inbox: check job: %w", err)
 	}
 	active := cs.jobState == "queued" || cs.jobState == "running"
@@ -78,7 +83,7 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	if cs.current || !owed || enqueue == nil || cs.jobState == "running" || (failed && !force) {
 		return cs, nil
 	}
-	if listed, err := Listed(ctx, database, vacancyID); err != nil || !(listed || force) {
+	if listed, err := catalog.Listed(ctx, database, vacancyID); err != nil || !(listed || force) {
 		if err == nil {
 			cs.refused = "This role is no longer on the site, so it is not checked."
 		}
@@ -173,38 +178,23 @@ func (cs checkState) view(open []fit.Open, queue []int64, now time.Time) *CheckV
 }
 
 func retryCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject string) (int64, error), profileID, vacancyID int64) error {
-	var stage string
-	err := database.QueryRowContext(ctx, `SELECT stage FROM decision WHERE profile=? AND vacancy=?`, profileID, vacancyID).Scan(&stage)
-	if err == sql.ErrNoRows {
-		return apperr.Conflict{Message: "The role is not shortlisted."}
-	}
+	stage, found, err := storedStage(ctx, database, profileID, vacancyID)
 	if err != nil {
-		return fmt.Errorf("inbox: check retry: %w", err)
+		return err
+	}
+	if !found {
+		return apperr.Conflict{Message: "The role is not shortlisted."}
 	}
 	_, err = loadCheck(ctx, database, enqueue, profileID, vacancyID, stage, true)
 	return err
 }
 
 func QueueDueChecks(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, enqueue func(kind, subject string) (int64, error)) error {
-	rows, err := database.QueryContext(ctx, `SELECT d.profile, d.vacancy, p.account FROM decision d JOIN profile p ON p.id = d.profile WHERE d.stage=? AND p.account IS NOT NULL`, StageShortlist)
-	if err != nil {
+	return eachShortlisted(ctx, database, func(profile, vacancy, account int64) error {
+		if !ownModel(ctx, account) {
+			return nil
+		}
+		_, err := loadCheck(ctx, database, enqueue, profile, vacancy, string(StageShortlist), false)
 		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p, v, account int64
-		if err = rows.Scan(&p, &v, &account); err == nil && ownModel(ctx, account) {
-			_, err = loadCheck(ctx, database, enqueue, p, v, string(StageShortlist), false)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return rows.Err()
-}
-
-func Listed(ctx context.Context, database *db.DB, vacancyID int64) (bool, error) {
-	var unlisted bool
-	err := database.QueryRowContext(ctx, `SELECT `+unlistedSQL+` FROM vacancy v WHERE v.id=?`, vacancyID).Scan(&unlisted)
-	return !unlisted, err
+	})
 }

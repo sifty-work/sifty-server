@@ -80,7 +80,7 @@ func buildFixtureDB(t *testing.T) *db.DB {
 	seedAccount(t, database)
 
 	nowFn := func() time.Time { return time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC) }
-	cat := catalog.New(database, nowFn)
+	cat := catalog.New(database, nowFn, catalogOwners{})
 
 	for i := 0; i < fixtureCount; i++ {
 		body := makeFixtureBody(i)

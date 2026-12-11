@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/listing"
 )
@@ -31,7 +30,7 @@ func serveWithVacancies(t *testing.T, profile, me string, vs []mustVacancy) (str
 	}
 	var ids []int64
 	for i, v := range vs {
-		id, _, err := catalog.New(seed, time.Now).Upsert(context.Background(), listing.Posting{
+		id, _, err := newCatalog(seed, time.Now).Upsert(context.Background(), listing.Posting{
 			URL: fmt.Sprintf("https://jobs.example.com/must%d", i), Title: v.title, Company: "Stackworks", TextState: listing.TextFull, Text: v.text,
 		}, "src")
 		if err != nil {

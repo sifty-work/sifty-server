@@ -20,12 +20,11 @@ type Stored struct {
 	Made   time.Time
 }
 
-func Digest(ctx context.Context, database *db.DB, profileID, vacancyID int64) (string, error) {
-	var version int64
+func Digest(ctx context.Context, database *db.DB, profileID, vacancyID, version int64) (string, error) {
 	var factsKey string
 	err := database.QueryRowContext(ctx,
-		`SELECT v.version, `+facts.KeySQLFor("site_fields", "conditions", "requirement_lines")+` FROM vacancy v WHERE v.id=?`,
-		vacancyID).Scan(&version, &factsKey)
+		`SELECT `+facts.KeySQLFor("site_fields", "conditions", "requirement_lines")+` FROM (SELECT ? AS id, ? AS version) v`,
+		vacancyID, version).Scan(&factsKey)
 	if err != nil {
 		return "", fmt.Errorf("shortlistcheck: digest: vacancy: %w", err)
 	}
@@ -33,9 +32,9 @@ func Digest(ctx context.Context, database *db.DB, profileID, vacancyID int64) (s
 	if err != nil {
 		return "", err
 	}
-	var me string
-	if err := database.QueryRowContext(ctx, `SELECT data FROM me WHERE account=?`, account).Scan(&me); err != nil && err != sql.ErrNoRows {
-		return "", fmt.Errorf("shortlistcheck: digest: me: %w", err)
+	me, err := candidate.StoredMe(ctx, database, account)
+	if err != nil {
+		return "", err
 	}
 	pd, err := candidate.EffectiveProfile(ctx, database, account, profileID)
 	if err != nil {

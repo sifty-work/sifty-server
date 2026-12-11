@@ -224,7 +224,7 @@ func onAccount[Req, Resp any](do func(context.Context, int64, Req) (Resp, error)
 	}
 }
 
-func RegisterAdminRoutes(mux *http.ServeMux, logger *slog.Logger, s *Store, removeFiles func(account int64) error) {
+func RegisterAdminRoutes(mux *http.ServeMux, logger *slog.Logger, s *Store, owners AccountOwners, removeFiles func(account int64) error) {
 	server.HandleAdmin(mux, "GET /api/admin/waitlist", logger, func(r *http.Request, _ struct{}) (waitlistResp, error) {
 		list, err := s.Waitlist(r.Context())
 		return waitlistResp{list}, err
@@ -244,6 +244,6 @@ func RegisterAdminRoutes(mux *http.ServeMux, logger *slog.Logger, s *Store, remo
 		return map[string]string{"password": password}, err
 	}))
 	server.HandleAdmin(mux, "DELETE /api/admin/accounts/{id}", logger, onAccount(func(ctx context.Context, id int64, _ struct{}) (struct{}, error) {
-		return struct{}{}, s.Delete(ctx, server.Account(ctx), id, removeFiles)
+		return struct{}{}, s.Delete(ctx, server.Account(ctx), id, owners, removeFiles)
 	}))
 }

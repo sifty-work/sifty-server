@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/text"
 )
 
@@ -109,22 +111,32 @@ func upsertMe(ctx context.Context, x execer, account int64, data string) error {
 	return err
 }
 
-func selectActiveProfileSetting(ctx context.Context, database *db.DB, account int64) (int64, bool) {
-	var v string
-	if database.QueryRowContext(ctx, `SELECT value FROM account_setting WHERE account=? AND key='active_profile'`, account).Scan(&v) != nil {
-		return 0, false
+const activeProfileKey = "active_profile"
+
+func selectActiveProfileSetting(ctx context.Context, database *db.DB, account int64) (int64, bool, error) {
+	v, ok, err := auth.Setting(ctx, database, account, activeProfileKey)
+	if err != nil || !ok {
+		return 0, false, err
 	}
 	id, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, false
+		return 0, false, nil
 	}
-	return id, database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=? AND account=?`, id, account).Scan(&id) == nil
+	err = database.QueryRowContext(ctx, `SELECT id FROM profile WHERE id=? AND account=?`, id, account).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("candidate: check active profile: %w", err)
+	}
+	return id, true, nil
 }
 
-func setActiveProfile(ctx context.Context, database *db.DB, account, id int64) error {
-	_, err := run(ctx, database, "set active profile",
-		`INSERT OR REPLACE INTO account_setting (account, key, value) VALUES (?, 'active_profile', ?)`, account, strconv.FormatInt(id, 10))
-	return err
+func setActiveProfile(ctx context.Context, x execer, account, id int64) error {
+	if err := auth.SetSetting(ctx, x, account, activeProfileKey, strconv.FormatInt(id, 10)); err != nil {
+		return fmt.Errorf("candidate: set active profile: %w", err)
+	}
+	return nil
 }
 
 func firstProfileID(ctx context.Context, database *db.DB, account int64) (int64, error) {
@@ -143,13 +155,13 @@ func firstProfileID(ctx context.Context, database *db.DB, account int64) (int64,
 	if err != nil {
 		return 0, err
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		if _, err := run(ctx, tx, "set active profile", `INSERT OR REPLACE INTO account_setting (account, key, value) SELECT ?, 'active_profile', id FROM profile WHERE account=?`, account, account); err != nil {
-			return 0, err
-		}
-	}
 	if err := tx.QueryRowContext(ctx, first, account).Scan(&id); err != nil {
 		return 0, fmt.Errorf("candidate: default profile: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if err := setActiveProfile(ctx, tx, account, id); err != nil {
+			return 0, err
+		}
 	}
 	return id, tx.Commit()
 }
@@ -183,24 +195,20 @@ func updateProfileData(ctx context.Context, x execer, account, id int64, data st
 	return err
 }
 
-func deleteProfileCascade(ctx context.Context, tx *sql.Tx, account, id int64) error {
-	for _, q := range []string{
-		`DELETE FROM exclusion WHERE profile_id=? AND account=?`,
-		`DELETE FROM profile WHERE id=? AND account=?`,
-	} {
-		if _, err := run(ctx, tx, "delete profile", q, id, account); err != nil {
-			return err
-		}
+func deleteProfileCascade(ctx context.Context, tx *sql.Tx, owners Owners, account, id int64) error {
+	if err := owners.DeleteProfileExclusions(ctx, tx, account, id); err != nil {
+		return fmt.Errorf("candidate: delete profile exclusions: %w", err)
 	}
-	return nil
+	_, err := run(ctx, tx, "delete profile", `DELETE FROM profile WHERE id=? AND account=?`, id, account)
+	return err
 }
 
-const qaColumns = `SELECT q.id, q.question, q.answer, q.created_at, q.updated_at, q.company, COALESCE(v.title, ''), COALESCE(q.vacancy, 0), q.group_name
-	FROM qa q LEFT JOIN vacancy v ON v.id=q.vacancy`
+const qaColumns = `SELECT q.id, q.question, q.answer, q.created_at, q.updated_at, q.company, COALESCE(q.vacancy, 0), q.group_name
+	FROM qa q`
 
 func scanQA(r rowScanner) (QAItem, error) {
 	var it QAItem
-	err := r.Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company, &it.Title, &it.Vacancy, &it.Heading)
+	err := r.Scan(&it.ID, &it.Question, &it.Answer, &it.CreatedAt, &it.UpdatedAt, &it.Company, &it.Vacancy, &it.Heading)
 	it.Group = text.Key(it.Question)
 	return it, err
 }
@@ -238,16 +246,21 @@ func deleteQA(ctx context.Context, database *db.DB, account, id int64) error {
 	return err
 }
 
-func selectSaid(ctx context.Context, database *db.DB, account, vacancy int64, states []string) ([]SaidItem, error) {
+type saidRow struct {
+	item    SaidItem
+	vacancy int64
+}
+
+func selectSaid(ctx context.Context, database *db.DB, account, vacancy int64, states []string) ([]saidRow, error) {
 	return queryAll(ctx, database, "list said",
-		`SELECT s.id, s.text, s.state, s.company, COALESCE(v.title, ''), s.question, s.created_at, s.statement, s.topic FROM said s LEFT JOIN vacancy v ON v.id=s.vacancy
-		 WHERE s.account=? AND (?=0 OR s.vacancy=COALESCE((SELECT new_id FROM vacancy_alias WHERE old_id=?), ?))
+		`SELECT s.id, s.text, s.state, s.company, COALESCE(s.vacancy, 0), s.question, s.created_at, s.statement, s.topic FROM said s
+		 WHERE s.account=? AND (?=0 OR s.vacancy=?)
 		   AND instr(','||?||',', ','||s.state||',')>0 ORDER BY s.id DESC`,
-		func(r rowScanner) (SaidItem, error) {
-			var it SaidItem
-			err := r.Scan(&it.ID, &it.Text, &it.State, &it.Company, &it.Title, &it.Question, &it.CreatedAt, &it.Statement, &it.Topic)
+		func(r rowScanner) (saidRow, error) {
+			var it saidRow
+			err := r.Scan(&it.item.ID, &it.item.Text, &it.item.State, &it.item.Company, &it.vacancy, &it.item.Question, &it.item.CreatedAt, &it.item.Statement, &it.item.Topic)
 			return it, err
-		}, account, vacancy, vacancy, vacancy, strings.Join(states, ","))
+		}, account, vacancy, vacancy, strings.Join(states, ","))
 }
 
 func updateSaid(ctx context.Context, database *db.DB, account, id int64, text any, state *string) error {
@@ -395,18 +408,19 @@ func updateDocumentAnalysisCancelled(ctx context.Context, database *db.DB, id in
 	return err
 }
 
+const analyzeDocumentKind = "analyze_document"
+
 func ResetInterruptedAnalyses(ctx context.Context, database *db.DB) (int64, error) {
 	return affected(run(ctx, database, "reset interrupted analyses",
 		`UPDATE document SET state='ready', state_reason='Analysis was interrupted. Press Analyze to continue.'
-		 WHERE state='analysing'
-		   AND NOT EXISTS (
-		     SELECT 1 FROM job
-		     WHERE kind='analyze_document' AND subject=CAST(document.id AS TEXT) AND state='queued')`))
+		 WHERE state='analysing' AND NOT `+runner.QueuedJobOfKindForDocument, analyzeDocumentKind))
 }
 
 func clearAnalysisParams(ctx context.Context, database *db.DB, subject string) error {
-	_, err := run(ctx, database, "drop saved analysis", `UPDATE job SET params=NULL WHERE kind='analyze_document' AND subject=?`, subject)
-	return err
+	if err := runner.ClearParams(ctx, database, analyzeDocumentKind, subject); err != nil {
+		return fmt.Errorf("candidate: drop saved analysis: %w", err)
+	}
+	return nil
 }
 
 func EvidenceDocuments(ctx context.Context, database *db.DB, account int64) ([]string, error) {

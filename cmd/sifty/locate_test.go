@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
@@ -47,7 +46,7 @@ func newLocateFixWith(t *testing.T, wrap func(*fetchtest.Map) fetch.Fetcher) loc
 	d := openTestDB(t)
 	web := fetchtest.NewMap()
 	r := runner.New(d, nil, time.Now, slog.Default())
-	registerKindsFetching(t, r, d, &models.FakeModel{}, catalog.New(d, time.Now), time.Now, wrap(web))
+	registerKindsFetching(t, r, d, &models.FakeModel{}, newCatalog(d, time.Now), time.Now, wrap(web))
 	base := newRouteServer(t, d, r)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

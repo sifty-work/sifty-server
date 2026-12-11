@@ -12,25 +12,27 @@ import (
 	"github.com/sifty-works/sifty-server/internal/runner"
 )
 
+type Catalogue struct {
+	Vacancies, FullText, NotExpired, CompanyKey, HasCompanyKey, PublishedOrSeen, OldestSeenFirst string
+}
+
 type Candidate struct{ Vacancy, Version int64 }
 
-func Pending(ctx context.Context, database *db.DB, eligible string, args []any) ([]Candidate, error) {
-	pairs := make([]string, len(Workers))
-	query := []any{string(facts.Analysed)}
+func Pending(ctx context.Context, database *db.DB, cat Catalogue, eligible string, args []any) ([]Candidate, error) {
+	versions := make([]facts.WorkerVersion, len(Workers))
 	for i, w := range Workers {
-		pairs[i] = "(?,?)"
-		query = append(query, w.Name(), w.Version())
+		versions[i] = facts.WorkerVersion{Worker: w.Name(), Version: w.Version()}
 	}
-	query = append(query, len(Workers), time.Now().UTC().Format(time.RFC3339))
+	analysed, query := facts.AnalysedByAll(versions)
+	query = append(query, time.Now().UTC().Format(time.RFC3339))
 	query = append(query, args...)
 	rows, err := database.QueryContext(ctx,
-		`SELECT v.id, v.version FROM vacancy v
-		 WHERE v.text_state='full'
-		 AND (SELECT count(*) FROM fact f WHERE f.vacancy=v.id AND f.version=v.version AND f.kind=?
-		      AND (f.worker, f.worker_version) IN (VALUES `+strings.Join(pairs, ",")+`)) < ?
-		 AND (v.expires_at='' OR v.expires_at>?)
+		`SELECT v.id, v.version FROM `+cat.Vacancies+`
+		 WHERE `+cat.FullText+`
+		 AND `+analysed+`
+		 AND `+cat.NotExpired+`
 		 AND `+eligible+`
-		 ORDER BY v.first_seen ASC, v.id ASC`, query...)
+		 ORDER BY `+cat.OldestSeenFirst, query...)
 	if err != nil {
 		return nil, fmt.Errorf("analysis: pending: %w", err)
 	}
@@ -46,8 +48,8 @@ func Pending(ctx context.Context, database *db.DB, eligible string, args []any) 
 	return out, rows.Err()
 }
 
-func Queue(ctx context.Context, database *db.DB, eligible string, args []any, r *runner.Runner) error {
-	pending, err := Pending(ctx, database, eligible, args)
+func Queue(ctx context.Context, database *db.DB, cat Catalogue, eligible string, args []any, r *runner.Runner) error {
+	pending, err := Pending(ctx, database, cat, eligible, args)
 	if err != nil {
 		return err
 	}

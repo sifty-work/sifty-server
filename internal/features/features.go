@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
@@ -204,8 +205,8 @@ func replaceAccounts(ctx context.Context, tx *sql.Tx, name string, ids []int64) 
 		return err
 	}
 	for _, id := range ids {
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM account WHERE id = ?)`, id).Scan(&exists); err != nil {
+		exists, err := auth.AccountExists(ctx, tx, id)
+		if err != nil {
 			return err
 		}
 		if !exists {

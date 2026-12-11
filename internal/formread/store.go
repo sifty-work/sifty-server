@@ -53,13 +53,19 @@ func Unchecked(ctx context.Context, database *db.DB, account, vacancy int64, rea
 	return err
 }
 
-func Stale(ctx context.Context, database *db.DB, account, vacancy int64, now time.Time) (bool, error) {
-	day, stale := now.Add(-24*time.Hour).UTC().Format(time.RFC3339), false
-	err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM application_form WHERE account=?1 AND vacancy=?2 AND state=? AND system NOT IN (?, ?)
-		AND NOT EXISTS (SELECT 1 FROM application a JOIN profile p ON p.id=a.profile WHERE a.vacancy=?2 AND p.account=?1 AND a.on_fill=0)
-		AND COALESCE((SELECT state='done' AND updated<? FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1), 1))`,
-		account, vacancy, StateRead, SystemPage, SystemEmail, day, Kind, runner.JobSubject(account, vacancy)).Scan(&stale)
-	return stale, err
+func ReadFromSite(ctx context.Context, database *db.DB, account, vacancy int64) (bool, error) {
+	var found bool
+	err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM application_form WHERE account=? AND vacancy=? AND state=? AND system NOT IN (?, ?))`,
+		account, vacancy, StateRead, SystemPage, SystemEmail).Scan(&found)
+	return found, err
+}
+
+func CheckDue(ctx context.Context, database *db.DB, account, vacancy int64, now time.Time) (bool, error) {
+	state, updated, found, err := runner.LatestState(ctx, database, Kind, runner.JobSubject(account, vacancy))
+	if err != nil {
+		return false, err
+	}
+	return !found || state == "done" && updated < now.Add(-24*time.Hour).UTC().Format(time.RFC3339), nil
 }
 
 func Grew(before, after []Field) bool {
@@ -84,15 +90,6 @@ func formID(ctx context.Context, q rowQuerier, account, vacancy int64) (int64, e
 		return 0, apperr.NotFound{Message: "This role has no application form yet."}
 	}
 	return id, err
-}
-
-func Shortlisting(ctx context.Context, database *db.DB, vacancy int64) ([]int64, error) {
-	ids, err := database.IDs(ctx,
-		`SELECT DISTINCT p.account FROM decision d JOIN profile p ON p.id=d.profile WHERE d.vacancy=? AND d.stage='shortlist' AND p.account IS NOT NULL ORDER BY p.account`, vacancy)
-	if err != nil {
-		return nil, fmt.Errorf("formread: shortlisting accounts: %w", err)
-	}
-	return ids, nil
 }
 
 func Load(ctx context.Context, database *db.DB, account, vacancy int64) (Stored, bool, error) {

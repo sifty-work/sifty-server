@@ -9,13 +9,41 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
+	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/source"
 )
+
+type catalogOwners struct{}
+
+func (catalogOwners) MoveDecisions(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveDecisions(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveApplications(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return inbox.MoveApplications(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveSaid(ctx context.Context, x catalog.Execer, keep int64, from []int64) error {
+	return candidate.MoveSaid(ctx, x, keep, from)
+}
+
+func (catalogOwners) MoveReadMarks(ctx context.Context, x catalog.Execer, keep, from int64) error {
+	return inbox.MoveReadMarks(ctx, x, keep, from)
+}
+
+func (catalogOwners) Clauses() catalog.Clauses {
+	return catalog.Clauses{
+		VacancyHasNoApplication: inbox.VacancyHasNoApplication,
+		VacancyHasNoDecision:    inbox.VacancyHasNoDecision,
+		NotExcluded:             inbox.NotExcluded,
+	}
+}
 
 func listGeneric(t *testing.T, m *fetchtest.Map, addr string) ([]listing.Posting, error) {
 	t.Helper()
@@ -645,7 +673,7 @@ func TestWeb3TitleWordsComeBackFromSlug(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	cat := catalog.New(d, func() time.Time { return time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) })
+	cat := catalog.New(d, func() time.Time { return time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) }, catalogOwners{})
 	stored := ps[0]
 	stored.Company, stored.Title = "Fernhill", "Senior Platm Engineer Infrastructure"
 	id, _, err := cat.Upsert(context.Background(), stored, "web3")
