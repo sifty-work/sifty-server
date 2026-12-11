@@ -188,6 +188,7 @@ const storageArea = (initial) => {
 };
 
 const OWN = 'chrome-extension://sifty-test/';
+const WAIT_FOR_STATE_MS = 5000;
 
 const fakeIndexedDB = (kept) => {
   const reply = (result, work) => {
@@ -241,7 +242,13 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
   const settle = () => new Promise((r) => setImmediate(r));
   const loaded = async (url, id = 7) => { calls.tabs[id] = url; for (const f of [...updated]) f(id, { status: 'complete' }, { url }); await settle(); };
   const stored = async () => (await chrome.storage.local.get({ addresses: null })).addresses;
-  const until = async (done) => { for (let i = 0; i < 200 && !done(); i++) await settle(); };
+  const until = async (done, state) => {
+    const end = Date.now() + WAIT_FOR_STATE_MS;
+    while (!done()) {
+      if (Date.now() > end) throw new Error(`never reached: ${state}`);
+      await settle();
+    }
+  };
   return { calls, send, fromPage, loaded, settle, stored, until, local: chrome.storage.local };
 };
 
@@ -1566,7 +1573,7 @@ test('the key goes only to its provider and an error echoing it is never posted 
   });
   assert.deepEqual(await w.send({ kind: 'save-key', provider: 'openai', key: modelKey }, home), { state: 'working' });
   await w.send({ kind: 'wake' }, home);
-  await w.until(() => w.posted().length === 4);
+  await w.until(() => w.posted().length === 4, 'four posts to Sifty');
 
   assert.deepEqual(w.posted().slice(1), [
     ['/api/extension/tasks/t1', { failure: 'refused' }],
