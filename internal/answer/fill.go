@@ -74,8 +74,9 @@ type FillResponse struct {
 func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy int64, f formread.Form) (int, []formread.Field, error) {
 	have := Answers{}
 	for _, fl := range f.Fields {
-		if fl.Source == formread.SourceUser || fl.Source == formread.SourceDrafted || fl.Source == string(SourceMyData) {
-			have[fl.ID] = Answer{Values: fl.Values, Source: Source(fl.Source), Note: fl.Note, Basis: fl.Basis}
+		h := Answer{Values: fl.Values, Source: Source(fl.Source), Note: fl.Note, Basis: fl.Basis}
+		if kept(h) {
+			have[fl.ID] = h
 		}
 	}
 	if c, ok := a.(Coded); ok && c.Rest != nil && vacancy > 0 {

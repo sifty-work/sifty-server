@@ -1,0 +1,1 @@
+- Fixed: pasting a form again adds its new questions to the form; the Application page offers Paste on a form stored from an earlier paste or read by Fill with Sifty, with its questions and answers still shown.

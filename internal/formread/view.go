@@ -10,6 +10,8 @@ import (
 
 const Recheck = `"recheck"`
 
+const PasteAction = "Paste the form"
+
 type ApplicationView struct {
 	State  string  `json:"state"`
 	Text   string  `json:"text"`
@@ -68,14 +70,17 @@ func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, search
 		v.State = "email"
 	case have && stored.State == StateRead:
 		v.State = "ready"
+		if !stored.FromSite() {
+			v.Action = PasteAction
+		}
 	case have && stored.State == StateEmpty:
 		v.State, v.Text, v.Action = "empty", "No questions to answer", "Apply directly"
 	case have && stored.State == StateClosed:
 		v.State, v.Text, v.Action = "closed", "This posting is closed", "Apply directly"
 	case have && stored.State == StateUnreadable:
-		v.State, v.Text, v.Action = "unreadable", "The "+stored.System+" form could not be read", "Paste the form"
+		v.State, v.Text, v.Action = "unreadable", "The "+stored.System+" form could not be read", PasteAction
 	default:
-		v.State, v.Text, v.Action = "unsupported", "This site's form can't be read here", "Paste the form"
+		v.State, v.Text, v.Action = "unsupported", "This site's form can't be read here", PasteAction
 	}
 	return v, nil
 }

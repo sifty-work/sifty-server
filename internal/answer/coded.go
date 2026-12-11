@@ -74,6 +74,13 @@ type setting struct {
 	listing bool
 }
 
+func kept(h Answer) bool {
+	if len(h.Values) > 0 {
+		return h.Source == formread.SourceUser || h.Source == formread.SourceDrafted || h.Source == SourceMyData
+	}
+	return h.Source == formread.SourceUser || (h.Note != "" && h.Note != noteNoAnswerYet)
+}
+
 func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answers) (Answers, error) {
 	known, err := c.Data.Known(ctx)
 	if err != nil {
@@ -97,7 +104,7 @@ func (c Coded) Answer(ctx context.Context, v Vacancy, f formread.Form, have Answ
 		if err != nil {
 			return err
 		}
-		if h, ok := have[fl.ID]; toRest && ok && len(h.Values) > 0 && (h.Source == formread.SourceDrafted || h.Source == SourceMyData) {
+		if h, ok := have[fl.ID]; toRest && ok && kept(h) {
 			a, toRest = h, false
 		}
 		out[fl.ID] = a

@@ -21,8 +21,8 @@ const (
 var ErrChangedElsewhere = apperr.Conflict{Message: "This answer was changed elsewhere"}
 
 func Pasteable(ctx context.Context, database *db.DB, account, vacancy int64) error {
-	stored, have, err := Load(ctx, database, account, vacancy)
-	if err != nil || !have || stored.State != StateRead || stored.System == SystemPage || stored.System == SystemEmail {
+	stored, _, err := Load(ctx, database, account, vacancy)
+	if err != nil || !stored.FromSite() {
 		return err
 	}
 	return apperr.Invalid{Message: "This form was read from " + stored.System + "; Paste is only for a form that could not be read."}
