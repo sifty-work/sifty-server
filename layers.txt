@@ -1,45 +1,83 @@
-# The layer rules of the repository, checked by scripts/layers.sh (make check) against go list and the source files.
-#   A mechanism (db, runner, models, fetch, config, server, apperr, text) imports no module, and runner never imports models.
+# The layer rules of the repository, checked by scripts/layers.sh (make check) against go list, the migrations and the source files.
+#   A mechanism (db, runner, models, fetch, config, server, apperr, text, listing, places, skills) imports no module, and runner never imports models.
 #   A module is one task of the user; it imports mechanisms and packages of its own module, never another module.
 #   A worker is one way of doing a job behind an interface of its module; it imports no other worker.
 #   cmd/sifty only wires: it may import anything and runs no SQL.
 #   SQL calls and database/sql are for the packages listed after sql and for files named repo*.go or store*.go.
-# One line per kind: "mechanism:", "module <name>:", "worker:", "sql:", "wiring:", "outside:" and their packages.
+#   Every table the migrations leave has one owner, a module or a mechanism package; only the owner's packages run SQL that names it (internal/db is exempt).
+#   SQL names a table when an uppercase FROM, JOIN, INTO, UPDATE or TABLE is followed by its name.
+# One line per kind: "mechanism:", "module <name>:", "worker:", "sql:", "wiring:", "outside:" and their packages;
+# "table <name>: <owner>", where the owner is a module name or a mechanism package; "count wiring-routes: <n>".
+#   The count is the routes cmd/sifty registers (server.Handle, HandleAdmin, HandleRaw) with a handler written there: a function literal or a function of cmd/sifty;
+#   a handler of another package is not counted. Above the number the check fails and lists each route; lowering the count lowers the number in the same commit.
 # The packages of a module are those of today that go into the package of that name; upkeep holds the exchange rates (the daily retention run and the
 # model-call journal cleanup are still in cmd/sifty); application holds the orchestrator of the application (jobs, view, routes), the Shortlist check and the interfaces of locating, web search, form reading and answers.
-# A deviation of today's code is one line "<package> -> <import or database/sql>" or "<file> -> sql" with "# until: <change>",
+# A deviation of today's code is one line "<package> -> <import, database/sql or table <name>>" or "<file> -> sql" with "# until: <change>",
 # the change that removes it; a line nothing uses any more is reported; remove it. New lines need the owner's decision.
 
-mechanism: internal/apperr internal/auth internal/config internal/db internal/facts internal/features internal/fetch internal/fetch/fetchtest internal/mail internal/models internal/runner internal/server internal/server/servertest internal/text
+mechanism: internal/apperr internal/auth internal/config internal/db internal/facts internal/features internal/fetch internal/fetch/fetchtest internal/listing internal/mail internal/models internal/places internal/runner internal/server internal/server/servertest internal/skills internal/text
 sql: internal/auth internal/db internal/features internal/models internal/runner
 
-module collection: internal/catalog internal/collect internal/listing internal/source
-module analysis: internal/analysis internal/places internal/skills
+module collection: internal/catalog internal/collect internal/source
+module analysis: internal/analysis
 module fit: internal/fit
 module lists: internal/inbox
 module profiles: internal/candidate
 module upkeep: internal/upkeep
 module application: internal/application internal/shortlistcheck internal/locate internal/websearch internal/formread internal/answer
 
-worker: internal/places internal/skills internal/source
+worker: internal/source
 
 wiring: cmd/sifty
-outside: api cmd/uncomment extension web
+outside: api cmd/uncomment extension scripts web
+
+table vacancy: collection
+table vacancy_alias: collection
+table vacancy_fts: collection
+table vacancy_source: collection
+table tombstone: collection
+table source_run: collection
+table reader_cache: analysis
+table fit: fit
+table decision: lists
+table application: lists
+table exclusion: lists
+table vacancy_seen: lists
+table me: profiles
+table profile: profiles
+table document: profiles
+table proposal: profiles
+table qa: profiles
+table said: profiles
+table exchange_rate: upkeep
+table application_form: application
+table application_field: application
+table answer_version: application
+table shortlist_check: application
+table employer_page: application
+table account: internal/auth
+table account_identity: internal/auth
+table account_setting: internal/auth
+table session: internal/auth
+table signup: internal/auth
+table waitlist: internal/auth
+table fact: internal/facts
+table feature_flag: internal/features
+table account_feature_flag: internal/features
+table domain_block: internal/fetch
+table model_call: internal/models
+table settings: internal/models
+table job: internal/runner
+
+count wiring-routes: 27
 
 never internal/runner -> internal/models
 
-internal/candidate -> internal/listing  # until: profiles
-internal/candidate -> internal/places  # until: profiles
 internal/fit -> internal/candidate  # until: profiles
 internal/fit -> internal/catalog  # until: collection
-internal/fit -> internal/listing  # until: collection
-internal/fit -> internal/places  # until: collection
-internal/fit -> internal/skills  # until: profiles
 internal/inbox -> internal/candidate  # until: lists
 internal/inbox -> internal/catalog  # until: lists
 internal/inbox -> internal/fit  # until: lists
-internal/inbox -> internal/listing  # until: lists
-internal/inbox -> internal/places  # until: lists
 internal/inbox -> internal/shortlistcheck  # until: lists
 internal/shortlistcheck -> internal/candidate  # until: application
 internal/shortlistcheck -> internal/fit  # until: application
@@ -55,3 +93,48 @@ internal/inbox/exclusion.go -> sql  # until: lists
 internal/inbox/handler.go -> sql  # until: lists
 internal/inbox/service.go -> sql  # until: lists
 internal/inbox/shortlist_check.go -> sql  # until: lists
+
+cmd/sifty -> table decision  # until: storage-at-table-owners
+cmd/sifty -> table fit  # until: storage-at-table-owners
+cmd/sifty -> table model_call  # until: storage-at-table-owners
+internal/analysis -> table fact  # until: storage-at-table-owners
+internal/analysis -> table vacancy  # until: storage-at-table-owners
+internal/auth -> table application  # until: storage-at-table-owners
+internal/auth -> table document  # until: storage-at-table-owners
+internal/auth -> table job  # until: storage-at-table-owners
+internal/auth -> table profile  # until: storage-at-table-owners
+internal/candidate -> table account_setting  # until: storage-at-table-owners
+internal/candidate -> table exclusion  # until: storage-at-table-owners
+internal/candidate -> table job  # until: storage-at-table-owners
+internal/candidate -> table vacancy  # until: storage-at-table-owners
+internal/candidate -> table vacancy_alias  # until: storage-at-table-owners
+internal/candidate -> table vacancy_fts  # until: storage-at-table-owners
+internal/catalog -> table account  # until: storage-at-table-owners
+internal/catalog -> table application  # until: storage-at-table-owners
+internal/catalog -> table decision  # until: storage-at-table-owners
+internal/catalog -> table exclusion  # until: storage-at-table-owners
+internal/catalog -> table profile  # until: storage-at-table-owners
+internal/catalog -> table said  # until: storage-at-table-owners
+internal/catalog -> table vacancy_seen  # until: storage-at-table-owners
+internal/facts -> table vacancy  # until: storage-at-table-owners
+internal/features -> table account  # until: storage-at-table-owners
+internal/fit -> table fact  # until: storage-at-table-owners
+internal/fit -> table profile  # until: storage-at-table-owners
+internal/fit -> table vacancy  # until: storage-at-table-owners
+internal/formread -> table application  # until: storage-at-table-owners
+internal/formread -> table decision  # until: storage-at-table-owners
+internal/formread -> table job  # until: storage-at-table-owners
+internal/formread -> table profile  # until: storage-at-table-owners
+internal/inbox -> table fact  # until: storage-at-table-owners
+internal/inbox -> table job  # until: storage-at-table-owners
+internal/inbox -> table profile  # until: storage-at-table-owners
+internal/inbox -> table vacancy  # until: storage-at-table-owners
+internal/inbox -> table vacancy_alias  # until: storage-at-table-owners
+internal/inbox -> table vacancy_fts  # until: storage-at-table-owners
+internal/inbox -> table vacancy_source  # until: storage-at-table-owners
+internal/locate -> table decision  # until: storage-at-table-owners
+internal/locate -> table job  # until: storage-at-table-owners
+internal/locate -> table profile  # until: storage-at-table-owners
+internal/locate -> table vacancy  # until: storage-at-table-owners
+internal/shortlistcheck -> table me  # until: storage-at-table-owners
+internal/shortlistcheck -> table vacancy  # until: storage-at-table-owners
