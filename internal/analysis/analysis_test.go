@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/models"
+	"github.com/sifty-works/sifty-server/internal/skills"
 )
 
 func read(t *testing.T, company, body string) *analysis.Doc {
@@ -696,5 +697,66 @@ func TestSiteTextIsSentAsMaterial(t *testing.T) {
 	}
 	if strings.TrimSpace(rest[end+len("\nEND "+b+"\n"):]) != "" {
 		t.Errorf("something follows the envelope: %q", rest[end:])
+	}
+}
+
+func requirementRows(doc *analysis.Doc) []string {
+	var got []string
+	for _, f := range doc.Facts {
+		if f.Kind == facts.Requirement {
+			got = append(got, string(f.Flag)+" "+f.Value)
+		}
+	}
+	return got
+}
+
+func TestInlineAdvantagesArePreferredLinesAndSkills(t *testing.T) {
+	doc := read(t, "Acme Robotics", `<h2>Requirements</h2><ul><li>Go experience</li><li>Advantages: React, AWS, Sentry</li></ul>`)
+	want := []string{"required Go experience", "preferred Advantages: React, AWS, Sentry"}
+	if got := requirementRows(doc); !reflect.DeepEqual(got, want) {
+		t.Fatalf("requirement lines = %q, want %q", got, want)
+	}
+	var lines []skills.Line
+	for _, f := range doc.Facts {
+		if f.Kind == facts.Requirement {
+			lines = append(lines, skills.Line{Text: f.Value, Required: f.Flag == facts.Required})
+		}
+	}
+	entries, _ := skills.Entries(lines)
+	got := map[string]bool{}
+	for _, e := range entries {
+		for _, n := range e.Names {
+			got[n] = e.Required
+		}
+	}
+	for _, name := range []string{"React", "AWS", "Sentry"} {
+		required, ok := got[name]
+		if !ok || required {
+			t.Errorf("skill %s: found = %v, required = %v, want a nice-to-have skill (skills = %v)", name, ok, required, got)
+		}
+	}
+}
+
+func TestPreferredHeadingWithFirstItemOpensPreferredSection(t *testing.T) {
+	doc := read(t, "Acme Robotics", `<h2>Requirements</h2><ul><li>Go experience</li></ul><p>Preferred qualifications * Industry experience building payment products<br>* Experience with in-person payment hardware such as card readers<br>* A deep understanding of the payments industry</p>`)
+	want := []string{
+		"required Go experience",
+		"preferred Industry experience building payment products",
+		"preferred Experience with in-person payment hardware such as card readers",
+		"preferred A deep understanding of the payments industry",
+	}
+	got := requirementRows(doc)
+	sort.Strings(got)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("requirement lines = %q, want %q", got, want)
+	}
+}
+
+func TestRequiredInsideAWordDoesNotOverridePreferredHeading(t *testing.T) {
+	doc := read(t, "Acme Robotics", `<h2>Preferred Qualifications</h2><ul><li>Experience producing customer deliverables (e.g., contract-required schedule submissions)</li></ul>`)
+	want := []string{"preferred Experience producing customer deliverables (e.g., contract-required schedule submissions)"}
+	if got := requirementRows(doc); !reflect.DeepEqual(got, want) {
+		t.Errorf("requirement lines = %q, want %q", got, want)
 	}
 }

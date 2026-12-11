@@ -34,8 +34,8 @@ var (
 	closingMarkerRe  = regexp.MustCompile(`(?i)\b(?:` + preferredMarkers + `|would be nice|` + aPlus + `)\W*$`)
 	markerNoteRe     = regexp.MustCompile(`(?i)\(\s*(?:an?\s+)?(?:` + preferredMarkers + `|would be nice)\s*\)\W*$`)
 	trailingNoteRe   = regexp.MustCompile(`\s*\([^()]*\)\W*$`)
-	requiredRe       = regexp.MustCompile(`(?i)\b(?:must|required|mandatory|essential|you(?:'ll| will) need)\b`)
-	notReqRe         = regexp.MustCompile(`(?i)\bnot (?:a |strictly )?(?:required|essential|necessary|mandatory|must)\b|\bkein muss\b|\bkeine voraussetzung\b`)
+	requiredRe       = regexp.MustCompile(`(?i)(?:^|[^\w-])(?:must|required|mandatory|essential|you(?:'ll| will) need)\b`)
+	notReqRe         = regexp.MustCompile(`(?i)(?:^|[^\w-])(?:not (?:a |strictly )?(?:required|essential|necessary|mandatory|must)|kein muss|keine voraussetzung)\b`)
 	aPlusRe          = regexp.MustCompile(`(?i)` + aPlus)
 	plusNoteRe       = regexp.MustCompile(`(?i)\s*\(([^()]*` + aPlus + `[^()]*)\)`)
 	clauseEndRe      = regexp.MustCompile(`([.!?]\s+)\p{Lu}|(\s*;\s*)`)
@@ -54,16 +54,24 @@ var (
 	laterDutyLineRe  = regexp.MustCompile(`(?m)^\W*(?i:` + alt(slices.Concat(vocab.Engagement["duty_verbs"], vocab.Engagement["later_duty_verbs"])) + `)\b[,/]?\s+\p{Ll}`)
 	demandLineRe     = regexp.MustCompile(`(?m)^[^\n]*` + fallbackRe.String())
 	youRe            = regexp.MustCompile(`(?i)\byou\b`)
-	inlineBulletRe   = regexp.MustCompile(`(?:^|\s)[•·▪●◦]\s*`)
+	inlineBulletRe   = regexp.MustCompile(`(?:^|\s)(?:[` + glyphMarks + `]\s*|\*\s+)`)
+	nextItemRe       = regexp.MustCompile(`^(?:[` + glyphMarks + `-]|\*\s)`)
 	inlineDashRe     = regexp.MustCompile(`(?:^|\s)-\s+`)
 	hashtagRe        = regexp.MustCompile(`^(?:#[\p{L}\p{N}_-]+\s*)+$`)
 )
+
+var glyphMarks = strings.Map(func(r rune) rune {
+	if strings.ContainsRune("-–—", r) {
+		return -1
+	}
+	return r
+}, bulletMarks)
 
 type requirements struct{}
 
 func (requirements) Name() string { return "requirement_lines" }
 
-func (requirements) Version() int { return derivedVersion(22) }
+func (requirements) Version() int { return derivedVersion(23) }
 
 func (requirements) Produces() []facts.Kind { return []facts.Kind{facts.Requirement} }
 
@@ -336,6 +344,9 @@ func plusParts(l Line, base facts.Flag) []Line {
 func marksWholeLine(text string) bool {
 	text = strings.TrimSpace(text)
 	if notReqRe.MatchString(text) || openingMarkerRe.MatchString(text) || markerNoteRe.MatchString(text) {
+		return true
+	}
+	if label, _, ok := strings.Cut(text, ":"); ok && inlineKind(label, "") == SectionNiceToHave {
 		return true
 	}
 	return closingMarkerRe.MatchString(trailingNoteRe.ReplaceAllString(text, ""))

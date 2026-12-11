@@ -96,7 +96,7 @@ type keyFacts struct{}
 
 func (keyFacts) Name() string { return "key_facts" }
 
-func (keyFacts) Version() int { return derivedVersion(14) }
+func (keyFacts) Version() int { return derivedVersion(15) }
 
 func (keyFacts) Produces() []facts.Kind {
 	return []facts.Kind{facts.Years, facts.Seniority, facts.CompanyStage, facts.Deadline, facts.ContractLen, facts.Clearance, facts.Relocation, facts.Visa}

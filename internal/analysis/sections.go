@@ -287,7 +287,7 @@ func inlineHeading(line string, from int, company string) (int, int, string) {
 			}
 		}
 		for k := len(ends); k >= 1; k-- {
-			text := strings.TrimRight(line[p:ends[k-1]], " \t:;-–—•·▪●◦")
+			text := strings.TrimRight(line[p:ends[k-1]], " \t:;"+bulletMarks)
 			end := p + len(text)
 			last, _ := utf8.DecodeLastRuneInString(text)
 			kind := inlineKind(text, company)
@@ -296,7 +296,7 @@ func inlineHeading(line string, from int, company string) (int, int, string) {
 			}
 			rest := strings.TrimLeft(line[end:], " \t:;")
 			rr, _ := utf8.DecodeRuneInString(rest)
-			next := rest != "" && (unicode.IsUpper(rr) || unicode.IsDigit(rr) || strings.ContainsRune("•·▪●◦-", rr))
+			next := rest != "" && (unicode.IsUpper(rr) || unicode.IsDigit(rr) || nextItemRe.MatchString(rest))
 			words := strings.Fields(text)
 			firstLetter, _ := utf8.DecodeRuneInString(words[len(words)-1])
 			var ok bool
