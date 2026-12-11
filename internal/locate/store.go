@@ -121,7 +121,8 @@ func save(ctx context.Context, database *db.DB, cat Catalogue, id int64, l Link,
 		`INSERT INTO employer_page (vacancy, url, system, way, searched_at, email, quota)
 		 SELECT ?, ?, ?, ?, ?, ?, ? WHERE `+cat.VacancyExists()+`
 		 ON CONFLICT(vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, way=excluded.way, searched_at=excluded.searched_at,
-		   email=CASE WHEN employer_page.typed=1 THEN employer_page.email ELSE excluded.email END, quota=excluded.quota, manual=0`,
+		   email=CASE WHEN employer_page.typed=1 OR excluded.email='' THEN employer_page.email ELSE excluded.email END, quota=excluded.quota, manual=0
+		 WHERE employer_page.url=''`,
 		id, l.URL, l.System, l.Way, now.UTC().Format(time.RFC3339), l.Email, l.Quota, id)
 	if err != nil {
 		return fmt.Errorf("locate: save: %w", err)

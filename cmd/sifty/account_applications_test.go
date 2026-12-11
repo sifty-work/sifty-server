@@ -171,6 +171,8 @@ func TestNoRouteReachesAnotherAccountsData(t *testing.T) {
 			id = fmt.Sprint(dismissed)
 		case "PUT /api/vacancies/{id}/application/email":
 			d.Exec(`DELETE FROM application_form WHERE account=2 AND vacancy=?`, vacancy)
+		case "POST /api/vacancies/{id}/application/employer-page":
+			id = fmt.Sprint(collected)
 		}
 		path := strings.ReplaceAll(pathParam.ReplaceAllString(pattern, id), "{field}", "story") + "?" + query
 		if method != "GET" {

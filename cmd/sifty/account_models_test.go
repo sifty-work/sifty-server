@@ -25,6 +25,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/formread"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -147,7 +148,7 @@ func newModelsFix(t *testing.T) modelsFix {
 	h := server.New(server.Options{
 		Version: "test", Port: l.Addr().(*net.TCPAddr).Port, Logger: logger, BinaryUploadPaths: []string{"/api/documents"}, Session: auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, gate, d, clock.now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d))
+		registerAllRoutes(mux, logger, gate, d, clock.now, nil, nil, nil, func() {}, t.TempDir(), candidate.Readers{}, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, nil, src, nil, accounts, "", nil, features.New(d, nil), ownModelOf(d), locate.Finder{Boards: boardLists{}})
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

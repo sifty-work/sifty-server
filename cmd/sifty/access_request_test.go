@@ -22,6 +22,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/features"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
@@ -92,7 +93,7 @@ func newSignupServerOn(t *testing.T, d *db.DB, sender *mockSender, flags *featur
 			candidate.Readers{},
 			collect.New(nil, nil, nil, nil, nil, false, nil, logger),
 			r, nil, t.TempDir(), nil, nil, nil, nil,
-			accounts, testSite, sender, flags, withOwnModel)
+			accounts, testSite, sender, flags, withOwnModel, locate.Finder{Boards: boardLists{}})
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

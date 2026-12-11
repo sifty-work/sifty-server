@@ -13,12 +13,13 @@ const Recheck = `"recheck"`
 const PasteAction = "Paste the form"
 
 type ApplicationView struct {
-	State  string  `json:"state"`
-	Text   string  `json:"text"`
-	System string  `json:"system"`
-	Action string  `json:"action"`
-	Email  string  `json:"email"`
-	Fields []Field `json:"fields"`
+	State   string  `json:"state"`
+	Text    string  `json:"text"`
+	System  string  `json:"system"`
+	Action  string  `json:"action"`
+	Email   string  `json:"email"`
+	AddPage bool    `json:"addPage"`
+	Fields  []Field `json:"fields"`
 }
 
 func ViewOf(ctx context.Context, database *db.DB, account, vacancy int64, searching bool) (ApplicationView, error) {

@@ -29,6 +29,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fetch/fetchtest"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/listing"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -223,6 +224,11 @@ func newRouteServerSearching(t *testing.T, d *db.DB, r *runner.Runner, readers c
 
 func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store, search *websearch.Client) string {
 	t.Helper()
+	return newRouteServerOwning(t, d, r, readers, rd, source, accounts, search, withOwnModel)
+}
+
+func newRouteServerOwning(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store, search *websearch.Client, ownModel func(context.Context, int64) (bool, error)) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -236,7 +242,7 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 		BinaryUploadPaths: []string{"/api/documents"},
 		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), withOwnModel)
+		registerAllRoutes(mux, logger, nil, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), ownModel, locate.Finder{Fetcher: readers.Pages, Boards: boardLists{readers.Pages}})
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

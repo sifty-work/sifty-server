@@ -16,6 +16,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/source"
+	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
 var boardRoots = map[string]string{
@@ -25,6 +26,10 @@ var boardRoots = map[string]string{
 }
 
 var searchLimits = [2]time.Duration{60 * time.Second, 2 * time.Minute}
+
+func newFinder(fetcher fetch.Fetcher, search websearch.WebSearch, gate modelSource, logger *slog.Logger) locate.Finder {
+	return locate.Finder{Fetcher: fetcher, Boards: boardLists{fetcher}, Search: search, Model: gate.For, Check: gate.SearchAllowed, Record: gate.SearchDone, Log: logger}
+}
 
 type boardLists struct{ fetcher fetch.Fetcher }
 

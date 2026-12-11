@@ -3,6 +3,7 @@ package answer
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/formread"
 	"github.com/sifty-works/sifty-server/internal/locate"
+	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -35,6 +37,7 @@ type FillRequest struct {
 	URL     string      `json:"url"`
 	Posting string      `json:"posting,omitempty"`
 	Title   string      `json:"title"`
+	Heading string      `json:"heading,omitempty"`
 	Text    string      `json:"text"`
 	Fields  []FillField `json:"fields"`
 }
@@ -69,6 +72,7 @@ type FillResponse struct {
 	Vacancy *FillVacancy `json:"vacancy"`
 	Answers []FillAnswer `json:"answers"`
 	Left    []FillLeft   `json:"left"`
+	Linked  bool         `json:"linked,omitempty"`
 }
 
 func Apply(ctx context.Context, database *db.DB, a Answerer, v Vacancy, vacancy int64, f formread.Form) (int, []formread.Field, error) {
@@ -121,18 +125,36 @@ func saveRows(ctx context.Context, database *db.DB, vacancy int64, rows []formre
 	return formread.SaveAnswers(ctx, database, server.Account(ctx), vacancy, slices.DeleteFunc(slices.Clone(rows), func(r formread.Field) bool { return r.ExtensionKey != "" }))
 }
 
-func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, cat locate.Catalogue, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (string, int64, bool, error)) {
+type Shortlist func(ctx context.Context) ([]locate.Vacancy, error)
+
+func RegisterExtensionRoutes(mux *http.ServeMux, logger *slog.Logger, database *db.DB, cat locate.Catalogue, a Answerer, finder locate.Finder, holding func(context.Context, int64) (string, int64, bool, error), shortlisted Shortlist, enqueue func(runner.Spec) (int64, error)) {
 	server.Handle(mux, "POST /api/extension/fill", logger, func(r *http.Request, req FillRequest) (FillResponse, error) {
-		return fill(r.Context(), database, cat, a, canonical, posting, holding, req)
+		return fill(r.Context(), database, cat, a, finder, holding, shortlisted, enqueue, req)
 	})
 }
 
-func fill(ctx context.Context, database *db.DB, cat locate.Catalogue, a Answerer, canonical func(string) (string, error), posting func(string) (string, string, bool), holding func(context.Context, int64) (string, int64, bool, error), req FillRequest) (FillResponse, error) {
-	page, err := canonical(req.URL)
+func matchByTitle(ctx context.Context, database *db.DB, cat locate.Catalogue, finder locate.Finder, holding func(context.Context, int64) (string, int64, bool, error), shortlisted Shortlist, page string, req FillRequest) (locate.Vacancy, string, int64, error) {
+	candidates, err := shortlisted(ctx)
+	if err != nil {
+		return locate.Vacancy{}, "", 0, err
+	}
+	v, err := finder.Match(ctx, database, cat, locate.Opened{URL: page, Title: req.Title, Heading: req.Heading, Text: req.Text}, candidates)
+	if err != nil || v.ID == 0 {
+		return locate.Vacancy{}, "", 0, err
+	}
+	list, profile, ok, err := holding(ctx, v.ID)
+	if err != nil || !ok {
+		return locate.Vacancy{}, "", 0, err
+	}
+	return v, list, profile, nil
+}
+
+func fill(ctx context.Context, database *db.DB, cat locate.Catalogue, a Answerer, finder locate.Finder, holding func(context.Context, int64) (string, int64, bool, error), shortlisted Shortlist, enqueue func(runner.Spec) (int64, error), req FillRequest) (FillResponse, error) {
+	page, err := finder.Boards.Canonical(req.URL)
 	if err != nil || len(req.Fields) == 0 {
 		return FillResponse{}, apperr.Invalid{Message: "The page has no address or no form fields."}
 	}
-	candidates, err := locate.FindVacancy(ctx, database, cat, canonical, posting, page, req.Posting)
+	candidates, err := locate.FindVacancy(ctx, database, cat, finder.Boards.Canonical, finder.Boards.Posting, page, req.Posting)
 	if err != nil {
 		return FillResponse{}, err
 	}
@@ -148,6 +170,13 @@ func fill(ctx context.Context, database *db.DB, cat locate.Catalogue, a Answerer
 			subject, list, profile = c, l, p
 			break
 		}
+	}
+	linked := false
+	if subject.ID == 0 {
+		if subject, list, profile, err = matchByTitle(ctx, database, cat, finder, holding, shortlisted, page, req); err != nil {
+			return FillResponse{}, err
+		}
+		linked = subject.ID > 0
 	}
 	fields := make([]formread.Field, len(req.Fields))
 	for i, pf := range req.Fields {
@@ -183,7 +212,17 @@ func fill(ctx context.Context, database *db.DB, cat locate.Catalogue, a Answerer
 		answers[i].Kind, answers[i].Ready = fields[i].Kind, stored[answers[i].ID].Ready
 		answers[i].ID = req.Fields[i].Key
 	}
-	return reply(subject, list, profile, answers), nil
+	out := reply(subject, list, profile, answers)
+	if linked {
+		out.Linked = true
+		if _, err := finder.Link(ctx, database, cat, subject.ID, page, time.Now()); err != nil && !errors.Is(err, locate.ErrUnreadable) && !errors.Is(err, locate.ErrMismatch) {
+			return FillResponse{}, err
+		}
+		if _, err := enqueue(runner.Spec{Kind: formread.AnswerKind, Subject: runner.JobSubject(server.Account(ctx), subject.ID)}); err != nil && !errors.As(err, new(apperr.Forbidden)) {
+			return FillResponse{}, err
+		}
+	}
+	return out, nil
 }
 
 func reply(subject locate.Vacancy, list string, profile int64, fields []formread.Field) FillResponse {

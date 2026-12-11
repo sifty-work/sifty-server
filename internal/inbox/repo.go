@@ -552,6 +552,44 @@ func Holding(ctx context.Context, database *db.DB, now time.Time, id int64) (str
 	return list, profile, true, nil
 }
 
+type Shortlisted struct {
+	ID             int64
+	Title, Company string
+}
+
+func ShortlistedVacancies(ctx context.Context, database *db.DB, now time.Time) ([]Shortlisted, error) {
+	ids, err := candidate.AccountProfileIDs(ctx, database, server.Account(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("inbox: account profiles: %w", err)
+	}
+	var out []Shortlisted
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		join, where, args := scopeClause(now, id, "shortlist", "", candidate.Filter{}, Filters{IncludeUnlisted: true}, false)
+		rows, err := database.QueryContext(ctx, `SELECT v.id, v.title, v.company FROM `+catalog.Vacancies+` `+join+` WHERE `+where+` ORDER BY v.id`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("inbox: shortlisted: %w", err)
+		}
+		for rows.Next() {
+			var s Shortlisted
+			if err := rows.Scan(&s.ID, &s.Title, &s.Company); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("inbox: shortlisted: %w", err)
+			}
+			if !seen[s.ID] {
+				seen[s.ID] = true
+				out = append(out, s)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("inbox: shortlisted: %w", err)
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
 func sameCompany(vacancyID int64, company string) (string, []any) {
 	key := normFor("company", company)
 	if key == "" {

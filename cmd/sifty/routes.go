@@ -17,14 +17,12 @@ import (
 	"github.com/sifty-works/sifty-server/internal/features"
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/inbox"
-	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/mail"
 	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
-	srcsource "github.com/sifty-works/sifty-server/internal/source"
 	"github.com/sifty-works/sifty-server/internal/websearch"
 )
 
@@ -65,6 +63,7 @@ func registerAllRoutes(
 	sender mail.Sender,
 	flags *features.Flags,
 	ownModel func(context.Context, int64) (bool, error),
+	finder locate.Finder,
 ) {
 	auth.RegisterChoiceRoutes(mux, logger, database, gate.TodayAccountCalls, func(account int64) bool { return gate.Relay().Present(account) }, now)
 	server.HandleRaw(mux, "GET /api/extension/tasks", models.RelayTask{}, models.RelayTasksHandler(gate, server.Account))
@@ -139,7 +138,7 @@ func registerAllRoutes(
 		})
 	application.RegisterRoutes(mux, logger, database, enqueueSpec, func(kind, class string, vacancy ...int64) models.Model {
 		return memberModel{source, kind, class, vacancy}
-	}, answerData{database}, vacancyCatalogue{database}, applicationLists{database}, now)
+	}, answerData{database}, vacancyCatalogue{database}, applicationLists{database}, finder, now)
 	var classifyReady func() error
 	if modelReady != nil {
 		classifyReady = func() error { return modelReady(jobKinds["classify_facts"].work) }
@@ -156,5 +155,5 @@ func registerAllRoutes(
 	removeFiles := func(account int64) error { return candidate.RemoveAccountFiles(filesDir, account) }
 	auth.RegisterAdminRoutes(mux, logger, accounts, accountOwners{}, removeFiles)
 	features.RegisterRoutes(mux, logger, flags, auth.HasSession(accounts))
-	answer.RegisterExtensionRoutes(mux, logger, database, vacancyCatalogue{database}, answer.Coded{Data: answerData{database}}, listing.Canonical, srcsource.Posting, answerData{database}.Holding)
+	answer.RegisterExtensionRoutes(mux, logger, database, vacancyCatalogue{database}, answer.Coded{Data: answerData{database}}, finder, answerData{database}.Holding, answerData{database}.Shortlisted, enqueueSpec)
 }

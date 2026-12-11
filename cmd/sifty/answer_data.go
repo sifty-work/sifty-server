@@ -15,6 +15,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/fit"
 	"github.com/sifty-works/sifty-server/internal/inbox"
 	"github.com/sifty-works/sifty-server/internal/listing"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/places"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
@@ -221,6 +222,18 @@ func (d answerData) Vacancy(ctx context.Context, id int64) (answer.VacancyFacts,
 
 func (d answerData) Holding(ctx context.Context, id int64) (string, int64, bool, error) {
 	return inbox.Holding(ctx, d.database, time.Now(), id)
+}
+
+func (d answerData) Shortlisted(ctx context.Context) ([]locate.Vacancy, error) {
+	found, err := inbox.ShortlistedVacancies(ctx, d.database, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]locate.Vacancy, len(found))
+	for i, f := range found {
+		out[i] = locate.Vacancy{ID: f.ID, Title: f.Title, Company: f.Company}
+	}
+	return out, nil
 }
 
 func privateTerms(me candidate.MeData) answer.Known {

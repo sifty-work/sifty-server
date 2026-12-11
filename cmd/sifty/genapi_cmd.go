@@ -13,6 +13,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/inbox"
+	"github.com/sifty-works/sifty-server/internal/locate"
 	"github.com/sifty-works/sifty-server/internal/server"
 	"gopkg.in/yaml.v3"
 )
@@ -38,7 +39,7 @@ func cmdGenAPI(args []string, stdout, stderr io.Writer) error {
 	devNull := slog.New(slog.NewTextHandler(io.Discard, nil))
 	devColl := collect.New(nil, nil, nil, nil, nil, false, nil, devNull)
 	server.New(server.Options{Logger: devNull}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, devNull, nil, nil, nil, nil, nil, nil, nil, "", candidate.Readers{}, devColl, nil, nil, "", nil, nil, nil, nil, nil, "", nil, nil, nil)
+		registerAllRoutes(mux, devNull, nil, nil, nil, nil, nil, nil, nil, "", candidate.Readers{}, devColl, nil, nil, "", nil, nil, nil, nil, nil, "", nil, nil, nil, locate.Finder{Boards: boardLists{}})
 	})
 	routes := server.Routes()
 	data, err := genDoc(routes)

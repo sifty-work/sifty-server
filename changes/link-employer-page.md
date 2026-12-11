@@ -1,0 +1,1 @@
+- New: the extension links an open application page to your one Shortlist vacancy with the same title and company and offers "Continue in Sifty"; the Application page of a vacancy with no employer page takes the address of the employer's page.

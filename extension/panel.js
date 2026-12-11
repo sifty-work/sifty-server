@@ -233,18 +233,23 @@ var SiftyPanel = (() => {
         el('span', '', s, 'dot');
         el('span', m.status, s);
       }
-      if (m.vacancy) {
+      const note = (text) => {
+        const p = el('p', '', body, 'msg');
+        p.setAttribute('role', 'status');
+        p.appendChild(icon('info'));
+        el('span', text, p, 't');
+      };
+      if (m.linked) {
+        note('Linked to ' + [m.vacancy.title, m.vacancy.company].join(' · '));
+      } else if (m.vacancy) {
         el('h2', m.vacancy.title, body, 'vt');
         el('p', [m.vacancy.company, m.vacancy.list].filter(Boolean).join(' · '), body, 'vc');
       } else if (m.unmatched) {
-        const note = el('p', '', body, 'msg');
-        note.setAttribute('role', 'status');
-        note.appendChild(icon('info'));
-        el('span', 'This page is not linked to a vacancy in Sifty', note, 't');
+        note('This page is not linked to a vacancy in Sifty');
       }
       if (m.open) {
-        const a = el('a', m.unmatched ? 'Find in Sifty ↗' : 'Open in Sifty ↗', body, 'btn');
-        a.href = SiftyPages.siftyLink(m.open, m.vacancy, m.unmatched ? m.company : '');
+        const a = el('a', m.linked ? 'Continue in Sifty ↗' : m.unmatched ? 'Find in Sifty ↗' : 'Open in Sifty ↗', body, 'btn');
+        a.href = SiftyPages.siftyLink(m.open, m.vacancy, m.unmatched ? m.company : '', m.linked);
         a.target = '_blank';
         a.rel = 'noopener';
       }

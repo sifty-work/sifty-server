@@ -33,6 +33,7 @@ type SaidItem struct {
 
 type Profiles interface {
 	answer.Data
+	Holding(ctx context.Context, id int64) (list string, profile int64, held bool, err error)
 	SaveQA(ctx context.Context, question, answer, company string, vacancy int64, at time.Time) error
 	SaveSaid(ctx context.Context, fact, company string, vacancy int64, question string, at time.Time) (SaidItem, error)
 }
@@ -88,6 +89,11 @@ func load(ctx context.Context, database *db.DB, profiles Profiles, cat Catalogue
 	v, err := formread.ViewOf(ctx, database, server.Account(ctx), vacancy, state == "queued" || state == "running")
 	if err == nil {
 		v.Email, err = locate.Email(ctx, database, vacancy)
+	}
+	if err == nil {
+		var page string
+		page, _, err = locate.Page(ctx, database, vacancy)
+		v.AddPage = page == ""
 	}
 	a := loaded{view: v, form: v.Fields}
 	if err != nil || len(v.Fields) == 0 {
