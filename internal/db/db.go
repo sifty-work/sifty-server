@@ -237,8 +237,10 @@ func dbIsEmpty(db *sql.DB) bool {
 	return err == nil && n == 0
 }
 
-func vacuumInto(db *sql.DB, dst string) error {
-	_, err := db.Exec("VACUUM INTO ?", dst)
+func vacuumInto(db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, dst string) error {
+	_, err := db.ExecContext(context.Background(), "VACUUM INTO ?", dst)
 	return err
 }
 

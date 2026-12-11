@@ -175,6 +175,8 @@ type Response struct { Text string; InTokens, OutTokens int }
 
 ## Data
 
+A table is personal unless it is on the shared list `SharedTables` in `internal/db`; a migration that adds a shared table adds it to that list in the same change.
+
 | Table | Holds |
 |---|---|
 | `vacancy` | id, identity, title, company, addresses, location, tags, `source_fields`, dates, first and last seen, apply address, `content_hash`, `version`, text state, `detail_requested_at`, `body` (sanitised HTML, compressed) |
@@ -235,7 +237,7 @@ type Response struct { Text string; InTokens, OutTokens int }
 - `make check`, `make budget`, `make rollback`: see `PROCESS.md`. Neither runs npm.
 - `make deploy`: puts the released version at HEAD on the server machine of the site, the only place the application runs: builds it for linux/amd64, copies it over ssh, and switches the service with the way back and kept builds `docs/PROCESS.md` describes, runs the new build's `migrate` on the live data after the service stops and before it starts, steps that `scripts/rollback.sh` shares by sourcing `scripts/deploy.sh`; the machine, folder, port and site come from `deploy.local`, which git ignores; the service and nginx site files are templates in `deploy/`. The service runs as the system user `sifty` with systemd's restrictions and gets the instance's keys through `ImportCredential`; the deploy user reaches the data only as sifty through sudo, and its root access is limited by `deploy/sudoers-sifty` to stopping, starting and restarting the service.
 - Backups of the site: a systemd timer on the server machine runs `sifty backup` daily into `backups` beside the data folder, encrypts the archive with age to the owner's public key, and keeps 14 days; a launchd agent on the owner's machine fetches the newest archive with a key that `authorized_keys` binds to one forced command reading it, decrypts it with the private key that stays on the owner's machine, and keeps only archives that decrypt and list the database. Both are templates in `deploy/`; no code of the server runs them.
-- Commands: `serve` (`--offline`, `--replay <folder>`, `--port`, `--debug`, `--data-dir`, `--site <host>`), `account add <login>` and `account password <login>` (the password read twice from the terminal), `backup` (database copy and the user's files in one archive), `config defaults`, `migrate` (`--data-dir`; backs up and updates the database, says "The database is up to date." when nothing is pending), `mail test <address>` (sends one test mail to the given address using `MAIL_URL` from the credential folder; prints the result with the password masked; says mail is not set up when `MAIL_URL` is absent), `version`.
+- Commands: `serve` (`--offline`, `--replay <folder>`, `--port`, `--debug`, `--data-dir`, `--site <host>`), `account add <login>` and `account password <login>` (the password read twice from the terminal), `backup` (database copy and the user's files in one archive), `catalogue-copy <backup archive> --out <new data folder>` (reads only an archive and writes a new data folder with the shared tables and the settings file, every other table emptied and no files; refuses a folder that exists), `config defaults`, `migrate` (`--data-dir`; backs up and updates the database, says "The database is up to date." when nothing is pending), `mail test <address>` (sends one test mail to the given address using `MAIL_URL` from the credential folder; prints the result with the password masked; says mail is not set up when `MAIL_URL` is absent), `version`.
 
 ## Web client
 

@@ -35,6 +35,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return cmdConfig(rest, stdout, stderr)
 	case "backup":
 		return cmdBackup(rest, stdout, stderr)
+	case "catalogue-copy":
+		return cmdCatalogueCopy(rest, stdout, stderr)
 	case "gen-api":
 		return cmdGenAPI(rest, stdout, stderr)
 	case "mail":
@@ -109,6 +111,7 @@ Commands:
   serve          Start the application server
   account        Make an account (add <login>) or change its password (password <login>)
   backup         Write the database, settings and documents to one archive
+  catalogue-copy Make a new data folder from a backup with the shared catalogue and no person (catalogue-copy <archive> --out <folder>)
   config         Manage configuration
   gen-api        Generate api/openapi.yaml from the route registry
   migrate        Update the database to this version (backs it up first)
