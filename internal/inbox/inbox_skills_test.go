@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
@@ -112,6 +113,7 @@ func TestSkillsDecision_recomputeFitQueued(t *testing.T) {
 func TestSkillsDecision_requirementGroupsInBand(t *testing.T) {
 	d := openTestDB(t)
 	id := addVacancyWithRequirements(t, d, "https://example.com/jobs/sk8", "Backend", []fit.Requirement{
+		{Text: "Expert in Go is a plus", Level: "preferred"},
 		{Text: "Go", Level: "required"},
 		{Text: "Docker", Level: "preferred"},
 		{Text: "Strong communication skills", Level: "required"},
@@ -128,11 +130,29 @@ func TestSkillsDecision_requirementGroupsInBand(t *testing.T) {
 		t.Fatalf("band.groups = %v, want Required and Nice to have", groups)
 	}
 	required, _ := groups[0].(map[string]any)
-	if skills, _ := required["skills"].([]any); len(skills) != 1 {
-		t.Errorf("Required skills = %v, want Go alone", skills)
+	requiredSkills, _ := required["skills"].([]any)
+	if len(requiredSkills) != 1 {
+		t.Fatalf("Required skills = %v, want Go alone", requiredSkills)
+	}
+	goSkill, _ := requiredSkills[0].(map[string]any)
+	if goSkill["demand"] != "Any" || !reflect.DeepEqual(goSkill["lines"], []any{"Go"}) || !reflect.DeepEqual(goSkill["niceToHave"], []any{"Expert in Go is a plus"}) {
+		t.Errorf("Go = %v, want demand Any, lines [Go] and niceToHave [Expert in Go is a plus]", goSkill)
 	}
 	if items, _ := required["items"].([]any); len(items) != 1 {
 		t.Errorf("Required rows = %v, want the line that names no skill", items)
+	}
+	nice, _ := groups[1].(map[string]any)
+	niceSkills, _ := nice["skills"].([]any)
+	if len(niceSkills) != 1 {
+		t.Fatalf("Nice to have skills = %v, want Docker alone", niceSkills)
+	}
+	docker, _ := niceSkills[0].(map[string]any)
+	dockerHave, _ := docker["skills"].([]any)
+	if len(dockerHave) != 1 || dockerHave[0].(map[string]any)["name"] != "Docker" {
+		t.Errorf("Nice to have skill = %v, want Docker", docker)
+	}
+	if got, ok := docker["niceToHave"].([]any); !ok || len(got) != 0 {
+		t.Errorf("Docker niceToHave = %v, want an empty array", docker["niceToHave"])
 	}
 }
 

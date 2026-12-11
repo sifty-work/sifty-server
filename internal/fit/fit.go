@@ -52,13 +52,14 @@ type SkillHave struct {
 }
 
 type SkillEntry struct {
-	Skills   []SkillHave `json:"skills"`
-	Demand   string      `json:"demand"`
-	Lines    []string    `json:"lines"`
-	Verdict  string      `json:"verdict"`
-	Counts   string      `json:"-"`
-	Required bool        `json:"-"`
-	Index    int         `json:"-"`
+	Skills     []SkillHave `json:"skills"`
+	Demand     string      `json:"demand"`
+	Lines      []string    `json:"lines"`
+	NiceToHave []string    `json:"niceToHave"`
+	Verdict    string      `json:"verdict"`
+	Counts     string      `json:"-"`
+	Required   bool        `json:"-"`
+	Index      int         `json:"-"`
 }
 
 type Open struct {

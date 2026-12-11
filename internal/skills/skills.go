@@ -386,11 +386,12 @@ type Line struct {
 }
 
 type Entry struct {
-	Names    []string
-	Demand   string
-	Required bool
-	Lines    []string
-	Index    int
+	Names      []string
+	Demand     string
+	Required   bool
+	Lines      []string
+	NiceToHave []string
+	Index      int
 }
 
 var NumberPattern = func() string {
@@ -496,6 +497,15 @@ func (v *vocab) chains(text string, hits []hit, toks []token) [][]string {
 	return out
 }
 
+func (e *Entry) raise(demand string, index int, text string) {
+	if defaultVocab.rank(demand) > defaultVocab.rank(e.Demand) {
+		e.Demand, e.Index = demand, index
+		e.Lines = slices.Insert(slices.DeleteFunc(e.Lines, func(l string) bool { return l == text }), 0, text)
+	} else if !slices.Contains(e.Lines, text) {
+		e.Lines = append(e.Lines, text)
+	}
+}
+
 func Entries(lines []Line) (entries []Entry, rest []int) {
 	byKey := map[string]int{}
 	for i, line := range lines {
@@ -516,16 +526,24 @@ func Entries(lines []Line) (entries []Entry, rest []int) {
 			at, ok := byKey[key]
 			if !ok {
 				byKey[key] = len(entries)
-				entries = append(entries, Entry{Names: names, Demand: demand, Required: line.Required, Lines: []string{line.Text}, Index: i})
+				entries = append(entries, Entry{Names: names, Demand: demand, Required: line.Required, Lines: []string{line.Text}, NiceToHave: []string{}, Index: i})
 				continue
 			}
 			e := &entries[at]
-			e.Required = e.Required || line.Required
-			if defaultVocab.rank(demand) > defaultVocab.rank(e.Demand) {
-				e.Demand, e.Index = demand, i
-				e.Lines = slices.Insert(slices.DeleteFunc(e.Lines, func(l string) bool { return l == line.Text }), 0, line.Text)
-			} else if !slices.Contains(e.Lines, line.Text) {
-				e.Lines = append(e.Lines, line.Text)
+			switch {
+			case line.Required && !e.Required:
+				e.Required = true
+				e.NiceToHave = slices.DeleteFunc(e.Lines, func(l string) bool { return l == line.Text })
+				e.Demand, e.Index, e.Lines = demand, i, []string{line.Text}
+			case line.Required:
+				e.NiceToHave = slices.DeleteFunc(e.NiceToHave, func(l string) bool { return l == line.Text })
+				e.raise(demand, i, line.Text)
+			case e.Required:
+				if !slices.Contains(e.Lines, line.Text) && !slices.Contains(e.NiceToHave, line.Text) {
+					e.NiceToHave = append(e.NiceToHave, line.Text)
+				}
+			default:
+				e.raise(demand, i, line.Text)
 			}
 		}
 	}

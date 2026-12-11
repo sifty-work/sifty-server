@@ -2133,6 +2133,10 @@ components:
                     items:
                         type: string
                     type: array
+                niceToHave:
+                    items:
+                        type: string
+                    type: array
                 skills:
                     items:
                         $ref: '#/components/schemas/SkillHave'
@@ -2143,6 +2147,7 @@ components:
                 - skills
                 - demand
                 - lines
+                - niceToHave
                 - verdict
             type: object
         SkillHave:

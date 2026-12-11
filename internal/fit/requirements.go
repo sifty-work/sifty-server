@@ -64,7 +64,7 @@ func readRequirements(p ProfileView, v Vacancy) ([]SkillEntry, []RequirementLine
 		names(p.AbsentSkills, func(s candidate.AbsentSkill) string { return s.Name })).WithAssumed(p.Assumed)
 	var entriesOut []SkillEntry
 	for _, e := range entries {
-		out := SkillEntry{Demand: e.Demand, Lines: e.Lines, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index}
+		out := SkillEntry{Demand: e.Demand, Lines: e.Lines, NiceToHave: e.NiceToHave, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index}
 		out.Counts = out.Verdict
 		if out.Verdict == "?" && !slices.ContainsFunc(e.Names, func(n string) bool { return idx.Have(n) != "" && idx.Have(n) != skills.No }) {
 			out.Counts = "✕"

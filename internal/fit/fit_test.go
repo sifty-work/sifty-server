@@ -616,6 +616,7 @@ func TestRequirementsCriterionAveragesSkillsAndOtherRequirements(t *testing.T) {
 		Confirmed:    []candidate.ConfirmedFact{{Text: "Driving licence", Have: false}},
 	}
 	reqs := []fit.Requirement{
+		{Text: "Expert in Go is a plus", Level: "preferred"},
 		{Text: "Go", Level: "required"},
 		{Text: "5+ years of Rust", Level: "required"},
 		{Text: "Kafka is a plus", Level: "preferred"},
