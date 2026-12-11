@@ -49,6 +49,13 @@ type SkillHave struct {
 	Have    string `json:"have,omitempty"`
 	Assumed bool   `json:"assumed,omitempty"`
 	From    string `json:"from,omitempty"`
+	Listed  bool   `json:"-"`
+}
+
+type Chip struct {
+	Name    string `json:"name"`
+	Verdict string `json:"verdict"`
+	Covered string `json:"covered,omitempty"`
 }
 
 type SkillEntry struct {
@@ -57,6 +64,7 @@ type SkillEntry struct {
 	Lines      []string    `json:"lines"`
 	NiceToHave []string    `json:"niceToHave"`
 	Verdict    string      `json:"verdict"`
+	Chips      []Chip      `json:"chips"`
 	Counts     string      `json:"-"`
 	Required   bool        `json:"-"`
 	Index      int         `json:"-"`
@@ -251,7 +259,7 @@ func (f Fit) Failed() []Signal {
 		case c.Name == "role" && c.Outcome == Mismatch && c.Utility == 0:
 			out = append(out, signal(c.Name, "Far from your target roles."))
 		case c.Name == "requirements" && c.Outcome == Mismatch && c.Utility < 0.5:
-			out = append(out, signal(c.Name, "Requirements score "+strconv.Itoa(int(c.Utility*100))))
+			out = append(out, signal(c.Name, "Your skills match few of those asked."))
 		}
 	}
 	return out

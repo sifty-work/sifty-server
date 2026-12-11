@@ -515,7 +515,7 @@ func withCompanyHistory(ctx context.Context, database *db.DB, fired []fit.Signal
 	return append(fired, fit.Signal{Name: companySeenBefore, Why: fmt.Sprintf("You've passed on %d roles from %s before.", n, company)}), nil
 }
 
-func computeMarks(stage Stage, fired []fit.Signal, requirements string) []Mark {
+func computeMarks(stage Stage, fired []fit.Signal, groups []RequirementGroup, check *CheckView) []Mark {
 	var out []Mark
 	for _, r := range reasons {
 		if !r.offeredIn(stage) {
@@ -530,13 +530,57 @@ func computeMarks(stage Stage, fired []fit.Signal, requirements string) []Mark {
 		}
 		if best >= 0 {
 			m.Marked, m.Why = true, fired[best].Why
-			if fired[best].Name == "requirements" && requirements != "" {
-				m.Why = requirements
-			}
+		}
+		switch r.Code {
+		case "skills":
+			m.Count = skillsCount(groups)
+		case "other_details":
+			m.Count = detailsCount(groups, check)
 		}
 		out = append(out, m)
 	}
 	return out
+}
+
+func matchCount(matched, total int) string {
+	if total == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d of %d match", matched, total)
+}
+
+func skillsCount(groups []RequirementGroup) string {
+	matched, total := 0, 0
+	for _, g := range groups {
+		for _, e := range g.Skills {
+			for _, c := range e.Chips {
+				total++
+				if c.Verdict == "✓" || c.Verdict == fit.CoveredVerdict {
+					matched++
+				}
+			}
+		}
+	}
+	return matchCount(matched, total)
+}
+
+func detailsCount(groups []RequirementGroup, check *CheckView) string {
+	answers := map[int]CheckAnswer{}
+	if check != nil {
+		for _, a := range check.Answers {
+			answers[a.Index] = a
+		}
+	}
+	matched, total := 0, 0
+	for _, g := range groups {
+		for _, item := range g.Items {
+			total++
+			if item.Verdict == "✓" || item.Verdict == "?" && answers[item.Index].Verdict == "✓" {
+				matched++
+			}
+		}
+	}
+	return matchCount(matched, total)
 }
 
 func validateMove(from, to, reason string) error {
@@ -646,6 +690,7 @@ type Mark struct {
 	Tip    string `json:"tip,omitempty"`
 	Marked bool   `json:"marked"`
 	Why    string `json:"why,omitempty"`
+	Count  string `json:"count,omitempty"`
 }
 
 type Action struct {
@@ -907,9 +952,10 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 	}
 	groups := []RequirementGroup{}
 	if f.ReqRead {
+		bandSkills := f.BandSkills()
 		for _, label := range []string{"Required", "Nice to have"} {
 			g := RequirementGroup{Label: label, Skills: []fit.SkillEntry{}, Items: []fit.RequirementLine{}}
-			for _, e := range f.Skills {
+			for _, e := range bandSkills {
 				if e.Required == (label == "Required") {
 					g.Skills = append(g.Skills, e)
 				}
@@ -933,6 +979,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 	if f.State == fit.Scored {
 		band.Score, band.Text = &f.Score, fmt.Sprintf("Fit %d /100", f.Score)
 	}
+	check := cs.view(f.Open(), queue, t)
 	apiRow := toRow(row, t, inputs, rs)
 	actions := stageActions(stage, vd, apiRow.Company, apiRow.Unlisted)
 	if !server.Admin(ctx) {
@@ -943,7 +990,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		if err != nil {
 			return VacancyView{}, err
 		}
-		marks := computeMarks(Stage(stage), fired, cs.requirementsMet(f))
+		marks := computeMarks(Stage(stage), fired, groups, check)
 		for i := range actions {
 			if actions[i].Key == "dismiss" {
 				actions[i].Marks = marks
@@ -965,7 +1012,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 		Warnings: warnings,
 		Listing:  lv,
 		Band:     band,
-		Check:    cs.view(f.Open(), queue, t),
+		Check:    check,
 	}, nil
 }
 

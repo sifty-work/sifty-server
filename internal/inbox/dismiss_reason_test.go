@@ -13,11 +13,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/facts"
 	"github.com/sifty-works/sifty-server/internal/fit"
-	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
 
 func dismissAction(t *testing.T, ts *httptest.Server, id int64) map[string]any {
@@ -106,11 +104,17 @@ func TestDismissMarksListPerStage(t *testing.T) {
 		id   int64
 		want string
 	}{
-		{"Inbox", inboxID, "title seniority requirements terms company not_found"},
-		{"Shortlist", shortID, "title seniority requirements terms company closed not_found"},
+		{"Inbox", inboxID, "title seniority skills other_details terms company not_found"},
+		{"Shortlist", shortID, "title seniority skills other_details terms company closed not_found"},
 	} {
 		if got := strings.Join(markCodes(dismissAction(t, ts, c.id)), " "); got != c.want {
 			t.Errorf("%s marks = %q, want %q", c.name, got, c.want)
+		}
+		marks, _ := dismissAction(t, ts, c.id)["marks"].([]any)
+		for _, m := range marks {
+			if count, has := m.(map[string]any)["count"]; has {
+				t.Errorf("%s mark %v carries count %v, want none for a vacancy with no skills and no rows", c.name, m.(map[string]any)["code"], count)
+			}
 		}
 	}
 }
@@ -119,7 +123,6 @@ type markCase struct {
 	name, title, goals, me string
 	facts                  []facts.Fact
 	weights                map[string]float64
-	check                  []shortlistcheck.Answer
 	code, why, whyTile     string
 }
 
@@ -153,10 +156,6 @@ func TestDismissMarkWhys(t *testing.T) {
 	}
 	oneMetTwoNot := confirmed(map[int]bool{0: true, 3: false, 4: false})
 	allMet := confirmed(map[int]bool{0: true, 1: true, 2: true, 3: true, 4: true})
-	answers := []shortlistcheck.Answer{}
-	for _, text := range texts[1:3] {
-		answers = append(answers, shortlistcheck.Answer{Requirement: text, Verdict: "✓", Reason: "Because.", Excerpt: "text"})
-	}
 	cases := []markCase{
 		{name: "Title far from the target roles", title: "Staff Engineer", goals: `{"name":"P","targetRoles":["Gardener"]}`, code: "title", why: "Far from your target roles."},
 		{name: "Money below the minimum", title: "Role", goals: `{"name":"P",` + pay + `}`, facts: []facts.Fact{money}, code: "terms", whyTile: "Money"},
@@ -166,12 +165,9 @@ func TestDismissMarkWhys(t *testing.T) {
 			weights: map[string]float64{"money": 3, "time_zone": 1}, code: "terms", whyTile: "Money"},
 		{name: "Experience short of the years asked", title: "Role", goals: `{"name":"P"}`, me: `{"experience":[{"company":"A","title":"Engineer","start":"2023-01","end":"2024-01"}]}`,
 			facts: []facts.Fact{{Kind: facts.Years, Value: "10", Source: facts.Source{Way: facts.Vocabulary}}}, code: "seniority", whyTile: "Experience"},
-		{name: "Requirements with a current Shortlist check", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, check: answers, code: "requirements", why: "3 of 5 requirements met"},
-		{name: "Requirements counting a skill line", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot,
-			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Requirement, Value: "Go", Flag: facts.Preferred, Source: facts.Source{Way: facts.Vocabulary}}), check: answers, code: "requirements", why: "4 of 6 requirements met"},
-		{name: "Requirements without a current check", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, code: "requirements", why: "Requirements score 33"},
-		{name: "Requirements marked by a language alone", title: "Role", goals: `{"name":"P"}`, me: allMet,
-			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Language, Value: "Mandarin", Flag: facts.Required, Source: facts.Source{Way: facts.Vocabulary}}), code: "requirements", whyTile: "Languages"},
+		{name: "Skills by a failing requirements score", title: "Role", goals: `{"name":"P"}`, me: oneMetTwoNot, facts: lines, code: "skills", why: "Your skills match few of those asked."},
+		{name: "Skills marked by a language alone", title: "Role", goals: `{"name":"P"}`, me: allMet,
+			facts: append(slices.Clone(lines), facts.Fact{Kind: facts.Language, Value: "Mandarin", Flag: facts.Required, Source: facts.Source{Way: facts.Vocabulary}}), code: "skills", whyTile: "Languages"},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -188,20 +184,6 @@ func TestDismissMarkWhys(t *testing.T) {
 			seeded := append(slices.Clone(c.facts), facts.Fact{Kind: facts.Analysed, Value: "seed", Source: facts.Source{Way: facts.Vocabulary}})
 			if err := facts.Save(context.Background(), d, id, 1, "seed", seeded); err != nil {
 				t.Fatal(err)
-			}
-			if c.check != nil {
-				decide(t, d, id, "shortlist", "")
-				version, _, err := catalog.VacancyVersion(context.Background(), d, id)
-				var digest string
-				if err == nil {
-					digest, err = shortlistcheck.Digest(context.Background(), d, 1, id, version)
-				}
-				if err == nil {
-					err = shortlistcheck.Save(context.Background(), d, 1, id, digest, shortlistcheck.Check{Answers: c.check}, testNow)
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
 			}
 			rules := func() fit.Rules { return fit.Rules{Weights: c.weights, Rates: defaultRules().Rates} }
 			if c.weights == nil {

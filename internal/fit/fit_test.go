@@ -877,7 +877,7 @@ func TestFitFailed(t *testing.T) {
 		{"title far from every target role", goals(candidate.GoalsView{TargetRoles: []string{"Gardener"}}), fromCode(vacancy{Title: "Staff Engineer"}),
 			[]fit.Signal{{Name: "role", Why: "Far from your target roles.", Utility: 0.1}}},
 		{"requirements below half met", fit.ProfileView{Confirmed: haveOne}, fit.Vacancy{Full: true, Analysed: true, Requirements: required},
-			[]fit.Signal{{Name: "requirements", Why: "Requirements score 33", Utility: 0.2}}},
+			[]fit.Signal{{Name: "requirements", Why: "Your skills match few of those asked.", Utility: 0.2}}},
 		{"required language not held", fit.ProfileView{Languages: []candidate.Language{{Name: "English"}}}, fit.Vacancy{Full: true, Languages: []string{"Mandarin"}},
 			[]fit.Signal{{Name: "languages", Why: "Requires Mandarin — not in your languages", Utility: 0.2}}},
 		{"experience far short of the years asked", fit.ProfileView{DerivedYears: candidate.DerivedYears{Total: 2}}, fit.Vacancy{Full: true, Analysed: true, Years: 7},

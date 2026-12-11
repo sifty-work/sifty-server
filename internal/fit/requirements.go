@@ -64,18 +64,19 @@ func readRequirements(p ProfileView, v Vacancy) ([]SkillEntry, []RequirementLine
 		names(p.AbsentSkills, func(s candidate.AbsentSkill) string { return s.Name })).WithAssumed(p.Assumed)
 	var entriesOut []SkillEntry
 	for _, e := range entries {
-		out := SkillEntry{Demand: e.Demand, Lines: e.Lines, NiceToHave: e.NiceToHave, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index}
+		out := SkillEntry{Demand: e.Demand, Lines: e.Lines, NiceToHave: e.NiceToHave, Verdict: idx.Verdict(e), Required: e.Required, Index: e.Index, Chips: []Chip{}}
 		out.Counts = out.Verdict
 		if out.Verdict == "?" && !slices.ContainsFunc(e.Names, func(n string) bool { return idx.Have(n) != "" && idx.Have(n) != skills.No }) {
 			out.Counts = "✕"
 		}
 		for _, name := range e.Names {
 			have := idx.Have(name)
-			if have == skills.Listed {
+			listed := have == skills.Listed
+			if listed {
 				have = ""
 			}
 			a, assumed := idx.Assumed(name)
-			out.Skills = append(out.Skills, SkillHave{Name: name, Have: have, Assumed: assumed, From: a.From})
+			out.Skills = append(out.Skills, SkillHave{Name: name, Have: have, Assumed: assumed, From: a.From, Listed: listed})
 		}
 		entriesOut = append(entriesOut, out)
 	}

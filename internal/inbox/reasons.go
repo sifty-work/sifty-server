@@ -16,7 +16,9 @@ const companySeenBefore = "company_seen_before"
 var reasons = []Reason{
 	{Code: "title", Label: "Title", From: []Stage{StageInbox, StageShortlist}, Signals: []string{"role"}},
 	{Code: "seniority", Label: "Seniority", From: []Stage{StageInbox, StageShortlist}, Signals: []string{"experience"}},
-	{Code: "requirements", Label: "Requirements", From: []Stage{StageInbox, StageShortlist}, Signals: []string{"requirements", "languages"}},
+	{Code: "skills", Label: "Skills", From: []Stage{StageInbox, StageShortlist}, Signals: []string{"requirements", "languages"}},
+	{Code: "other_details", Label: "Other details", Tip: "Something under Other details on the vacancy page doesn't fit you.", From: []Stage{StageInbox, StageShortlist}},
+	{Code: "requirements", Label: "Requirements", Legacy: true},
 	{Code: "terms", Label: "Terms", From: []Stage{StageInbox, StageShortlist}, Signals: []string{"money", "time_zone", "location", "work_mode", "engagement", "hours", "remote_restriction"}},
 	{Code: "company", Label: "Company", From: []Stage{StageInbox, StageShortlist}, Signals: []string{companySeenBefore}},
 	{Code: "closed", Label: "Closed or outdated", From: []Stage{StageShortlist}},

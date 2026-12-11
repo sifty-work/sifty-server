@@ -164,6 +164,21 @@ func TestNotForMeStoresReasonsAndOutcome(t *testing.T) {
 	if got, want := strings.Join(history, " | "), "Dismissed | Dismissed | Dismissed — Title, Terms | Dismissed — Title, Terms"; got != want {
 		t.Errorf("Your history of the company = %q, want %q (newest first)", got, want)
 	}
+
+	earlier := f.vacancy(t, "Engineer", "Legacy Co")
+	f.d.Exec(`INSERT INTO decision (profile, vacancy, stage, reasons, decided_at) VALUES (1, ?, 'dismissed', '["requirements","terms"]', '2026-01-01')`, earlier)
+	const legacy = "Dismissed — Requirements, Terms"
+	if got, _ := f.view(t, 1, earlier)["status"].(string); got != legacy {
+		t.Errorf("status of a dismissal stored with requirements = %q, want %q", got, legacy)
+	}
+	var legacyHistory []string
+	other, _ := f.view(t, 1, f.vacancy(t, "Designer", "Legacy Co"))["history"].([]any)
+	for _, e := range other {
+		legacyHistory = append(legacyHistory, e.(map[string]any)["status"].(string))
+	}
+	if got := strings.Join(legacyHistory, " | "); got != legacy {
+		t.Errorf("Your history of the company with that dismissal = %q, want %q", got, legacy)
+	}
 }
 
 func TestDismissReasonsRefusals(t *testing.T) {
