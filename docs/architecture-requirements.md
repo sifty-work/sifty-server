@@ -1,14 +1,14 @@
 # Architecture requirements
 
-The rules a plan, a build and a review are held to, each with a stable id that spec lines and cards cite. `ARCHITECTURE.md` describes how Sifty is built; this file says what must stay true. A rule a script already enforces is named here once and not restated. Each rule says how it is checked: **script** (the named check fails), **test** (Tester orders it) or **review** (no script can decide it).
+The rules a plan, a build and a review are held to, each with a stable id that requirements and plans cite. `ARCHITECTURE.md` describes how Sifty is built; this file says what must stay true. A rule a script already enforces is named here once and not restated. Each rule says how it is checked: **script** (the named check fails), **test** (the change's plan names it) or **review** (no script can decide it).
 
-A count check is a ratchet: it fails when its count rises above the number recorded beside it, and a change that lowers the count lowers that number in the same commit. The count reaches zero through code cards, not by raising the number.
+A count check is a ratchet: it fails when its count rises above the number recorded beside it, and a change that lowers the count lowers that number in the same commit. The count reaches zero through changes, not by raising the number.
 
-Architect keeps this file. A new rule comes from a defect class found more than once, and says which note or check it replaces.
+The owner decides changes to this file. A new rule comes from a defect class found more than once, and says which note or check it replaces.
 
 ## Server
 
-- **A-LAYERS** Packages, modules, mechanisms, workers and their imports and SQL placement are as `layers.txt` says. Check: script, `scripts/layers.sh` in `make check`. A deviation is a line with its `until:` change, decided by Architect. A package that imports no other package of the repository and runs no SQL is a mechanism, so any module may use it.
+- **A-LAYERS** Packages, modules, mechanisms, workers and their imports and SQL placement are as `layers.txt` says. Check: script, `scripts/layers.sh` in `make check`. A deviation is a line with its `until:` change, decided by the owner. A package that imports no other package of the repository and runs no SQL is a mechanism, so any module may use it.
 - **A-TABLES** Every table has one owner, a module or a mechanism. Only the owner's packages run SQL that names the table. Any other package reads or writes it through the owner's exported functions, or through an interface the reader defines and `cmd/sifty` fills. This includes the queue's `job` table. Check: script, `scripts/layers.sh`, against a `table <name>: <owner>` line per table in `layers.txt`.
 - **A-WIRING** `cmd/sifty` builds the parts, connects them and registers routes. A route's handler is a function of the package that owns the route, and `cmd/sifty` passes it its dependencies. An adapter that lets one module use another implements an interface the using module defines and only moves values. A decision the adapter needs, such as a mapping, a match or a rule over the data, is an exported function of the package that owns that data. Check: script, `scripts/layers.sh`, counts the routes registered in `cmd/sifty` with a handler written there. For adapters: review.
 - **A-ERRORS** A failure reaches the user as a failure, or the log as an error. It never comes back as an empty value: not `T{}, nil`, not an empty list after an error, and not a web `.catch` that only stops a spinner. Check: review.
@@ -30,9 +30,9 @@ Architect keeps this file. A new rule comes from a defect class found more than 
 | A bottom sheet on the phone | `web/src/views/Sheet.tsx` |
 | A message or refusal shown to the user | `Refusal` and `announce` |
 | The list of settings sections | one list in `web/src/state` |
-| The HTTP contract | `server/api/openapi.yaml`, generated from the Go types; `web/api/openapi.yaml` is only its copy, made by `npm run sync-api`, and equals the server main's copy |
+| The HTTP contract | `server/api/openapi.yaml`, generated from the Go types; `web/api/openapi.yaml` is only its copy, made by `npm run sync-api`, and equals the copy of the server's main branch, or of the server branch that changes the description and pins this client |
 
-Check: script, `web/scripts/architecture.mjs`, counts the view files that set `role="listbox"` or add a document `mousedown` listener outside `OptionList.tsx`. For the server homes: review. The contract copy: the queue refuses to merge a web branch whose `api/openapi.yaml` differs from the server main's.
+Check: script, `web/scripts/architecture.mjs`, counts the view files that set `role="listbox"` or add a document `mousedown` listener outside `OptionList.tsx`. For the server homes: review. The contract copy: review; on the server the required check `api-pin` refuses a pinned client built against another description.
 
 ## Web
 

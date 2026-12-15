@@ -15,7 +15,7 @@ Go (the version in `go.mod`), Node and npm, python3, git, the GitHub CLI `gh`, s
 
 ## Steps
 
-1. Compare the private copy of the old procedure with `scripts/release.sh`, `scripts/deploy.sh` and `scripts/switch.sh`. Bring any step they lack to the coordinator as a card, then delete the private copy, so the two cannot drift apart.
+1. Compare the private copy of the old procedure with `scripts/release.sh`, `scripts/deploy.sh` and `scripts/switch.sh`. Bring any step they lack to the owner as a change, then delete the private copy, so the two cannot drift apart.
 2. In the checkout that releases, drop a release commit the old procedure made and never pushed: `git status` and `git log origin/main..main` must show nothing; if they show such a commit, `git reset --hard origin/main`. Then `git pull` on main.
 3. Copy `release.local.example` to `release.local` and `deploy.local.example` to `deploy.local` and fill them in. Git ignores both, and nothing machine-specific goes anywhere else.
    - `release.local`: `releases_dir`, the folder that keeps the release builds and extensions; `repo_dir`, this checkout; `extension_dir`, optional, the absolute folder (no `~`) Chrome loads the extension from, holding nothing but the extension, refreshed by each release (by default `~/Library/Application Support/Sifty Extension`).
