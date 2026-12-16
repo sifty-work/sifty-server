@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -276,39 +277,129 @@ func TestVersionControllerKeysAreLowercase(t *testing.T) {
 }
 
 func TestDocumentUploadLimitUsesRealServerWiring(t *testing.T) {
+	const (
+		documentLimit = 10 * 1024 * 1024
+		documentsPath = "/api/documents"
+	)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "pdftotext"), []byte("#!/bin/sh\n/bin/cat >/dev/null\nprintf 'Sample document'\n"), 0755); err != nil {
+		t.Fatalf("write fake PDF reader: %v", err)
+	}
+	t.Setenv("PATH", bin)
+
 	dir := t.TempDir()
 	port, cancel := startServer(t, dir, true)
 	defer cancel()
 
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	files := filepath.Join(dir, filesDirName)
+	request := func(t *testing.T, method, path, contentType string, body io.Reader) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, base+path, body)
+		if err != nil {
+			t.Fatalf("build %s %s: %v", method, path, err)
+		}
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+	fixture := func(size int, prefix, suffix string) string {
+		return prefix + strings.Repeat("a", size-len(prefix)-len(suffix)) + suffix
+	}
 
-	exactly2MiB := make([]byte, 2*1024*1024)
-	for i := range exactly2MiB {
-		exactly2MiB[i] = 'a'
-	}
-	req, _ := http.NewRequest(http.MethodPost, base+"/api/documents?name=big.txt", bytes.NewReader(exactly2MiB))
-	req.Header.Set("Content-Type", "text/plain")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("POST 2 MiB: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("file at exactly 2 MiB via real server: status %d, want 200", resp.StatusCode)
+	over := fixture(documentLimit+1, "Sample text\n", "\n")
+	for _, tc := range []struct {
+		name        string
+		knownLength bool
+	}{
+		{"known length", true},
+		{"unknown length", false},
+	} {
+		t.Run("reject one byte over with "+tc.name, func(t *testing.T) {
+			var body io.Reader = strings.NewReader(over)
+			if !tc.knownLength {
+				body = io.NopCloser(body)
+			}
+			resp := request(t, http.MethodPost, documentsPath+"?name=oversize.txt", "text/plain", body)
+			if tc.knownLength && resp.StatusCode != http.StatusRequestEntityTooLarge {
+				t.Errorf("upload status = %d, want 413", resp.StatusCode)
+			} else if resp.StatusCode < 400 || resp.StatusCode >= 500 {
+				t.Errorf("upload status = %d, want a client error", resp.StatusCode)
+			}
+			list, status := apiGet(t, base, documentsPath)
+			documents, ok := list["documents"].([]any)
+			if status != http.StatusOK || !ok || len(documents) != 0 {
+				t.Errorf("documents after rejected upload: status %d, body %v; want an empty list", status, list)
+			}
+			err := filepath.WalkDir(files, func(path string, entry fs.DirEntry, err error) error {
+				if path == files && os.IsNotExist(err) {
+					return nil
+				}
+				if err == nil && !entry.IsDir() {
+					t.Errorf("rejected upload left a file at %s", path)
+				}
+				return err
+			})
+			if err != nil {
+				t.Errorf("inspect stored originals: %v", err)
+			}
+		})
 	}
 
-	over2MiB := make([]byte, 2*1024*1024+1)
-	for i := range over2MiB {
-		over2MiB[i] = 'a'
+	for _, tc := range []struct {
+		name, contentType, prefix, suffix string
+	}{
+		{"sample.pdf", "application/pdf", "%PDF-1.4\n", "\n%%EOF\n"},
+		{"sample.md", "text/markdown", "# Sample notes\n", "\n"},
+		{"sample.txt", "text/plain", "Sample notes\n", "\n"},
+	} {
+		t.Run("accept exactly 10 MiB of "+tc.name, func(t *testing.T) {
+			original := fixture(documentLimit, tc.prefix, tc.suffix)
+			resp := request(t, http.MethodPost, documentsPath+"?name="+tc.name, tc.contentType, strings.NewReader(original))
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("upload status = %d, want 200", resp.StatusCode)
+			}
+			var doc struct {
+				ID int64 `json:"id"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil || doc.ID <= 0 {
+				t.Fatalf("upload returned document ID %d: %v", doc.ID, err)
+			}
+			path := fmt.Sprintf("%s/%d/original", documentsPath, doc.ID)
+			download := request(t, http.MethodGet, path, "", nil)
+			if download.StatusCode != http.StatusOK {
+				t.Fatalf("original status = %d, want 200", download.StatusCode)
+			}
+			stored, err := io.ReadAll(download.Body)
+			if err != nil {
+				t.Fatalf("read original: %v", err)
+			}
+			if !bytes.Equal(stored, []byte(original)) {
+				t.Errorf("downloaded original differs from upload: got %d bytes, sent %d", len(stored), len(original))
+			}
+		})
 	}
-	req2, _ := http.NewRequest(http.MethodPost, base+"/api/documents?name=toobig.txt", bytes.NewReader(over2MiB))
-	req2.Header.Set("Content-Type", "text/plain")
-	resp2, err := http.DefaultClient.Do(req2)
-	if err != nil {
-		t.Fatalf("POST 2 MiB+1: %v", err)
-	}
-	resp2.Body.Close()
-	if resp2.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Errorf("file over 2 MiB via real server: status %d, want 413", resp2.StatusCode)
+
+	for _, tc := range []struct {
+		name, method, path, contentType, prefix, suffix string
+		limit                                           int
+	}{
+		{"profile photo", http.MethodPut, "/api/me/photo", "image/png", "\x89PNG\r\n\x1a\n", "", 2 * 1024 * 1024},
+		{"pasted document", http.MethodPost, documentsPath, "application/json", `{"name":"Notes","text":"`, `"}`, 2 * 1024 * 1024},
+		{"profile JSON", http.MethodPatch, "/api/me", "application/json", `{"displayName":"`, `"}`, 1024 * 1024},
+	} {
+		t.Run("preserve limit for "+tc.name, func(t *testing.T) {
+			body := strings.NewReader(fixture(tc.limit+1, tc.prefix, tc.suffix))
+			resp := request(t, tc.method, tc.path, tc.contentType, body)
+			if resp.StatusCode != http.StatusRequestEntityTooLarge {
+				t.Errorf("status for %d bytes = %d, want 413", tc.limit+1, resp.StatusCode)
+			}
+		})
 	}
 }
