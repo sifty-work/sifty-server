@@ -87,6 +87,7 @@ type Options struct {
 	Status            func() StatusExtra
 	ModelsStatus      func() *models.ModelsStatus
 	BinaryUploadPaths []string
+	UploadLimits      map[string]int64
 	Recovered         []RecoveredFile
 	ExtensionOrigin   string
 	Site              string
@@ -195,19 +196,21 @@ func chain(h http.Handler, opts Options) http.Handler {
 			r = r.WithContext(context.WithValue(r.Context(), whoKey{}, session))
 		}
 
-		isBinaryUpload := isMutating(r.Method) && uploadSet[r.URL.Path]
+		uploadLimit, uploadPolicy := opts.UploadLimits[r.Method+" "+r.URL.Path]
+		isBinaryUpload := isMutating(r.Method) && (uploadSet[r.URL.Path] || uploadPolicy)
+		isJSON := IsJSON(r)
 
-		if isMutating(r.Method) && !isBinaryUpload {
-			ct := r.Header.Get("Content-Type")
-			if !strings.HasPrefix(ct, "application/json") {
-				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json.")
-				return
-			}
+		if isMutating(r.Method) && !isBinaryUpload && !isJSON {
+			writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json.")
+			return
 		}
 
 		bodyLimit := int64(maxBodyBytes)
 		if isBinaryUpload {
 			bodyLimit = maxUploadBodyBytes
+			if uploadPolicy && !isJSON {
+				bodyLimit = uploadLimit
+			}
 		}
 		if r.ContentLength > bodyLimit {
 			writeError(w, http.StatusRequestEntityTooLarge, "Request body too large.")
@@ -244,6 +247,10 @@ func chain(h http.Handler, opts Options) http.Handler {
 			)
 		}
 	})
+}
+
+func IsJSON(r *http.Request) bool {
+	return strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
 }
 
 func allowedHost(host string, port int) bool {
