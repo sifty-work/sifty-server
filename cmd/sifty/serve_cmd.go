@@ -51,6 +51,8 @@ const (
 	lockFileName = "sifty.lock"
 	logDir       = "logs"
 	dbFileName   = "sifty.db"
+
+	documentUploadLimit = 10 << 20
 )
 
 var serveClock = time.Now
@@ -250,7 +252,8 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		Static:            web.StaticFS(),
 		Status:            col.StatusFunc(),
 		ModelsStatus:      gate.Status,
-		BinaryUploadPaths: []string{"/api/me/photo", "/api/documents"},
+		BinaryUploadPaths: []string{"/api/me/photo"},
+		UploadLimits:      map[string]int64{"POST /api/documents": documentUploadLimit},
 		Recovered:         recovered,
 		ExtensionOrigin:   extensionOrigin,
 		Site:              flags.site,

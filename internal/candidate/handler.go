@@ -539,7 +539,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, filesDir string, reader
 		var k documentKind
 		var name string
 		var source []byte
-		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		if server.IsJSON(r) {
 			var body map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				server.MapError(w, apperr.Invalid{Message: "Invalid request body."}, logger)
