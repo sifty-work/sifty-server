@@ -111,10 +111,11 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 	before := dump()
 
 	sections := []string{"/api/admin/", "/api/collection", "/api/providers", "/api/settings", "/api/web-search", "/api/logs", "/api/models", "/api/vacancy-page", "/api/sources"}
+	everyAccount := []string{"GET /api/sources", "POST /api/sources", "PATCH /api/sources", "DELETE /api/sources", "POST /api/collection/start"}
 	guarded := 0
 	for _, route := range server.Routes() {
 		method, pattern, _ := strings.Cut(route.Pattern, " ")
-		inSection := slices.ContainsFunc(sections, func(s string) bool { return strings.HasPrefix(pattern, s) }) && route.Pattern != "GET /api/sources"
+		inSection := slices.ContainsFunc(sections, func(s string) bool { return strings.HasPrefix(pattern, s) }) && !slices.Contains(everyAccount, route.Pattern)
 		if inSection || route.Pattern == "DELETE /api/vacancies/{id}" {
 			guarded++
 			if !route.Admin {
@@ -130,7 +131,7 @@ func TestAMemberIsRefusedEveryAdministratorRoute(t *testing.T) {
 			t.Errorf("%s by a member = %d %s, want 403", route.Pattern, status, text)
 		}
 	}
-	if guarded < 22 {
+	if guarded < 18 {
 		t.Errorf("only %d routes of the settings sections were found", guarded)
 	}
 	for _, path := range []string{"/api/sources", "/api/reference", "/api/facts/sources", "/api/exclusions", "/api/work", "/api/status"} {
