@@ -94,7 +94,10 @@ check: build
 	 fi; \
 	 rm -f "$$tmp"
 	@echo "--- dead code ---"
-	@dead=$$(go run golang.org/x/tools/cmd/deadcode@v0.52.0 -test ./...); \
+	@dead=$$(go run golang.org/x/tools/cmd/deadcode@v0.52.0 -test ./...) || { \
+	   [ -z "$$dead" ] || echo "$$dead"; \
+	   echo "The dead-code analyser did not run to completion; its error is above" >&2; exit 1; \
+	 }; \
 	 if [ -n "$$dead" ]; then echo "$$dead"; echo "Code above is reached by nothing, tests included; remove it"; exit 1; fi
 	@echo "--- no comments ---"
 	@gofiles=$$(git ls-files --cached '*.go' | grep -v 'testdata/' | grep -v 'web/dist'); \
