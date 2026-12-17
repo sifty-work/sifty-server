@@ -1,0 +1,1 @@
+- Fixed: a CV or another document of up to 10 MiB can be added to Files, and the drop area names that limit.
