@@ -431,10 +431,21 @@ func TestCatalogueCopyPreservesSharedCatalogueAndSettings(t *testing.T) {
 		return fmt.Sprintf("http://127.0.0.1:%d", port)
 	}
 	originalBase, copyBase := serve(dir), serve(out)
+	dataOf := map[string]string{originalBase: dir, copyBase: out}
 	shared := func(base string, id int64) map[string]any {
 		if _, status := apiSend(t, "POST", base, fmt.Sprintf("/api/vacancies/%d/decision", id), map[string]any{"profile": 1, "from": "inbox", "to": "shortlist"}); status != http.StatusOK {
 			t.Fatalf("shortlist vacancy %d: status %d", id, status)
 		}
+		probe, err := db.OpenCurrent(filepath.Join(dataOf[base], dbFileName), db.Migrations)
+		if err != nil {
+			t.Fatalf("open the data folder of %s: %v", base, err)
+		}
+		defer probe.Close()
+		waitFor(t, 15*time.Second, func() bool {
+			var active int
+			probe.QueryRow(`SELECT count(*) FROM job WHERE state IN ('queued','running')`).Scan(&active)
+			return active == 0
+		})
 		view, status := apiGet(t, base, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
 		if status != http.StatusOK {
 			t.Fatalf("vacancy %d: status %d, view %v", id, status, view)
