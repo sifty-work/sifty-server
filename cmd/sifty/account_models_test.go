@@ -406,9 +406,9 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		res, _ := d.Exec(`INSERT INTO document (account, name, kind, state, cv, text, created_at) VALUES (?, 'cv.txt', 'text', 'ready', 1, 'Go', 'then')`, account.id)
 		doc, _ := res.LastInsertId()
 		d.Exec(`INSERT INTO said (account, text, original, state, created_at) VALUES (?, 'I speak German', '', 'kept', 'then')`, account.id)
-		d.Exec(`INSERT INTO application_form (account, vacancy, url, system, state, read_at) VALUES (?, ?, 'https://example.com/apply', 'page', 'read', 'then')`, account.id, own)
-		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'story', 0, 'Story', 'long_text', 1, '["x"]', 'drafted' FROM application_form WHERE account=?`, account.id)
-		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'motivation', 1, 'What draws you to this role?', 'long_text', 1, '[]', '' FROM application_form WHERE account=?`, account.id)
+		d.Exec(`INSERT INTO application_form (account, vacancy, url, system, state, read_at) VALUES (?, ?, 'https://example.com/apply', 'page', 'read', 'then') ON CONFLICT (account, vacancy) DO UPDATE SET url=excluded.url, system=excluded.system, state=excluded.state, reason='', read_at=excluded.read_at`, account.id, own)
+		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'story', 0, 'Story', 'long_text', 1, '["x"]', 'drafted' FROM application_form WHERE account=? AND vacancy=?`, account.id, own)
+		d.Exec(`INSERT INTO application_field (form, key, position, label, kind, required, answer, source) SELECT id, 'motivation', 1, 'What draws you to this role?', 'long_text', 1, '[]', '' FROM application_form WHERE account=? AND vacancy=?`, account.id, own)
 
 		left := map[string]string{
 			"shortlist_check":   shortlistcheck.Subject(profile, own),
@@ -419,6 +419,16 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 		for kind, subject := range left {
 			if _, err := d.Exec(`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, params, created, updated) VALUES (?, ?, 0, 'queued', 0, '2000-01-01T00:00:00Z', '{}', '', NULL, '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`, kind, subject); err != nil {
 				t.Fatalf("%s: queueing a job left from before: %v", who, err)
+			}
+		}
+		for kind, subject := range left {
+			var state, failure string
+			waitFor(t, 10*time.Second, func() bool {
+				d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, kind, subject).Scan(&state, &failure)
+				return state != "" && state != "queued" && state != "running"
+			})
+			if state != "failed" || !strings.Contains(failure, noKeySentence) {
+				t.Errorf("%s: the job of kind %s left in the queue ended %q %q, want failed with %q", who, kind, state, failure, noKeySentence)
 			}
 		}
 
@@ -461,16 +471,6 @@ func TestOwnModelWorkNeverRunsOnInstanceProvider(t *testing.T) {
 			d.QueryRow(`SELECT state, error FROM job WHERE kind='prepare' AND subject=?`, runner.JobSubject(account.id, prepared)).Scan(&state, &failure)
 			return state != "" && state != "queued" && state != "running"
 		})
-		for kind, subject := range left {
-			var state, failure string
-			waitFor(t, 10*time.Second, func() bool {
-				d.QueryRow(`SELECT state, error FROM job WHERE kind=? AND subject=?`, kind, subject).Scan(&state, &failure)
-				return state != "" && state != "queued" && state != "running"
-			})
-			if state != "failed" || !strings.Contains(failure, noKeySentence) {
-				t.Errorf("%s: the job of kind %s left in the queue ended %q %q, want failed with %q", who, kind, state, failure, noKeySentence)
-			}
-		}
 		if !strings.Contains(failure, noKeySentence) {
 			t.Errorf("%s: the preparation ended %q %q, want %q", who, state, failure, noKeySentence)
 		}
