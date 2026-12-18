@@ -84,7 +84,7 @@ type Options struct {
 	Debug             bool
 	Logger            *slog.Logger
 	Static            fs.FS
-	Status            func() StatusExtra
+	Status            func(context.Context) StatusExtra
 	ModelsStatus      func() *models.ModelsStatus
 	BinaryUploadPaths []string
 	UploadLimits      map[string]int64
@@ -121,7 +121,7 @@ func New(opts Options, routes func(*http.ServeMux)) http.Handler {
 	Handle(mux, "GET /api/status", opts.Logger, func(r *http.Request, _ struct{}) (StatusResp, error) {
 		resp := StatusResp{Version: opts.Version, Offline: opts.Offline, Debug: opts.Debug, Recovered: opts.Recovered, ExtensionID: strings.TrimPrefix(opts.ExtensionOrigin, "chrome-extension://")}
 		if opts.Status != nil {
-			extra := opts.Status()
+			extra := opts.Status(r.Context())
 			resp.Collecting = extra.Collecting
 			resp.LastRun = extra.LastRun
 			resp.NextRun = extra.NextRun

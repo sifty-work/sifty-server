@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
+	"github.com/sifty-works/sifty-server/internal/auth"
+	"github.com/sifty-works/sifty-server/internal/collect"
+	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
@@ -14,8 +19,9 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 
-	var dataFlag string
+	var dataFlag, replayDir string
 	flags.StringVar(&dataFlag, "data-dir", "", "data folder (default: $SIFTY_DATA_DIR, then ./data if it exists, then the application folder of this user)")
+	flags.StringVar(&replayDir, "replay", "", "answer the source checks of the move from this recorded folder instead of the network")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -42,12 +48,32 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 	}
 	defer database.Close()
 
+	if err := moveSources(database, filepath.Join(dataDir, settingsFileName), replayDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return err
+	}
+
 	if len(database.Applied) == 0 {
 		fmt.Fprintln(stdout, "The database is up to date.")
 		return nil
 	}
 	fmt.Fprintln(stdout, appliedSentence(database.Applied, database.Backup, dataDir))
 	return nil
+}
+
+func moveSources(database *db.DB, settingsPath, replayDir string) error {
+	return config.MoveSources(settingsPath, func(old []config.OldSource) error {
+		ctx := context.Background()
+		accounts, err := auth.New(database, time.Now).List(ctx, 0)
+		if err != nil {
+			return fmt.Errorf("listing accounts: %w", err)
+		}
+		fetcher, err := newFetcher(database, replayDir, false, nil)
+		if err != nil {
+			return err
+		}
+		return collect.MoveSources(ctx, database, fetcher, time.Now(), accounts, old)
+	})
 }
 
 func appliedSentence(applied []int, backup, dataDir string) string {

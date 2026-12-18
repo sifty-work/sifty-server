@@ -127,10 +127,10 @@ func TestOpenUnreadableFileIsNotRenamed(t *testing.T) {
 	}
 }
 
-func TestOpenSourceSurvivesBrokenFile(t *testing.T) {
+func TestOpenSettingsSurviveBrokenFile(t *testing.T) {
 	s, dir := openStoreWith(t, "port: 7373\n")
 	s.Update(func(c *config.Config) error {
-		c.Sources = append(c.Sources, config.SourceConfig{URL: "https://example.com/jobs", Enabled: true})
+		c.Collection.Auto = false
 		return nil
 	})
 	path := filepath.Join(dir, "sifty.yaml")
@@ -144,18 +144,15 @@ func TestOpenSourceSurvivesBrokenFile(t *testing.T) {
 	if result.Broken == "" {
 		t.Fatal("want at least one recovery with a renamed broken file")
 	}
-	srcs := s2.Get().Sources
-	if len(srcs) == 0 {
-		t.Error("sources from backup should be restored")
-	} else if srcs[0].URL != "https://example.com/jobs" {
-		t.Errorf("source URL = %q", srcs[0].URL)
+	if s2.Get().Collection.Auto {
+		t.Error("settings from backup should be restored")
 	}
 }
 
 func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	s, dir := openStoreWith(t, "port: 7373\n")
 	s.Update(func(c *config.Config) error {
-		c.Sources = append(c.Sources, config.SourceConfig{URL: "https://example.com/jobs", Enabled: true})
+		c.Collection.Auto = false
 		return nil
 	})
 	path := filepath.Join(dir, "sifty.yaml")
@@ -172,11 +169,8 @@ func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	if result.Broken != "" || len(result.Unknown) > 0 {
 		t.Errorf("second open should report nothing recovered, got %+v", result)
 	}
-	srcs := s2.Get().Sources
-	if len(srcs) == 0 {
-		t.Error("second open should have backup sources restored")
-	} else if srcs[0].URL != "https://example.com/jobs" {
-		t.Errorf("source URL = %q", srcs[0].URL)
+	if s2.Get().Collection.Auto {
+		t.Error("second open should have backup settings restored")
 	}
 }
 
@@ -301,57 +295,6 @@ func TestUpdateKeepsLastTenBackups(t *testing.T) {
 	}
 	if len(entries) > 10 {
 		t.Errorf("want at most 10 backups, got %d", len(entries))
-	}
-}
-
-func TestUpdateAddsSource(t *testing.T) {
-	s, dir := openStore(t)
-	s.Update(func(c *config.Config) error {
-		c.Sources = append(c.Sources, config.SourceConfig{
-			URL: "https://example.com/jobs", Enabled: true,
-		})
-		return nil
-	})
-
-	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
-	if !strings.Contains(string(data), "https://example.com/jobs") {
-		t.Errorf("file should contain the new source URL; got:\n%s", data)
-	}
-}
-
-func TestUpdateRemovesSource(t *testing.T) {
-	s, dir := openStoreWith(t, "sources:\n  - url: https://example.com/jobs1\n  - url: https://example.com/jobs2\n")
-	path := filepath.Join(dir, "sifty.yaml")
-
-	s.Update(func(c *config.Config) error {
-		c.Sources = c.Sources[:1]
-		return nil
-	})
-
-	data, _ := os.ReadFile(path)
-	if strings.Contains(string(data), "jobs2") {
-		t.Errorf("removed source should not appear in file; got:\n%s", data)
-	}
-	if !strings.Contains(string(data), "jobs1") {
-		t.Errorf("remaining source should still be in file; got:\n%s", data)
-	}
-}
-
-func TestUpdateChangesSourceKeepsComment(t *testing.T) {
-	s, dir := openStoreWith(t, "sources:\n  # job board\n  - url: https://example.com/jobs\n    enabled: true\n")
-	path := filepath.Join(dir, "sifty.yaml")
-
-	s.Update(func(c *config.Config) error {
-		c.Sources[0].Enabled = false
-		return nil
-	})
-
-	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "# job board") {
-		t.Errorf("source comment should be preserved; got:\n%s", data)
-	}
-	if !strings.Contains(string(data), "enabled: false") {
-		t.Errorf("enabled should be false; got:\n%s", data)
 	}
 }
 

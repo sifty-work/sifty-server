@@ -35,6 +35,7 @@ table vacancy_alias: collection
 table vacancy_fts: collection
 table vacancy_source: collection
 table tombstone: collection
+table source: collection
 table source_run: collection
 table reader_cache: analysis
 table fit: fit

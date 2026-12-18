@@ -39,6 +39,7 @@ func openTestDB(t *testing.T) *db.DB {
 	}
 	t.Cleanup(func() { d.Close() })
 	seedAccount(t, d)
+	ownSources(t, d, "src")
 	return d
 }
 
@@ -49,6 +50,15 @@ func seedAccount(t *testing.T, d *db.DB) {
 	}
 	if _, err := d.Exec(`INSERT INTO profile (account, data) VALUES (1, '{"name":"Default"}')`); err != nil {
 		t.Fatalf("add a profile: %v", err)
+	}
+}
+
+func ownSources(t *testing.T, d *db.DB, keys ...string) {
+	t.Helper()
+	for _, key := range keys {
+		if _, err := d.Exec(`INSERT INTO source (account, key, url, added_at) VALUES (1, ?, ?, '2026-01-01T00:00:00Z')`, key, key); err != nil {
+			t.Fatalf("add a source: %v", err)
+		}
 	}
 }
 
@@ -98,7 +108,7 @@ func newCat(d *db.DB) *catalog.Catalog {
 
 type serverOpts struct {
 	collecting     bool
-	sourceNames    func() map[string]string
+	sourceNames    func(context.Context) map[string]string
 	rules          func() fit.Rules
 	changed        func()
 	withCandidate  bool
@@ -975,7 +985,7 @@ func TestVacancyView_Sources(t *testing.T) {
 	d.Exec(`INSERT OR IGNORE INTO vacancy_source (vacancy_id,source,url,seen_at) VALUES (?,'https://hn.example.org','https://hn.example.org',?)`,
 		id, testNow.UTC().Format(time.RFC3339))
 	ts := newServer(t, d, serverOpts{
-		sourceNames: func() map[string]string { return map[string]string{"src": "Named Board"} },
+		sourceNames: func(context.Context) map[string]string { return map[string]string{"src": "Named Board"} },
 	})
 	body, status := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
 	if status != http.StatusOK {
@@ -1007,7 +1017,7 @@ func TestVacancyView_SourceNameFromLiveConfig(t *testing.T) {
 		post("https://live.example.com/jobs/1", "Staff Engineer", "LiveCo"), "live-board")
 	var mu sync.Mutex
 	names := map[string]string{}
-	ts := newServer(t, d, serverOpts{sourceNames: func() map[string]string {
+	ts := newServer(t, d, serverOpts{sourceNames: func(context.Context) map[string]string {
 		mu.Lock()
 		defer mu.Unlock()
 		return maps.Clone(names)

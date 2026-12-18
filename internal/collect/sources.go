@@ -5,13 +5,20 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
+	"github.com/sifty-works/sifty-server/internal/auth"
 	"github.com/sifty-works/sifty-server/internal/config"
+	"github.com/sifty-works/sifty-server/internal/db"
+	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/server"
+	"github.com/sifty-works/sifty-server/internal/source"
 )
 
 type SourceStatus struct {
@@ -58,11 +65,51 @@ type collectReq struct {
 	Force bool `json:"force"`
 }
 
-func (c *Collector) StatusFunc() func() server.StatusExtra {
+const (
+	maxSources    = 50
+	notAJobSite   = "This doesn't look like a job site."
+	sourceIsGone  = "This source is no longer in the list. Refresh the page."
+	notAnAddress  = "Enter an http(s) address."
+	nameTooLong   = "The name is at most 100 characters."
+	maxNameLength = 100
+	alreadyListed = "This source is already in the list."
+)
+
+var sourcesFull = fmt.Sprintf("You have %d sources, the most an account can have. Remove one to add another.", maxSources)
+
+func sourceKey(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("url is not an absolute http or https address")
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("url must not contain credentials")
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	key := u.Scheme + "://" + host + strings.TrimRight(u.Path, "/")
+	if u.RawQuery != "" {
+		key += "?" + u.RawQuery
+	}
+	return key, nil
+}
+
+func (c *Collector) StatusFunc() func(context.Context) server.StatusExtra {
 	return c.buildStatusExtra
 }
 
-func (c *Collector) buildStatusExtra() server.StatusExtra {
+func (c *Collector) SourceNames(ctx context.Context) map[string]string {
+	own, err := c.ownSources(ctx, server.Account(ctx))
+	if err != nil {
+		c.log.Warn("collect: source names", "error", err)
+	}
+	names := make(map[string]string, len(own))
+	for _, s := range own {
+		names[s.key] = s.name
+	}
+	return names
+}
+
+func (c *Collector) buildStatusExtra(ctx context.Context) server.StatusExtra {
 	var collecting *server.CollectProgress
 	for _, j := range c.runner.Active("collect") {
 		text := "Collecting…"
@@ -94,15 +141,14 @@ func (c *Collector) buildStatusExtra() server.StatusExtra {
 	written := c.written
 	c.mu.Unlock()
 
-	cfg := c.store.Get()
+	own, err := c.ownSources(ctx, server.Account(ctx))
+	if err != nil {
+		c.log.Warn("collect: status sources", "error", err)
+	}
 	needsAttn := c.attentionSources()
 	var attentionCount int
-	for _, s := range cfg.Sources {
-		if !s.Enabled {
-			continue
-		}
-		key, _ := config.SourceKey(s.URL)
-		if needsAttn[key] {
+	for _, s := range own {
+		if s.enabled && needsAttn[s.key] {
 			attentionCount++
 		}
 	}
@@ -119,7 +165,7 @@ func (c *Collector) buildStatusExtra() server.StatusExtra {
 	}
 
 	var nextRun *string
-	if at, ok := c.nextRun(context.Background(), c.now()); ok {
+	if at, ok := c.nextRun(ctx, c.now()); ok {
 		s := at.UTC().Format(time.RFC3339)
 		nextRun = &s
 	}
@@ -133,53 +179,63 @@ func (c *Collector) buildStatusExtra() server.StatusExtra {
 	}
 }
 
-func (c *Collector) updateSources(update func(*config.Config) error) (SourcesResp, error) {
-	if err := c.store.Update(update); err != nil {
-		return SourcesResp{}, err
+func (c *Collector) addSource(ctx context.Context, req addSourceReq) error {
+	key, err := sourceKey(req.URL)
+	if err != nil {
+		return apperr.Invalid{Message: notAnAddress}
 	}
-	return c.buildSourcesResp(), nil
+	if utf8.RuneCountInString(req.Name) > maxNameLength {
+		return apperr.Invalid{Message: nameTooLong}
+	}
+	account := server.Account(ctx)
+	own, err := c.ownSources(ctx, account)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(own, func(s sourceRow) bool { return s.key == key }) {
+		return apperr.Invalid{Message: alreadyListed}
+	}
+	if len(own) >= maxSources {
+		return apperr.Invalid{Message: sourcesFull}
+	}
+	if looks, _ := source.JobSite(ctx, c.fetcher, req.URL); !looks {
+		return apperr.Invalid{Message: notAJobSite}
+	}
+	return c.addOwnSource(ctx, account, sourceRow{key: key, name: req.Name, url: req.URL})
 }
 
 func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 	server.Handle(mux, "GET /api/sources", c.log, func(r *http.Request, _ struct{}) (SourcesResp, error) {
-		return c.buildSourcesResp(), nil
+		return c.buildSourcesResp(r.Context())
 	})
 
-	server.HandleAdmin(mux, "POST /api/sources", c.log, func(r *http.Request, req addSourceReq) (SourcesResp, error) {
-		return c.updateSources(func(cfg *config.Config) error {
-			cfg.Sources = append(cfg.Sources, config.SourceConfig{
-				Name:    req.Name,
-				URL:     req.URL,
-				Enabled: true,
-			})
-			return nil
-		})
+	server.Handle(mux, "POST /api/sources", c.log, func(r *http.Request, req addSourceReq) (SourcesResp, error) {
+		if err := c.addSource(r.Context(), req); err != nil {
+			return SourcesResp{}, err
+		}
+		return c.buildSourcesResp(r.Context())
 	})
 
-	server.HandleAdmin(mux, "PATCH /api/sources", c.log, func(r *http.Request, req toggleSourceReq) (SourcesResp, error) {
-		return c.updateSources(func(cfg *config.Config) error {
-			for i := range cfg.Sources {
-				key, _ := config.SourceKey(cfg.Sources[i].URL)
-				if key == req.Key {
-					cfg.Sources[i].Enabled = req.Enabled
-					return nil
-				}
-			}
-			return apperr.NotFound{Message: "This source is no longer in the list. Refresh the page."}
-		})
+	server.Handle(mux, "PATCH /api/sources", c.log, func(r *http.Request, req toggleSourceReq) (SourcesResp, error) {
+		found, err := c.switchOwnSource(r.Context(), server.Account(r.Context()), req.Key, req.Enabled)
+		if err == nil && !found {
+			err = apperr.NotFound{Message: sourceIsGone}
+		}
+		if err != nil {
+			return SourcesResp{}, err
+		}
+		return c.buildSourcesResp(r.Context())
 	})
 
-	server.HandleAdmin(mux, "DELETE /api/sources", c.log, func(r *http.Request, req removeSourceReq) (SourcesResp, error) {
-		return c.updateSources(func(cfg *config.Config) error {
-			for i, s := range cfg.Sources {
-				key, _ := config.SourceKey(s.URL)
-				if key == req.Key {
-					cfg.Sources = append(cfg.Sources[:i], cfg.Sources[i+1:]...)
-					return nil
-				}
-			}
-			return apperr.NotFound{Message: "This source is no longer in the list. Refresh the page."}
-		})
+	server.Handle(mux, "DELETE /api/sources", c.log, func(r *http.Request, req removeSourceReq) (SourcesResp, error) {
+		found, err := c.removeOwnSource(r.Context(), server.Account(r.Context()), req.Key)
+		if err == nil && !found {
+			err = apperr.NotFound{Message: sourceIsGone}
+		}
+		if err != nil {
+			return SourcesResp{}, err
+		}
+		return c.buildSourcesResp(r.Context())
 	})
 
 	server.HandleAdmin(mux, "PUT /api/sources/schedule", c.log, func(r *http.Request, req scheduleReq) (SourcesResp, error) {
@@ -191,41 +247,41 @@ func (c *Collector) RegisterRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return SourcesResp{}, apperr.Invalid{Message: err.Error()}
 		}
-		return c.updateSources(func(cfg *config.Config) error {
+		if err := c.store.Update(func(cfg *config.Config) error {
 			cfg.Collection.Auto = req.Auto
 			cfg.Collection.Interval = config.Duration(d)
 			cfg.Collection.MaxAgeMonths = months
 			return nil
-		})
+		}); err != nil {
+			return SourcesResp{}, err
+		}
+		return c.buildSourcesResp(r.Context())
 	})
 
-	server.HandleAdmin(mux, "POST /api/collection/start", c.log, func(r *http.Request, req collectReq) (server.StatusExtra, error) {
+	server.Handle(mux, "POST /api/collection/start", c.log, func(r *http.Request, req collectReq) (server.StatusExtra, error) {
 		if req.Force || c.scheduled(r.Context(), c.now()) {
 			c.runner.Enqueue(runner.Spec{Kind: "collect"})
 		}
-		return c.buildStatusExtra(), nil
+		return c.buildStatusExtra(r.Context()), nil
 	})
 }
 
-func (c *Collector) buildSourcesResp() SourcesResp {
-	cfg := c.store.Get()
-	sources := make([]Source, len(cfg.Sources))
-	for i, s := range cfg.Sources {
-		name := s.Name
-		if name == "" {
-			if u, err := url.Parse(s.URL); err == nil {
-				name = u.Host
-			}
-		}
-		key, _ := config.SourceKey(s.URL)
+func (c *Collector) buildSourcesResp(ctx context.Context) (SourcesResp, error) {
+	own, err := c.ownSources(ctx, server.Account(ctx))
+	if err != nil {
+		return SourcesResp{}, err
+	}
+	sources := make([]Source, len(own))
+	for i, s := range own {
 		sources[i] = Source{
-			Key:     key,
-			Name:    name,
-			URL:     s.URL,
-			Enabled: s.Enabled,
-			Status:  c.buildSourceStatus(key),
+			Key:     s.key,
+			Name:    displayName(s),
+			URL:     s.url,
+			Enabled: s.enabled,
+			Status:  c.buildSourceStatus(s.key),
 		}
 	}
+	cfg := c.store.Get()
 	var maxAge *int
 	if m := cfg.Collection.MaxAgeMonths; m > 0 {
 		maxAge = &m
@@ -235,7 +291,32 @@ func (c *Collector) buildSourcesResp() SourcesResp {
 		Auto:         cfg.Collection.Auto,
 		Interval:     cfg.Collection.Interval.String(),
 		MaxAgeMonths: maxAge,
+	}, nil
+}
+
+func displayName(s sourceRow) string {
+	if s.name != "" {
+		return s.name
 	}
+	if u, err := url.Parse(s.url); err == nil {
+		return u.Host
+	}
+	return ""
+}
+
+func MoveSources(ctx context.Context, database *db.DB, f fetch.Fetcher, at time.Time, accounts []auth.Account, old []config.OldSource) error {
+	var kept []sourceRow
+	for _, o := range old {
+		key, err := sourceKey(o.URL)
+		if err != nil {
+			continue
+		}
+		if looks, read := source.JobSite(ctx, f, o.URL); !looks && read {
+			continue
+		}
+		kept = append(kept, sourceRow{key: key, name: o.Name, url: o.URL, enabled: o.Enabled})
+	}
+	return storeMoved(ctx, database, at, accounts, kept)
 }
 
 func (c *Collector) buildSourceStatus(key string) *SourceStatus {

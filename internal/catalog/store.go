@@ -264,6 +264,13 @@ func TitleCompany(ctx context.Context, database *db.DB, id int64) (string, strin
 	return title, company, nil
 }
 
+func (c *Catalog) OwnSourcesOnly(ctx context.Context, id int64) error {
+	if _, err := c.db.ExecContext(ctx, `UPDATE vacancy SET own_sources_only=1 WHERE id=?`, id); err != nil {
+		return fmt.Errorf("catalog: own sources only: %w", err)
+	}
+	return nil
+}
+
 func (c *Catalog) MarkRequested(ctx context.Context, id int64, at time.Time) error {
 	_, err := c.db.ExecContext(ctx,
 		`UPDATE vacancy SET detail_requested_at=? WHERE id=?`, at.UTC().Format(time.RFC3339), id)

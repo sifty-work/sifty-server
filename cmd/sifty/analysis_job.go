@@ -71,8 +71,9 @@ func visibleInAProfile(ctx context.Context, database *db.DB) (string, []any, err
 		}
 		f := candidate.Visibility(p, catalog.TextMatch)
 		if f.SQL != "" && f.SQL != "1=0" {
-			clauses = append(clauses, "("+f.SQL+")")
-			args = append(args, f.Args...)
+			seen, seenArgs := catalog.SeenBy(account)
+			clauses = append(clauses, "("+f.SQL+" AND "+seen+")")
+			args = append(append(args, f.Args...), seenArgs...)
 		}
 	}
 	return "(" + strings.Join(clauses, " OR ") + ")", args, errors.Join(failed...)

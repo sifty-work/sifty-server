@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/catalog"
-	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/fetch"
 	"github.com/sifty-works/sifty-server/internal/listing"
 	"github.com/sifty-works/sifty-server/internal/runner"
@@ -51,11 +50,9 @@ func (c *Collector) Ticker(ctx context.Context) {
 
 func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 	cfg := c.store.Get()
-	var enabled []config.SourceConfig
-	for _, s := range cfg.Sources {
-		if s.Enabled {
-			enabled = append(enabled, s)
-		}
+	enabled, err := c.runSources(ctx)
+	if err != nil {
+		return err
 	}
 
 	j.Progress(0, len(enabled), "")
@@ -63,11 +60,11 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 		return nil
 	}
 
-	type grp struct{ sources []config.SourceConfig }
+	type grp struct{ sources []sourceRow }
 	var groups []grp
 	groupIdx := make(map[string]int)
 	for _, s := range enabled {
-		u, err := url.Parse(s.URL)
+		u, err := url.Parse(s.url)
 		if err != nil {
 			continue
 		}
@@ -76,7 +73,7 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 			groups[i].sources = append(groups[i].sources, s)
 		} else {
 			groupIdx[h] = len(groups)
-			groups = append(groups, grp{[]config.SourceConfig{s}})
+			groups = append(groups, grp{[]sourceRow{s}})
 		}
 	}
 
@@ -105,18 +102,13 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 				if ctx.Err() != nil {
 					return
 				}
-				current := s.Name
-				if current == "" {
-					if u, _ := url.Parse(s.URL); u != nil {
-						current = u.Host
-					}
-				}
+				current := displayName(s)
 
 				mu.Lock()
 				j.Progress(doneCount, len(enabled), current)
 				mu.Unlock()
 
-				key, _ := config.SourceKey(s.URL)
+				key := s.key
 				srcStarted := c.now()
 				postings, listErr := c.listSource(ctx, s)
 
@@ -171,10 +163,15 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 							}
 							continue
 						}
-						_, outcome, upsertErr := c.catalog.Upsert(ctx, p, key)
+						id, outcome, upsertErr := c.catalog.Upsert(ctx, p, key)
 						if upsertErr != nil {
 							c.log.Warn("collect: upsert failed", "url", p.URL, "error", upsertErr)
 							continue
+						}
+						if outcome == catalog.OutcomeNew {
+							if err := c.catalog.OwnSourcesOnly(ctx, id); err != nil {
+								c.log.Warn("collect: own sources only", "url", p.URL, "error", err)
+							}
 						}
 						if excluded {
 							cntExcluded++
@@ -200,7 +197,7 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 					c.log.Debug("collect: source failed", "key", key, "error", listErr)
 				}
 
-				if listErr == nil && source.ListsWhole(s.URL) {
+				if listErr == nil && source.ListsWhole(s.url) {
 					mu.Lock()
 					wholeRead = append(wholeRead, key)
 					mu.Unlock()
@@ -251,20 +248,20 @@ func (everySourceFailed) Sentence() string { return "Every source failed" }
 
 var ErrEverySourceFailed error = everySourceFailed{}
 
-func (c *Collector) listSource(ctx context.Context, s config.SourceConfig) ([]listing.Posting, error) {
-	u, _ := url.Parse(s.URL)
+func (c *Collector) listSource(ctx context.Context, s sourceRow) ([]listing.Posting, error) {
+	u, _ := url.Parse(s.url)
 	mod, site := source.For(u)
-	site.Name = s.Name
+	site.Name = s.name
 	return source.List(ctx, c.fetcher, mod, site)
 }
 
-func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s config.SourceConfig) (listing.Posting, bool) {
+func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s sourceRow) (listing.Posting, bool) {
 	pu, _ := url.Parse(p.URL)
 	if pu == nil {
 		pu = &url.URL{}
 	}
 	_, pageSite := source.For(pu)
-	pageSite.Name = s.Name
+	pageSite.Name = s.name
 	det, detErr := source.Detail(ctx, c.fetcher, p, pageSite)
 	switch {
 	case detErr == nil:
