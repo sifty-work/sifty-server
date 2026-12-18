@@ -1,0 +1,5 @@
+- New: every account has its own Sources. Members add, switch off and remove their own job sites in Settings › Sources and start "Collect jobs"; nobody sees another account's sources.
+- New: an account holds at most 50 sources, and a new address is accepted only when it looks like a job site.
+- New: Inbox, search and counters show the vacancies of your own sources, the ones you decided and those collected before this change; removing a source takes its vacancies out of your Inbox.
+- New: a run collects the enabled sources of signed-in accounts, each address once; the interval, automatic collection and the age limit stay instance-wide and only an administrator changes them.
+- New: `sifty migrate` moves the sources out of the settings file: administrators keep them with their switches, members and new accounts get switched-off copies, and an address that does not look like a job site is dropped.

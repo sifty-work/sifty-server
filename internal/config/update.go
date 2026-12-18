@@ -21,10 +21,6 @@ func (s *Store) Update(fn func(c *Config) error) error {
 	defer s.mu.Unlock()
 
 	newCfg := s.cfg
-	if len(s.cfg.Sources) > 0 {
-		newCfg.Sources = make([]SourceConfig, len(s.cfg.Sources))
-		copy(newCfg.Sources, s.cfg.Sources)
-	}
 	newCfg.Weights, newCfg.Rates = maps.Clone(s.cfg.Weights), maps.Clone(s.cfg.Rates)
 	newCfg.Providers = maps.Clone(s.cfg.Providers)
 	newCfg.Work = maps.Clone(s.cfg.Work)
@@ -129,9 +125,6 @@ func applyDiff(root *yaml.Node, old, new Config) {
 				setScalar(coll, "max_age_months", strconv.Itoa(new.Collection.MaxAgeMonths), "!!int")
 			}
 		}
-	}
-	if !slices.Equal(old.Sources, new.Sources) {
-		updateSources(root, old.Sources, new.Sources)
 	}
 	for i, m := range [][2]map[string]float64{{old.Weights, new.Weights}, {old.Rates, new.Rates}} {
 		if !maps.Equal(m[0], m[1]) {
@@ -252,40 +245,6 @@ func ensureMapping(parent *yaml.Node, key string) *yaml.Node {
 	return m
 }
 
-func ensureSequence(parent *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(parent.Content); i += 2 {
-		if parent.Content[i].Value == key {
-			n := parent.Content[i+1]
-			if n.Kind != yaml.SequenceNode {
-				n.Kind = yaml.SequenceNode
-				n.Tag = "!!seq"
-				n.Value = ""
-				n.Content = nil
-				n.Style = yaml.FlowStyle
-			}
-			return n
-		}
-	}
-	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
-	parent.Content = append(parent.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
-		seq,
-	)
-	return seq
-}
-
-func getMappingStr(node *yaml.Node, key string) string {
-	if node.Kind != yaml.MappingNode {
-		return ""
-	}
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		if node.Content[i].Value == key {
-			return node.Content[i+1].Value
-		}
-	}
-	return ""
-}
-
 func removeMappingKey(node *yaml.Node, key string) {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if node.Content[i].Value == key {
@@ -293,61 +252,6 @@ func removeMappingKey(node *yaml.Node, key string) {
 			return
 		}
 	}
-}
-
-func updateSources(root *yaml.Node, old, new []SourceConfig) {
-	seq := ensureSequence(root, "sources")
-
-	nodeByURL := make(map[string]*yaml.Node, len(seq.Content))
-	for _, item := range seq.Content {
-		if u := getMappingStr(item, "url"); u != "" {
-			nodeByURL[u] = item
-		}
-	}
-
-	oldByURL := make(map[string]SourceConfig, len(old))
-	for _, s := range old {
-		oldByURL[s.URL] = s
-	}
-
-	newContent := make([]*yaml.Node, 0, len(new))
-	for _, s := range new {
-		if existing, ok := nodeByURL[s.URL]; ok {
-			updateSourceNode(existing, oldByURL[s.URL], s)
-			newContent = append(newContent, existing)
-		} else {
-			newContent = append(newContent, makeSourceNode(s))
-		}
-	}
-	seq.Content = newContent
-
-	if len(newContent) == 0 {
-		seq.Style = yaml.FlowStyle
-	} else {
-		seq.Style = 0
-	}
-}
-
-func updateSourceNode(node *yaml.Node, old, new SourceConfig) {
-	if old.Name != new.Name {
-		if new.Name == "" {
-			removeMappingKey(node, "name")
-		} else {
-			setScalar(node, "name", new.Name, "!!str")
-		}
-	}
-	if old.URL != new.URL {
-		setScalar(node, "url", new.URL, "!!str")
-	}
-	if old.Enabled != new.Enabled {
-		setScalar(node, "enabled", strconv.FormatBool(new.Enabled), "!!bool")
-	}
-}
-
-func makeSourceNode(s SourceConfig) *yaml.Node {
-	var doc yaml.Node
-	doc.Encode(s)
-	return &doc
 }
 
 func writeBackup(settingsPath string, data []byte) error {

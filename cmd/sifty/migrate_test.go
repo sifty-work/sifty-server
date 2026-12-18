@@ -18,7 +18,7 @@ import (
 
 const migrationsBehind = 3
 
-func olderDataFolder(t *testing.T) (dir string, version int) {
+func olderMigrations(t *testing.T) fstest.MapFS {
 	t.Helper()
 	names, err := fs.Glob(db.Migrations, "*.sql")
 	if err != nil {
@@ -32,8 +32,13 @@ func olderDataFolder(t *testing.T) (dir string, version int) {
 		}
 		older[name] = &fstest.MapFile{Data: data}
 	}
+	return older
+}
+
+func olderDataFolder(t *testing.T) (dir string, version int) {
+	t.Helper()
 	dir = t.TempDir()
-	d, err := db.Open(filepath.Join(dir, dbFileName), older)
+	d, err := db.Open(filepath.Join(dir, dbFileName), olderMigrations(t))
 	if err != nil {
 		t.Fatalf("open older database: %v", err)
 	}

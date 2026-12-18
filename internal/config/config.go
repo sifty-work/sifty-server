@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -70,22 +68,6 @@ func (c *CollectionConfig) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-type SourceConfig struct {
-	Name    string `yaml:"name,omitempty"`
-	URL     string `yaml:"url"`
-	Enabled bool   `yaml:"enabled"`
-}
-
-func (s *SourceConfig) UnmarshalYAML(value *yaml.Node) error {
-	type rawSource SourceConfig
-	r := &rawSource{Enabled: true}
-	if err := value.Decode(r); err != nil {
-		return err
-	}
-	*s = SourceConfig(*r)
-	return nil
-}
-
 type ProviderConfig struct {
 	Type     string   `yaml:"type"`
 	Model    string   `yaml:"model,omitempty"`
@@ -118,7 +100,6 @@ type Config struct {
 	Port            int                       `yaml:"port"`
 	Debug           bool                      `yaml:"debug"`
 	Collection      CollectionConfig          `yaml:"collection"`
-	Sources         []SourceConfig            `yaml:"sources"`
 	Weights         map[string]float64        `yaml:"weights"`
 	Rates           map[string]float64        `yaml:"rates"`
 	Providers       map[string]ProviderConfig `yaml:"providers,omitempty"`
@@ -148,7 +129,6 @@ func Defaults() Config {
 			Auto:     true,
 			Interval: Duration(3 * time.Hour),
 		},
-		Sources: []SourceConfig{},
 		Weights: map[string]float64{"role": 0.25, "money": 0.20, "location": 0.075, "remote_restriction": 0.075,
 			"time_zone": 0.10, "work_mode": 0.04, "engagement": 0.03, "domain": 0.10, "hours": 0.03, "requirements": 0.15},
 		Rates:          defaultRates(),
@@ -212,22 +192,6 @@ func (c *Config) SetWorkProvider(kind, provider string) bool {
 	return true
 }
 
-func SourceKey(rawURL string) (string, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", fmt.Errorf("url is not an absolute http or https address")
-	}
-	if u.User != nil {
-		return "", fmt.Errorf("url must not contain credentials")
-	}
-	host := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
-	key := u.Scheme + "://" + host + strings.TrimRight(u.Path, "/")
-	if u.RawQuery != "" {
-		key += "?" + u.RawQuery
-	}
-	return key, nil
-}
-
 const NotSettingsFileSentence = "It is not a valid settings file."
 
 type notSettingsFile struct{ cause error }
@@ -278,10 +242,9 @@ func parse(data []byte) (Config, []string, error) {
 		return c, nil, notSettingsFile{errors.New("settings file must be a YAML mapping")}
 	}
 
-	knownTop := map[string]bool{"port": true, "debug": true, "collection": true, "sources": true, "weights": true, "rates": true,
+	knownTop := map[string]bool{"port": true, "debug": true, "collection": true, "weights": true, "rates": true,
 		"providers": true, "work": true, "allow_paid_bulk": true, "daily_model_limit": true, "precise_reading": true, "only_when_stated": true, "web_search": true, "features": true, "controller": true}
 	knownCollection := map[string]bool{"auto": true, "interval": true, "max_age_months": true}
-	knownSource := map[string]bool{"name": true, "url": true, "enabled": true}
 	knownProvider := map[string]bool{"type": true, "model": true, "endpoint": true, "cost": true, "timeout": true, "context": true, "key_env": true}
 	var unknown []string
 	for i := 0; i+1 < len(root.Content); i += 2 {
@@ -324,19 +287,6 @@ func parse(data []byte) (Config, []string, error) {
 				for j := 0; j+1 < len(v.Content); j += 2 {
 					if wk := v.Content[j].Value; !slices.Contains(WorkKinds, wk) {
 						unknown = append(unknown, "work."+wk)
-					}
-				}
-			}
-		case "sources":
-			if v.Kind == yaml.SequenceNode {
-				for idx, src := range v.Content {
-					if src.Kind != yaml.MappingNode {
-						continue
-					}
-					for j := 0; j+1 < len(src.Content); j += 2 {
-						if sk := src.Content[j].Value; !knownSource[sk] {
-							unknown = append(unknown, fmt.Sprintf("sources[%d].%s", idx, sk))
-						}
 					}
 				}
 			}
@@ -472,20 +422,6 @@ func Validate(c Config) error {
 				return fmt.Errorf("There is no provider called %s to use for %s.", pname, WorkLabels[kind])
 			}
 		}
-	}
-	seen := make(map[string]bool, len(c.Sources))
-	for _, s := range c.Sources {
-		if utf8.RuneCountInString(s.Name) > 100 {
-			return fmt.Errorf("The name is at most 100 characters.")
-		}
-		key, err := SourceKey(s.URL)
-		if err != nil {
-			return fmt.Errorf("Enter an http(s) address.")
-		}
-		if seen[key] {
-			return fmt.Errorf("This source is already in the list.")
-		}
-		seen[key] = true
 	}
 	return nil
 }

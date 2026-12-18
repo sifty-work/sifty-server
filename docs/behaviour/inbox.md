@@ -21,6 +21,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 
 - **Expired vacancies** (past their `expires_at` date) are left out of Inbox, Shortlist and Dismissed and their counters. Applied is not affected: a vacancy the user applied to is shown even if its listing has since expired.
 - **A vacancy its source no longer lists** (see `collection.md`) is left out of Inbox and Shortlist and their counters, with "New today" and the counts beside the Sources filter, unless the request includes it (`includeUnlisted`); Dismissed and Applied show and count it. In Inbox it cannot be selected: its "Select" action is disabled with the note "This role is no longer on the site, so it cannot be selected.", and a decision to Shortlist is refused with that sentence; Undo and Restore are not refused. Nothing queues a Shortlist check or an employer search for it by itself (moving it into Shortlist, opening its page, the search at start-up, the checks after a profile change); "Retry" and the employer-site search the user asks for still run. The switch "Show delisted" beside Published includes it.
+- **Whose vacancies.** Inbox, its search, its counters, "New today", the company block and the Holding line show a vacancy to an account only when one of the account's own sources lists it, or when it was collected before sources belonged to accounts and is not listed only by sources the account has removed. A source switched off still counts; removing a source takes out of Inbox the vacancies no other own source of the account lists, and a vacancy the account decided stays in its stage. Vacancies another account's sources found are not shown.
 - **Inbox** shows the vacancies with no decision in this profile that fit its search:
   - **Target roles and keywords.** When the profile has both, a vacancy fits when a target role is in its title and a keyword is in its title, tags or text. When it has only one of the two, only that one applies. A profile with neither sees an empty Inbox. Terms match whole words and phrases, ignoring case and punctuation. The last word of a term also matches its English plural ("Engineer" finds "Engineers", "Branch" finds "Branches") and, when it is a plural, its singular ("Smart contracts" finds "smart contract"); the other words of a term stay as written, and a term never matches inside another word ("Lead" does not find "Leadership"). Forms follow plain English spelling ("es" only after s, x, z, ch or sh; a plural is cut back to its singular only when the singular is at least four letters); a last word of two letters or fewer, or written with a capital after its first letter ("CSS", "AWS", "iOS"), takes no forms.
   - **All of these.** Every term listed under "All of these" must be in the vacancy's title, tags or text. Terms match as in the line above.
@@ -63,7 +64,7 @@ Each account has one blacklist, managed in Settings › Blacklist: one row for e
 **Empty states:**
 
 - with a query or filters: "No matching roles. Adjust your filters." and a "Reset filters" button;
-- Inbox: "Inbox zero. Collect more jobs in Settings → Sources." for an administrator, "Inbox zero. New roles arrive with the next collection." for a member;
+- Inbox: "Inbox zero. Collect more jobs in Settings → Sources." for every account;
 - Shortlist: "Nothing shortlisted yet — press Y in Inbox.";
 - Applied: "No applications yet.";
 - Dismissed: "No dismissed roles."
@@ -77,7 +78,7 @@ Each account has one blacklist, managed in Settings › Blacklist: one row for e
   - Fit: Strong 75+, Partial 55–74, Weak, Not scored, without counts; a dimmed result counts as Not scored;
   - Published: All, 7 days or 30 days, by the vacancy's publication date; a vacancy with no publication date passes every choice; beside it, in Inbox and Shortlist, the switch "Show delisted", off by default, which includes vacancies their source no longer lists (Archive always shows them);
   - Role: Remote (remote, anywhere or telecommute in the location); Leadership title (CTO, Head, Director, Manager, Lead, not "lead generation");
-  - Sources: one checkbox per source with its count;
+  - Sources: one checkbox per source of the account's own with its count; another account's sources are not offered;
   - Unread (not in Archive);
   - "Showing N / M roles" and "Reset filters", which clears filters, query and Unread and sets the sort to Best fit.
 - Search and filters work the same in all four lists, Dismissed included.

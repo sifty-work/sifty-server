@@ -45,7 +45,7 @@ func registerAllRoutes(
 	database *db.DB,
 	now func() time.Time,
 	collectActive func() bool,
-	sourceNames func() map[string]string,
+	sourceNames func(context.Context) map[string]string,
 	rules func() fit.Rules,
 	recomputeFit func(),
 	filesDir string,

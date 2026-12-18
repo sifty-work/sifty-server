@@ -203,16 +203,17 @@ func scopeClause(now time.Time, profileID int64, stage, q string, vis candidate.
 
 func sourceCounts(ctx context.Context, database *db.DB, now time.Time, profileID int64, stage, q string, vis candidate.Filter, f Filters) ([]SourceCount, error) {
 	join, where, args := scopeClause(now, profileID, stage, q, vis, f, true)
+	own, ownArgs := catalog.OwnSource(server.Account(ctx))
 
 	rows, err := database.QueryContext(ctx, `
 		SELECT vs.source, COUNT(DISTINCT v.id)
 		FROM `+catalog.Vacancies+`
 		`+join+`
 		`+catalog.JoinSourcesAsVS+`
-		WHERE `+where+`
+		WHERE `+where+` AND `+own+`
 		GROUP BY vs.source
 		ORDER BY vs.source`,
-		args...,
+		append(args, ownArgs...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("inbox: source counts: %w", err)
@@ -287,14 +288,15 @@ func reachCounts(ctx context.Context, database *db.DB, now time.Time, profileID 
 		cols += fmt.Sprintf(", %s AS c%d", c.SQL, i)
 		args = append(args, c.Args...)
 	}
-	args = append(args, now.UTC().Format(time.RFC3339))
+	seen, seenArgs := catalog.SeenBy(server.Account(ctx))
+	args = append(append(args, now.UTC().Format(time.RFC3339)), seenArgs...)
 	sees := make([]string, len(profiles))
 	for i, p := range profiles {
 		sees[i] = `((` + p.vis.SQL + `) AND ` + notExcludedFor + `)`
 		args = append(args, p.id)
 	}
 	query := `WITH t AS MATERIALIZED (SELECT v.id, v.title, v.company, v.identity, v.apply_url, ` + notExcludedFor + ` AS ok` + cols +
-		` FROM ` + catalog.Vacancies + ` WHERE ` + notExpiredSQL + `) SELECT COUNT(*), COALESCE(SUM(NOT (` + strings.Join(sees, ` OR `) + `)),0)`
+		` FROM ` + catalog.Vacancies + ` WHERE ` + notExpiredSQL + ` AND ` + seen + `) SELECT COUNT(*), COALESCE(SUM(NOT (` + strings.Join(sees, ` OR `) + `)),0)`
 	for _, sum := range sums {
 		query += `, COALESCE(SUM(` + sum + ` AND v.ok),0)`
 	}

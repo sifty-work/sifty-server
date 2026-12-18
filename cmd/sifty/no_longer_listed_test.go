@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -46,10 +44,6 @@ func TestAVacancyItsWholeListSourceDroppedIsMarkedUntilItReturns(t *testing.T) {
 	site.Set(feed, feedXML(feedItem("c", "Technical Writer", "Quill"), feedItem("f", "Site Reliability Engineer", "Acme")))
 
 	settings := filepath.Join(t.TempDir(), "sifty.yaml")
-	sources := fmt.Sprintf("sources:\n  - {url: https://boards.greenhouse.io/acme}\n  - {url: https://boards.greenhouse.io/orbit}\n  - {url: %s}\n", feed)
-	if err := os.WriteFile(settings, []byte(sources), 0600); err != nil {
-		t.Fatal(err)
-	}
 	var clock atomic.Int64
 	clock.Store(time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC).Unix())
 	now := func() time.Time { return time.Unix(clock.Load(), 0).UTC() }
@@ -60,12 +54,18 @@ func TestAVacancyItsWholeListSourceDroppedIsMarkedUntilItReturns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	collect.New(store, newCatalog(d, now), r, site, d, false, now, slog.New(slog.NewTextHandler(io.Discard, nil))).Register()
-	base := newRouteServerOn(t, d, r, candidate.Readers{}, nil, src)
+	col := collect.New(store, newCatalog(d, now), r, site, d, false, now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	col.Register()
+	base := newRouteServerCollecting(t, d, r, src, col)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Start(ctx)
 	insertProfile(t, d, 1, "Backend Engineer", "Data Analyst", "Site Reliability Engineer", "Product Designer", "Technical Writer", "Support Lead")
+	for _, address := range []string{"https://boards.greenhouse.io/acme", "https://boards.greenhouse.io/orbit", feed} {
+		if out, status := apiSend(t, "POST", base, "/api/sources", map[string]any{"url": address}); status != 200 {
+			t.Fatalf("adding %s as a source of the signed-in account = %d %v, want 200", address, status, out)
+		}
+	}
 
 	collectOnce := func() {
 		clock.Add(3 * 3600)

@@ -142,6 +142,7 @@ func sourceFixture(t *testing.T) (*db.DB, *httptest.Server) {
 	t.Helper()
 	d := openTestDB(t)
 	setProfileData(t, d, nil, []string{"engineer"}, nil)
+	ownSources(t, d, "feed-alpha", "feed-beta", "feed-gamma")
 	cat := newCat(d)
 	addWithSrc(t, cat, post("https://example.com/jobs/s1", "Alpha Engineer", "Co"), "feed-alpha")
 	addWithSrc(t, cat, post("https://example.com/jobs/s2", "Beta Engineer A", "Co"), "feed-beta")

@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -94,19 +93,22 @@ func exclude(t *testing.T, d *db.DB, login, kind, value, norm string) {
 
 func addSource(t *testing.T, e *env, url string) {
 	t.Helper()
-	e.store.Update(func(c *config.Config) error {
-		c.Sources = []config.SourceConfig{{URL: url, Enabled: true}}
-		return nil
-	})
+	setSources(t, e, url)
 }
 
 func setSources(t *testing.T, e *env, urls ...string) {
 	t.Helper()
-	srcs := make([]config.SourceConfig, len(urls))
-	for i, u := range urls {
-		srcs[i] = config.SourceConfig{URL: u, Enabled: true}
+	if _, err := e.db.Exec(`DELETE FROM source`); err != nil {
+		t.Fatal(err)
 	}
-	e.store.Update(func(c *config.Config) error { c.Sources = srcs; return nil })
+	for _, u := range urls {
+		if _, err := e.db.Exec(`INSERT INTO source (account, key, url, added_at) SELECT id, ?, ?, '2026-01-01T00:00:00Z' FROM account`, u, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.db.Exec(`INSERT OR IGNORE INTO session (token_hash, account_id, created_at, last_used_at) SELECT randomblob(32), id, '2026-01-01T00:00:00Z', '9999-12-31T00:00:00Z' FROM account WHERE id NOT IN (SELECT account_id FROM session)`); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func runCollect(t *testing.T, e *env) runner.Job {
@@ -123,6 +125,9 @@ func newEnvClock(t *testing.T, now func() time.Time, offline bool) *env {
 func newEnvFetcher(t *testing.T, now func() time.Time, offline bool, real func(*db.DB) fetch.Fetcher) *env {
 	t.Helper()
 	database := openDB(t)
+	if _, err := database.Exec(`INSERT INTO account (id, login, password, created_at, state, role) VALUES (1, 'ada', 'x', '2026-01-01T00:00:00Z', 'active', 'administrator')`); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	store, _, err := config.Open(filepath.Join(dir, "sifty.yaml"))
 	if err != nil {
@@ -415,10 +420,6 @@ func TestAddSourceAppearsInList(t *testing.T) {
 	if s["name"] != "My Feed" || s["url"] != "https://feeds.example.com/jobs.xml" || s["enabled"] != true {
 		t.Errorf("source: %v", s)
 	}
-	data, _ := os.ReadFile(filepath.Join(e.dir, "sifty.yaml"))
-	if !strings.Contains(string(data), "feeds.example.com") {
-		t.Error("settings file should contain new source URL")
-	}
 }
 
 func TestAddSourceValidationMessages(t *testing.T) {
@@ -682,10 +683,7 @@ func TestAttentionThresholdAndCount(t *testing.T) {
 		if att["text"] != "2 sources need attention" {
 			t.Errorf("attention.text: got %v, want '2 sources need attention'", att["text"])
 		}
-		e.store.Update(func(c *config.Config) error {
-			c.Sources[1].Enabled = false
-			return nil
-		})
+		e.db.Exec(`UPDATE source SET enabled=0 WHERE url='https://feeds2.example.com/b.xml'`)
 		st = e.get(t, "/api/status")
 		att = st["attention"].(map[string]any)
 		if att["count"].(float64) != 1 {
@@ -940,7 +938,6 @@ func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 			e := newEnv(t)
 			e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
 				fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
-			addSource(t, e, "https://boards.greenhouse.io/acme")
 			exclude(t, e.db, "grace", "word", "none", "none")
 			for _, login := range tc.excludedBy {
 				exclude(t, e.db, login, "word", "engineer", "engineer")
@@ -948,6 +945,7 @@ func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 			for login, state := range tc.state {
 				e.db.Exec(`UPDATE account SET state=? WHERE login=?`, state, login)
 			}
+			addSource(t, e, "https://boards.greenhouse.io/acme")
 			runCollect(t, e)
 			var got int
 			e.db.QueryRow(`SELECT excluded FROM source_run ORDER BY job_id DESC LIMIT 1`).Scan(&got)

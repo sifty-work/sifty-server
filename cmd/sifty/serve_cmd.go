@@ -168,19 +168,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	gate := newGate(database, store, offline, secrets, logger, time.Now, time.After)
 	defer gate.Stop(context.Background())
 
-	var fetcher fetch.Fetcher
-	if flags.replayDir != "" {
-		rm, err := fetchtest.Load(flags.replayDir)
-		if err != nil {
-			return fmt.Errorf("loading replay dir: %w", err)
-		}
-		rm.OnMiss = func(url string) { logger.Info("replay: not recorded " + url) }
-		fetcher = rm
-	} else {
-		fetcher = fetch.New(fetch.Options{
-			Blocks:  fetch.NewDomainBlocks(database),
-			Offline: offline,
-		})
+	fetcher, err := newFetcher(database, flags.replayDir, offline, func(url string) { logger.Info("replay: not recorded " + url) })
+	if err != nil {
+		return err
 	}
 
 	search := websearch.New(store, func(env string) string {
@@ -259,17 +249,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		Site:              flags.site,
 		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		sourceNames := func() map[string]string {
-			cfg := store.Get()
-			m := make(map[string]string, len(cfg.Sources))
-			for _, s := range cfg.Sources {
-				if key, err := config.SourceKey(s.URL); err == nil {
-					m[key] = s.Name
-				}
-			}
-			return m
-		}
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, sourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), ownModel, newFinder(database, fetcher, search, gate, offline, logger))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, col.SourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), ownModel, newFinder(database, fetcher, search, gate, offline, logger))
 	})
 
 	srv := &http.Server{
@@ -332,6 +312,18 @@ func acquireLock(path string) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+func newFetcher(database *db.DB, replayDir string, offline bool, onMiss func(string)) (fetch.Fetcher, error) {
+	if replayDir == "" {
+		return fetch.New(fetch.Options{Blocks: fetch.NewDomainBlocks(database), Offline: offline}), nil
+	}
+	rm, err := fetchtest.Load(replayDir)
+	if err != nil {
+		return nil, fmt.Errorf("loading replay dir: %w", err)
+	}
+	rm.OnMiss = onMiss
+	return rm, nil
 }
 
 func settingsRecoveryText(r config.OpenResult) string {

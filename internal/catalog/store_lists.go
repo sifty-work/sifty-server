@@ -10,7 +10,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/db"
 )
 
-const Vacancies = `(SELECT id, identity, title, company, url, apply_url, location, tags, source_fields, published_at, published_basis, expires_at, first_seen, text_state, version, body FROM vacancy) v`
+const Vacancies = `(SELECT id, identity, title, company, url, apply_url, location, tags, source_fields, published_at, published_basis, expires_at, first_seen, text_state, version, body, own_sources_only FROM vacancy) v`
 
 const JoinCurrentVersion = `JOIN vacancy v ON v.id=f.vacancy AND v.version=f.version`
 
@@ -28,6 +28,20 @@ func VacancyHasSource(sources []string) (string, []any) {
 		args[i] = s
 	}
 	return "v.id IN (SELECT vacancy_id FROM vacancy_source WHERE source IN (" + strings.Join(ph, ",") + "))", args
+}
+
+const liveOwnKeys = `SELECT key FROM source WHERE account=? AND removed_at IS NULL`
+
+const removedOwnKeys = `SELECT key FROM source WHERE account=? AND removed_at IS NOT NULL`
+
+func SeenBy(account int64) (string, []any) {
+	return `(EXISTS (SELECT 1 FROM vacancy_source WHERE vacancy_id=v.id AND source IN (` + liveOwnKeys + `))` +
+		` OR (v.own_sources_only=0 AND (NOT EXISTS (SELECT 1 FROM vacancy_source WHERE vacancy_id=v.id)` +
+		` OR EXISTS (SELECT 1 FROM vacancy_source WHERE vacancy_id=v.id AND source NOT IN (` + removedOwnKeys + `)))))`, []any{account, account}
+}
+
+func OwnSource(account int64) (string, []any) {
+	return `vs.source IN (` + liveOwnKeys + `)`, []any{account}
 }
 
 func LiveVacancyID(ctx context.Context, database *db.DB, id int64) (int64, bool, error) {

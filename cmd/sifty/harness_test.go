@@ -233,12 +233,29 @@ func newRouteServerWithAccounts(t *testing.T, d *db.DB, r *runner.Runner, reader
 
 func newRouteServerOwning(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store, search *websearch.Client, ownModel func(context.Context, int64) (bool, error)) string {
 	t.Helper()
+	return newRouteServerWithCollector(t, d, r, readers, rd, source, accounts, search, ownModel, nil)
+}
+
+func newRouteServerCollecting(t *testing.T, d *db.DB, r *runner.Runner, source modelSource, col *collect.Collector) string {
+	t.Helper()
+	accounts := addHarnessAccount(t, d)
+	base := newRouteServerWithCollector(t, d, r, candidate.Readers{}, nil, source, accounts, nil, withOwnModel, col)
+	u, _ := url.Parse(base)
+	signInHarness(t, u.Host, accounts)
+	return base
+}
+
+func newRouteServerWithCollector(t *testing.T, d *db.DB, r *runner.Runner, readers candidate.Readers, rd *reading, source modelSource, accounts *auth.Store, search *websearch.Client, ownModel func(context.Context, int64) (bool, error), col *collect.Collector) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if col == nil {
+		col = collect.New(nil, nil, nil, nil, nil, false, nil, logger)
+	}
 	h := server.New(server.Options{
 		Version:           "test",
 		Port:              port,
@@ -247,7 +264,7 @@ func newRouteServerOwning(t *testing.T, d *db.DB, r *runner.Runner, readers cand
 		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
 		gate, _ := source.(*models.Gate)
-		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, collect.New(nil, nil, nil, nil, nil, false, nil, logger), r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), ownModel, locate.Finder{Fetcher: readers.Pages, Boards: boardLists{readers.Pages}})
+		registerAllRoutes(mux, logger, gate, d, time.Now, nil, nil, nil, enqueueRecomputeFit(d, r, logger, rd), t.TempDir(), readers, col, r, nil, t.TempDir(), nil, rd, source, search, accounts, "", nil, features.New(d, nil), ownModel, locate.Finder{Fetcher: readers.Pages, Boards: boardLists{readers.Pages}})
 	})
 	ts := httptest.NewUnstartedServer(h)
 	ts.Listener = l

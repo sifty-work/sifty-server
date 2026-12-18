@@ -58,9 +58,6 @@ func TestDefaultsIncludeCollectionKeys(t *testing.T) {
 	if time.Duration(d.Collection.Interval) != 3*time.Hour {
 		t.Errorf("collection.interval default: got %s, want 3h", time.Duration(d.Collection.Interval))
 	}
-	if len(d.Sources) != 0 {
-		t.Errorf("sources default: want empty, got %d items", len(d.Sources))
-	}
 }
 
 func TestDefaultsYAMLAccepted(t *testing.T) {
@@ -88,8 +85,7 @@ func TestMissingFileReturnsDefaults(t *testing.T) {
 	d := config.Defaults()
 	if c.Port != d.Port || c.Debug != d.Debug ||
 		c.Collection.Auto != d.Collection.Auto ||
-		c.Collection.Interval != d.Collection.Interval ||
-		len(c.Sources) != 0 {
+		c.Collection.Interval != d.Collection.Interval {
 		t.Errorf("missing file: got %+v, want defaults %+v", c, d)
 	}
 }
@@ -134,126 +130,11 @@ func TestUnknownKeysAreIgnored(t *testing.T) {
 	}
 }
 
-func TestSourceWithValidURL(t *testing.T) {
-	yaml := "sources:\n  - url: https://example.com/jobs\n    enabled: true\n"
-	c, err := loadContent(t, yaml)
-	if err != nil {
-		t.Fatalf("valid source rejected: %v", err)
-	}
-	if len(c.Sources) != 1 {
-		t.Fatalf("want 1 source, got %d", len(c.Sources))
-	}
-	if c.Sources[0].URL != "https://example.com/jobs" {
-		t.Errorf("url: got %q", c.Sources[0].URL)
-	}
-	if !c.Sources[0].Enabled {
-		t.Error("enabled: want true")
-	}
-}
-
-func TestSourceEnabledDefaultsToTrue(t *testing.T) {
-	yaml := "sources:\n  - url: https://example.com/jobs\n"
-	c, err := loadContent(t, yaml)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !c.Sources[0].Enabled {
-		t.Error("enabled should default to true when absent")
-	}
-}
-
-func TestSourceInvalidURL(t *testing.T) {
-	for _, bad := range []string{
-		"not-a-url",
-		"ftp://example.com/jobs",
-		"/relative/path",
-		"http://",
-		"https://user:pass@example.com/jobs",
-	} {
-		yaml := "sources:\n  - url: " + bad + "\n"
-		_, err := loadContent(t, yaml)
-		if err == nil {
-			t.Errorf("invalid url %q should be rejected", bad)
-			continue
-		}
-		if !strings.Contains(err.Error(), "Enter an http(s) address.") {
-			t.Errorf("error should say %q for %q: %v", "Enter an http(s) address.", bad, err)
-		}
-	}
-}
-
-func TestSourceNameLimitCountsCharactersNotBytes(t *testing.T) {
-	name100 := strings.Repeat("ñ", 100)
-	yaml100 := "sources:\n  - name: " + name100 + "\n    url: https://example.com/jobs\n"
-	if _, err := loadContent(t, yaml100); err != nil {
-		t.Errorf("100-character non-ASCII name should be accepted: %v", err)
-	}
-	name101 := strings.Repeat("ñ", 101)
-	yaml101 := "sources:\n  - name: " + name101 + "\n    url: https://example.com/jobs\n"
-	_, err := loadContent(t, yaml101)
-	if err == nil {
-		t.Error("101-character non-ASCII name should be rejected")
-	} else if !strings.Contains(err.Error(), "The name is at most 100 characters.") {
-		t.Errorf("error should say %q: %v", "The name is at most 100 characters.", err)
-	}
-}
-
-func TestDuplicateSourceKey(t *testing.T) {
-	yaml := `sources:
-  - url: https://www.Example.com/jobs/
-  - url: https://example.com/jobs
-`
-	_, err := loadContent(t, yaml)
-	if err == nil {
-		t.Fatal("duplicate source key should be rejected")
-	}
-	if !strings.Contains(err.Error(), "This source is already in the list.") {
-		t.Errorf("error should say %q: %v", "This source is already in the list.", err)
-	}
-}
-
-func TestSourceKeyTransformations(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"https://EXAMPLE.COM/jobs", "https://example.com/jobs"},
-		{"https://www.example.com/jobs", "https://example.com/jobs"},
-		{"https://example.com/jobs/", "https://example.com/jobs"},
-		{"https://example.com/jobs?type=go", "https://example.com/jobs?type=go"},
-		{"https://example.com/jobs#section", "https://example.com/jobs"},
-		{"https://www.Example.com/jobs/", "https://example.com/jobs"},
-	}
-	for _, tc := range cases {
-		k, err := config.SourceKey(tc.in)
-		if err != nil {
-			t.Errorf("SourceKey(%q): unexpected error: %v", tc.in, err)
-			continue
-		}
-		if k != tc.want {
-			t.Errorf("SourceKey(%q) = %q, want %q", tc.in, k, tc.want)
-		}
-	}
-}
-
-func TestSourceKeyErrors(t *testing.T) {
-	bad := []string{"ftp://example.com/jobs", "example.com/jobs", "/path",
-		"https://user:pass@example.com/jobs"}
-	for _, url := range bad {
-		if _, err := config.SourceKey(url); err == nil {
-			t.Errorf("SourceKey(%q) should return error", url)
-		}
-	}
-}
-
 func TestFullConfigRoundTrip(t *testing.T) {
 	yaml := `port: 8080
 collection:
   auto: false
   interval: 1h
-sources:
-  - name: Go Jobs
-    url: https://example.com/go-jobs
-    enabled: true
-  - url: http://jobs.example.org/
-    enabled: false
 `
 	c, err := loadContent(t, yaml)
 	if err != nil {
@@ -267,18 +148,6 @@ sources:
 	}
 	if time.Duration(c.Collection.Interval) != time.Hour {
 		t.Errorf("collection.interval: got %s", time.Duration(c.Collection.Interval))
-	}
-	if len(c.Sources) != 2 {
-		t.Fatalf("sources: want 2, got %d", len(c.Sources))
-	}
-	if c.Sources[0].Name != "Go Jobs" {
-		t.Errorf("sources[0].name: got %q", c.Sources[0].Name)
-	}
-	if c.Sources[1].URL != "http://jobs.example.org/" {
-		t.Errorf("sources[1].url: got %q", c.Sources[1].URL)
-	}
-	if c.Sources[1].Enabled {
-		t.Error("sources[1].enabled: want false")
 	}
 }
 

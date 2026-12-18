@@ -245,7 +245,8 @@ func visibleIDs(ctx context.Context, database *db.DB, profileID int64) (candidat
 		visibleCache[key] = hit
 		visibleMu.Unlock()
 	}
-	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?))`, Args: []any{hit.ids}}, nil
+	seen, seenArgs := catalog.SeenBy(server.Account(ctx))
+	return candidate.Filter{SQL: `v.id IN (SELECT value FROM json_each(?)) AND ` + seen, Args: append([]any{hit.ids}, seenArgs...)}, nil
 }
 
 func profileReach(ctx context.Context, database *db.DB, now time.Time, account, profileID int64) (ReachResp, error) {
@@ -655,7 +656,7 @@ func appliedText(appliedAt, profileName, stage string, now time.Time) string {
 	return "Applied " + date + " from " + profileName
 }
 
-func emptyText(rowCount int, stage string, hasFilters, admin bool) string {
+func emptyText(rowCount int, stage string, hasFilters bool) string {
 	if rowCount > 0 {
 		return ""
 	}
@@ -669,9 +670,6 @@ func emptyText(rowCount int, stage string, hasFilters, admin bool) string {
 		return "No applications yet."
 	case "dismissed":
 		return "No dismissed roles."
-	}
-	if !admin {
-		return "Inbox zero. New roles arrive with the next collection."
 	}
 	return "Inbox zero. Collect more jobs in Settings → Sources."
 }
