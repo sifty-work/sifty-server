@@ -36,6 +36,7 @@ type jobKind struct {
 
 var jobKinds = map[string]jobKind{
 	"collect":          {label: "Collection"},
+	"collect_browser":  {label: "Collection in your browser"},
 	"recompute_fit":    {label: "Recomputing Fit"},
 	"retention":        {label: "Text retention"},
 	"exchange_rates":   {label: "Updating exchange rates"},

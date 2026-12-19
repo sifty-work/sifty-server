@@ -141,6 +141,28 @@ const submit = async (u, repeat, from, origin) => {
 };
 
 const KEY_ALARM = 'model-key-poll';
+const PAGE_LIMIT = 8 * 1024 * 1024;
+const ALLOW_PAGE = { width: 460, height: 300 };
+
+const siteOf = (pattern) => {
+  const found = /^(https:\/\/[^/*]+)\/\*$/.exec(pattern);
+  return found ? found[1] : null;
+};
+
+const allowedSites = async () => {
+  const fixed = chrome.runtime.getManifest().host_permissions;
+  const { origins } = await chrome.permissions.getAll();
+  return origins.filter((pattern) => !fixed.includes(pattern)).map(siteOf).filter(Boolean);
+};
+
+const siteOfAddress = (raw) => {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.origin : null;
+  } catch {
+    return null;
+  }
+};
 
 const keyStore = (act, mode) => new Promise((resolve, reject) => {
   const open = indexedDB.open('sifty-model-key', 1);
@@ -155,7 +177,7 @@ const keyStore = (act, mode) => new Promise((resolve, reject) => {
 
 const savedKey = async () => (await chrome.storage.local.get({ modelKey: null })).modelKey;
 
-const anyKey = async () => (await savedKey()) || (await savedSearchKey());
+const anyKey = async () => (await savedKey()) || (await savedSearchKey()) || (await allowedSites()).length > 0;
 
 const keepAlarm = () => chrome.alarms.create(KEY_ALARM, { periodInMinutes: 0.5 });
 
@@ -309,7 +331,21 @@ const searchKeyMessage = async (msg) => {
   return state ? { provider: msg.provider, state } : { error: 'failed' };
 };
 
+const runPage = async (task) => {
+  const site = siteOfAddress(task.url);
+  if (!site || !(await allowedSites()).includes(site)) return { failure: 'failed' };
+  try {
+    const res = await fetch(task.url, { credentials: 'omit', signal: AbortSignal.timeout(60000) });
+    const body = await res.text();
+    if (body.length > PAGE_LIMIT) return { failure: 'failed' };
+    return { status: res.status, contentType: res.headers.get('Content-Type') || '', url: res.url, retryAfter: res.headers.get('Retry-After') || '', body };
+  } catch {
+    return { failure: 'failed' };
+  }
+};
+
 const runTask = async (task) => {
+  if (task && task.type === 'page') return runPage(task);
   if (task && task.type === 'search') return runSearch(task);
   const saved = await savedKey();
   if (!saved || !task || task.type !== 'model' || task.provider !== saved.provider || typeof task.prompt !== 'string') return { failure: 'failed' };
@@ -332,7 +368,9 @@ const drain = async (address) => {
   polling.add(address);
   try {
     for (;;) {
-      const res = await fetch(address + '/api/extension/tasks', { credentials: 'include' }).catch(() => null);
+      const sites = await allowedSites();
+      const query = sites.map((site) => 'sites=' + encodeURIComponent(site)).join('&');
+      const res = await fetch(address + '/api/extension/tasks' + (query ? '?' + query : ''), { credentials: 'include' }).catch(() => null);
       if (!res || res.status !== 200) return;
       const task = await res.json().catch(() => null);
       if (!task || !['string', 'number'].includes(typeof task.id)) return;
@@ -351,6 +389,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 });
 
 anyKey().then((saved) => { if (saved) keepAlarm(); });
+
+chrome.permissions.onAdded.addListener(() => { keepAlarm(); poll(); });
 
 const external = async (msg, sender) => {
   const origin = sender && sender.origin;
@@ -378,7 +418,13 @@ const external = async (msg, sender) => {
     return {};
   }
   if (msg.kind === 'ping') {
-    return { version: chrome.runtime.getManifest().version, hosts: formHosts(), ...((await broken()) ? { broken: true } : {}) };
+    return { version: chrome.runtime.getManifest().version, hosts: formHosts(), sites: await allowedSites(), ...((await broken()) ? { broken: true } : {}) };
+  }
+  if (msg.kind === 'allow-site') {
+    const site = siteOfAddress(msg.url);
+    if (!site) return { error: 'site' };
+    await chrome.windows.create({ url: chrome.runtime.getURL('allow.html') + '?site=' + encodeURIComponent(site), type: 'popup', focused: true, ...ALLOW_PAGE });
+    return {};
   }
   if (msg.kind === 'fill' && typeof msg.url === 'string') {
     const u = formPage(msg.url);

@@ -1967,6 +1967,8 @@ components:
                     type: string
                 type:
                     type: string
+                url:
+                    type: string
             required:
                 - id
                 - type
@@ -2859,6 +2861,10 @@ components:
             type: object
         relayAnswerPost:
             properties:
+                body:
+                    type: string
+                contentType:
+                    type: string
                 failure:
                     type: string
                 inTokens:
@@ -2871,7 +2877,14 @@ components:
                     items:
                         $ref: '#/components/schemas/SearchHit'
                     type: array
+                retryAfter:
+                    type: string
+                status:
+                    format: int64
+                    type: integer
                 text:
+                    type: string
+                url:
                     type: string
             type: object
         removeSourceReq:

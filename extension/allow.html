@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Allow a site</title>
+<style>
+:root{
+  --ink:#18181b;--ink-2:#55555b;--card:#ffffff;--primary:#141416;--on-primary:#f4f4f5;--accent-strong:#2b8a1c;--broken-ink:#8a3b06;
+  --radius-md:8px;--space-2:8px;--space-3:12px;--space-6:24px;
+  --font-sans:"IBM Plex Sans",system-ui,sans-serif;
+  --text-section:600 20px/26px var(--font-sans);--text-body:400 16px/27px var(--font-sans);--text-ui:500 14px/20px var(--font-sans);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;padding:var(--space-6);background:var(--card);color:var(--ink);font:var(--text-body);display:grid;gap:var(--space-3);align-content:start}
+h1{margin:0;font:var(--text-section)}
+p{margin:0;color:var(--ink-2)}
+.site{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.btn{justify-self:start;margin-top:var(--space-2);border:0;border-radius:var(--radius-md);padding:10px 16px;font:var(--text-ui);cursor:pointer;background:var(--primary);color:var(--on-primary)}
+:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.refused{color:var(--broken-ink)}
+[hidden]{display:none!important}
+</style>
+<h1>Allow this site</h1>
+<p>Sifty will read <span class="site" id="site"></span> from your Chrome, as a visitor who is not signed in, and send what it reads only to your Sifty.</p>
+<button class="btn" id="allow" type="button">Allow</button>
+<p class="refused" id="refused" hidden>Chrome did not allow it. Press Allow to ask again.</p>
+<script src="allow.js"></script>

@@ -88,6 +88,7 @@ type Options struct {
 	ModelsStatus      func() *models.ModelsStatus
 	BinaryUploadPaths []string
 	UploadLimits      map[string]int64
+	BodyLimits        map[string]int64
 	Recovered         []RecoveredFile
 	ExtensionOrigin   string
 	Site              string
@@ -210,6 +211,11 @@ func chain(h http.Handler, opts Options) http.Handler {
 			bodyLimit = maxUploadBodyBytes
 			if uploadPolicy && !isJSON {
 				bodyLimit = uploadLimit
+			}
+		}
+		for prefix, limit := range opts.BodyLimits {
+			if strings.HasPrefix(r.Method+" "+r.URL.Path, prefix) {
+				bodyLimit = max(bodyLimit, limit)
 			}
 		}
 		if r.ContentLength > bodyLimit {

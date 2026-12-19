@@ -23,8 +23,9 @@ type Collector struct {
 	now     func() time.Time
 	log     *slog.Logger
 
-	OnTick func(now time.Time)
-	Follow func(ctx context.Context) error
+	OnTick  func(now time.Time)
+	Follow  func(ctx context.Context) error
+	Browser *Browser
 
 	mu      sync.Mutex
 	written int64
@@ -56,13 +57,12 @@ func New(
 }
 
 func (c *Collector) Register() {
-	c.runner.Register(runner.Kind{
-		Name: "collect", Run: c.run, Resume: false, Direct: true, Then: []string{"recompute_fit"},
-		Follow: func(ctx context.Context, _ *runner.Job, _ func(runner.Spec) (int64, error)) error {
-			if c.Follow == nil {
-				return nil
-			}
-			return c.Follow(ctx)
-		},
-	})
+	follow := func(ctx context.Context, _ *runner.Job, _ func(runner.Spec) (int64, error)) error {
+		if c.Follow == nil {
+			return nil
+		}
+		return c.Follow(ctx)
+	}
+	c.runner.Register(runner.Kind{Name: "collect", Run: c.run, Resume: false, Direct: true, Then: []string{"recompute_fit"}, Follow: follow})
+	c.runner.Register(runner.Kind{Name: KindBrowser, Run: c.runBrowser, Resume: false, Direct: true, Then: []string{"recompute_fit"}, Follow: follow})
 }

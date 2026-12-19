@@ -47,7 +47,7 @@ The company of a Greenhouse vacancy is the company name the API gives, not the b
 - A 404 or 5xx answer is an error, never content: its body never becomes a description.
 - When a domain blocks during a run, the remaining vacancies of that domain are still saved with the fields from the listing and the text state "Blocked by site".
 - A vacancy's own page is requested only when its listing entry has no description and the vacancy is new or stored without text. A known vacancy without text is requested at most once in 7 days, a page that was refused counting as requested; a vacancy skipped while its domain is blocked is not counted and is asked in the first run after the block. A vacancy stored with text is never requested again by collection. A text that holds no word (markup only) is no text, whether it was read from a page or is already stored.
-- Within a run, an item whose address was already seen in the same run is skipped before its page is requested.
+- Within a run, an item whose address was already seen in the same run is skipped before its page is requested. The source that listed it again is linked to the vacancy once the run's reads have finished, so the owners of both sources see it.
 - An address that matches a removed vacancy, or an item that every account blacklists, is dropped before its page is requested. The blacklists are checked again on the fields read from the vacancy's own page.
 
 ## Fields and text
@@ -74,13 +74,26 @@ The company of a Greenhouse vacancy is the company name the API gives, not the b
 - **Removed for good:** an administrator removes a vacancy (not from Inbox, with confirmation, not during a run). Each of its addresses is remembered, and collection drops any later item with that address before requesting it.
 - **Dismissed:** a dismissed vacancy stays dismissed; collection never brings it back as new. Its text may be removed after 60 days unseen (see `settings-and-data.md`); if the source shows it again, its text is taken again and the decision stays.
 
+## A source whose site blocks the server
+
+Behind the flag `browser_collection` (off by default).
+
+- When a run's list read of an enabled source ends "Blocked by site", that source is read in the browser of the account that holds it, with no switch by the user, and the server reads its list again in every run: once that read succeeds the source is read by the server again. Nothing is stored for the state: it follows from the source's latest server run and the flag.
+- The browser reads as a visitor who is not signed in, with none of the user's cookies, only the list of the source and the pages of its new vacancies on the source's own site, and only a site the user allowed in Chrome, one site at a time. A vacancy page on another site is requested by the server. Only the browser of an account that holds the source enabled reads it.
+- What the browser read is stored by the same path as the server's: the same checks of known vacancies, the age limit, the blacklist and the employer's name, one vacancy per address however many sources list it, and each source that lists an address is linked to the vacancy, so a vacancy listed by a source the server reads and by one the browser reads is shown to the holders of both.
+- The browser reads a source when its Chrome with the Sifty extension asks for work and the source is due: right after the move, then 3 to 6 hours after the start of the last browser read, the offset fixed for that read. "Collect jobs" and a short collection interval do not read a browser-read source sooner. The pages of one site are read one at a time, 3 to 6 seconds apart; when a site's answer carries Retry-After, no page of it is read before the time it names.
+- Background work shows the read as "Collection in your browser".
+- The source's status begins "Read in your browser", followed by the result of its last browser read in the words of the failed or successful run above ("Site not answering", "Blocked by site"); while no Chrome with the extension has asked for work in the last minute it adds "Waiting for your browser: open Chrome with the Sifty extension". Only browser reads count for the ⚠ and for "needs attention" of a browser-read source.
+- In Chrome that may not read the site yet, the row offers "Allow in Chrome": it opens a small window of the extension with one button, and Chrome's own question naming that one site comes after the press; the button goes when the page is next focused.
+- With the flag off a blocked source stays "Blocked by site".
+
 ## A vacancy its source no longer lists
 
-- A source whose list holds all of its jobs (a Greenhouse, Lever or Ashby board, a16z and Paradigm) is read whole in each run. A vacancy whose address that source saved first, and which that source's list did not hold in two runs in a row, is marked as no longer on the site. A run in which the source failed counts for nothing, and neither does a run that was cancelled.
-- The mark is on the vacancy only while every address it was seen at is marked; a vacancy another source lists, or a board still lists under another address, is not marked. Inbox and Shortlist leave it out, and their counters, unless the request includes it (the "Show delisted" switch of the web client); Dismissed and Applied always show and count it.
+- A source whose list holds all of its jobs (a Greenhouse, Lever or Ashby board, a16z and Paradigm) is read whole in each run. A vacancy whose address that source listed, and which that source's list did not hold in two runs in a row, is marked as no longer on the site. A run in which the source failed counts for nothing, and neither does a run that was cancelled.
+- A source that lists an address has a row of its own for it. The mark is on the vacancy only while every row of it is marked; a vacancy another source lists, or a board still lists under another address, is not marked. Inbox and Shortlist leave it out, and their counters, unless the request includes it (the "Show delisted" switch of the web client); Dismissed and Applied always show and count it.
 - When any source lists the vacancy again, the mark is gone at once.
 - Two runs, not one, because a source can answer with part of its list for one run.
-- A vacancy first saved through a source without a whole list (a feed, a page, Hacker News) is never marked.
+- A vacancy that any source without a whole list (a feed, a page, Hacker News) has listed is never marked.
 
 ## Blacklist
 

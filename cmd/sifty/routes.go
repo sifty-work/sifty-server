@@ -67,7 +67,7 @@ func registerAllRoutes(
 ) {
 	auth.RegisterChoiceRoutes(mux, logger, database, gate.TodayAccountCalls, func(account int64) bool { return gate.Relay().Present(account) }, now)
 	auth.RegisterSearchKeyRoutes(mux, logger, database)
-	server.HandleRaw(mux, "GET /api/extension/tasks", models.RelayTask{}, models.RelayTasksHandler(gate, server.Account))
+	server.HandleRaw(mux, "GET /api/extension/tasks", models.RelayTask{}, models.RelayTasksHandler(gate, server.Account, col.Polled))
 	recordAnswer := func(ctx context.Context, account int64, failure string) error {
 		return auth.RecordAnswer(ctx, database, account, failure, now())
 	}
