@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -503,3 +504,169 @@ func TestWithTheFlagOffABlockedSourceStaysBlockedBySite(t *testing.T) {
 	}
 	s.noPageTask(s.admin, blockedSite, 3*time.Second, "with the flag off")
 }
+
+func TestTheExtensionReadsAPageAsAVisitorOnlyForASiteTheUserAllowed(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatalf("node runs the extension's worker for this check and is not installed: %v", err)
+	}
+	ext, err := filepath.Abs(filepath.Join("..", "..", "extension"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "page-task.test.js")
+	if err := os.WriteFile(script, []byte(pageTaskScript), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "--test", "--test-reporter=tap", script)
+	cmd.Env = append(os.Environ(), "SIFTY_EXTENSION="+ext)
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "# pass 1") || !strings.Contains(string(out), "# fail 0") {
+		t.Fatalf("the extension's worker with a page task for one allowed site: %v\n%s", err, out)
+	}
+}
+
+const pageTaskScript = `const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
+
+const dir = process.env.SIFTY_EXTENSION;
+const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+const home = 'http://localhost:5173';
+const second = 'http://127.0.0.1:7300';
+const board = 'https://jobs.board.example';
+const feedBody = '<rss><channel><item><title>Platform Engineer</title><link>https://jobs.board.example/jobs/1</link></item></channel></rss>';
+
+const storageArea = (initial) => {
+  const data = structuredClone(initial);
+  return {
+    get: async (keys) => {
+      if (keys === null || keys === undefined) return structuredClone(data);
+      if (typeof keys === 'string') return keys in data ? { [keys]: structuredClone(data[keys]) } : {};
+      if (Array.isArray(keys)) return Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, structuredClone(data[k])]));
+      return Object.fromEntries(Object.entries(keys).map(([k, d]) => [k, k in data ? structuredClone(data[k]) : d]));
+    },
+    set: async (values) => { Object.assign(data, structuredClone(values)); },
+    remove: async (keys) => { for (const k of [].concat(keys)) delete data[k]; },
+  };
+};
+
+const event = (list) => ({ addListener: (f) => list.push(f), removeListener: (f) => { const i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }, hasListener: (f) => list.includes(f) });
+
+const stub = () => new Proxy(function () {}, {
+  get: (target, name) => {
+    if (name === 'then') return undefined;
+    if (name === 'addListener' || name === 'removeListener') return () => {};
+    if (!(name in target)) target[name] = stub();
+    return target[name];
+  },
+  apply: () => Promise.resolve(undefined),
+});
+
+const withStubs = (real) => new Proxy(real, {
+  get: (target, name) => {
+    if (name in target) {
+      const value = target[name];
+      return value && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype ? withStubs(value) : value;
+    }
+    if (typeof name === 'symbol' || name === 'then') return undefined;
+    target[name] = stub();
+    return target[name];
+  },
+});
+
+const covers = (pattern, origin) => {
+  const found = /^(\*|https?):\/\/([^/]+)\/\*$/.exec(pattern);
+  if (!found) return false;
+  const u = new URL(origin.replace(/\/\*$/, '/'));
+  const scheme = found[1] === '*' ? ['http:', 'https:'] : [found[1] + ':'];
+  const host = found[2];
+  const hostOk = host === '*' || host === u.host || (host.startsWith('*.') && (u.host === host.slice(2) || u.host.endsWith(host.slice(1))));
+  return scheme.includes(u.protocol) && hostOk;
+};
+
+test('a page task is read as a visitor only for a site the user allowed and answered only to the Sifty that handed it', async () => {
+  const allowed = [board + '/*'];
+  const granted = () => [...manifest.host_permissions, ...allowed];
+  const queue = [
+    { id: 'p1', type: 'page', url: board + '/feed.xml' },
+    { id: 'p2', type: 'page', url: 'https://other.example/jobs/feed.xml' },
+    { id: 'p3', type: 'page', url: 'http://jobs.board.example/feed.xml' },
+    { id: 'p4', type: 'page', url: 'https://user:secret@jobs.board.example/feed.xml' },
+  ];
+  const sent = [];
+  const alarms = [];
+  const onAlarm = [];
+  const answer = (status, body, headers = {}, url = '') => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    return {
+      ok: status >= 200 && status < 300, status, url, redirected: false, headers: new Headers(headers),
+      text: async () => text, json: async () => JSON.parse(text), arrayBuffer: async () => new TextEncoder().encode(text).buffer,
+      blob: async () => new Blob([text]), clone() { return answer(status, body, headers, url); },
+    };
+  };
+  const fetchAny = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    sent.push({ url, init: init || {} });
+    const method = ((init && init.method) || 'GET').toUpperCase();
+    const u = new URL(url);
+    if (u.origin === home && u.pathname === '/api/extension/tasks' && method === 'GET') return queue.length ? answer(200, queue.shift(), { 'Content-Type': 'application/json' }) : answer(204, '');
+    if (u.origin === second && u.pathname === '/api/extension/tasks' && method === 'GET') return answer(204, '');
+    if (u.origin === home || u.origin === second) return answer(200, {}, { 'Content-Type': 'application/json' });
+    if (url === board + '/feed.xml') return answer(200, feedBody, { 'Content-Type': 'application/rss+xml', 'Retry-After': '30' }, url);
+    return answer(404, 'Not found', { 'Content-Type': 'text/plain' }, url);
+  };
+  const chrome = withStubs({
+    runtime: { id: 'sifty-test', getManifest: () => manifest, getURL: (f) => 'chrome-extension://sifty-test/' + f, getPlatformInfo: async () => ({}), onMessage: event([]), onMessageExternal: event([]), onInstalled: event([]), onStartup: event([]) },
+    alarms: { create: (name, info) => { alarms.push([name, info]); }, get: async (name) => { const a = alarms.find(([n]) => n === name); return a ? { name, ...a[1] } : undefined; }, getAll: async () => alarms.map(([name, info]) => ({ name, ...info })), clear: async () => true, onAlarm: event(onAlarm) },
+    permissions: {
+      getAll: async () => ({ origins: granted(), permissions: manifest.permissions }),
+      contains: async (query) => (query.origins || []).every((o) => granted().some((p) => p === o || covers(p, o))),
+      request: async () => false,
+      onAdded: event([]),
+      onRemoved: event([]),
+    },
+    storage: { local: storageArea({ addresses: [home, second] }), session: storageArea({}), sync: storageArea({}) },
+  });
+  const ctx = vm.createContext({
+    chrome, URL, URLSearchParams, Headers, Blob, setTimeout, clearTimeout, setInterval, clearInterval, AbortController, AbortSignal, TextEncoder, TextDecoder,
+    crypto: webcrypto, btoa, atob, Uint8Array, console, fetch: fetchAny, structuredClone,
+    importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx)),
+  });
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+  vm.runInContext(fs.readFileSync(path.join(dir, 'worker.js'), 'utf8'), ctx);
+
+  const posted = () => sent.filter((r) => (r.init.method || 'GET').toUpperCase() === 'POST' && /\/api\/extension\/tasks\/[^/]+$/.test(r.url));
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const end = Date.now() + 5000;
+  let fired = 0;
+  while (posted().length < 4) {
+    if (Date.now() > end) break;
+    for (; fired < alarms.length; fired++) for (const f of [...onAlarm]) f({ name: alarms[fired][0], scheduledTime: Date.now() });
+    await settle();
+  }
+  assert.ok(alarms.length > 0, 'with no key saved and a site allowed, the extension keeps polling Sifty: no alarm was created');
+  assert.equal(posted().length, 4, 'four answers posted to Sifty, got ' + JSON.stringify(sent.map((r) => r.url)));
+
+  for (const r of posted()) assert.ok(r.url.startsWith(home + '/api/extension/tasks/'), 'an answer went to ' + r.url + ', not to the Sifty that handed the task');
+  const answers = Object.fromEntries(posted().map((r) => [decodeURIComponent(r.url.split('/').pop()), JSON.parse(r.init.body)]));
+  const first = answers.p1 || {};
+  assert.deepEqual(Object.keys(first).sort(), ['body', 'contentType', 'retryAfter', 'status', 'url']);
+  assert.deepEqual([first.status, first.contentType, first.url, String(first.retryAfter), first.body], [200, 'application/rss+xml', board + '/feed.xml', '30', feedBody]);
+  for (const id of ['p2', 'p3', 'p4']) assert.deepEqual(answers[id], { failure: 'failed' }, id);
+
+  const elsewhere = sent.filter((r) => { const o = new URL(r.url).origin; return o !== home && o !== second; });
+  assert.deepEqual(elsewhere.map((r) => r.url), [board + '/feed.xml'], 'only the allowed site is fetched, once');
+  const init = elsewhere[0].init;
+  assert.equal(init.credentials, 'omit', 'the page is fetched without the user\'s cookies');
+  assert.ok(init.headers === undefined || Object.keys(init.headers).length === 0, 'the page is fetched with no headers: ' + JSON.stringify(init.headers));
+
+  const polls = sent.filter((r) => new URL(r.url).pathname === '/api/extension/tasks' && (r.init.method || 'GET').toUpperCase() === 'GET');
+  assert.ok(polls.some((r) => new URL(r.url).origin === home), 'the Sifty address was polled');
+  for (const r of polls) assert.deepEqual(new URL(r.url).searchParams.getAll('sites'), [board], 'the poll ' + r.url + ' names only the allowed site');
+});
+`

@@ -28,6 +28,7 @@ const (
 type recorded struct {
 	url, contentType, body string
 	status                 int
+	delay                  time.Duration
 }
 
 func writeReplay(t *testing.T, pages ...recorded) string {
@@ -38,6 +39,7 @@ func writeReplay(t *testing.T, pages ...recorded) string {
 		Status      int    `json:"status"`
 		ContentType string `json:"content_type"`
 		BodyFile    string `json:"body_file"`
+		DelayMS     int64  `json:"delay_ms,omitempty"`
 	}
 	index := struct {
 		Entries []entry `json:"entries"`
@@ -47,7 +49,7 @@ func writeReplay(t *testing.T, pages ...recorded) string {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(p.body), 0600); err != nil {
 			t.Fatal(err)
 		}
-		index.Entries = append(index.Entries, entry{p.url, p.status, p.contentType, name})
+		index.Entries = append(index.Entries, entry{p.url, p.status, p.contentType, name, p.delay.Milliseconds()})
 	}
 	data, _ := json.Marshal(index)
 	if err := os.WriteFile(filepath.Join(dir, "index.json"), data, 0600); err != nil {
@@ -546,5 +548,122 @@ func TestAttentionCountsOnlyTheAccountsOwnEnabledSources(t *testing.T) {
 		if status != 200 || out.Attention == nil || out.Attention.Text != c.want {
 			t.Errorf("the %s's status = %d %s, want attention %q", c.name, status, text, c.want)
 		}
+	}
+}
+
+const sharedText = "Join the platform team to build and run the services that collect, store and search job listings for thousands of people every day. You will own reliability, write Go and work closely with a small friendly team."
+
+func ownFeed(address string, delay time.Duration, items ...string) recorded {
+	return recorded{url: address, status: 200, contentType: "application/rss+xml", delay: delay,
+		body: "<rss><channel>" + strings.Join(items, "") + "</channel></rss>"}
+}
+
+func feedEntry(address, title, company, text string) string {
+	return "<item><title>" + title + "</title><link>" + address + "</link><company>" + company + "</company><description>" + text + "</description></item>"
+}
+
+func storedVacancy(t *testing.T, dir, address string) (id int64, count int, sources []string) {
+	t.Helper()
+	canon, err := listing.Canonical(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(filepath.Join(dir, dbFileName), db.Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.QueryRow(`SELECT COUNT(*), COALESCE(MIN(id), 0) FROM vacancy WHERE url = ?`, canon).Scan(&count, &id)
+	rows, err := d.Query(`SELECT source FROM vacancy_source WHERE vacancy_id = ? ORDER BY source`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		sources = append(sources, s)
+	}
+	return id, count, sources
+}
+
+func TestAVacancyPageNamesNoSourceOfAnotherAccount(t *testing.T) {
+	const alphaFeed, betaFeed = "https://alpha.example/jobs/feed.xml?team=secret-a", "https://beta.example/jobs/feed.xml?team=secret-b"
+	const vacancy = "https://jobs.gamma.example/jobs/42"
+	item := feedEntry(vacancy, "Platform Engineer", "Gamma", sharedText)
+	base, dir, _ := startOwnSources(t, ownFeed(alphaFeed, 0, item), ownFeed(betaFeed, 0, item))
+	admin := cookieOf(base)
+	_, member := makeMember(t, base, dir, "grace", false)
+	targetRoles(t, base, admin, "Platform Engineer")
+	targetRoles(t, base, member, "Platform Engineer")
+	mustAddSource(t, base, admin, alphaFeed)
+	mustAddSource(t, base, member, betaFeed)
+	collectAs(t, base, dir, admin)
+	collectAs(t, base, dir, member)
+
+	id, count, _ := storedVacancy(t, dir, vacancy)
+	if count != 1 {
+		t.Fatalf("the catalogue holds %d vacancies for %s, want one", count, vacancy)
+	}
+	for _, c := range []struct {
+		who                 *http.Cookie
+		name, own           string
+		foreignHost, secret string
+	}{
+		{member, "member", betaFeed, "alpha.example", "secret-a"},
+		{admin, "administrator", alphaFeed, "beta.example", "secret-b"},
+	} {
+		text, status := callAs(t, base, c.who, "GET", fmt.Sprintf("/api/vacancies/%d", id), nil)
+		var view struct {
+			Sources []struct {
+				Name string `json:"name"`
+				URL  string `json:"url"`
+			} `json:"sources"`
+		}
+		if status != 200 || json.Unmarshal([]byte(text), &view) != nil {
+			t.Errorf("the %s opening the vacancy both feeds list = %d %s, want 200", c.name, status, text)
+			continue
+		}
+		shown, _ := json.Marshal(view.Sources)
+		if !slices.ContainsFunc(view.Sources, func(s struct {
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		}) bool {
+			return s.URL == c.own
+		}) {
+			t.Errorf("the %s's vacancy page lists sources %s, want its own feed %s", c.name, shown, c.own)
+		}
+		if strings.Contains(string(shown), c.foreignHost) || strings.Contains(string(shown), c.secret) {
+			t.Errorf("the %s's vacancy page lists sources %s, want nothing of another account's feed (%s, %s)", c.name, shown, c.foreignHost, c.secret)
+		}
+	}
+}
+
+func TestAVacancyTwoSourcesReadAtTheSameTimeListIsLinkedToBoth(t *testing.T) {
+	const alphaFeed, betaFeed = "https://alpha.example/jobs/feed.xml", "https://beta.example/jobs/feed.xml"
+	const vacancy = "https://jobs.gamma.example/jobs/7"
+	item := feedEntry(vacancy, "Platform Engineer", "Gamma", "")
+	page := recorded{url: vacancy, status: 200, contentType: "text/html; charset=utf-8", delay: 3 * time.Second,
+		body: "<html><head><title>Platform Engineer at Gamma</title></head><body><h1>Platform Engineer</h1><p>" + sharedText + "</p></body></html>"}
+	base, dir, _ := startOwnSources(t, ownFeed(alphaFeed, 0, item), ownFeed(betaFeed, time.Second, item), page)
+	admin := cookieOf(base)
+	_, member := makeMember(t, base, dir, "grace", false)
+	targetRoles(t, base, admin, "Platform Engineer")
+	targetRoles(t, base, member, "Platform Engineer")
+	mustAddSource(t, base, admin, alphaFeed)
+	mustAddSource(t, base, member, betaFeed)
+	alphaKey, betaKey := keyOf(t, base, admin, alphaFeed), keyOf(t, base, member, betaFeed)
+	collectAs(t, base, dir, admin)
+
+	id, count, linked := storedVacancy(t, dir, vacancy)
+	if count != 1 {
+		t.Fatalf("the catalogue holds %d vacancies for %s, want one", count, vacancy)
+	}
+	if want := sortedCopy([]string{alphaKey, betaKey}); !slices.Equal(linked, want) {
+		t.Errorf("the vacancy is linked to %v after one run, want both sources that listed it %v", linked, want)
+	}
+	fromAdmin, fromMember := listAs(t, base, admin, ""), listAs(t, base, member, "")
+	if fromAdmin.ids["Platform Engineer"] != id || fromMember.ids["Platform Engineer"] != id {
+		t.Errorf("the vacancy in the Inbox: administrator %v, member %v, want vacancy %d in both", fromAdmin.ids, fromMember.ids, id)
 	}
 }
