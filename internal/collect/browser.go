@@ -48,22 +48,28 @@ func (c *Collector) browserDue(key string) bool {
 	return !c.now().Before(started.Add(wait))
 }
 
-func (c *Collector) Polled(ctx context.Context, account int64, sites []string) {
+func (c *Collector) Polled(ctx context.Context, account int64, sites []string) func() {
 	if len(sites) == 0 || !c.browserOn(ctx, account) {
-		return
+		return nil
 	}
 	own, err := c.ownSources(ctx, account)
 	if err != nil {
 		c.log.Warn("collect: browser sources", "error", err)
-		return
+		return nil
+	}
+	own = slices.DeleteFunc(own, func(s sourceRow) bool { return !s.enabled || !slices.Contains(sites, fetch.Origin(s.url)) })
+	if len(own) == 0 {
+		return nil
 	}
 	params, _ := json.Marshal(browserJob{Account: account})
-	for _, s := range own {
-		if !s.enabled || !slices.Contains(sites, fetch.Origin(s.url)) || !c.blockedForServer(s.key) || !c.browserDue(s.key) {
-			continue
-		}
-		if _, err := c.runner.Enqueue(runner.Spec{Kind: KindBrowser, Subject: s.key, Params: params}); err != nil {
-			c.log.Warn("collect: browser read not queued", "key", s.key, "error", err)
+	return func() {
+		for _, s := range own {
+			if !c.blockedForServer(s.key) || !c.browserDue(s.key) {
+				continue
+			}
+			if _, err := c.runner.Enqueue(runner.Spec{Kind: KindBrowser, Subject: s.key, Params: params}); err != nil {
+				c.log.Warn("collect: browser read not queued", "key", s.key, "error", err)
+			}
 		}
 	}
 }

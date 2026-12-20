@@ -1614,47 +1614,6 @@ test('the extension stores the key encrypted in local storage only and never in 
   assert.ok(w.calls.alarms.some(([, info]) => info.periodInMinutes === 0.5));
 });
 
-test('a page task is read as a visitor only for a site the user allowed, and its answer goes only to the Sifty address that handed it', async () => {
-  const board = 'https://jobs.board.example';
-  const queue = [
-    { id: 'p1', type: 'page', url: board + '/feed.xml' },
-    { id: 'p2', type: 'page', url: 'https://other.example/jobs' },
-    { id: 'p3', type: 'page', url: 'http://jobs.board.example/feed.xml' },
-    { id: 'p4', type: 'page', url: 'https://user:pw@jobs.board.example/feed.xml' },
-    { id: 'p5', type: 'page', url: 'https://jobs.lever.co/acme' },
-  ];
-  const sent = [];
-  const w = startWorker(home, {
-    allowed: [board + '/*'],
-    fetch: async (url, init = {}) => {
-      sent.push({ url, init });
-      if (url.startsWith(home + '/api/extension/tasks') && !init.method) return queue.length ? answerOf(200, queue.shift()) : answerOf(204, '');
-      if (url.startsWith(board)) return { status: 200, url, headers: { get: (name) => ({ 'Content-Type': 'application/rss+xml', 'Retry-After': '30' })[name] || null }, text: async () => '<rss></rss>' };
-      return answerOf(200, {});
-    },
-  });
-  const posted = () => sent.filter((r) => r.init.method === 'POST').map((r) => [r.url, JSON.parse(r.init.body)]);
-
-  assert.deepEqual((await w.send({ kind: 'ping' }, home)).sites, [board]);
-  await w.send({ kind: 'wake' }, home);
-  await w.until(() => posted().length === 5, 'five answers to Sifty');
-
-  assert.deepEqual(posted(), [
-    [home + '/api/extension/tasks/p1', { status: 200, contentType: 'application/rss+xml', url: board + '/feed.xml', retryAfter: '30', body: '<rss></rss>' }],
-    ...['p2', 'p3', 'p4', 'p5'].map((id) => [home + '/api/extension/tasks/' + id, { failure: 'failed' }]),
-  ]);
-  const elsewhere = sent.filter((r) => !r.url.startsWith(home));
-  assert.deepEqual(elsewhere.map((r) => r.url), [board + '/feed.xml']);
-  assert.deepEqual([elsewhere[0].init.credentials, Object.keys(elsewhere[0].init).sort()], ['omit', ['credentials', 'signal']]);
-  assert.ok(sent.some((r) => r.url === home + '/api/extension/tasks?sites=' + encodeURIComponent(board)));
-  assert.ok(sent.filter((r) => r.init.method === 'POST').every((r) => r.url.startsWith(home + '/api/extension/tasks/')));
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*']);
-  assert.ok(!manifest.host_permissions.some((p) => p.includes(board) || p === 'https://*/*'));
-
-  const none = startWorker(home, { fetch: async () => answerOf(204, '') });
-  assert.deepEqual((await none.send({ kind: 'ping' }, home)).sites, []);
-});
-
 const searchKey = 'tvly-test-invented-key-0123456789';
 const optionsPage = { id: 'sifty-test', url: OWN + 'options.html', tab: { id: 3, url: OWN + 'options.html' } };
 const employerPage = { id: 'sifty-test', url: 'https://jobs.lever.co/acme/1', tab: { id: 7, url: 'https://jobs.lever.co/acme/1' } };

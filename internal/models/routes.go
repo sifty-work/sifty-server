@@ -202,7 +202,7 @@ type relayAnswerPost struct {
 	Body        string `json:"body,omitempty"`
 }
 
-func RelayTasksHandler(gate *Gate, account func(context.Context) int64, polled func(ctx context.Context, account int64, sites []string)) http.HandlerFunc {
+func RelayTasksHandler(gate *Gate, account func(context.Context) int64, polled func(ctx context.Context, account int64, sites []string) func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		wait := relayLongPoll
 		if n, err := strconv.Atoi(r.URL.Query().Get("wait")); err == nil && n > 0 && n < wait {
@@ -210,10 +210,14 @@ func RelayTasksHandler(gate *Gate, account func(context.Context) int64, polled f
 		}
 		id, sites := account(r.Context()), r.URL.Query()["sites"]
 		deadline := time.Now().Add(time.Duration(wait) * time.Second)
+		var slice func()
+		if polled != nil {
+			slice = polled(r.Context(), id, sites)
+		}
 		var task RelayTask
 		for {
-			if polled != nil {
-				polled(r.Context(), id, sites)
+			if slice != nil {
+				slice()
 			}
 			left := max(time.Until(deadline), 0)
 			var ok bool
