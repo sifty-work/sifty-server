@@ -197,7 +197,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	blocked := offline && flags.replayDir == ""
 	col := collect.New(store, cat, r, fetcher, database, blocked, serveClock, logger)
 	featureFlags := features.New(database, func() map[string]bool { return store.Get().Features })
-	attachBrowserReads(col, gate, featureFlags)
+	attachBrowserReads(col, gate, featureFlags, logger)
 	col.Follow = func(ctx context.Context) error {
 		return errors.Join(queueAnalysis(ctx, database, r), rd.queue(ctx))
 	}

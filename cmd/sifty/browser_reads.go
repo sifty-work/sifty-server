@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/sifty-works/sifty-server/internal/collect"
 	"github.com/sifty-works/sifty-server/internal/features"
@@ -28,10 +29,13 @@ func (p relayPages) Page(ctx context.Context, site, address string) (fetch.Brows
 	return fetch.BrowserPage{Status: a.Status, ContentType: a.ContentType, URL: a.URL, Body: a.Body}, nil
 }
 
-func attachBrowserReads(col *collect.Collector, gate *models.Gate, flags *features.Flags) {
+func attachBrowserReads(col *collect.Collector, gate *models.Gate, flags *features.Flags, logger *slog.Logger) {
 	col.Browser = &collect.Browser{
 		Enabled: func(ctx context.Context, account int64) bool {
-			on, _ := flags.Enabled(ctx, features.BrowserCollection, account)
+			on, err := flags.Enabled(ctx, features.BrowserCollection, account)
+			if err != nil {
+				logger.WarnContext(ctx, "collect: flag read failed", "flag", features.BrowserCollection, "account", account, "err", err)
+			}
 			return on
 		},
 		Present: gate.Relay().Present,

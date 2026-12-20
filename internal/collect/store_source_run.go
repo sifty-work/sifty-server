@@ -1,6 +1,8 @@
 package collect
 
 import (
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -72,13 +74,19 @@ func (c *Collector) attentionSources() map[readKey]bool {
 }
 
 func (c *Collector) lastServerRead(key string) (status, errText string) {
-	c.db.QueryRow(`SELECT status, error FROM source_run WHERE source = ? AND browser = 0 ORDER BY job_id DESC LIMIT 1`, key).Scan(&status, &errText)
+	err := c.db.QueryRow(`SELECT status, error FROM source_run WHERE source = ? AND browser = 0 ORDER BY job_id DESC LIMIT 1`, key).Scan(&status, &errText)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.log.Warn("collect: last server read lookup failed", "source", key, "err", err)
+	}
 	return status, errText
 }
 
 func (c *Collector) lastBrowserRead(key string) (jobID int64, started time.Time, found bool) {
 	var at string
-	if c.db.QueryRow(`SELECT job_id, started FROM source_run WHERE source = ? AND browser = 1 ORDER BY job_id DESC LIMIT 1`, key).Scan(&jobID, &at) != nil {
+	if err := c.db.QueryRow(`SELECT job_id, started FROM source_run WHERE source = ? AND browser = 1 ORDER BY job_id DESC LIMIT 1`, key).Scan(&jobID, &at); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			c.log.Warn("collect: last browser read lookup failed", "source", key, "err", err)
+		}
 		return 0, time.Time{}, false
 	}
 	started, _ = time.Parse(time.RFC3339, at)
