@@ -150,6 +150,12 @@ func (r *Relay) siteBusy(site string) bool {
 	return slices.ContainsFunc(r.calls, func(c *relayCall) bool { return c.task.Type == TaskPage && c.handed && c.site == site })
 }
 
+func (r *Relay) siteHeld(c *relayCall) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !c.handed && (r.siteBusy(c.site) || r.siteWait(c.site) > 0)
+}
+
 func (r *Relay) siteWait(site string) time.Duration {
 	return max(r.ready[site].Sub(r.now()), 0)
 }
@@ -264,18 +270,27 @@ func (r *Relay) hand(ctx context.Context, account int64, taskType string, task R
 }
 
 func (r *Relay) Page(ctx context.Context, account int64, site, address string) (RelayAnswer, error) {
-	r.mu.Lock()
-	takeWithin := r.siteWait(site) + relayTakeJob
-	r.mu.Unlock()
 	c := r.park(account, TaskPage, RelayTask{URL: address}, site)
-	select {
-	case <-c.taken:
-	case <-ctx.Done():
-		r.drop(c)
-		return RelayAnswer{}, ctx.Err()
-	case <-r.after(takeWithin):
-		if r.unpark(c) {
-			return RelayAnswer{}, ErrNoBrowser
+	deadline := r.now().Add(relayTakeJob)
+	for taken := false; !taken; {
+		select {
+		case <-c.taken:
+			taken = true
+		case <-ctx.Done():
+			r.drop(c)
+			return RelayAnswer{}, ctx.Err()
+		case <-r.after(relayRecheck):
+			if r.siteHeld(c) {
+				deadline = r.now().Add(relayTakeJob)
+				continue
+			}
+			if r.now().Before(deadline) {
+				continue
+			}
+			if r.unpark(c) {
+				return RelayAnswer{}, ErrNoBrowser
+			}
+			taken = true
 		}
 	}
 	select {
