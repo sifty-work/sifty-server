@@ -76,7 +76,7 @@ func relayGate(t *testing.T, choices fakeChoices) *models.Gate {
 }
 
 func browserAsks(gate *models.Gate, account int64) {
-	gate.Relay().Take(context.Background(), account, 0)
+	gate.Relay().Take(context.Background(), account, 0, nil)
 }
 
 type ownResult struct {
@@ -95,7 +95,7 @@ func startOwnCall(gate *models.Gate, class string, account int64) <-chan ownResu
 
 func handedTo(t *testing.T, gate *models.Gate, account int64) models.RelayTask {
 	t.Helper()
-	task, ok := gate.Relay().Take(context.Background(), account, 5*time.Second)
+	task, ok := gate.Relay().Take(context.Background(), account, 5*time.Second, nil)
 	if !ok {
 		t.Fatalf("no call was handed to the browser of account %d", account)
 	}
@@ -104,7 +104,7 @@ func handedTo(t *testing.T, gate *models.Gate, account int64) models.RelayTask {
 
 func notHanded(t *testing.T, gate *models.Gate, account int64) {
 	t.Helper()
-	if task, ok := gate.Relay().Take(context.Background(), account, 0); ok {
+	if task, ok := gate.Relay().Take(context.Background(), account, 0, nil); ok {
 		t.Fatalf("a call (%s) was handed to the browser of account %d, want none", task.Kind, account)
 	}
 }

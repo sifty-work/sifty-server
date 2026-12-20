@@ -419,7 +419,7 @@ func loadVacancyFull(ctx context.Context, database *db.DB, profileID, vacancyID 
 		return "", repoRow{}, viewData{}, err
 	}
 
-	if vd.sources, err = catalog.VacancySources(ctx, database, vacancyID); err != nil {
+	if vd.sources, err = catalog.VacancySources(ctx, database, server.Account(ctx), vacancyID); err != nil {
 		return "", repoRow{}, viewData{}, err
 	}
 	return stage, row, vd, nil

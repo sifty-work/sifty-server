@@ -1,0 +1,1 @@
+- New: a source that blocks Sifty's server is read by the Sifty extension in your Chrome, as a visitor who is not signed in, on the sites you allow one by one; a vacancy that two sources list is stored once and shown to the owners of both. Extension 0.4.0.

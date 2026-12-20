@@ -181,7 +181,11 @@ func PutSettingsFileHandler(gate *Gate, changed func()) func(*http.Request, sett
 	}
 }
 
-const relayLongPoll = 20
+const (
+	relayLongPoll   = 20
+	relayPollSlice  = 2 * time.Second
+	PageAnswerLimit = 8<<20 + 512<<10
+)
 
 type relayAnswerPost struct {
 	Text      string `json:"text,omitempty"`
@@ -190,18 +194,40 @@ type relayAnswerPost struct {
 	Failure   string `json:"failure,omitempty"`
 
 	Results []SearchHit `json:"results,omitempty"`
+
+	Status      int    `json:"status,omitempty"`
+	ContentType string `json:"contentType,omitempty"`
+	URL         string `json:"url,omitempty"`
+	RetryAfter  string `json:"retryAfter,omitempty"`
+	Body        string `json:"body,omitempty"`
 }
 
-func RelayTasksHandler(gate *Gate, account func(context.Context) int64) http.HandlerFunc {
+func RelayTasksHandler(gate *Gate, account func(context.Context) int64, polled func(ctx context.Context, account int64, sites []string) func()) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		wait := relayLongPoll
 		if n, err := strconv.Atoi(r.URL.Query().Get("wait")); err == nil && n > 0 && n < wait {
 			wait = n
 		}
-		task, ok := gate.Relay().Take(r.Context(), account(r.Context()), time.Duration(wait)*time.Second)
-		if !ok {
-			w.WriteHeader(http.StatusNoContent)
-			return
+		id, sites := account(r.Context()), r.URL.Query()["sites"]
+		deadline := time.Now().Add(time.Duration(wait) * time.Second)
+		var slice func()
+		if polled != nil {
+			slice = polled(r.Context(), id, sites)
+		}
+		var task RelayTask
+		for {
+			if slice != nil {
+				slice()
+			}
+			left := max(time.Until(deadline), 0)
+			var ok bool
+			if task, ok = gate.Relay().Take(r.Context(), id, min(left, relayPollSlice), sites); ok {
+				break
+			}
+			if left <= relayPollSlice || r.Context().Err() != nil {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(task)
@@ -214,10 +240,14 @@ func RelayAnswerHandler(gate *Gate, account func(context.Context) int64, record,
 			return struct{}{}, apperr.Invalid{Message: "The failure must be refused, limit or failed."}
 		}
 		id := account(r.Context())
-		taskType, ok := gate.Relay().Answer(id, r.PathValue("id"), RelayAnswer{Text: p.Text, InTokens: p.InTokens, OutTokens: p.OutTokens, Failure: p.Failure, Results: p.Results})
+		answer := RelayAnswer{Text: p.Text, InTokens: p.InTokens, OutTokens: p.OutTokens, Failure: p.Failure, Results: p.Results,
+			Status: p.Status, ContentType: p.ContentType, URL: p.URL, RetryAfter: p.RetryAfter, Body: []byte(p.Body)}
+		taskType, ok := gate.Relay().Answer(id, r.PathValue("id"), answer)
 		switch {
 		case !ok:
 			return struct{}{}, apperr.NotFound{Message: "That call is not waiting for an answer."}
+		case taskType == TaskPage:
+			return struct{}{}, nil
 		case taskType == TaskSearch:
 			return struct{}{}, recordSearch(r.Context(), id, p.Failure)
 		}

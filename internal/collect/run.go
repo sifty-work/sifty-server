@@ -49,7 +49,6 @@ func (c *Collector) Ticker(ctx context.Context) {
 }
 
 func (c *Collector) run(ctx context.Context, j *runner.Job) error {
-	cfg := c.store.Get()
 	enabled, err := c.runSources(ctx)
 	if err != nil {
 		return err
@@ -77,11 +76,8 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 		}
 	}
 
-	var oldest time.Time
-	if m := cfg.Collection.MaxAgeMonths; m > 0 {
-		oldest = c.now().AddDate(0, -m, 0)
-	}
-	seenURLs := make(map[string]bool)
+	oldest := c.oldest()
+	seen := &seenSet{urls: make(map[string]bool)}
 	var mu sync.Mutex
 	var doneCount, failedCount, changed int
 	var wholeRead []string
@@ -102,115 +98,20 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 				if ctx.Err() != nil {
 					return
 				}
-				current := displayName(s)
 
 				mu.Lock()
-				j.Progress(doneCount, len(enabled), current)
+				j.Progress(doneCount, len(enabled), displayName(s))
 				mu.Unlock()
 
-				key := s.key
-				srcStarted := c.now()
-				postings, listErr := c.listSource(ctx, s)
-
-				var cntNew, cntUpdated, cntUnchanged, cntRemoved, cntExcluded, cntRefused int
-				if listErr == nil {
-					for _, p := range postings {
-						canon, err := listing.Canonical(p.URL)
-						if err != nil {
-							continue
-						}
-						mu.Lock()
-						skip := seenURLs[canon]
-						if !skip {
-							seenURLs[canon] = true
-						}
-						mu.Unlock()
-						if skip {
-							continue
-						}
-						k, knownErr := c.catalog.Known(ctx, p)
-						if knownErr != nil {
-							c.log.Warn("collect: known failed", "url", p.URL, "error", knownErr)
-							continue
-						}
-						if k.Removed {
-							cntRemoved++
-							continue
-						}
-						if k.New && !p.Published.IsZero() && p.Published.Before(oldest) {
-							continue
-						}
-						excluded := c.excluded(ctx, p)
-						noCompany := p.Company == "" && (k.New || !k.HasCompany)
-						if !excluded {
-							askAgain := k.New || k.Requested.IsZero() || c.now().Sub(k.Requested) > 7*24*time.Hour
-							needDetail := (p.Text == "" && (k.New || (!k.HasText && askAgain))) ||
-								(noCompany && askAgain)
-							if needDetail {
-								p, excluded = c.addVacancyPage(ctx, p, s)
-							}
-						}
-						if noCompany && p.Company == "" {
-							if k.ID != 0 && p.Requested {
-								if err := c.catalog.MarkRequested(ctx, k.ID, c.now()); err != nil {
-									c.log.Warn("collect: mark requested", "url", p.URL, "error", err)
-								}
-							}
-							if excluded {
-								cntExcluded++
-							} else {
-								cntRefused++
-							}
-							continue
-						}
-						id, outcome, upsertErr := c.catalog.Upsert(ctx, p, key)
-						if upsertErr != nil {
-							c.log.Warn("collect: upsert failed", "url", p.URL, "error", upsertErr)
-							continue
-						}
-						if outcome == catalog.OutcomeNew {
-							if err := c.catalog.OwnSourcesOnly(ctx, id); err != nil {
-								c.log.Warn("collect: own sources only", "url", p.URL, "error", err)
-							}
-						}
-						if excluded {
-							cntExcluded++
-							continue
-						}
-						switch outcome {
-						case catalog.OutcomeNew:
-							cntNew++
-						case catalog.OutcomeUpdated, catalog.OutcomeMerged:
-							cntUpdated++
-						case catalog.OutcomeUnchanged:
-							cntUnchanged++
-						case catalog.OutcomeTombstoned:
-							cntRemoved++
-						}
-						if outcome != catalog.OutcomeTombstoned {
-							c.mu.Lock()
-							c.written++
-							c.mu.Unlock()
-						}
-					}
-				} else {
-					c.log.Debug("collect: source failed", "key", key, "error", listErr)
-				}
-
-				if listErr == nil && source.ListsWhole(s.url) {
-					mu.Lock()
-					wholeRead = append(wholeRead, key)
-					mu.Unlock()
-				}
-
-				runStatus, errText := sourceRunStatus(listErr, len(postings))
-				c.writeSourceRun(j.ID, key, srcStarted, c.now(), runStatus, errText,
-					len(postings), cntNew, cntUpdated, cntUnchanged, cntExcluded, cntRemoved, cntRefused)
+				read := c.readSource(ctx, j.ID, s, c.fetcher, oldest, seen, false)
 
 				mu.Lock()
+				if read.whole {
+					wholeRead = append(wholeRead, s.key)
+				}
 				doneCount++
-				changed += cntNew + cntUpdated
-				if listErr != nil {
+				changed += read.changed
+				if read.failed {
 					failedCount++
 				}
 				j.Progress(doneCount, len(enabled), "")
@@ -220,8 +121,10 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 	}
 	wg.Wait()
 
+	c.linkLaterSources(ctx, seen)
+
 	if ctx.Err() == nil && len(wholeRead) > 0 {
-		if err := c.catalog.MarkMissed(ctx, wholeRead, seenURLs); err != nil {
+		if err := c.catalog.MarkMissed(ctx, wholeRead, seen.urls); err != nil {
 			c.log.Warn("collect: mark missed", "error", err)
 		}
 	}
@@ -238,6 +141,140 @@ func (c *Collector) run(ctx context.Context, j *runner.Job) error {
 	return nil
 }
 
+func (c *Collector) oldest() time.Time {
+	if m := c.store.Get().Collection.MaxAgeMonths; m > 0 {
+		return c.now().AddDate(0, -m, 0)
+	}
+	return time.Time{}
+}
+
+type seenSet struct {
+	mu    sync.Mutex
+	urls  map[string]bool
+	later []addressLink
+}
+
+type addressLink struct{ address, key string }
+
+func (s *seenSet) first(address, key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.urls[address] {
+		s.later = append(s.later, addressLink{address, key})
+		return false
+	}
+	s.urls[address] = true
+	return true
+}
+
+func (c *Collector) linkLaterSources(ctx context.Context, seen *seenSet) {
+	for _, l := range seen.later {
+		if err := c.catalog.LinkSource(ctx, l.address, l.key); err != nil {
+			c.log.Warn("collect: link source", "url", l.address, "error", err)
+		}
+	}
+}
+
+type sourceRead struct {
+	whole   bool
+	failed  bool
+	changed int
+}
+
+func (c *Collector) readSource(ctx context.Context, jobID int64, s sourceRow, f fetch.Fetcher, oldest time.Time, seen *seenSet, browser bool) sourceRead {
+	key := s.key
+	srcStarted := c.now()
+	postings, listErr := c.listSource(ctx, s, f)
+
+	var read sourceRead
+	var cntNew, cntUpdated, cntUnchanged, cntRemoved, cntExcluded, cntRefused int
+	if listErr == nil {
+		for _, p := range postings {
+			canon, err := listing.Canonical(p.URL)
+			if err != nil {
+				continue
+			}
+			if !seen.first(canon, key) {
+				continue
+			}
+			k, knownErr := c.catalog.Known(ctx, p)
+			if knownErr != nil {
+				c.log.Warn("collect: known failed", "url", p.URL, "error", knownErr)
+				continue
+			}
+			if k.Removed {
+				cntRemoved++
+				continue
+			}
+			if k.New && !p.Published.IsZero() && p.Published.Before(oldest) {
+				continue
+			}
+			excluded := c.excluded(ctx, p)
+			noCompany := p.Company == "" && (k.New || !k.HasCompany)
+			if !excluded {
+				askAgain := k.New || k.Requested.IsZero() || c.now().Sub(k.Requested) > 7*24*time.Hour
+				needDetail := (p.Text == "" && (k.New || (!k.HasText && askAgain))) ||
+					(noCompany && askAgain)
+				if needDetail {
+					p, excluded = c.addVacancyPage(ctx, p, s, f)
+				}
+			}
+			if noCompany && p.Company == "" {
+				if k.ID != 0 && p.Requested {
+					if err := c.catalog.MarkRequested(ctx, k.ID, c.now()); err != nil {
+						c.log.Warn("collect: mark requested", "url", p.URL, "error", err)
+					}
+				}
+				if excluded {
+					cntExcluded++
+				} else {
+					cntRefused++
+				}
+				continue
+			}
+			id, outcome, upsertErr := c.catalog.Upsert(ctx, p, key)
+			if upsertErr != nil {
+				c.log.Warn("collect: upsert failed", "url", p.URL, "error", upsertErr)
+				continue
+			}
+			if outcome == catalog.OutcomeNew {
+				if err := c.catalog.OwnSourcesOnly(ctx, id); err != nil {
+					c.log.Warn("collect: own sources only", "url", p.URL, "error", err)
+				}
+			}
+			if excluded {
+				cntExcluded++
+				continue
+			}
+			switch outcome {
+			case catalog.OutcomeNew:
+				cntNew++
+			case catalog.OutcomeUpdated, catalog.OutcomeMerged:
+				cntUpdated++
+			case catalog.OutcomeUnchanged:
+				cntUnchanged++
+			case catalog.OutcomeTombstoned:
+				cntRemoved++
+			}
+			if outcome != catalog.OutcomeTombstoned {
+				c.mu.Lock()
+				c.written++
+				c.mu.Unlock()
+			}
+		}
+	} else {
+		c.log.Debug("collect: source failed", "key", key, "error", listErr)
+		read.failed = true
+	}
+	read.whole = listErr == nil && source.ListsWhole(s.url)
+	read.changed = cntNew + cntUpdated
+
+	runStatus, errText := sourceRunStatus(listErr, len(postings))
+	c.writeSourceRun(jobID, key, srcStarted, c.now(), runStatus, errText, browser,
+		len(postings), cntNew, cntUpdated, cntUnchanged, cntExcluded, cntRemoved, cntRefused)
+	return read
+}
+
 type everySourceFailed struct{}
 
 func (everySourceFailed) Error() string { return "every source failed" }
@@ -248,21 +285,21 @@ func (everySourceFailed) Sentence() string { return "Every source failed" }
 
 var ErrEverySourceFailed error = everySourceFailed{}
 
-func (c *Collector) listSource(ctx context.Context, s sourceRow) ([]listing.Posting, error) {
+func (c *Collector) listSource(ctx context.Context, s sourceRow, f fetch.Fetcher) ([]listing.Posting, error) {
 	u, _ := url.Parse(s.url)
 	mod, site := source.For(u)
 	site.Name = s.name
-	return source.List(ctx, c.fetcher, mod, site)
+	return source.List(ctx, f, mod, site)
 }
 
-func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s sourceRow) (listing.Posting, bool) {
+func (c *Collector) addVacancyPage(ctx context.Context, p listing.Posting, s sourceRow, f fetch.Fetcher) (listing.Posting, bool) {
 	pu, _ := url.Parse(p.URL)
 	if pu == nil {
 		pu = &url.URL{}
 	}
 	_, pageSite := source.For(pu)
 	pageSite.Name = s.name
-	det, detErr := source.Detail(ctx, c.fetcher, p, pageSite)
+	det, detErr := source.Detail(ctx, f, p, pageSite)
 	switch {
 	case detErr == nil:
 		p = det

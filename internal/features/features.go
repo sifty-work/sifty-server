@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	SignUp          = "signup"
-	VacancyWarnings = "vacancy_warnings"
-	DismissReasons  = "dismiss_reasons_v1"
+	SignUp            = "signup"
+	VacancyWarnings   = "vacancy_warnings"
+	DismissReasons    = "dismiss_reasons_v1"
+	BrowserCollection = "browser_collection"
 )
 
 type Flag struct {
@@ -29,6 +30,7 @@ var Registry = []Flag{
 	{Name: SignUp, Description: "Open sign-up by e-mail and providers", Expires: "2027-03-31", Default: false, Public: true},
 	{Name: VacancyWarnings, Description: "Warnings about scams, fees and complaints on the vacancy page", Expires: "2027-06-30", Default: false},
 	{Name: DismissReasons, Description: "Reasons, marks and signals when a vacancy is dismissed", Expires: "2027-03-01", Default: false},
+	{Name: BrowserCollection, Description: "Sources that block the server are read by the extension in the user's Chrome", Expires: "2027-06-30", Default: false},
 }
 
 type FlagState struct {

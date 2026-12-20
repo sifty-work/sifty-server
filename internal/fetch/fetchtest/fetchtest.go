@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sifty-works/sifty-server/internal/fetch"
 )
@@ -16,6 +17,7 @@ type MapEntry struct {
 	Response fetch.Response
 	Header   http.Header
 	Err      error
+	Delay    time.Duration
 }
 
 type Map struct {
@@ -37,7 +39,7 @@ func (m *Map) Set(url string, entry MapEntry) {
 	m.entries[url] = entry
 }
 
-func (m *Map) Get(_ context.Context, url string, opt fetch.Opt) (fetch.Response, error) {
+func (m *Map) Get(ctx context.Context, url string, opt fetch.Opt) (fetch.Response, error) {
 	m.mu.Lock()
 	m.requests = append(m.requests, url)
 	m.opts = append(m.opts, opt)
@@ -49,6 +51,15 @@ func (m *Map) Get(_ context.Context, url string, opt fetch.Opt) (fetch.Response,
 			onMiss(url)
 		}
 		return fetch.Response{}, fetch.ErrNotFound
+	}
+	if e.Delay > 0 {
+		wait := time.NewTimer(e.Delay)
+		select {
+		case <-ctx.Done():
+			wait.Stop()
+			return fetch.Response{}, ctx.Err()
+		case <-wait.C:
+		}
 	}
 	if e.Err != nil {
 		return fetch.Response{}, e.Err
@@ -78,6 +89,7 @@ type dirEntry struct {
 	Status      int    `json:"status"`
 	ContentType string `json:"content_type"`
 	BodyFile    string `json:"body_file"`
+	DelayMS     int64  `json:"delay_ms"`
 }
 
 func Load(dir string) (*Map, error) {
@@ -101,7 +113,7 @@ func Load(dir string) (*Map, error) {
 			Status:      e.Status,
 			ContentType: e.ContentType,
 			Body:        body,
-		}})
+		}, Delay: time.Duration(e.DelayMS) * time.Millisecond})
 	}
 	return m, nil
 }

@@ -117,9 +117,21 @@ func loadVacancy(ctx context.Context, tx *sql.Tx, id int64) (vacancyRow, error) 
 func saveSource(ctx context.Context, tx *sql.Tx, vacancyID int64, src, u, seenAt string) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO vacancy_source (vacancy_id, source, url, seen_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT(url) DO UPDATE SET seen_at = excluded.seen_at, missed = 0`,
+		ON CONFLICT DO UPDATE SET seen_at = excluded.seen_at, missed = 0`,
 		vacancyID, src, u, seenAt)
 	return err
+}
+
+func (c *Catalog) LinkSource(ctx context.Context, canonURL, src string) error {
+	_, err := c.db.ExecContext(ctx, `
+		INSERT INTO vacancy_source (vacancy_id, source, url, seen_at)
+		SELECT vacancy_id, ?, url, ? FROM vacancy_source WHERE url = ? LIMIT 1
+		ON CONFLICT DO UPDATE SET seen_at = excluded.seen_at, missed = 0`,
+		src, c.now().UTC().Format(time.RFC3339), canonURL)
+	if err != nil {
+		return fmt.Errorf("catalog: link source: %w", err)
+	}
+	return nil
 }
 
 func vacancyIDBySourceURL(ctx context.Context, tx *sql.Tx, canonURL string) (int64, bool, error) {

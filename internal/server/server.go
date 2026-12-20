@@ -87,7 +87,7 @@ type Options struct {
 	Status            func(context.Context) StatusExtra
 	ModelsStatus      func() *models.ModelsStatus
 	BinaryUploadPaths []string
-	UploadLimits      map[string]int64
+	BodyLimits        map[string]int64
 	Recovered         []RecoveredFile
 	ExtensionOrigin   string
 	Site              string
@@ -157,6 +157,10 @@ func chain(h http.Handler, opts Options) http.Handler {
 	for _, p := range opts.BinaryUploadPaths {
 		uploadSet[p] = true
 	}
+	limitMux := http.NewServeMux()
+	for pattern := range opts.BodyLimits {
+		limitMux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -196,8 +200,7 @@ func chain(h http.Handler, opts Options) http.Handler {
 			r = r.WithContext(context.WithValue(r.Context(), whoKey{}, session))
 		}
 
-		uploadLimit, uploadPolicy := opts.UploadLimits[r.Method+" "+r.URL.Path]
-		isBinaryUpload := isMutating(r.Method) && (uploadSet[r.URL.Path] || uploadPolicy)
+		isBinaryUpload := isMutating(r.Method) && uploadSet[r.URL.Path]
 		isJSON := IsJSON(r)
 
 		if isMutating(r.Method) && !isBinaryUpload && !isJSON {
@@ -208,9 +211,9 @@ func chain(h http.Handler, opts Options) http.Handler {
 		bodyLimit := int64(maxBodyBytes)
 		if isBinaryUpload {
 			bodyLimit = maxUploadBodyBytes
-			if uploadPolicy && !isJSON {
-				bodyLimit = uploadLimit
-			}
+		}
+		if _, pattern := limitMux.Handler(r); pattern != "" && !(isBinaryUpload && isJSON) {
+			bodyLimit = opts.BodyLimits[pattern]
 		}
 		if r.ContentLength > bodyLimit {
 			writeError(w, http.StatusRequestEntityTooLarge, "Request body too large.")

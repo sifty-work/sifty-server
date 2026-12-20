@@ -76,8 +76,10 @@ func SearchIndexMark(ctx context.Context, database *db.DB) ([]byte, error) {
 	return mark, nil
 }
 
-func VacancySources(ctx context.Context, database *db.DB, id int64) ([]string, error) {
-	rows, err := database.QueryContext(ctx, `SELECT source FROM vacancy_source WHERE vacancy_id=? ORDER BY rowid`, id)
+func VacancySources(ctx context.Context, database *db.DB, account, id int64) ([]string, error) {
+	rows, err := database.QueryContext(ctx,
+		`SELECT source FROM vacancy_source WHERE vacancy_id=? AND (source IN (`+liveOwnKeys+`)
+		 OR source NOT IN (SELECT key FROM source WHERE account IS NOT NULL)) ORDER BY rowid`, id, account)
 	if err != nil {
 		return nil, fmt.Errorf("catalog: vacancy sources: %w", err)
 	}

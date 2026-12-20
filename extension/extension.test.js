@@ -211,6 +211,7 @@ const startWorker = (address = 'http://localhost:5173', hooks = {}) => {
     runtime: { id: 'sifty-test', openOptionsPage: async () => { calls.options++; }, onMessage: { addListener: (f) => internal.push(f) }, onMessageExternal: { addListener: (f) => external.push(f) }, getManifest: () => manifest, getURL: (f) => OWN + f, getPlatformInfo: async () => ({}) },
     alarms: { create: (name, info) => calls.alarms.push([name, info]), onAlarm: { addListener: (f) => { calls.alarm = f; } } },
     action: { onClicked: { addListener: (f) => { calls.click = f; } } },
+    permissions: { getAll: async () => ({ origins: [...manifest.host_permissions, ...(hooks.allowed || [])] }), onAdded: { addListener() {} } },
     storage: { local: storageArea({ addresses: [].concat(address) }), session: storageArea({}), sync: { get: async () => { calls.sync.push('get'); return {}; }, set: async () => { calls.sync.push('set'); } } },
     scripting: {
       executeScript: async (o) => {

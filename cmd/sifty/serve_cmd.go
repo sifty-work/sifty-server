@@ -165,7 +165,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	defer database.Close()
 
-	gate := newGate(database, store, offline, secrets, logger, time.Now, time.After)
+	gate := newGate(database, store, offline, secrets, logger, serveClock, time.After)
 	defer gate.Stop(context.Background())
 
 	fetcher, err := newFetcher(database, flags.replayDir, offline, func(url string) { logger.Info("replay: not recorded " + url) })
@@ -195,7 +195,9 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	recomputeFit()
 
 	blocked := offline && flags.replayDir == ""
-	col := collect.New(store, cat, r, fetcher, database, blocked, nil, logger)
+	col := collect.New(store, cat, r, fetcher, database, blocked, serveClock, logger)
+	featureFlags := features.New(database, func() map[string]bool { return store.Get().Features })
+	attachBrowserReads(col, gate, featureFlags, logger)
 	col.Follow = func(ctx context.Context) error {
 		return errors.Join(queueAnalysis(ctx, database, r), rd.queue(ctx))
 	}
@@ -242,14 +244,14 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		Static:            web.StaticFS(),
 		Status:            col.StatusFunc(),
 		ModelsStatus:      gate.Status,
-		BinaryUploadPaths: []string{"/api/me/photo"},
-		UploadLimits:      map[string]int64{"POST /api/documents": documentUploadLimit},
+		BinaryUploadPaths: []string{"/api/me/photo", "/api/documents"},
+		BodyLimits:        map[string]int64{"POST /api/documents": documentUploadLimit, "POST /api/extension/tasks/{id}": models.PageAnswerLimit},
 		Recovered:         recovered,
 		ExtensionOrigin:   extensionOrigin,
 		Site:              flags.site,
 		Session:           auth.HasSession(accounts),
 	}, func(mux *http.ServeMux) {
-		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, col.SourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, features.New(database, func() map[string]bool { return store.Get().Features }), ownModel, newFinder(database, fetcher, search, gate, offline, logger))
+		registerAllRoutes(mux, logger, gate, database, time.Now, collectActive, col.SourceNames, rules, recomputeFit, filesDir, candidate.Readers{PDF: candidate.ProgramText{Program: "pdftotext", Args: []string{"-", "-"}}, Pages: fetcher}, col, r, gate.Ready, filepath.Join(dataDir, logDir), keys, rd, gate, search, accounts, flags.site, mailSender, featureFlags, ownModel, newFinder(database, fetcher, search, gate, offline, logger))
 	})
 
 	srv := &http.Server{

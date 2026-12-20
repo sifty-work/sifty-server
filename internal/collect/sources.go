@@ -146,9 +146,10 @@ func (c *Collector) buildStatusExtra(ctx context.Context) server.StatusExtra {
 		c.log.Warn("collect: status sources", "error", err)
 	}
 	needsAttn := c.attentionSources()
+	browserOn := c.browserOn(ctx, server.Account(ctx))
 	var attentionCount int
 	for _, s := range own {
-		if s.enabled && needsAttn[s.key] {
+		if s.enabled && needsAttn[readKey{s.key, browserOn && c.blockedForServer(s.key)}] {
 			attentionCount++
 		}
 	}
@@ -271,6 +272,8 @@ func (c *Collector) buildSourcesResp(ctx context.Context) (SourcesResp, error) {
 	if err != nil {
 		return SourcesResp{}, err
 	}
+	account := server.Account(ctx)
+	browserOn := c.browserOn(ctx, account)
 	sources := make([]Source, len(own))
 	for i, s := range own {
 		sources[i] = Source{
@@ -278,7 +281,7 @@ func (c *Collector) buildSourcesResp(ctx context.Context) (SourcesResp, error) {
 			Name:    displayName(s),
 			URL:     s.url,
 			Enabled: s.enabled,
-			Status:  c.buildSourceStatus(s.key),
+			Status:  c.buildSourceStatus(account, browserOn, s.key),
 		}
 	}
 	cfg := c.store.Get()
@@ -319,8 +322,14 @@ func MoveSources(ctx context.Context, database *db.DB, f fetch.Fetcher, at time.
 	return storeMoved(ctx, database, at, accounts, kept)
 }
 
-func (c *Collector) buildSourceStatus(key string) *SourceStatus {
-	history := c.querySourceRuns(key)
+func (c *Collector) buildSourceStatus(account int64, browserOn bool, key string) *SourceStatus {
+	if browserOn && c.blockedForServer(key) {
+		return c.browserStatus(account, key)
+	}
+	return statusOf(c.querySourceRuns(key, false), c.now())
+}
+
+func statusOf(history []sourceRunRec, now time.Time) *SourceStatus {
 	if len(history) == 0 {
 		return nil
 	}
@@ -334,7 +343,6 @@ func (c *Collector) buildSourceStatus(key string) *SourceStatus {
 		}
 	}
 
-	now := c.now()
 	thirtyDaysAgo := now.Add(-30 * 24 * time.Hour)
 	firstOld := !history[len(history)-1].started.After(thirtyDaysAgo)
 	noRecentVacancies := true

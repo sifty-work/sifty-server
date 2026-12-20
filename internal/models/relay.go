@@ -3,8 +3,12 @@ package models
 import (
 	"context"
 	"crypto/rand"
+	mrand "math/rand/v2"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/sifty-works/sifty-server/internal/fetch"
 )
 
 const (
@@ -13,6 +17,9 @@ const (
 	relayTakeUser   = 20 * time.Second
 	relayAnswerJob  = 5 * time.Minute
 	relayAnswerUser = 55 * time.Second
+	relayPageGap    = 3 * time.Second
+	relayPageJitter = 3 * time.Second
+	relayRecheck    = time.Second
 )
 
 const (
@@ -32,6 +39,7 @@ const (
 const (
 	TaskModel  = "model"
 	TaskSearch = "search"
+	TaskPage   = "page"
 )
 
 type RelayTask struct {
@@ -45,6 +53,7 @@ type RelayTask struct {
 	Provider    string         `json:"provider"`
 	Model       string         `json:"model,omitempty"`
 	Query       string         `json:"query,omitempty"`
+	URL         string         `json:"url,omitempty"`
 }
 
 type SearchHit struct {
@@ -58,6 +67,12 @@ type RelayAnswer struct {
 	OutTokens int
 	Failure   string
 	Results   []SearchHit
+
+	Status      int
+	ContentType string
+	URL         string
+	RetryAfter  string
+	Body        []byte
 }
 
 type Relay struct {
@@ -68,10 +83,12 @@ type Relay struct {
 	seen   map[int64]time.Time
 	calls  []*relayCall
 	parked chan struct{}
+	ready  map[string]time.Time
 }
 
 type relayCall struct {
 	account  int64
+	site     string
 	task     RelayTask
 	handed   bool
 	handedAt time.Time
@@ -80,7 +97,7 @@ type relayCall struct {
 }
 
 func newRelay(now func() time.Time) *Relay {
-	return &Relay{now: now, after: time.After, seen: map[int64]time.Time{}, parked: make(chan struct{})}
+	return &Relay{now: now, after: time.After, seen: map[int64]time.Time{}, parked: make(chan struct{}), ready: map[string]time.Time{}}
 }
 
 func (r *Relay) Present(account int64) bool {
@@ -90,23 +107,34 @@ func (r *Relay) Present(account int64) bool {
 	return ok && r.now().Sub(at) < relayPresence
 }
 
-func (r *Relay) Take(ctx context.Context, account int64, wait time.Duration) (RelayTask, bool) {
+func (r *Relay) Take(ctx context.Context, account int64, wait time.Duration, sites []string) (RelayTask, bool) {
 	timeout := r.after(wait)
 	for {
 		r.mu.Lock()
 		r.seen[account] = r.now()
+		recheck := false
 		for _, c := range r.calls {
-			if c.account == account && !c.handed {
-				c.handed, c.handedAt = true, r.now()
-				close(c.taken)
-				r.mu.Unlock()
-				return c.task, true
+			if c.account != account || c.handed {
+				continue
 			}
+			if c.task.Type == TaskPage && (!slices.Contains(sites, c.site) || r.siteBusy(c.site) || r.siteWait(c.site) > 0) {
+				recheck = recheck || slices.Contains(sites, c.site)
+				continue
+			}
+			c.handed, c.handedAt = true, r.now()
+			close(c.taken)
+			r.mu.Unlock()
+			return c.task, true
 		}
 		parked := r.parked
 		r.mu.Unlock()
+		var tick <-chan time.Time
+		if recheck {
+			tick = r.after(relayRecheck)
+		}
 		select {
 		case <-parked:
+		case <-tick:
 		case <-timeout:
 			r.mu.Lock()
 			r.seen[account] = r.now()
@@ -118,12 +146,30 @@ func (r *Relay) Take(ctx context.Context, account int64, wait time.Duration) (Re
 	}
 }
 
+func (r *Relay) siteBusy(site string) bool {
+	return slices.ContainsFunc(r.calls, func(c *relayCall) bool { return c.task.Type == TaskPage && c.handed && c.site == site })
+}
+
+func (r *Relay) siteHeld(c *relayCall) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !c.handed && (r.siteBusy(c.site) || r.siteWait(c.site) > 0)
+}
+
+func (r *Relay) siteWait(site string) time.Duration {
+	return max(r.ready[site].Sub(r.now()), 0)
+}
+
 func (r *Relay) Answer(account int64, id string, a RelayAnswer) (taskType string, ok bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, c := range r.calls {
 		if c.task.ID == id && c.account == account && c.handed {
 			r.remove(c)
+			if c.task.Type == TaskPage {
+				gap := relayPageGap + mrand.N(relayPageJitter)
+				r.ready[c.site] = r.now().Add(max(gap, fetch.RetryAfter(a.RetryAfter, r.now())))
+			}
 			c.reply <- a
 			return c.task.Type, true
 		}
@@ -156,9 +202,9 @@ func (r *Relay) unpark(c *relayCall) bool {
 	return true
 }
 
-func (r *Relay) park(account int64, taskType string, task RelayTask) *relayCall {
+func (r *Relay) park(account int64, taskType string, task RelayTask, site string) *relayCall {
 	task.ID, task.Type = rand.Text(), taskType
-	c := &relayCall{account: account, task: task, taken: make(chan struct{}), reply: make(chan RelayAnswer, 1)}
+	c := &relayCall{account: account, site: site, task: task, taken: make(chan struct{}), reply: make(chan RelayAnswer, 1)}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, c)
@@ -184,7 +230,7 @@ func (r *Relay) hand(ctx context.Context, account int64, taskType string, task R
 	if !asked && !r.Present(account) {
 		return RelayAnswer{}, WaitError{RetryAfter: start.Add(relayPresence), Job: true, Reason: reason}
 	}
-	c := r.park(account, taskType, task)
+	c := r.park(account, taskType, task, "")
 	takeWithin := relayTakeUser
 	if !asked {
 		takeWithin = relayTakeJob
@@ -213,6 +259,47 @@ func (r *Relay) hand(ctx context.Context, account int64, taskType string, task R
 		r.drop(c)
 		return RelayAnswer{}, ctx.Err()
 	case <-r.after(max(0, answerBy.Sub(r.now()))):
+		r.drop(c)
+		select {
+		case a := <-c.reply:
+			return a, nil
+		default:
+			return RelayAnswer{}, ErrBrowserSilent
+		}
+	}
+}
+
+func (r *Relay) Page(ctx context.Context, account int64, site, address string) (RelayAnswer, error) {
+	c := r.park(account, TaskPage, RelayTask{URL: address}, site)
+	deadline := r.now().Add(relayTakeJob)
+	for taken := false; !taken; {
+		select {
+		case <-c.taken:
+			taken = true
+		case <-ctx.Done():
+			r.drop(c)
+			return RelayAnswer{}, ctx.Err()
+		case <-r.after(relayRecheck):
+			if r.siteHeld(c) {
+				deadline = r.now().Add(relayTakeJob)
+				continue
+			}
+			if r.now().Before(deadline) {
+				continue
+			}
+			if r.unpark(c) {
+				return RelayAnswer{}, ErrNoBrowser
+			}
+			taken = true
+		}
+	}
+	select {
+	case a := <-c.reply:
+		return a, nil
+	case <-ctx.Done():
+		r.drop(c)
+		return RelayAnswer{}, ctx.Err()
+	case <-r.after(relayAnswerJob):
 		r.drop(c)
 		select {
 		case a := <-c.reply:
