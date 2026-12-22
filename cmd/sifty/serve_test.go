@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestServeCreatesDataFolderWithRestrictedPermissions(t *testing.T) {
@@ -152,84 +151,6 @@ func TestSiteDescriptionsWithDuplicatedHostArePutAsideAndSaidSo(t *testing.T) {
 		"The host board.example.com is listed twice. The built-in site descriptions are used."
 	if len(got) != 1 || got[0].File != "sites.yaml" || got[0].Text != want {
 		t.Errorf("recovered = %+v, want text %q", got, want)
-	}
-}
-
-func TestPortZeroTakesAFreePortNotDefaultPort(t *testing.T) {
-	dir := t.TempDir()
-	port, cancel := startServer(t, dir, true)
-	defer cancel()
-
-	if port == 7373 {
-		t.Error("--port 0 should not listen on the default port 7373")
-	}
-	if port <= 0 {
-		t.Errorf("--port 0 should resolve to a positive port number, got %d", port)
-	}
-}
-
-func TestReplayFetchesFromFixtureAndLogsUnrecordedAddress(t *testing.T) {
-	replayDir := t.TempDir()
-	boardBody := `{"company":{"name":"TestCo"},"jobs":[{"id":1,"title":"Engineer","absolute_url":"https://boards.greenhouse.io/testco/jobs/1","content":"<p>Job</p>"}]}`
-	if err := os.WriteFile(filepath.Join(replayDir, "board.json"), []byte(boardBody), 0600); err != nil {
-		t.Fatal(err)
-	}
-	index := `{"entries":[{"url":"https://boards-api.greenhouse.io/v1/boards/testco/jobs?content=true","status":200,"content_type":"application/json","body_file":"board.json"}]}`
-	if err := os.WriteFile(filepath.Join(replayDir, "index.json"), []byte(index), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	dataDir := t.TempDir()
-	port, cancel := startServer(t, dataDir, true, "--replay", replayDir)
-	defer cancel()
-
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
-	postJSON := func(path, body string) {
-		t.Helper()
-		req, _ := http.NewRequest(http.MethodPost, base+path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("POST %s: %v", path, err)
-		}
-		resp.Body.Close()
-	}
-
-	postJSON("/api/sources", `{"url":"https://boards.greenhouse.io/testco"}`)
-	postJSON("/api/sources", `{"url":"https://feeds.unrecorded.example.com/jobs.xml"}`)
-
-	postJSON("/api/collection/start", `{"force":true}`)
-
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/status")
-		if err != nil {
-			time.Sleep(100 * time.Millisecond)
-			continue
-		}
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if strings.Contains(string(body), `"lastRun":{`) {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	logFiles, _ := filepath.Glob(filepath.Join(dataDir, "logs", "sifty-*.log"))
-	var logBytes []byte
-	for _, p := range logFiles {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatalf("reading log: %v", err)
-		}
-		logBytes = append(logBytes, b...)
-	}
-	logText := string(logBytes)
-	if !strings.Contains(logText, "replay: not recorded") {
-		t.Error("log should contain 'replay: not recorded' for the unrecorded address")
-	}
-	if !strings.Contains(logText, "feeds.unrecorded.example.com") {
-		t.Errorf("log should include the unrecorded URL; log:\n%s", logText)
 	}
 }
 

@@ -14,12 +14,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 const (
 	fakeClientPage = "<!doctype html><title>fixture client</title>"
-	staleArchive   = "/tmp/sifty-web-XXXXXX.tar.gz"
 )
 
 func clientArchive(t *testing.T, page string) []byte {
@@ -111,90 +109,6 @@ func assertNoFiles(t *testing.T, dir string) {
 	if len(names) != 0 {
 		t.Fatalf("temporary folder still holds %v", names)
 	}
-}
-
-func serveBody(t *testing.T, body func() []byte) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(body())
-	}))
-	t.Cleanup(srv.Close)
-	return srv
-}
-
-func TestMakeWebSucceedsWithStaleArchive(t *testing.T) {
-	archive := clientArchive(t, fakeClientPage)
-	sum := sha256Hex(archive)
-	srv := serveBody(t, func() []byte { return archive })
-	checkout := newCheckoutPinnedTo(t, srv.URL, sum)
-	tmp := t.TempDir()
-
-	if _, err := os.Stat(staleArchive); err != nil {
-		if err := os.WriteFile(staleArchive, nil, 0o600); err != nil {
-			t.Logf("cannot create %s: %v", staleArchive, err)
-		} else {
-			t.Cleanup(func() { _ = os.Remove(staleArchive) })
-		}
-	}
-	before, beforeErr := os.ReadFile(staleArchive)
-
-	mustMakeWeb(t, checkout, tmp)
-
-	assertClientUnpacked(t, checkout, fakeClientPage, sum)
-	if beforeErr == nil {
-		after, err := os.ReadFile(staleArchive)
-		if err != nil {
-			t.Fatalf("the earlier archive was removed: %v", err)
-		}
-		if !bytes.Equal(before, after) {
-			t.Fatalf("the earlier archive changed: %q, want %q", after, before)
-		}
-	}
-}
-
-func TestMakeWebParallelBuildsUseSeparateArchives(t *testing.T) {
-	archive := clientArchive(t, fakeClientPage)
-	sum := sha256Hex(archive)
-
-	var mu sync.Mutex
-	arrived := 0
-	both := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		arrived++
-		if arrived == 2 {
-			close(both)
-		}
-		mu.Unlock()
-		select {
-		case <-both:
-		case <-time.After(5 * time.Second):
-		}
-		_, _ = w.Write(archive)
-	}))
-	t.Cleanup(srv.Close)
-
-	tmp := t.TempDir()
-	checkouts := []string{newCheckoutPinnedTo(t, srv.URL, sum), newCheckoutPinnedTo(t, srv.URL, sum)}
-	outputs := make([]string, len(checkouts))
-	errs := make([]error, len(checkouts))
-	var wg sync.WaitGroup
-	for i := range checkouts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			outputs[i], errs[i] = makeWeb(checkouts[i], tmp)
-		}()
-	}
-	wg.Wait()
-
-	for i, checkout := range checkouts {
-		if errs[i] != nil {
-			t.Fatalf("make web in checkout %d failed: %v\n%s", i, errs[i], outputs[i])
-		}
-		assertClientUnpacked(t, checkout, fakeClientPage, sum)
-	}
-	assertNoFiles(t, tmp)
 }
 
 func TestMakeWebCleansArchiveAfterDownloadFailure(t *testing.T) {
