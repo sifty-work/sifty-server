@@ -68,6 +68,10 @@ func uploadDoc(t *testing.T, ts *httptest.Server, name string, body []byte, cont
 	return out, resp.StatusCode
 }
 
+func buildPDF() []byte {
+	return []byte("%PDF-1.4 fake pdf content for testing purposes only")
+}
+
 func TestUploadKindsTable(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -131,6 +135,42 @@ func docText(t *testing.T, ts *httptest.Server, id any) (string, int) {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	return string(b), resp.StatusCode
+}
+
+func refreshDoc(t *testing.T, ts *httptest.Server, id any) map[string]any {
+	t.Helper()
+	out, status := send(t, ts, http.MethodPost, fmt.Sprintf("/api/documents/%.0f/refresh", id), map[string]any{})
+	if status != http.StatusOK {
+		t.Fatalf("refresh: status %d, body: %v", status, out)
+	}
+	return out
+}
+
+func TestRefreshReadsAStoredPdfOnceTheProgramIsInstalled(t *testing.T) {
+	work := t.TempDir()
+	program := filepath.Join(work, "pdftotext.sh")
+	ts := newDocServerWithPDF(t, openTestDB(t), t.TempDir(), candidate.ProgramText{Program: program})
+
+	out, _ := uploadDoc(t, ts, "cv.pdf", buildPDF(), "application/pdf")
+	if out["state"] != "unavailable" {
+		t.Fatalf("state = %v, want unavailable", out["state"])
+	}
+	script := fmt.Sprintf("echo run >> %s/calls\nprintf 'Jane Roe'", work)
+	if err := os.WriteFile(program, []byte("#!/bin/sh\n"+script), 0755); err != nil {
+		t.Fatalf("write script: %v", err)
+	}
+
+	item := refreshDoc(t, ts, out["id"])
+	if item["state"] != "ready" || item["stateReason"] != nil || item["charCount"] != float64(8) {
+		t.Errorf("after refresh: %v, want ready with 8 characters and no reason", item)
+	}
+	if text, _ := docText(t, ts, out["id"]); text != "Jane Roe" {
+		t.Errorf("text = %q, want Jane Roe", text)
+	}
+	refreshDoc(t, ts, out["id"])
+	if calls, _ := os.ReadFile(filepath.Join(work, "calls")); strings.Count(string(calls), "run") != 1 {
+		t.Errorf("program ran %q times, want once: a document with text is not read again", calls)
+	}
 }
 
 func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
@@ -200,5 +240,22 @@ func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
 		if string(body) != tc.content {
 			t.Errorf("original content %q, want %q", string(body), tc.content)
 		}
+	}
+}
+
+func TestTextEndpointUnavailableForPdf(t *testing.T) {
+	d := openTestDB(t)
+	ts := newDocServer(t, d)
+
+	out, _ := uploadDoc(t, ts, "cv.pdf", buildPDF(), "application/pdf")
+	id := out["id"]
+	idStr := fmt.Sprintf("%.0f", id)
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/documents/"+idStr+"/text", nil)
+	req.Host = "127.0.0.1:9999"
+	resp, _ := ts.Client().Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("pdf text endpoint: status %d, want 404", resp.StatusCode)
 	}
 }

@@ -102,6 +102,21 @@ func TestLoadSitesBadLinkPatternRenamesFile(t *testing.T) {
 	}
 }
 
+func TestLoadSitesDuplicateHostRenamesFile(t *testing.T) {
+	path := writeSitesYAML(t, "sites:\n  - host: board.example.com\n    module: feed\n  - host: board.example.com\n    module: links\n")
+	broken, err := source.LoadSites(path)
+	if err == nil {
+		t.Fatal("duplicate host should produce a recovery")
+	}
+	if broken == "" {
+		t.Error("file with duplicate host should be renamed")
+	}
+	var refused source.SitesRefused
+	if !errors.As(err, &refused) || refused.Reason != "The host board.example.com is listed twice." {
+		t.Errorf("reason = %q", refused.Reason)
+	}
+}
+
 func listNamedFeed(t *testing.T, contentType, body string) ([]string, error) {
 	t.Helper()
 	t.Cleanup(func() { resetSites(t) })

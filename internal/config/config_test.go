@@ -42,6 +42,13 @@ func loadContent(t *testing.T, content string) (config.Config, error) {
 	return loadFile(t, writeTmp(t, content))
 }
 
+func TestDefaultsAreValid(t *testing.T) {
+	c := config.Defaults()
+	if err := config.Validate(c); err != nil {
+		t.Fatalf("defaults do not validate: %v", err)
+	}
+}
+
 func TestFullConfigRoundTrip(t *testing.T) {
 	yaml := `port: 8080
 collection:

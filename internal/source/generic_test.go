@@ -424,6 +424,26 @@ func TestDetail_content_selector(t *testing.T) {
 	}
 }
 
+func TestDetail_ats_link_becomes_apply_url(t *testing.T) {
+	const body = `<html><body>
+<p>Apply here: <a href="https://jobs.ashbyhq.com/coolco/abc-def-123">Apply</a></p>
+</body></html>`
+	pageURL := "https://aggregator.example.com/post/5"
+	m := fetchtest.NewMap()
+	m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: []byte(body)}})
+	p := listing.Posting{URL: pageURL, Title: "Engineer", Company: "CoolCo"}
+	result, err := source.Detail(context.Background(), m, p, source.Site{Address: pageURL})
+	if err != nil {
+		t.Fatalf("Detail: %v", err)
+	}
+	if result.ApplyURL == "" {
+		t.Errorf("ApplyURL empty, want ATS link")
+	}
+	if !strings.Contains(result.ApplyURL, "ashbyhq.com") {
+		t.Errorf("ApplyURL = %q, want ashbyhq.com link", result.ApplyURL)
+	}
+}
+
 func TestDetail_one_request(t *testing.T) {
 	body := mustReadFile(t, "testdata/detail_body.html")
 	pageURL := "https://startup.example.com/jobs/auditor"

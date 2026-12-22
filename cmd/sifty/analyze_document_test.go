@@ -73,6 +73,31 @@ func newAnalyzeFixWithPDF(t *testing.T, pdfText candidate.TextSource) analyzeFix
 	return analyzeFix{d: d, r: r, fm: fm, base: base}
 }
 
+func TestAnalyzeQueuesJobAndDocumentShowsAnalysing(t *testing.T) {
+	fix := newAnalyzeFix(t)
+	fix.fm.AddReply(models.Response{Text: emptyProposalReply()})
+
+	out, status := pasteAnalyzeDoc(t, fix.base, "My CV", "Experienced Go developer with five years of backend experience.")
+	if status != http.StatusOK {
+		t.Fatalf("paste doc: status %d body: %v", status, out)
+	}
+	docID := out["id"].(float64)
+
+	analyzeOut, status := apiSend(t, http.MethodPost, fix.base, fmt.Sprintf("/api/documents/%.0f/analyze", docID), nil)
+	if status != http.StatusOK {
+		t.Fatalf("POST analyze: status %d body: %v", status, analyzeOut)
+	}
+	if analyzeOut["state"] != "analysing" {
+		t.Errorf("after analyze: state = %v, want analysing", analyzeOut["state"])
+	}
+
+	var queued int
+	fix.d.QueryRow(`SELECT count(*) FROM job WHERE kind='analyze_document' AND state IN ('queued','running')`).Scan(&queued)
+	if queued == 0 {
+		t.Error("analyze_document job not queued")
+	}
+}
+
 func TestAnalyzeJobDropsFactWithMismatchedQuote(t *testing.T) {
 	fix := newAnalyzeFix(t)
 	docText := "Expert in Rust and C++. Looking for systems programming work."

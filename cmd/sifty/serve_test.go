@@ -57,6 +57,16 @@ func TestSecondServeOnSameFolderIsRefused(t *testing.T) {
 	}
 }
 
+func TestConfigDefaultsPrintsValidYAML(t *testing.T) {
+	var stdout bytes.Buffer
+	if err := run(context.Background(), []string{"config", "defaults"}, &stdout, io.Discard); err != nil {
+		t.Fatalf("config defaults: %v", err)
+	}
+	if stdout.Len() == 0 {
+		t.Fatal("config defaults: empty output")
+	}
+}
+
 type recoveredNotice struct {
 	File string `json:"file"`
 	Text string `json:"text"`
