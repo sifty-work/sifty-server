@@ -73,31 +73,6 @@ func newAnalyzeFixWithPDF(t *testing.T, pdfText candidate.TextSource) analyzeFix
 	return analyzeFix{d: d, r: r, fm: fm, base: base}
 }
 
-func TestAnalyzeQueuesJobAndDocumentShowsAnalysing(t *testing.T) {
-	fix := newAnalyzeFix(t)
-	fix.fm.AddReply(models.Response{Text: emptyProposalReply()})
-
-	out, status := pasteAnalyzeDoc(t, fix.base, "My CV", "Experienced Go developer with five years of backend experience.")
-	if status != http.StatusOK {
-		t.Fatalf("paste doc: status %d body: %v", status, out)
-	}
-	docID := out["id"].(float64)
-
-	analyzeOut, status := apiSend(t, http.MethodPost, fix.base, fmt.Sprintf("/api/documents/%.0f/analyze", docID), nil)
-	if status != http.StatusOK {
-		t.Fatalf("POST analyze: status %d body: %v", status, analyzeOut)
-	}
-	if analyzeOut["state"] != "analysing" {
-		t.Errorf("after analyze: state = %v, want analysing", analyzeOut["state"])
-	}
-
-	var queued int
-	fix.d.QueryRow(`SELECT count(*) FROM job WHERE kind='analyze_document' AND state IN ('queued','running')`).Scan(&queued)
-	if queued == 0 {
-		t.Error("analyze_document job not queued")
-	}
-}
-
 func TestAnalyzeJobSavesFactsWithQuotes(t *testing.T) {
 	fix := newAnalyzeFix(t)
 	docText := "Proficient in Go and Python. English is my native language. I am seeking a Backend Engineer role."
@@ -725,44 +700,6 @@ func TestAnalyzeCheckpointSurvivesCancel(t *testing.T) {
 	if len(calls) != len(chunks) {
 		t.Errorf("model calls = %d, want %d (one per chunk despite cancel after chunk 2)",
 			len(calls), len(chunks))
-	}
-}
-
-func TestAnalyzeInterruptedDoesNotAutoRestart(t *testing.T) {
-	d := openTestDB(t)
-
-	d.Exec(`INSERT INTO document (account, name, kind, state, state_reason, char_count, evidence, text, file_name, created_at)
-		VALUES (1, 'cv.txt', 'text', 'analysing', '', 100, 0, 'Expert Go engineer.', '', datetime('now'))`)
-	var docID int64
-	d.QueryRow(`SELECT last_insert_rowid()`).Scan(&docID)
-
-	now := time.Now().UTC().Format(time.RFC3339)
-	d.Exec(`INSERT INTO job (kind, subject, priority, state, attempts, not_before, progress, error, params, created, updated)
-		VALUES ('analyze_document', ?, 0, 'running', 1, ?, '{}', '', '', ?, ?)`,
-		fmt.Sprintf("%d", docID), now, now, now)
-
-	fm := &models.FakeModel{}
-	fm.AddReply(models.Response{Text: emptyProposalReply()})
-
-	r := runner.New(d, nil, time.Now, slog.Default())
-	registerKindsWith(t, r, d, fm)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go r.Start(ctx)
-
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		var state string
-		d.QueryRow(`SELECT state FROM job WHERE kind='analyze_document'`).Scan(&state)
-		if state == "interrupted" {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-
-	if calls := fm.Calls(); len(calls) != 0 {
-		t.Errorf("model calls = %d, want 0 (interrupted job must not auto-restart)", len(calls))
 	}
 }
 

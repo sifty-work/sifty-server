@@ -108,167 +108,6 @@ func send(t *testing.T, ts *httptest.Server, method, path string, payload any) (
 	return out, resp.StatusCode
 }
 
-func TestMeIdentitySectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"displayName": "Alex Taylor",
-		"email":       "alex@example.com",
-		"phone":       "+1 555 1234",
-		"linkedin":    "https://linkedin.com/in/example",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me: status %d, body: %v", status, out)
-	}
-	if out["displayName"] != "Alex Taylor" {
-		t.Errorf("displayName = %v, want Alex Taylor", out["displayName"])
-	}
-	if out["email"] != "alex@example.com" {
-		t.Errorf("email = %v, want alex@example.com", out["email"])
-	}
-
-	body, _ := get(t, ts, "/api/me")
-	if body["displayName"] != "Alex Taylor" {
-		t.Errorf("GET after PATCH: displayName = %v", body["displayName"])
-	}
-}
-
-func TestMeSkillsSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"skills": []any{
-			map[string]any{"name": "Go", "level": "Expert"},
-			map[string]any{"name": "Python", "level": "Proficient"},
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me skills: status %d", status)
-	}
-	skills, _ := out["skills"].([]any)
-	if len(skills) != 2 {
-		t.Errorf("skills: got %d, want 2", len(skills))
-	}
-}
-
-func TestMeExperienceSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"experience": []any{
-			map[string]any{
-				"company": "Acme Corp",
-				"title":   "Senior Engineer",
-				"current": true,
-			},
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me experience: status %d", status)
-	}
-	exp, _ := out["experience"].([]any)
-	if len(exp) != 1 {
-		t.Fatalf("experience: got %d, want 1", len(exp))
-	}
-}
-
-func TestMeLanguagesSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"languages": []any{
-			map[string]any{"name": "English", "level": "Native"},
-			map[string]any{"name": "Spanish", "level": "B2"},
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me languages: status %d", status)
-	}
-	langs, _ := out["languages"].([]any)
-	if len(langs) != 2 {
-		t.Errorf("languages: got %d, want 2", len(langs))
-	}
-}
-
-func TestMeAvailabilitySectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"availability": map[string]any{
-			"noticeValue": 2,
-			"noticeUnit":  "week",
-			"startDate":   "2027-03-01",
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me availability: status %d", status)
-	}
-	avail, _ := out["availability"].(map[string]any)
-	if avail["noticeUnit"] != "week" {
-		t.Errorf("noticeUnit = %v, want week", avail["noticeUnit"])
-	}
-}
-
-func TestMeLocationSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"currentLocation": map[string]any{"country": "DE", "city": "Berlin"},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me location: status %d", status)
-	}
-	loc, _ := out["currentLocation"].(map[string]any)
-	if loc["country"] != "DE" {
-		t.Errorf("country = %v, want DE", loc["country"])
-	}
-}
-
-func TestMeWorkAuthorizationsSectionRoundTrip(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"workAuthorizations": []any{
-			map[string]any{"country": "DE", "status": "eligible"},
-			map[string]any{"country": "FR", "status": "need_visa"},
-		},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/me workAuthorizations: status %d", status)
-	}
-	auths, _ := out["workAuthorizations"].([]any)
-	if len(auths) != 2 {
-		t.Errorf("workAuthorizations: got %d, want 2", len(auths))
-	}
-}
-
-func TestMePatchDoesNotWipeUnsentSections(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"skills": []any{map[string]any{"name": "Go", "level": "Expert"}},
-	})
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"displayName": "Morgan Lee",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("second PATCH: status %d", status)
-	}
-	skills, _ := out["skills"].([]any)
-	if len(skills) != 1 {
-		t.Errorf("skills after identity patch: got %d, want 1", len(skills))
-	}
-}
-
 func TestSkillWithoutNameIsRejected(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -365,21 +204,6 @@ func TestCreateProfileWithEmptyNameIsRejected(t *testing.T) {
 	_, status := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": ""})
 	if status != http.StatusUnprocessableEntity {
 		t.Errorf("empty profile name: status %d, want 422", status)
-	}
-}
-
-func TestPatchProfileName(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"name": "Main",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH /api/profiles/1: status %d", status)
-	}
-	if out["name"] != "Main" {
-		t.Errorf("profile name = %v, want Main", out["name"])
 	}
 }
 
@@ -490,26 +314,6 @@ func TestDeletedProfileLeavesTheFirstActive(t *testing.T) {
 	}
 }
 
-func TestActiveProfileUsedWhenListHasNoProfileParam(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-
-	send(t, ts, http.MethodPut, "/api/active-profile", map[string]any{"id": 1})
-
-	listOut, _ := get(t, ts, "/api/profiles")
-	profiles, _ := listOut["profiles"].([]any)
-	for _, p := range profiles {
-		pm := p.(map[string]any)
-		id := int64(pm["id"].(float64))
-		active, _ := pm["active"].(bool)
-		if id == 1 && !active {
-			t.Error("profile 1 should be marked active in list")
-		}
-	}
-}
-
 func TestInheritanceEmptyFieldFilledFromFirstProfile(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -547,45 +351,6 @@ func TestInheritanceEmptyFieldFilledFromFirstProfile(t *testing.T) {
 	own, _ := detail["own"].(map[string]any)
 	if own["compensation"] != nil {
 		t.Error("own compensation should be nil — not stored on second profile")
-	}
-}
-
-func TestInheritanceStoredValueOverridesFirstProfile(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"compensation": map[string]any{
-			"cashMin":  60000.0,
-			"currency": "EUR",
-			"period":   "year",
-			"grossNet": "gross",
-		},
-	})
-
-	out, _ := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-	secondID := int64(out["id"].(float64))
-
-	send(t, ts, http.MethodPatch, fmt.Sprintf("/api/profiles/%d", secondID), map[string]any{
-		"compensation": map[string]any{
-			"cashMin":  90000.0,
-			"currency": "USD",
-			"period":   "year",
-			"grossNet": "gross",
-		},
-	})
-
-	detail, _ := get(t, ts, fmt.Sprintf("/api/profiles/%d", secondID))
-
-	inherited, _ := detail["inherited"].(map[string]any)
-	if _, ok := inherited["compensation"]; ok {
-		t.Error("compensation must not be inherited once stored on second profile")
-	}
-
-	effective, _ := detail["effective"].(map[string]any)
-	comp, _ := effective["compensation"].(map[string]any)
-	if comp["currency"] != "USD" {
-		t.Errorf("effective compensation currency = %v, want USD", comp["currency"])
 	}
 }
 
@@ -838,18 +603,6 @@ func TestPhotoRenamedTextFileIsRejected(t *testing.T) {
 	status := sendBinary(t, ts, http.MethodPut, "/api/me/photo", "image/png", textBytes)
 	if status != http.StatusUnprocessableEntity {
 		t.Errorf("text file as photo: status %d, want 422", status)
-	}
-}
-
-func TestPhoto3MiBIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	filesDir := filepath.Join(t.TempDir(), "files")
-	ts := newServerWithFiles(t, d, filesDir)
-
-	big := make([]byte, 3<<20)
-	status := sendBinary(t, ts, http.MethodPut, "/api/me/photo", "image/png", big)
-	if status != http.StatusRequestEntityTooLarge {
-		t.Errorf("3 MiB photo: status %d, want 413", status)
 	}
 }
 

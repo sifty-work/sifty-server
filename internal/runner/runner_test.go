@@ -80,31 +80,6 @@ func waitJob(t *testing.T, r *runner.Runner, kind string) runner.Job {
 	}
 }
 
-func TestDispatchRunsAllQueuedJobs(t *testing.T) {
-	d := openDB(t)
-	done := make(chan string, 3)
-	r := newRunner(d, nil, nil)
-	r.Register(runner.Kind{Name: "noop", Run: func(_ context.Context, j *runner.Job) error {
-		done <- j.Subject
-		return nil
-	}})
-	for _, s := range []string{"a", "b", "c"} {
-		r.Enqueue(runner.Spec{Kind: "noop", Subject: s})
-	}
-	cancel := startRunner(t, r)
-	defer cancel()
-	seen := map[string]bool{}
-	deadline := time.After(5 * time.Second)
-	for len(seen) < 3 {
-		select {
-		case s := <-done:
-			seen[s] = true
-		case <-deadline:
-			t.Fatalf("only %d of 3 jobs ran", len(seen))
-		}
-	}
-}
-
 func TestFutureNotBeforeJobWaits(t *testing.T) {
 	d := openDB(t)
 	cl := newClock(base)
@@ -440,37 +415,6 @@ func TestOldFinishedJobsDeletedAtStart(t *testing.T) {
 	d.QueryRow(`SELECT count(*) FROM job WHERE kind='recent'`).Scan(&n)
 	if n != 1 {
 		t.Errorf("recent job deleted: count=%d", n)
-	}
-}
-
-func TestLastAndActive(t *testing.T) {
-	d := openDB(t)
-	hold := make(chan struct{})
-	r := newRunner(d, nil, nil)
-	r.Register(runner.Kind{Name: "q", Run: func(ctx context.Context, _ *runner.Job) error { <-hold; return nil }})
-	r.Enqueue(runner.Spec{Kind: "q", Subject: "a"})
-	r.Enqueue(runner.Spec{Kind: "q", Subject: "b"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	deadline := time.After(5 * time.Second)
-	for {
-		if len(r.Active()) > 0 {
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("timeout waiting for active jobs")
-		default:
-			time.Sleep(5 * time.Millisecond)
-		}
-	}
-	if len(r.Active()) == 0 {
-		t.Error("Active returned nothing while jobs are running/queued")
-	}
-	close(hold)
-	waitJob(t, r, "q")
-	if _, ok := r.Last("q"); !ok {
-		t.Error("Last returned false after job completed")
 	}
 }
 

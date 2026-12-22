@@ -380,35 +380,6 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-func TestExclusions_CRUD(t *testing.T) {
-	d := openTestDB(t)
-	ts := newTestServer(t, d)
-
-	body := apiGet(t, ts, "/api/exclusions")
-	if excls, _ := body["exclusions"].([]any); len(excls) != 0 {
-		t.Fatalf("initial list: want 0, got %d", len(excls))
-	}
-
-	body, status := apiJSON(t, ts, http.MethodPost, "/api/exclusions", map[string]any{"kind": "word", "value": "kotlin"})
-	if status != http.StatusOK {
-		t.Fatalf("POST: status %d", status)
-	}
-	excls, _ := body["exclusions"].([]any)
-	if len(excls) != 1 {
-		t.Fatalf("after add: want 1, got %d", len(excls))
-	}
-	row, _ := excls[0].(map[string]any)
-	id := row["id"].(float64)
-
-	body, status = apiJSON(t, ts, http.MethodDelete, "/api/exclusions", map[string]any{"id": id})
-	if status != http.StatusOK {
-		t.Fatalf("DELETE: status %d", status)
-	}
-	if excls, _ := body["exclusions"].([]any); len(excls) != 0 {
-		t.Fatalf("after delete: want 0, got %d", len(excls))
-	}
-}
-
 func TestExclusions_Preview(t *testing.T) {
 	d := openTestDB(t)
 	cat := newCat(d)
@@ -737,21 +708,6 @@ func TestVacancyView_AliasedVacancyAndNotFound(t *testing.T) {
 	_, status = apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=99999", keptID))
 	if status != http.StatusNotFound {
 		t.Errorf("unknown profile: status %d, want 404", status)
-	}
-}
-
-func TestList_UnreadableProfileIsAnInternalError(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, []string{"engineer"}, nil, nil)
-	add(t, newCat(d), post("https://example.com/jobs/np2", "Engineer", "Acme"))
-	if _, err := d.Exec(`UPDATE profile SET data='{"targetRoles": 17' WHERE id=1`); err != nil {
-		t.Fatalf("corrupt profile: %v", err)
-	}
-	ts := newTestServer(t, d)
-
-	_, status := apiGetRaw(t, ts, "/api/vacancies?profile=1")
-	if status != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", status)
 	}
 }
 

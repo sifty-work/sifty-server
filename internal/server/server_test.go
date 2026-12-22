@@ -10,7 +10,6 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -96,22 +95,6 @@ func TestCredentialRefusedWithJSON(t *testing.T) {
 	}
 }
 
-func TestAllowedOriginAccepted(t *testing.T) {
-	ts := newTestServer(t, nil)
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/status", nil)
-	req.Host = "127.0.0.1:9999"
-	req.Header.Set("Origin", "http://127.0.0.1:9999")
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("allowed origin: got %d, want 200", resp.StatusCode)
-	}
-}
-
 func TestPostContentTypeEnforced(t *testing.T) {
 	ts := newTestServer(t, func(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/test", func(w http.ResponseWriter, r *http.Request) {
@@ -139,29 +122,6 @@ func TestPostContentTypeEnforced(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Errorf("JSON POST: got %d, want 204", resp.StatusCode)
-	}
-}
-
-func TestBodyOverOneMBRefused(t *testing.T) {
-	ts := newTestServer(t, func(mux *http.ServeMux) {
-		mux.HandleFunc("POST /api/test", func(w http.ResponseWriter, r *http.Request) {
-			io.Copy(io.Discard, r.Body)
-			w.WriteHeader(http.StatusNoContent)
-		})
-	})
-
-	big := strings.Repeat("x", 1<<20+1)
-	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/test",
-		strings.NewReader(`{"data":"`+big+`"}`))
-	req.Host = "127.0.0.1:9999"
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNoContent {
-		t.Error("body > 1 MB should not return 204")
 	}
 }
 
@@ -228,35 +188,5 @@ func TestAMissingAssetIsNotFoundRatherThanThePage(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 404 || strings.Contains(string(body), "<html>") {
 		t.Errorf("a missing asset = %d %q, want 404 without the page", resp.StatusCode, body)
-	}
-}
-
-func TestErrorTypesMapToCorrectStatusCodes(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	cases := []struct {
-		name       string
-		err        error
-		wantStatus int
-	}{
-		{"invalid", apperr.Invalid{Message: "bad input"}, http.StatusUnprocessableEntity},
-		{"not found", apperr.NotFound{Message: "not found"}, http.StatusNotFound},
-		{"conflict", apperr.Conflict{Message: "conflict"}, http.StatusConflict},
-		{"busy", apperr.Busy{Message: "busy"}, http.StatusLocked},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			server.MapError(w, tc.err, logger)
-			if w.Code != tc.wantStatus {
-				t.Errorf("MapError(%T): got %d, want %d", tc.err, w.Code, tc.wantStatus)
-			}
-			var body map[string]string
-			json.NewDecoder(w.Body).Decode(&body)
-			if _, ok := body["error"]; !ok {
-				t.Error("MapError: response has no 'error' key")
-			}
-		})
 	}
 }

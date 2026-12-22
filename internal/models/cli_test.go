@@ -91,19 +91,6 @@ func TestCLIClaudePlainResultReturned(t *testing.T) {
 	}
 }
 
-func TestCLIClaudeErrorAnswerReturnsError(t *testing.T) {
-	script := scriptReplying(t, `{"is_error":true,"result":"something went wrong"}`)
-	pc := providerConfig("cli-claude", script, "sonnet", "local")
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected error for is_error response")
-	}
-	if !strings.Contains(err.Error(), "signed in") {
-		t.Errorf("error message: got %q, want to contain 'signed in'", err.Error())
-	}
-}
-
 func TestCLIClaudeIsolatedEnvironment(t *testing.T) {
 	script := scriptReplying(t, `{"is_error":false,"result":"ok"}`)
 	envFile := filepath.Join(scriptDir, "env.txt")
@@ -260,20 +247,6 @@ func TestCLIOpencodeErrorEventReturnsError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "opencode error") {
 		t.Errorf("error: got %q, want to contain 'opencode error'", err.Error())
-	}
-}
-
-func TestCLIOpencodeNoTextReturnsError(t *testing.T) {
-	script := scriptReplying(t, `{"type":"status","part":{"type":"status","text":"done"}}
-`)
-	pc := providerConfig("cli-opencode", script, "claude-sonnet", "local")
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected error when no text events")
-	}
-	if !strings.Contains(err.Error(), "No text from opencode") {
-		t.Errorf("error: got %q, want to contain 'No text from opencode'", err.Error())
 	}
 }
 

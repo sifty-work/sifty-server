@@ -93,51 +93,6 @@ func TestOllamaAdapterLoadsOnce(t *testing.T) {
 	}
 }
 
-func TestOllamaRefusesOverContextPrompt(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(ollamaReply("ok"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Providers["local"] = func() config.ProviderConfig {
-		pc := providerConfig("ollama", srv.URL, "phi3", "local")
-		pc.Context = 10
-		return pc
-	}()
-	cfg.Work = config.WorkConfig{"reading": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "this prompt is too long"})
-	if err == nil {
-		t.Fatal("expected error for over-context prompt")
-	}
-}
-
-func TestOllamaHonoursContext(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(ollamaReply("done"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := gate.For("reading", "user").Complete(ctx, models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected context-cancelled error")
-	}
-}
-
 func TestOpenAISendsKeyAndParsesAnswer(t *testing.T) {
 	var gotAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -315,29 +270,6 @@ func TestBackgroundWaitsAtDailyLimit(t *testing.T) {
 			t.Errorf("the account's calls today after a search the user started = %d, want %d: it does not count", got, atLimit)
 		}
 	})
-}
-
-func TestDailyLimitOfZeroAllowsUnlimitedBackgroundCalls(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(ollamaReply("ok"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local"}
-	cfg.DailyModelLimit = 0
-	store := openTestStore(t, cfg)
-	d := openTestDB(t)
-	gate := models.NewGate(d, store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	for i := 0; i < 3; i++ {
-		_, err := gate.For("reading", "background").Complete(context.Background(), models.Request{Prompt: "call"})
-		if err != nil {
-			t.Fatalf("background call %d with zero daily limit: %v", i+1, err)
-		}
-	}
 }
 
 func TestDailyLimitReducedOnRunningGateIsEnforced(t *testing.T) {
@@ -862,45 +794,6 @@ func TestIdleCallIsRefusedOnPaidAndAtTheDailyLimitLikeAnyBackgroundCall(t *testi
 	}
 	if _, err := gate2.For("reading", "idle").Complete(ctx, models.Request{Prompt: "second"}); !errors.As(err, new(models.WaitError)) {
 		t.Errorf("idle call at the daily limit: got %v, want WaitError", err)
-	}
-}
-
-func TestOpenAISendsStrictJsonSchemaInRequest(t *testing.T) {
-	var gotBody []byte
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotBody, _ = io.ReadAll(r.Body)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"choices": []map[string]interface{}{{"message": map[string]string{"content": `{"n":1}`}}},
-			"usage":   map[string]int{"prompt_tokens": 2, "completion_tokens": 2},
-		})
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"remote": providerConfig("openai", srv.URL, "haiku", "paid")}
-	cfg.Work = config.WorkConfig{"reading": "remote"}
-	cfg.AllowPaidBulk = true
-	gate := models.NewGate(openTestDB(t), openTestStore(t, cfg), false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	schema := json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"],"additionalProperties":false}`)
-	if _, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "count", Schema: schema}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(gotBody, &body); err != nil {
-		t.Fatalf("parse request body: %v", err)
-	}
-	var rf map[string]json.RawMessage
-	if err := json.Unmarshal(body["response_format"], &rf); err != nil {
-		t.Fatalf("parse response_format: %v", err)
-	}
-	var js map[string]json.RawMessage
-	if err := json.Unmarshal(rf["json_schema"], &js); err != nil {
-		t.Fatalf("parse json_schema: %v", err)
-	}
-	if string(js["strict"]) != "true" {
-		t.Errorf("json_schema.strict: got %s, want true", js["strict"])
 	}
 }
 

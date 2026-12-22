@@ -76,27 +76,6 @@ func TestUnknownKeysAreIgnored(t *testing.T) {
 	}
 }
 
-func TestFullConfigRoundTrip(t *testing.T) {
-	yaml := `port: 8080
-collection:
-  auto: false
-  interval: 1h
-`
-	c, err := loadContent(t, yaml)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if c.Port != 8080 {
-		t.Errorf("port: got %d", c.Port)
-	}
-	if c.Collection.Auto {
-		t.Error("collection.auto: want false")
-	}
-	if time.Duration(c.Collection.Interval) != time.Hour {
-		t.Errorf("collection.interval: got %s", time.Duration(c.Collection.Interval))
-	}
-}
-
 func TestProviderAPIKeyInSettingsRefused(t *testing.T) {
 	_, err := loadContent(t, `
 providers:

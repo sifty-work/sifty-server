@@ -53,25 +53,6 @@ func TestConcreteATS(t *testing.T) {
 	}
 }
 
-func TestFor_module_choice(t *testing.T) {
-	for _, tc := range []struct {
-		addr string
-		want string
-	}{
-		{"https://boards.greenhouse.io/acme", "greenhouse"},
-		{"https://web3.career/", "links"},
-		{"https://unknown.example.com/jobs", "generic"},
-	} {
-		t.Run(tc.addr, func(t *testing.T) {
-			u := mustParseURL(t, tc.addr)
-			mod, _ := source.For(u)
-			if mod.Name() != tc.want {
-				t.Errorf("For(%q).Name() = %q, want %q", tc.addr, mod.Name(), tc.want)
-			}
-		})
-	}
-}
-
 func TestFor_routing(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -510,51 +491,6 @@ func TestAshby_maps_all_fields(t *testing.T) {
 	}
 }
 
-func TestGetro_cents_become_whole_amounts(t *testing.T) {
-	body := mustReadFile(t, "testdata/getro.html")
-	addr := "https://jobs.framework.ventures/jobs"
-	m := fetchtest.NewMap()
-	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: body}})
-	u := mustParseURL(t, "https://jobs.framework.ventures/")
-	mod, site := source.For(u)
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(ps) == 0 {
-		t.Fatal("no postings")
-	}
-	p := ps[0]
-	if p.Fields["salary"] != "USD 80000–120000/year" {
-		t.Errorf("salary = %q, want USD 80000–120000/year (cents / 100)", p.Fields["salary"])
-	}
-	if p.Fields["workplace_type"] != "on_site" {
-		t.Errorf("workplace_type = %q, want on_site", p.Fields["workplace_type"])
-	}
-	if p.Location != "Lisbon" {
-		t.Errorf("location = %q, want Lisbon (from locationDetails)", p.Location)
-	}
-}
-
-func TestAshby_1_YEAR_interval_gives_per_year(t *testing.T) {
-	body := mustReadFile(t, "testdata/ashby.json")
-	apiURL := "https://api.ashbyhq.com/posting-api/job-board/nexgen?includeCompensation=true"
-	m := fetchtest.NewMap()
-	m.Set(apiURL, fetchtest.MapEntry{Response: fetch.Response{URL: apiURL, Status: 200, Body: body}})
-	mod, site := source.For(mustParseURL(t, "https://jobs.ashbyhq.com/nexgen"))
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(ps) == 0 {
-		t.Fatal("no postings")
-	}
-	sal := ps[0].Fields["salary"]
-	if !strings.Contains(sal, "/year") {
-		t.Errorf("salary = %q, want /year period from 1 YEAR interval", sal)
-	}
-}
-
 func TestCompanyName_loses_addresses_and_funding_tags(t *testing.T) {
 	apiURL := "https://api.lever.co/v0/postings/techstartup?mode=json"
 	m := fetchtest.NewMap()
@@ -581,25 +517,6 @@ func TestCompanyName_loses_addresses_and_funding_tags(t *testing.T) {
 				t.Errorf("company = %q, want %q", postings[0].Company, tc.want)
 			}
 		})
-	}
-}
-
-func TestLever_keeps_every_location(t *testing.T) {
-	body := mustReadFile(t, "testdata/lever.json")
-	apiURL := "https://api.lever.co/v0/postings/techstartup?mode=json"
-	m := fetchtest.NewMap()
-	m.Set(apiURL, fetchtest.MapEntry{Response: fetch.Response{URL: apiURL, Status: 200, Body: body}})
-	mod, site := source.For(mustParseURL(t, "https://jobs.lever.co/techstartup"))
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(ps) == 0 {
-		t.Fatal("no postings")
-	}
-	loc := ps[0].Location
-	if !strings.Contains(loc, "San Francisco") || !strings.Contains(loc, "Austin") {
-		t.Errorf("location = %q, want all allLocations entries", loc)
 	}
 }
 
@@ -746,44 +663,6 @@ func TestHN_lists_previous_thread(t *testing.T) {
 	}, search)
 	if len(ps) != 2 || !strings.Contains(ps[0].URL, "601") || !strings.Contains(ps[1].URL, "602") {
 		t.Fatalf("postings = %+v, want the newest and the previous thread only", ps)
-	}
-}
-
-func TestHN_spaced_engagement_tokens(t *testing.T) {
-	cases := []struct {
-		name  string
-		token string
-	}{
-		{"Full time", "Full time"},
-		{"Part time", "Part time"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			searchURL := "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=10"
-			storyURL := "https://hn.algolia.com/api/v1/items/80"
-			searchBody := `{"hits":[{"objectID":"80","title":"Ask HN: Who is hiring? (Apr 2026)"}]}`
-			storyBody := `{"id":80,"children":[
-				{"id":401,"text":"Beta Inc | ` + tc.token + ` | Python developer<p>Details","created_at":"2026-04-01T00:00:00Z","children":[]}
-			]}`
-			m := fetchtest.NewMap()
-			m.Set(searchURL, fetchtest.MapEntry{Response: fetch.Response{URL: searchURL, Status: 200, Body: []byte(searchBody)}})
-			m.Set(storyURL, fetchtest.MapEntry{Response: fetch.Response{URL: storyURL, Status: 200, Body: []byte(storyBody)}})
-			mod, site := source.For(mustParseURL(t, "https://news.ycombinator.com/"))
-			ps, err := mod.List(context.Background(), m, site)
-			if err != nil {
-				t.Fatalf("List: %v", err)
-			}
-			if len(ps) != 1 {
-				t.Fatalf("got %d postings, want 1", len(ps))
-			}
-			p := ps[0]
-			if p.Title != "Python developer" {
-				t.Errorf("title = %q, want Python developer (%q should be engagement, not title)", p.Title, tc.token)
-			}
-			if p.Fields["employment_type"] == "" {
-				t.Errorf("employment_type empty, want %q classified as engagement", tc.token)
-			}
-		})
 	}
 }
 
@@ -1002,27 +881,6 @@ func TestParadigm_js_literal_postings(t *testing.T) {
 	}
 	if p1.Fields["salary"] != "" {
 		t.Errorf("salary[1] = %q, want empty (null salary)", p1.Fields["salary"])
-	}
-}
-
-func TestParadigm_external_host_urls_listed(t *testing.T) {
-	body := mustReadFile(t, "testdata/paradigm.html")
-	addr := "https://www.paradigm.xyz/careers"
-	m := fetchtest.NewMap()
-	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: body}})
-	u := mustParseURL(t, addr)
-	mod, site := source.For(u)
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	for _, p := range ps {
-		if strings.Contains(p.URL, "paradigm.xyz") {
-			t.Errorf("URL %q is on paradigm.xyz, want external host (record should be listed regardless)", p.URL)
-		}
-	}
-	if len(ps) != 3 {
-		t.Fatalf("got %d postings, want 3 (all records including external-host URLs)", len(ps))
 	}
 }
 

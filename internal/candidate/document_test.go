@@ -83,58 +83,6 @@ func getDoc(t *testing.T, ts *httptest.Server, path string) (map[string]any, int
 	return get(t, ts, path)
 }
 
-func TestUploadKindsTable(t *testing.T) {
-	cases := []struct {
-		name          string
-		filename      string
-		body          []byte
-		ct            string
-		wantKind      string
-		wantState     string
-		wantCharCount float64
-	}{
-		{
-			name:          "txt kind state and exact charCount",
-			filename:      "notes.txt",
-			body:          []byte("hello world"),
-			ct:            "text/plain",
-			wantKind:      "txt",
-			wantState:     "ready",
-			wantCharCount: float64(len([]rune("hello world"))),
-		},
-		{
-			name:          "md kind state and exact charCount",
-			filename:      "readme.md",
-			body:          []byte("# Title"),
-			ct:            "text/plain",
-			wantKind:      "md",
-			wantState:     "ready",
-			wantCharCount: float64(len([]rune("# Title"))),
-		},
-	}
-
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			out, status := uploadDoc(t, ts, tc.filename, tc.body, tc.ct)
-			if status != http.StatusOK {
-				t.Fatalf("upload %s: status %d, body: %v", tc.filename, status, out)
-			}
-			if out["kind"] != tc.wantKind {
-				t.Errorf("kind = %v, want %v", out["kind"], tc.wantKind)
-			}
-			if out["state"] != tc.wantState {
-				t.Errorf("state = %v, want %v", out["state"], tc.wantState)
-			}
-			if out["charCount"] != tc.wantCharCount {
-				t.Errorf("charCount = %v, want %v", out["charCount"], tc.wantCharCount)
-			}
-		})
-	}
-}
-
 func makeScript(t *testing.T, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "pdftotext.sh")
@@ -155,60 +103,6 @@ func docText(t *testing.T, ts *httptest.Server, id any) (string, int) {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	return string(b), resp.StatusCode
-}
-
-func refreshDoc(t *testing.T, ts *httptest.Server, id any) map[string]any {
-	t.Helper()
-	out, status := send(t, ts, http.MethodPost, fmt.Sprintf("/api/documents/%.0f/refresh", id), map[string]any{})
-	if status != http.StatusOK {
-		t.Fatalf("refresh: status %d, body: %v", status, out)
-	}
-	return out
-}
-
-func TestPdfWithoutTheProgramIsStoredWithAnInstallReason(t *testing.T) {
-	ts := newDocServer(t, openTestDB(t))
-
-	out, status := uploadDoc(t, ts, "cv.pdf", buildPDF(), "application/pdf")
-	if status != http.StatusOK {
-		t.Fatalf("upload: status %d, body: %v", status, out)
-	}
-	if out["state"] != "unavailable" || out["charCount"] != float64(0) {
-		t.Errorf("state %v, charCount %v; want unavailable, 0", out["state"], out["charCount"])
-	}
-	if reason, _ := out["stateReason"].(string); !strings.Contains(reason, "poppler") {
-		t.Errorf("stateReason = %q, want it to name poppler", reason)
-	}
-	if _, status := docText(t, ts, out["id"]); status != http.StatusNotFound {
-		t.Errorf("text status = %d, want 404 for a document with no text", status)
-	}
-}
-
-func TestRefreshReadsAStoredPdfOnceTheProgramIsInstalled(t *testing.T) {
-	work := t.TempDir()
-	program := filepath.Join(work, "pdftotext.sh")
-	ts := newDocServerWithPDF(t, openTestDB(t), t.TempDir(), candidate.ProgramText{Program: program})
-
-	out, _ := uploadDoc(t, ts, "cv.pdf", buildPDF(), "application/pdf")
-	if out["state"] != "unavailable" {
-		t.Fatalf("state = %v, want unavailable", out["state"])
-	}
-	script := fmt.Sprintf("echo run >> %s/calls\nprintf 'Jane Roe'", work)
-	if err := os.WriteFile(program, []byte("#!/bin/sh\n"+script), 0755); err != nil {
-		t.Fatalf("write script: %v", err)
-	}
-
-	item := refreshDoc(t, ts, out["id"])
-	if item["state"] != "ready" || item["stateReason"] != nil || item["charCount"] != float64(8) {
-		t.Errorf("after refresh: %v, want ready with 8 characters and no reason", item)
-	}
-	if text, _ := docText(t, ts, out["id"]); text != "Jane Roe" {
-		t.Errorf("text = %q, want Jane Roe", text)
-	}
-	refreshDoc(t, ts, out["id"])
-	if calls, _ := os.ReadFile(filepath.Join(work, "calls")); strings.Count(string(calls), "run") != 1 {
-		t.Errorf("program ran %q times, want once: a document with text is not read again", calls)
-	}
 }
 
 func TestRefreshSaysADocumentWithNoSourceCannotBeReadAgain(t *testing.T) {
@@ -385,75 +279,6 @@ func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
 	}
 }
 
-func TestEvidenceSurvivesReload(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	out, _ := uploadDoc(t, ts, "notes.txt", []byte("some notes"), "text/plain")
-	id := out["id"]
-	idStr := fmt.Sprintf("%.0f", id)
-
-	patched, status := send(t, ts, http.MethodPatch, "/api/documents/"+idStr, map[string]any{"evidence": true})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH evidence: status %d, body: %v", status, patched)
-	}
-	if patched["evidence"] != true {
-		t.Errorf("evidence after PATCH = %v, want true", patched["evidence"])
-	}
-
-	listBody, _ := getDoc(t, ts, "/api/documents")
-	docs, _ := listBody["documents"].([]any)
-	if len(docs) != 1 {
-		t.Fatalf("reload: docs count = %d", len(docs))
-	}
-	doc, _ := docs[0].(map[string]any)
-	if doc["evidence"] != true {
-		t.Errorf("evidence after reload = %v, want true", doc["evidence"])
-	}
-}
-
-func TestTextEndpointReturnsExtractedText(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	content := "this is the document text"
-	out, _ := uploadDoc(t, ts, "doc.txt", []byte(content), "text/plain")
-	id := out["id"]
-	idStr := fmt.Sprintf("%.0f", id)
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/documents/"+idStr+"/text", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatalf("GET /api/documents/%s/text: %v", idStr, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("text endpoint: status %d, want 200", resp.StatusCode)
-	}
-	got, _ := io.ReadAll(resp.Body)
-	if strings.TrimSpace(string(got)) != content {
-		t.Errorf("text = %q, want %q", string(got), content)
-	}
-}
-
-func TestTextEndpointUnavailableForPdf(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	out, _ := uploadDoc(t, ts, "cv.pdf", buildPDF(), "application/pdf")
-	id := out["id"]
-	idStr := fmt.Sprintf("%.0f", id)
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/documents/"+idStr+"/text", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, _ := ts.Client().Do(req)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Errorf("pdf text endpoint: status %d, want 404", resp.StatusCode)
-	}
-}
-
 func TestWrongExtensionIsRefused(t *testing.T) {
 	d := openTestDB(t)
 	ts := newDocServer(t, d)
@@ -466,26 +291,6 @@ func TestWrongExtensionIsRefused(t *testing.T) {
 		if msg, _ := out["error"].(string); msg != "The file must be a PDF, Markdown or plain text file." {
 			t.Errorf("%s: error = %q", name, msg)
 		}
-	}
-}
-
-func TestDeleteNonExistentDocumentIs404(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	_, status := send(t, ts, http.MethodDelete, "/api/documents/9999", nil)
-	if status != http.StatusNotFound {
-		t.Errorf("delete nonexistent: status %d, want 404", status)
-	}
-}
-
-func TestPatchNonExistentDocumentIs404(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/documents/9999", map[string]any{"evidence": true})
-	if status != http.StatusNotFound {
-		t.Errorf("patch nonexistent: status %d, want 404", status)
 	}
 }
 

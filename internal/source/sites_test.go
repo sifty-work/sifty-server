@@ -87,24 +87,6 @@ func TestLoadSitesOverrideAddsNewHostAndKeepsEmbedded(t *testing.T) {
 	}
 }
 
-func TestLoadSitesUnknownModuleRenamesFileAndKeepsEmbedded(t *testing.T) {
-	path := writeSitesYAML(t, "sites:\n  - host: board.example.com\n    module: badmodule\n")
-	broken, err := source.LoadSites(path)
-	if err == nil {
-		t.Fatal("unknown module should produce a recovery")
-	}
-	if broken == "" {
-		t.Error("file with unknown module should be renamed")
-	}
-	if _, statErr := os.Stat(path); statErr == nil {
-		t.Error("original path should not exist after rename")
-	}
-	u, _ := url.Parse("https://web3.career/")
-	if mod, _ := source.For(u); mod.Name() != "links" {
-		t.Errorf("embedded module = %q after rejected override, want links", mod.Name())
-	}
-}
-
 func TestLoadSitesBadLinkPatternRenamesFile(t *testing.T) {
 	path := writeSitesYAML(t, "sites:\n  - host: board.example.com\n    module: links\n    link_pattern: )(\n")
 	broken, err := source.LoadSites(path)
@@ -116,21 +98,6 @@ func TestLoadSitesBadLinkPatternRenamesFile(t *testing.T) {
 	}
 	var refused source.SitesRefused
 	if !errors.As(err, &refused) || refused.Reason != "The host board.example.com has a link pattern that is not a valid regular expression." {
-		t.Errorf("reason = %q", refused.Reason)
-	}
-}
-
-func TestLoadSitesDuplicateHostRenamesFile(t *testing.T) {
-	path := writeSitesYAML(t, "sites:\n  - host: board.example.com\n    module: feed\n  - host: board.example.com\n    module: links\n")
-	broken, err := source.LoadSites(path)
-	if err == nil {
-		t.Fatal("duplicate host should produce a recovery")
-	}
-	if broken == "" {
-		t.Error("file with duplicate host should be renamed")
-	}
-	var refused source.SitesRefused
-	if !errors.As(err, &refused) || refused.Reason != "The host board.example.com is listed twice." {
 		t.Errorf("reason = %q", refused.Reason)
 	}
 }

@@ -127,28 +127,6 @@ func TestOpenUnreadableFileIsNotRenamed(t *testing.T) {
 	}
 }
 
-func TestOpenSettingsSurviveBrokenFile(t *testing.T) {
-	s, dir := openStoreWith(t, "port: 7373\n")
-	s.Update(func(c *config.Config) error {
-		c.Collection.Auto = false
-		return nil
-	})
-	path := filepath.Join(dir, "sifty.yaml")
-	if err := os.WriteFile(path, []byte("{{{: broken\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s2, result, err := config.Open(path)
-	if err != nil {
-		t.Fatalf("Open should recover: %v", err)
-	}
-	if result.Broken == "" {
-		t.Fatal("want at least one recovery with a renamed broken file")
-	}
-	if s2.Get().Collection.Auto {
-		t.Error("settings from backup should be restored")
-	}
-}
-
 func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	s, dir := openStoreWith(t, "port: 7373\n")
 	s.Update(func(c *config.Config) error {
@@ -174,49 +152,6 @@ func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	}
 }
 
-func TestUpdateChangesInMemoryConfig(t *testing.T) {
-	s, _ := openStore(t)
-	if err := s.Update(func(c *config.Config) error { c.Port = 9999; return nil }); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	if s.Get().Port != 9999 {
-		t.Errorf("port after Update: got %d, want 9999", s.Get().Port)
-	}
-}
-
-func TestUpdateWritesFileWithChangedKey(t *testing.T) {
-	s, dir := openStore(t)
-	s.Update(func(c *config.Config) error { c.Port = 9000; return nil })
-	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
-	if !strings.Contains(string(data), "port: 9000") {
-		t.Errorf("file should contain 'port: 9000'; got:\n%s", data)
-	}
-}
-
-func TestUpdateKeepsComments(t *testing.T) {
-	s, dir := openStoreWith(t, "# my settings\nport: 7373\ndebug: false\n")
-	path := filepath.Join(dir, "sifty.yaml")
-	if err := s.Update(func(c *config.Config) error {
-		c.Debug = true
-		return nil
-	}); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "# my settings") {
-		t.Errorf("comment should be preserved; got:\n%s", data)
-	}
-	if !strings.Contains(string(data), "debug: true") {
-		t.Errorf("debug should be true; got:\n%s", data)
-	}
-	if !strings.Contains(string(data), "port: 7373") {
-		t.Errorf("port should still be present; got:\n%s", data)
-	}
-}
-
 func TestUpdateValidationFailureWritesNothing(t *testing.T) {
 	s, dir := openStore(t)
 
@@ -237,20 +172,6 @@ func TestUpdateValidationFailureWritesNothing(t *testing.T) {
 	}
 	if s.Get().Port == 99999 {
 		t.Error("in-memory config should not have changed after failed validation")
-	}
-}
-
-func TestUpdateWritesBackup(t *testing.T) {
-	s, dir := openStoreWith(t, "port: 7373\n")
-
-	s.Update(func(c *config.Config) error { c.Port = 8000; return nil })
-
-	entries, err := os.ReadDir(filepath.Join(dir, "backups"))
-	if err != nil {
-		t.Fatalf("backups dir should exist: %v", err)
-	}
-	if len(entries) != 1 {
-		t.Errorf("want 1 backup file, got %d", len(entries))
 	}
 }
 

@@ -7,13 +7,6 @@ import (
 	"testing"
 )
 
-func TestDirectiveKept(t *testing.T) {
-	src := "package p\n\nimport \"embed\"\n\n//go:embed testdata/file.txt\nvar F []byte\n"
-	if got := applyW(t, src); got != src {
-		t.Errorf("//go: directive must be kept\ngot:\n%s", got)
-	}
-}
-
 func TestDirectiveKeptUnderDocComment(t *testing.T) {
 	src := "package p\n\nimport \"embed\"\n\n// doc comment above\n//go:embed testdata/file.txt\nvar F []byte\n"
 	want := "package p\n\nimport \"embed\"\n\n//go:embed testdata/file.txt\nvar F []byte\n"

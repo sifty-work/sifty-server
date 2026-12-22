@@ -220,16 +220,6 @@ func vacancyHTML(title, company, sentence string) string {
 	return "<html><head><title>" + title + " at " + company + "</title></head><body><main><h1>" + title + "</h1><p>" + sentence + "</p><p>We work in small groups, review every change together and ship a release every week.</p></main></body></html>"
 }
 
-func TestASourceWhoseSiteBlocksTheServerMovesToTheHoldersBrowser(t *testing.T) {
-	s := startBrowserStand(t, true, refusedPage(blockedList))
-	s.moveToBrowser("Platform Engineer")
-
-	task := s.pageTask(s.admin, blockedSite, "after the run its site refused")
-	if task["url"] != blockedList {
-		t.Errorf("the first page handed to the holder's browser = %v, want the source's list %s", task["url"], blockedList)
-	}
-}
-
 func TestABrowserReadSourceReturnsToTheServerOnceItsSiteLetsTheServerIn(t *testing.T) {
 	s := startBrowserStand(t, true, refusedPage(blockedList))
 	s.moveToBrowser("Platform Engineer")

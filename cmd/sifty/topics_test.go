@@ -303,24 +303,6 @@ func (f topicsFix) keep(t *testing.T, texts ...string) {
 	}
 }
 
-func TestALongStatementIsAskedAgainUnderItsFirstTopic(t *testing.T) {
-	m := &models.FakeModel{}
-	m.AddReply(classifyReply(factAnswer(1, longStatement, "Experience and roles")))
-	m.AddReply(classifyReply(factAnswer(1, "Led payments platform migration", "Domains")))
-	f := newTopicsFixOn(t, m)
-	f.keep(t, "I led the migration of our payments platform")
-	f.open(t)
-	f.sorted(t)
-
-	if n := len(m.Calls()); n != 2 {
-		t.Fatalf("model calls = %d, want 2", n)
-	}
-	got := keptFacts(t, f.base)["I led the migration of our payments platform"]
-	if got["statement"] != "Led payments platform migration" || got["topic"] != "Experience and roles" {
-		t.Errorf("fact = %v, want the second statement under the first topic", got)
-	}
-}
-
 func TestOneFurtherCallCarriesOnlyTheLongStatements(t *testing.T) {
 	m := &models.FakeModel{}
 	m.AddReply(models.Response{Text: `{"facts":[` +

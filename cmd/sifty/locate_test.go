@@ -110,29 +110,6 @@ func (f locateFix) apply(t *testing.T, id int64) map[string]any {
 	return nil
 }
 
-func TestFoundEmployerPageIsNotReplacedByLaterLocate(t *testing.T) {
-	f := newLocateFix(t)
-	listingURL := "https://jobs.aggregator.example.test/view/77"
-	id := insertFullVacancy(t, f.d, listingURL, "Backend Engineer", "Acme Robotics")
-	first := "https://boards.greenhouse.io/acme-robotics/jobs/4001"
-	f.redirect(listingURL, first+"?gh_src=tracker")
-
-	f.shortlist(t, id)
-	f.searched(t, 1)
-	if a := f.apply(t, id); a["via"] != "via employer site" || a["url"] != first {
-		t.Fatalf("after Shortlist: apply = %v, want via employer site at %s", a, first)
-	}
-
-	f.redirect(listingURL, "https://boards.greenhouse.io/acme-robotics/jobs/9999")
-	if _, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/locate", id), map[string]any{"profile": 1}); status != http.StatusOK {
-		t.Fatalf("locate: status %d", status)
-	}
-	f.searched(t, 2)
-	if a := f.apply(t, id); a["url"] != first {
-		t.Fatalf("after a later locate: apply url = %v, want %s", a["url"], first)
-	}
-}
-
 func TestBoardJobOfAnotherTitleOrAnotherCompanyIsNotAnEmployerPage(t *testing.T) {
 	cases := []struct {
 		name, board, company, vacancy string

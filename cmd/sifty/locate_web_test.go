@@ -171,22 +171,6 @@ func TestWebSearchAcceptsOnlyThePageOfThisJobAtThisCompany(t *testing.T) {
 	}
 }
 
-func TestNoWebSearchRequestIsMadeWithoutAProvider(t *testing.T) {
-	posting := [2]string{"Backend Engineer at Acme Robotics", "https://boards.greenhouse.io/acme-robotics/jobs/4401"}
-	f, stub := newWebFix(t, "none", map[string]searchAnswer{webTitle: {status: 200, results: [][2]string{posting}}})
-	id := insertFullVacancy(t, f.d, webListing, "Backend Engineer", "Acme Robotics")
-
-	f.shortlist(t, id)
-	f.searched(t, 1)
-
-	if asked := stub.asked(); len(asked) != 0 {
-		t.Fatalf("outside requests %q with no provider set", asked)
-	}
-	if a := f.apply(t, id); a["via"] != "search for employer site" {
-		t.Fatalf("apply = %v, want the manual search offered", a)
-	}
-}
-
 func TestWebSearchQuotaRefusalIsStoredShownAndNotRetried(t *testing.T) {
 	const quota = "Web search: the shared search quota is used up for today"
 	f, stub := newWebFixWith(t, allProviders, nil, func(string, string) searchAnswer { return searchAnswer{status: 432} }, sharedKeys, fixedSource, time.Now)

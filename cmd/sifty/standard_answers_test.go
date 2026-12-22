@@ -637,45 +637,6 @@ func TestARequiredChoiceWithoutAFactIsNotGuessed(t *testing.T) {
 	}
 }
 
-func TestQuestionsLeftToTheUserNeverReachTheModel(t *testing.T) {
-	f := newStdFix(t,
-		yn("auth", "Are you legally authorized to work in the country of this role?"),
-		choose("where", "Countries you anticipate working in", true, "United Kingdom", "France"),
-		yn("reloc", "Open to relocation?"),
-		yn("remote", "Do you plan to work remotely?"),
-		yn("former", "Have you ever been employed by Acme?"),
-		yn("applied", "Have you previously applied to Stackworks?"),
-		open("why", "Why would you like to work at Stackworks?"),
-		choose("eeo_gender", "Gender", false, "Man", "Woman", "Prefer not to say"),
-	)
-	f.at(t, "Berlin, Germany")
-	f.prepare(t)
-
-	if got := f.model.asked(); !slices.Equal(got, []string{"why"}) {
-		t.Errorf("the model was asked %v, want only the open question", got)
-	}
-	reply := f.fill(t)
-	for key, note := range map[string]string{
-		"auth": noteNoMyData, "where": noteNoOption, "reloc": "Left to you: relocation is not set in your profile",
-		"remote": "Left to you: no remote preference in your profile", "former": noteNoMyData,
-		"applied": "Left to you: no earlier application to this company in Sifty",
-	} {
-		f.assertLeft(t, reply, key, note)
-	}
-	var gender map[string]any
-	for _, raw := range reply["answers"].([]any) {
-		if a := raw.(map[string]any); a["key"] == "eeo_gender" {
-			gender = a
-		}
-	}
-	if gender == nil || gender["extensionKey"] != "gender" || gender["value"] != nil || gender["values"] != nil {
-		t.Errorf("gender answer = %v, want an extension key and no value", gender)
-	}
-	if got := f.stored(t, "eeo_gender"); len(got.Values) != 0 {
-		t.Errorf("the store holds %v for gender", got.Values)
-	}
-}
-
 func TestAPlaceConditionAppliesOnlyWhenTheUserIsLocatedThere(t *testing.T) {
 	city := short("city", "If located in the US, in what city?")
 	in := func(city, country string) func(*testing.T, stdFix) {

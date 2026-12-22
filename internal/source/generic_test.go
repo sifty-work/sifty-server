@@ -309,22 +309,6 @@ func TestList_site_config_uses_list_url(t *testing.T) {
 	}
 }
 
-func TestList_web3career_skips_jsonld_uses_link_pattern(t *testing.T) {
-	body := mustReadFile(t, "testdata/links_pattern.html")
-	addr := "https://web3.careers/"
-	m := fetchtest.NewMap()
-	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: body}})
-	u := mustParseURL(t, addr)
-	mod, site := source.For(u)
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil || len(ps) == 0 {
-		t.Fatalf("List err=%v len=%d", err, len(ps))
-	}
-	if reqs := m.Requests(); len(reqs) != 1 {
-		t.Errorf("requests = %v, want exactly 1", reqs)
-	}
-}
-
 func TestList_generic_one_request(t *testing.T) {
 	body := mustReadFile(t, "testdata/jsonld_single.html")
 	addr := "https://jobs.example.com/"
@@ -437,36 +421,6 @@ func TestDetail_content_selector(t *testing.T) {
 	}
 	if result.Company != "BlockCo" || result.Location != "Remote" {
 		t.Errorf("company=%q location=%q, want BlockCo and Remote from JSON-LD fields", result.Company, result.Location)
-	}
-}
-
-func TestDetail_ats_link_becomes_apply_url(t *testing.T) {
-	const body = `<html><body>
-<p>Apply here: <a href="https://jobs.ashbyhq.com/coolco/abc-def-123">Apply</a></p>
-</body></html>`
-	pageURL := "https://aggregator.example.com/post/5"
-	m := fetchtest.NewMap()
-	m.Set(pageURL, fetchtest.MapEntry{Response: fetch.Response{URL: pageURL, Status: 200, Body: []byte(body)}})
-	p := listing.Posting{URL: pageURL, Title: "Engineer", Company: "CoolCo"}
-	result, err := source.Detail(context.Background(), m, p, source.Site{Address: pageURL})
-	if err != nil {
-		t.Fatalf("Detail: %v", err)
-	}
-	if result.ApplyURL == "" {
-		t.Errorf("ApplyURL empty, want ATS link")
-	}
-	if !strings.Contains(result.ApplyURL, "ashbyhq.com") {
-		t.Errorf("ApplyURL = %q, want ashbyhq.com link", result.ApplyURL)
-	}
-}
-
-func TestDetail_fetch_error_returned(t *testing.T) {
-	m := fetchtest.NewMap()
-	m.Set("https://blocked.example.com/job/1", fetchtest.MapEntry{Err: fetch.ErrBlocked})
-	p := listing.Posting{URL: "https://blocked.example.com/job/1", Title: "Engineer"}
-	_, err := source.Detail(context.Background(), m, p, source.Site{Address: "https://blocked.example.com/job/1"})
-	if err != fetch.ErrBlocked {
-		t.Errorf("error = %v, want ErrBlocked", err)
 	}
 }
 

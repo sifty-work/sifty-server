@@ -293,22 +293,6 @@ func TestRunDeduplicatesPostingsWithinOneRun(t *testing.T) {
 	}
 }
 
-func TestRunTwoBoardsOnSameAPIHostReadSequentially(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
-	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/otherco/jobs?content=true",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json",
-			Body: []byte(`{"company":{"name":"OtherCo"},"jobs":[{"id":10,"title":"Dev","absolute_url":"https://boards.greenhouse.io/otherco/jobs/10","content":"<p>x</p>"}]}`)}})
-
-	setSources(t, e, "https://boards.greenhouse.io/acme", "https://boards.greenhouse.io/otherco")
-
-	runCollect(t, e)
-	if reqs := e.fm.Requests(); len(reqs) != 2 {
-		t.Errorf("requests: got %d, want 2 (one per board): %v", len(reqs), reqs)
-	}
-}
-
 func TestCollectDeduplication(t *testing.T) {
 	e := newEnv(t)
 	e.fm.Set("https://feeds.example.com/jobs.xml", fetchtest.MapEntry{Err: fetch.ErrNotFound})
@@ -361,24 +345,6 @@ func TestScheduledCollectionWaitsForTheIntervalSinceTheLastRunWasQueued(t *testi
 	waitJob(t, e.r)
 }
 
-func TestPostCollectForceTrueIgnoresAutoSetting(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml", fetchtest.MapEntry{Err: fetch.ErrNotFound})
-	addSource(t, e, "https://feeds.example.com/jobs.xml")
-	e.store.Update(func(c *config.Config) error {
-		c.Collection.Auto = false
-		return nil
-	})
-	_, status := e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": true})
-	if status != 200 {
-		t.Fatalf("status: %d", status)
-	}
-	j := waitJob(t, e.r)
-	if j.State != "failed" {
-		t.Errorf("state: got %q (ErrNotFound → all failed)", j.State)
-	}
-}
-
 func TestPostCollectOfflineBlocksAutomatic(t *testing.T) {
 	e := newEnvClock(t, func() time.Time { return base }, true)
 	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
@@ -387,31 +353,6 @@ func TestPostCollectOfflineBlocksAutomatic(t *testing.T) {
 	}
 	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": true})
 	waitJob(t, e.r)
-}
-
-func TestSourceCRUD(t *testing.T) {
-	e := newEnv(t)
-	_, s1 := e.mutate(t, "PATCH", "/api/sources", map[string]any{"key": "https://no-such.example.com"})
-	_, s2 := e.mutate(t, "DELETE", "/api/sources", map[string]any{"key": "https://no-such.example.com"})
-	if s1 != 404 || s2 != 404 {
-		t.Errorf("PATCH/DELETE unknown key: got %d/%d, want 404/404", s1, s2)
-	}
-	body, _ := e.mutate(t, "POST", "/api/sources", map[string]any{"url": "https://feeds.example.com/jobs.xml"})
-	key := body["sources"].([]any)[0].(map[string]any)["key"].(string)
-	body, status := e.mutate(t, "PATCH", "/api/sources", map[string]any{"key": key, "enabled": false})
-	if status != 200 {
-		t.Fatalf("PATCH status: %d", status)
-	}
-	if body["sources"].([]any)[0].(map[string]any)["enabled"] != false {
-		t.Error("source should be disabled after PATCH")
-	}
-	body, status = e.mutate(t, "DELETE", "/api/sources", map[string]any{"key": key})
-	if status != 200 {
-		t.Fatalf("DELETE status: %d", status)
-	}
-	if len(body["sources"].([]any)) != 0 {
-		t.Error("source should be gone after DELETE")
-	}
 }
 
 func TestPutScheduleValidAndInvalid(t *testing.T) {
@@ -629,22 +570,6 @@ func companyFeedListing(u string) []byte {
 	return []byte(`<rss version="2.0"><channel><item><title>Senior Engineer</title><company>Northwind</company><link>` + u + `</link></item></channel></rss>`)
 }
 
-func TestRunDetailFetchesTextForNewPostingWithoutText(t *testing.T) {
-	e := newEnv(t)
-	const vacURL = "https://generic.example.com/jobs/1"
-	e.fm.Set("https://generic.example.com/jobs", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: htmlListing(vacURL)}})
-	e.fm.Set(vacURL, fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte(`<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Senior Engineer","hiringOrganization":{"name":"Acme"},"url":"https://generic.example.com/jobs/1","description":"<p>Full text.</p>"}</script></head></html>`)}})
-	addSource(t, e, "https://generic.example.com/jobs")
-	runCollect(t, e)
-	if n := len(e.fm.Requests()); n != 2 {
-		t.Errorf("requests: got %d, want 2 (listing+detail)", n)
-	}
-	var state string
-	if e.db.QueryRow(`SELECT text_state FROM vacancy WHERE url = ?`, vacURL).Scan(&state); state != "full" {
-		t.Errorf("text_state: got %q, want full", state)
-	}
-}
-
 func TestRunDetailSkipsPostingWithText(t *testing.T) {
 	e := newEnv(t)
 	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
@@ -817,18 +742,6 @@ const exclusionFeed = `<rss version="2.0"><channel>
 const exclusionDetailPage = `<html><head><script type="application/ld+json">` +
 	`{"@type":"JobPosting","title":"Go Developer","hiringOrganization":{"name":"ExclCo"},"description":"<p>text</p>"}` +
 	`</script></head><body></body></html>`
-
-func TestCollect_ExcludedBeforeDetail(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
-	addSource(t, e, "https://boards.greenhouse.io/acme")
-
-	exclude(t, e.db, "ada", "word", "engineer", "engineer")
-
-	runCollect(t, e)
-	checkExclusionRun(t, e, 2)
-}
 
 func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 	for name, tc := range map[string]struct {

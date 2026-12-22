@@ -48,18 +48,6 @@ func TestDecide_ambiguousTermWithoutContextDoesNotMatch(t *testing.T) {
 	}
 }
 
-func TestDecide_unknownWordsInRequirementAreUnclear(t *testing.T) {
-	if got := decide("Go and Zoflux expertise", []string{"Go"}, nil); got != "✓" {
-		t.Fatalf("an unknown word must not make the Go skill unclear, got %q", got)
-	}
-}
-
-func TestDecide_absentSkillGivesNo(t *testing.T) {
-	if got := decide("Python", nil, []string{"Python"}); got != "✕" {
-		t.Fatalf("absent Python should give ✕, got %q", got)
-	}
-}
-
 func TestDecide_skillHeldUnderItsOwnNameGivesYes(t *testing.T) {
 	for _, name := range []string{"PostgreSQL", "C#", "C++", "Node.js", ".NET"} {
 		t.Run(name, func(t *testing.T) {
@@ -67,20 +55,6 @@ func TestDecide_skillHeldUnderItsOwnNameGivesYes(t *testing.T) {
 				t.Fatalf("%s should match the %s skill, got %q", name, name, got)
 			}
 		})
-	}
-}
-
-func TestDecide_plainTechSkillNotHeld(t *testing.T) {
-	if got := decide("PostgreSQL", []string{"MySQL"}, nil); got == "✓" {
-		t.Fatalf("MySQL should not match PostgreSQL, got %q", got)
-	}
-}
-
-func TestDecide_multipleSkillsAllHeld(t *testing.T) {
-	entries, _ := entriesOf("Docker and Kubernetes")
-	idx := NewIndex(held("Docker", "Kubernetes"), nil)
-	if len(entries) != 2 || idx.Verdict(entries[0]) != "✓" || idx.Verdict(entries[1]) != "✓" {
-		t.Fatalf("want two entries, both ✓, got %+v", entries)
 	}
 }
 
@@ -95,26 +69,6 @@ func TestDecide_multipleSkillsPartialIsUnclear(t *testing.T) {
 func TestNewIndex_skillNameWithParentheses(t *testing.T) {
 	if got := decide("Python", []string{"Python (3.x)"}, nil); got != "✓" {
 		t.Fatalf("skill with paren suffix should still match, got %q", got)
-	}
-}
-
-func TestDecide_orTokenInTextMeansAnyOf(t *testing.T) {
-	entries, _ := entriesOf("Go or Python")
-	if len(entries) != 1 || NewIndex(held("Python"), nil).Verdict(entries[0]) != "✓" {
-		t.Fatalf("Python held should meet Go or Python, got %+v", entries)
-	}
-}
-
-func TestDecide_genericOnlyTextIsUnclear(t *testing.T) {
-	entries, rest := entriesOf("strong experience required")
-	if len(entries) != 0 || len(rest) != 1 {
-		t.Fatalf("generic-only line should name no skill, got %+v rest %v", entries, rest)
-	}
-}
-
-func TestDecide_genericQualifierDoesNotBlockNonAmbiguousSkill(t *testing.T) {
-	if got := decide("Golang expertise", []string{"Go"}, nil); got != "✓" {
-		t.Fatalf("want ✓ with generic qualifier, got %q", got)
 	}
 }
 

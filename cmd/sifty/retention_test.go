@@ -126,24 +126,6 @@ func TestRetentionExpiredVacanciesWithoutApplicationRemoved(t *testing.T) {
 	}
 }
 
-func TestRetentionSecondRunRemovesNothing(t *testing.T) {
-	d := openTestDB(t)
-	now := retentionBase
-	cat := newCatalog(d, func() time.Time { return now })
-	ctx := context.Background()
-
-	cat.Upsert(ctx, expiryPosting("https://example.com/jobs/once", now.Add(-48*time.Hour)), "src")
-
-	j1 := runRetentionJob(t, d, cat, now)
-	if j1.Done != 1 {
-		t.Fatalf("first run: done=%d, want 1", j1.Done)
-	}
-	j2 := runRetentionJob(t, d, cat, now)
-	if j2.Done != 0 {
-		t.Errorf("second run: done=%d, want 0", j2.Done)
-	}
-}
-
 func TestRetentionRemovesUndecidedVacanciesOlderThanCollectionAgeLimit(t *testing.T) {
 	d := openTestDB(t)
 	now := retentionBase

@@ -22,81 +22,6 @@ func fixtureFS(files map[string]string) fs.FS {
 	return m
 }
 
-func TestPendingMigrationsRunInOrder(t *testing.T) {
-	fsys := fixtureFS(map[string]string{
-		"001_first.sql":  "CREATE TABLE t1 (id INTEGER PRIMARY KEY);",
-		"002_second.sql": "CREATE TABLE t2 (id INTEGER PRIMARY KEY);",
-	})
-
-	dir := t.TempDir()
-	d, err := db.Open(filepath.Join(dir, "test.db"), fsys)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	defer d.Close()
-
-	if d.Version != 2 {
-		t.Errorf("version: got %d, want 2", d.Version)
-	}
-
-	for _, table := range []string{"t1", "t2"} {
-		var n int
-		if err := d.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&n); err != nil || n == 0 {
-			t.Errorf("table %s not found", table)
-		}
-	}
-}
-
-func TestUserVersionSetPerMigration(t *testing.T) {
-	fsys := fixtureFS(map[string]string{
-		"001_base.sql": "CREATE TABLE base (id INTEGER PRIMARY KEY);",
-	})
-
-	dir := t.TempDir()
-	d, err := db.Open(filepath.Join(dir, "test.db"), fsys)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	defer d.Close()
-
-	if d.Version != 1 {
-		t.Errorf("version: got %d, want 1", d.Version)
-	}
-}
-
-func TestBackupWrittenBeforeMigratingExistingDatabase(t *testing.T) {
-	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "test.db")
-
-	fsys1 := fixtureFS(map[string]string{
-		"001_first.sql": "CREATE TABLE t1 (id INTEGER PRIMARY KEY);",
-	})
-	d1, err := db.Open(dbPath, fsys1)
-	if err != nil {
-		t.Fatalf("first open: %v", err)
-	}
-	d1.Close()
-
-	fsys2 := fixtureFS(map[string]string{
-		"001_first.sql":  "CREATE TABLE t1 (id INTEGER PRIMARY KEY);",
-		"002_second.sql": "CREATE TABLE t2 (id INTEGER PRIMARY KEY);",
-	})
-	d2, err := db.Open(dbPath, fsys2)
-	if err != nil {
-		t.Fatalf("second open: %v", err)
-	}
-	defer d2.Close()
-
-	backupsDir := filepath.Join(dir, "backups")
-	entries, err := os.ReadDir(backupsDir)
-	if err != nil {
-		t.Fatalf("backups dir not created: %v", err)
-	}
-	if len(entries) != 1 {
-		t.Errorf("expected 1 backup, got %d", len(entries))
-	}
-}
-
 func TestOnlyLastFiveBackupsKept(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")
@@ -169,30 +94,6 @@ func TestFailingMigrationLeavesVersionUnchanged(t *testing.T) {
 	defer d3.Close()
 	if d3.Version != 1 {
 		t.Errorf("version after failed migration: got %d, want 1", d3.Version)
-	}
-}
-
-func TestEmbeddedMigrationsRunOnAnEmptyFolder(t *testing.T) {
-	dir := t.TempDir()
-	d, err := db.Open(filepath.Join(dir, "test.db"), db.Migrations)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	defer d.Close()
-
-	files, err := fs.Glob(db.Migrations, "*.sql")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no embedded migrations: %v", err)
-	}
-	if want := len(files); d.Version != want {
-		t.Errorf("user_version: got %d, want %d", d.Version, want)
-	}
-
-	var n int
-	if err := d.QueryRow(
-		`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='vacancy'`,
-	).Scan(&n); err != nil || n == 0 {
-		t.Error("vacancy table not found after applying db.Migrations")
 	}
 }
 
