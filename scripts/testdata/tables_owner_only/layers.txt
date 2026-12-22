@@ -1,5 +1,0 @@
-module notes: internal/keeper
-module views: internal/reader
-sql: internal/keeper
-
-table note: notes
