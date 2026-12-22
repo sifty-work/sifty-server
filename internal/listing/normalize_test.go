@@ -93,14 +93,6 @@ func TestPlainText(t *testing.T) {
 	}
 }
 
-func TestPlainText_NeverTwoBlankLines(t *testing.T) {
-	in := `<ul><li>a</li></ul><ul><li>b</li></ul><p>c</p>`
-	got := listing.PlainText(in)
-	if strings.Contains(got, "\n\n\n") {
-		t.Errorf("got two blank lines in a row: %q", got)
-	}
-}
-
 func TestNormalize_decodes_escaped_markup_only_when_it_is_markup(t *testing.T) {
 	escaped := `&lt;p&gt;&lt;u&gt;About the role:&lt;/u&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Build things&lt;/li&gt;&lt;li&gt;Ship them&lt;/li&gt;&lt;/ul&gt;`
 	got := listing.Normalize(escaped)

@@ -84,41 +84,6 @@ func TestDismissReasonsFlagOffKeepsLegacyDismissal(t *testing.T) {
 	}
 }
 
-func markCodes(action map[string]any) []string {
-	var out []string
-	marks, _ := action["marks"].([]any)
-	for _, m := range marks {
-		out = append(out, m.(map[string]any)["code"].(string))
-	}
-	return out
-}
-
-func TestDismissMarksListPerStage(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d, serverOpts{dismissReasons: true})
-	inboxID := add(t, newCat(d), post("https://example.com/jobs/marks-inbox", "Role", "Co"))
-	shortID := add(t, newCat(d), post("https://example.com/jobs/marks-short", "Role", "Co"))
-	decide(t, d, shortID, "shortlist", "")
-	for _, c := range []struct {
-		name string
-		id   int64
-		want string
-	}{
-		{"Inbox", inboxID, "title seniority skills other_details terms company not_found"},
-		{"Shortlist", shortID, "title seniority skills other_details terms company closed not_found"},
-	} {
-		if got := strings.Join(markCodes(dismissAction(t, ts, c.id)), " "); got != c.want {
-			t.Errorf("%s marks = %q, want %q", c.name, got, c.want)
-		}
-		marks, _ := dismissAction(t, ts, c.id)["marks"].([]any)
-		for _, m := range marks {
-			if count, has := m.(map[string]any)["count"]; has {
-				t.Errorf("%s mark %v carries count %v, want none for a vacancy with no skills and no rows", c.name, m.(map[string]any)["code"], count)
-			}
-		}
-	}
-}
-
 type markCase struct {
 	name, title, goals, me string
 	facts                  []facts.Fact

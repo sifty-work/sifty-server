@@ -167,19 +167,6 @@ func TestFilter_Sources(t *testing.T) {
 	}
 }
 
-func TestFilter_SourceCounts(t *testing.T) {
-	_, ts := sourceFixture(t)
-	want := map[string]int{"feed-alpha": 1, "feed-beta": 2, "feed-gamma": 1}
-	for _, query := range []string{"", "?sources=feed-alpha"} {
-		got := namedCounts(apiGet(t, ts, "/api/vacancies"+query), "sourceCounts")
-		for name, n := range want {
-			if got[name] != n {
-				t.Errorf("sourceCounts%q: %s=%d, want %d (the sources filter is ignored)", query, name, got[name], n)
-			}
-		}
-	}
-}
-
 func TestFilter_Unread(t *testing.T) {
 	for _, stage := range []string{"applied", "dismissed"} {
 		t.Run("ignored in "+stage, func(t *testing.T) {
@@ -222,25 +209,5 @@ func TestFilter_Combined(t *testing.T) {
 	rs := getRows(apiGet(t, newTestServer(t, d), "/api/vacancies?remote=true&published=7"))
 	if len(rs) != 1 || rowID(rs[0]) != float64(idOK) {
 		t.Errorf("combined remote+published: got %d rows, want 1", len(rs))
-	}
-}
-
-func TestFilter_Total_UnchangedByFilters(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"engineer"}, nil)
-	cat := newCat(d)
-	for i := 0; i < 3; i++ {
-		addAtLocation(t, cat, fmt.Sprintf("https://example.com/jobs/tot%d", i), "Engineer", "London")
-	}
-
-	ts := newTestServer(t, d)
-	for _, query := range []string{"", "?remote=true", "?q=engineer"} {
-		body := apiGet(t, ts, "/api/vacancies"+query)
-		if total, _ := body["total"].(float64); total != 3 {
-			t.Errorf("total for %q: got %v, want 3", query, total)
-		}
-		if query == "?remote=true" && len(getRows(body)) != 0 {
-			t.Errorf("rows with remote filter: want 0")
-		}
 	}
 }

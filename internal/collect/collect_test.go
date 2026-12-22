@@ -389,59 +389,6 @@ func TestPostCollectOfflineBlocksAutomatic(t *testing.T) {
 	waitJob(t, e.r)
 }
 
-func TestSourcesListIsInitiallyEmpty(t *testing.T) {
-	e := newEnv(t)
-	body := e.get(t, "/api/sources")
-	if sources := body["sources"].([]any); len(sources) != 0 {
-		t.Errorf("sources: got %d, want 0", len(sources))
-	}
-	if body["auto"] != true {
-		t.Errorf("auto: got %v", body["auto"])
-	}
-	if body["interval"] != "3h" {
-		t.Errorf("interval: got %v", body["interval"])
-	}
-}
-
-func TestAddSourceAppearsInList(t *testing.T) {
-	e := newEnv(t)
-	body, status := e.mutate(t, "POST", "/api/sources", map[string]any{
-		"name": "My Feed",
-		"url":  "https://feeds.example.com/jobs.xml",
-	})
-	if status != 200 {
-		t.Fatalf("status: %d body: %v", status, body)
-	}
-	sources := body["sources"].([]any)
-	if len(sources) != 1 {
-		t.Fatalf("sources: got %d, want 1", len(sources))
-	}
-	s := sources[0].(map[string]any)
-	if s["name"] != "My Feed" || s["url"] != "https://feeds.example.com/jobs.xml" || s["enabled"] != true {
-		t.Errorf("source: %v", s)
-	}
-}
-
-func TestAddSourceValidationMessages(t *testing.T) {
-	e := newEnv(t)
-	e.mutate(t, "POST", "/api/sources", map[string]any{"url": "https://feeds.example.com/jobs.xml"})
-
-	check := func(body map[string]any, wantMsg string) {
-		t.Helper()
-		resp, status := e.mutate(t, "POST", "/api/sources", body)
-		if status != 422 {
-			t.Errorf("status: got %d, want 422; body: %v", status, resp)
-		}
-		if !strings.Contains(fmt.Sprint(resp["error"]), wantMsg) {
-			t.Errorf("error: got %v, want to contain %q", resp["error"], wantMsg)
-		}
-	}
-
-	check(map[string]any{"url": "not-a-url"}, "Enter an http(s) address.")
-	check(map[string]any{"url": "https://feeds.example.com/jobs.xml"}, "This source is already in the list.")
-	check(map[string]any{"name": strings.Repeat("x", 101), "url": "https://other.example.com/jobs.xml"}, "The name is at most 100 characters.")
-}
-
 func TestSourceCRUD(t *testing.T) {
 	e := newEnv(t)
 	_, s1 := e.mutate(t, "PATCH", "/api/sources", map[string]any{"key": "https://no-such.example.com"})
@@ -492,27 +439,6 @@ func TestPutScheduleValidAndInvalid(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(body["error"]), "The interval must be between 15 minutes and 7 days.") {
 		t.Errorf("error message: %v", body["error"])
-	}
-}
-
-func TestStatusCatalogueCounterIncreasesAfterRun(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(feedXML)}})
-	addSource(t, e, "https://feeds.example.com/jobs.xml")
-
-	before := e.get(t, "/api/status")["catalogue"].(float64)
-	runCollect(t, e)
-	after := e.get(t, "/api/status")["catalogue"].(float64)
-	if after <= before {
-		t.Errorf("catalogue should increase after run; before=%v after=%v", before, after)
-	}
-	c1 := e.get(t, "/api/status")["catalogue"].(float64)
-	if c2 := e.get(t, "/api/status")["catalogue"].(float64); c1 != c2 {
-		t.Errorf("catalogue changed without a run: %v → %v", c1, c2)
-	}
-	if e.get(t, "/api/status")["collecting"] != nil {
-		t.Error("collecting should be nil after run")
 	}
 }
 

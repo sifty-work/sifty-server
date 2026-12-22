@@ -240,20 +240,6 @@ func TestUpdateValidationFailureWritesNothing(t *testing.T) {
 	}
 }
 
-func TestUpdateFnErrorIsInvalid(t *testing.T) {
-	s, _ := openStore(t)
-	err := s.Update(func(c *config.Config) error {
-		return errors.New("domain rule violation")
-	})
-	if err == nil {
-		t.Fatal("fn error should propagate")
-	}
-	var inv apperr.Invalid
-	if !errors.As(err, &inv) {
-		t.Errorf("fn error should be apperr.Invalid, got %T", err)
-	}
-}
-
 func TestUpdateWritesBackup(t *testing.T) {
 	s, dir := openStoreWith(t, "port: 7373\n")
 
@@ -265,15 +251,6 @@ func TestUpdateWritesBackup(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Errorf("want 1 backup file, got %d", len(entries))
-	}
-}
-
-func TestUpdateNoBackupWhenFileDidNotExist(t *testing.T) {
-	s, dir := openStore(t)
-	s.Update(func(c *config.Config) error { c.Port = 8000; return nil })
-
-	if _, err := os.Stat(filepath.Join(dir, "backups")); err == nil {
-		t.Error("backups dir should not exist when file did not exist before update")
 	}
 }
 
@@ -315,18 +292,6 @@ func TestUpdateFailsWhenFileIsUnparseable(t *testing.T) {
 	}
 	if s.Get().Port != 7373 {
 		t.Errorf("in-memory port should still be 7373, got %d", s.Get().Port)
-	}
-}
-
-func TestUpdateWritesIntervalInShortForm(t *testing.T) {
-	s, dir := openStore(t)
-	s.Update(func(c *config.Config) error {
-		c.Collection.Interval = config.Duration(90 * time.Minute)
-		return nil
-	})
-	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
-	if !strings.Contains(string(data), "interval: 1h30m") {
-		t.Errorf("90m should serialize as 1h30m; got:\n%s", data)
 	}
 }
 

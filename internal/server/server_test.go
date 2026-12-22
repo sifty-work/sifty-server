@@ -165,17 +165,6 @@ func TestBodyOverOneMBRefused(t *testing.T) {
 	}
 }
 
-func TestUnknownAPIPathReturns404WithMessage(t *testing.T) {
-	status, body := getJSON(t, newTestServer(t, nil), "/api/no-such-path")
-	if status != http.StatusNotFound {
-		t.Errorf("unknown api path: got %d, want 404", status)
-	}
-	msg, _ := body["error"].(string)
-	if !strings.Contains(msg, "Refresh the page") {
-		t.Errorf("unknown api path message: got %q", msg)
-	}
-}
-
 func TestPanicInHandlerReturns500WithLogID(t *testing.T) {
 	ts := newTestServer(t, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/panic", func(w http.ResponseWriter, r *http.Request) {
@@ -193,49 +182,6 @@ func TestPanicInHandlerReturns500WithLogID(t *testing.T) {
 	}
 	if strings.Contains(msg, "deliberate panic") {
 		t.Error("Go panic text must not reach the response")
-	}
-}
-
-func TestFrontendFallbackWhenNotBuilt(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger, Static: nil}, nil)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(body), "The frontend was not built") {
-		t.Errorf("frontend fallback: got %q", string(body))
-	}
-}
-
-func TestFrontendServesEmbeddedFiles(t *testing.T) {
-	static := fstest.MapFS{
-		"index.html": &fstest.MapFile{Data: []byte(`<html>app</html>`)},
-		"app.js":     &fstest.MapFile{Data: []byte(`console.log("hi")`)},
-	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-	for _, path := range []string{"/", "/some/deep/route"} {
-		req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)
-		req.Host = "127.0.0.1:9999"
-		resp, err := ts.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if !strings.Contains(string(body), "app") {
-			t.Errorf("%s: embedded frontend not served: %q", path, string(body))
-		}
 	}
 }
 

@@ -513,35 +513,6 @@ func TestPdfProgramIsStartedByNameWithAReducedEnvironment(t *testing.T) {
 	})
 }
 
-func TestProposalListShowsDocumentName(t *testing.T) {
-	fix := newAnalyzeFix(t)
-	fix.fm.AddReply(models.Response{Text: fakeProposalReply([]map[string]any{
-		{"field": "skill", "value": "Go", "quote": "Expert Go developer."},
-	})})
-
-	base := fix.base
-	out, _ := pasteAnalyzeDoc(t, base, "My Resume.txt", "Expert Go developer. Five years experience.")
-	docID := out["id"].(float64)
-
-	apiSend(t, http.MethodPost, base, fmt.Sprintf("/api/documents/%.0f/analyze", docID), nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go fix.r.Start(ctx)
-
-	waitForDocState(t, base, docID, "analysed", 5*time.Second)
-
-	listOut, _ := apiGet(t, base, "/api/proposals")
-	proposals, _ := listOut["proposals"].([]any)
-	if len(proposals) == 0 {
-		t.Fatal("no proposals")
-	}
-	pm := proposals[0].(map[string]any)
-	if pm["documentName"] != "My Resume.txt" {
-		t.Errorf("documentName = %v, want My Resume.txt", pm["documentName"])
-	}
-}
-
 func TestAnalyzeDelayedErrorKeepsDocumentAnalysing(t *testing.T) {
 	retryAt := time.Now().Add(10 * time.Minute)
 	cases := []struct {

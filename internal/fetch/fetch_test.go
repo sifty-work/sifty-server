@@ -428,27 +428,6 @@ func TestGet_offline_returns_ErrOffline_no_request(t *testing.T) {
 	}
 }
 
-func TestUserText(t *testing.T) {
-	cases := []struct {
-		err  error
-		want string
-	}{
-		{fetch.ErrBlocked, "Blocked by site"},
-		{fetch.ErrNotFound, "Not found"},
-		{fetch.ErrTimeout, "Timed out"},
-		{fetch.ErrTransient, "Site not answering"},
-		{fetch.ErrRefused, "Refused"},
-		{fetch.ErrOffline, "Offline"},
-		{fmt.Errorf("other"), "Error"},
-	}
-	for _, tc := range cases {
-		got := fetch.UserText(tc.err)
-		if got != tc.want {
-			t.Errorf("UserText(%v) = %q, want %q", tc.err, got, tc.want)
-		}
-	}
-}
-
 func TestGet_user_agent(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

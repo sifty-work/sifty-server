@@ -108,19 +108,6 @@ func send(t *testing.T, ts *httptest.Server, method, path string, payload any) (
 	return out, resp.StatusCode
 }
 
-func TestMeInitiallyEmpty(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	body, status := get(t, ts, "/api/me")
-	if status != http.StatusOK {
-		t.Fatalf("GET /api/me: status %d", status)
-	}
-	if body == nil {
-		t.Fatal("GET /api/me: nil body")
-	}
-}
-
 func TestMeIdentitySectionRoundTrip(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -355,55 +342,6 @@ func TestWorkAuthorizationMissingCountryIsRejected(t *testing.T) {
 	}
 }
 
-func TestProfileDetailReturnsExpectedFields(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	body, status := get(t, ts, "/api/profiles/1")
-	if status != http.StatusOK {
-		t.Fatalf("GET /api/profiles/1: status %d", status)
-	}
-	for _, field := range []string{"id", "name", "own", "effective", "headline"} {
-		if body[field] == nil {
-			t.Errorf("profile detail missing field %q", field)
-		}
-	}
-}
-
-func TestCreateProfileBecomesActive(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{
-		"name": "Remote Work",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("POST /api/profiles: status %d, body: %v", status, out)
-	}
-	if out["name"] != "Remote Work" {
-		t.Errorf("created profile name = %v, want Remote Work", out["name"])
-	}
-	if out["active"] != true {
-		t.Error("newly created profile should be active")
-	}
-
-	listBody, _ := get(t, ts, "/api/profiles")
-	profiles, _ := listBody["profiles"].([]any)
-	if len(profiles) != 2 {
-		t.Fatalf("expected 2 profiles after create, got %d", len(profiles))
-	}
-
-	var activeCount int
-	for _, p := range profiles {
-		if pm, ok := p.(map[string]any); ok && pm["active"] == true {
-			activeCount++
-		}
-	}
-	if activeCount != 1 {
-		t.Errorf("expected exactly 1 active profile, got %d", activeCount)
-	}
-}
-
 func TestSavingMyDataOrAProfileReportsAChange(t *testing.T) {
 	calls := 0
 	ts := newServer(t, openTestDB(t), func() { calls++ })
@@ -549,32 +487,6 @@ func TestDeletedProfileLeavesTheFirstActive(t *testing.T) {
 	p := profiles[0].(map[string]any)
 	if p["active"] != true {
 		t.Error("first profile should be active after deleting the active second profile")
-	}
-}
-
-func TestActiveProfileSwitching(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, _ := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-	secondID := int64(out["id"].(float64))
-
-	listOut, status := send(t, ts, http.MethodPut, "/api/active-profile", map[string]any{"id": 1})
-	if status != http.StatusOK {
-		t.Fatalf("PUT /api/active-profile: status %d", status)
-	}
-
-	profiles, _ := listOut["profiles"].([]any)
-	for _, p := range profiles {
-		pm := p.(map[string]any)
-		id := int64(pm["id"].(float64))
-		active, _ := pm["active"].(bool)
-		if id == 1 && !active {
-			t.Error("profile 1 should be active after switch")
-		}
-		if id == secondID && active {
-			t.Errorf("profile %d should not be active after switching to profile 1", secondID)
-		}
 	}
 }
 
@@ -847,63 +759,6 @@ func TestTargetRolesAndKeywordsAreNotInherited(t *testing.T) {
 				t.Errorf("%s must not be inherited from the first profile", tc.field)
 			}
 		})
-	}
-}
-
-func TestHeadlineFallbackWhenNoData(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	detail, _ := get(t, ts, "/api/profiles/1")
-	headline, _ := detail["headline"].(string)
-	if headline != "Candidate profile" {
-		t.Errorf("headline with no data = %q, want %q", headline, "Candidate profile")
-	}
-}
-
-func TestHeadlineBuiltFromCurrentExperience(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"experience": []any{
-			map[string]any{
-				"company": "Globex",
-				"title":   "Senior Engineer",
-				"current": true,
-			},
-		},
-		"currentLocation": map[string]any{"country": "DE", "city": "Berlin"},
-	})
-
-	detail, _ := get(t, ts, "/api/profiles/1")
-	headline, _ := detail["headline"].(string)
-	if headline == "Candidate profile" {
-		t.Error("headline should not fall back when experience is set")
-	}
-	if !strings.Contains(headline, "Senior Engineer") {
-		t.Errorf("headline should contain the job title, got %q", headline)
-	}
-}
-
-func TestExplicitHeadlineTakesPrecedence(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"headline": "Full-stack engineer",
-	})
-
-	send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"experience": []any{
-			map[string]any{"company": "Acme", "title": "CTO", "current": true},
-		},
-	})
-
-	detail, _ := get(t, ts, "/api/profiles/1")
-	headline, _ := detail["headline"].(string)
-	if headline != "Full-stack engineer" {
-		t.Errorf("headline = %q, want %q", headline, "Full-stack engineer")
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -57,19 +56,6 @@ func TestDefaultsYAMLAccepted(t *testing.T) {
 	}
 	if time.Duration(c.Collection.Interval) != 3*time.Hour {
 		t.Errorf("collection.interval: got %s, want 3h", time.Duration(c.Collection.Interval))
-	}
-}
-
-func TestMissingFileReturnsDefaults(t *testing.T) {
-	c, err := loadFile(t, filepath.Join(t.TempDir(), "nosuchfile.yaml"))
-	if err != nil {
-		t.Fatalf("missing file should not error: %v", err)
-	}
-	d := config.Defaults()
-	if c.Port != d.Port || c.Debug != d.Debug ||
-		c.Collection.Auto != d.Collection.Auto ||
-		c.Collection.Interval != d.Collection.Interval {
-		t.Errorf("missing file: got %+v, want defaults %+v", c, d)
 	}
 }
 

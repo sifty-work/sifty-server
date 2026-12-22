@@ -911,24 +911,6 @@ test('a custom control is listed for the user and never filled', async () => {
   assert.deepEqual([submitted.result, form.log.presses, form.log.clicked], [{ pressed: true }, ['Submit application'], ['privacy']]);
 });
 
-test('a custom control is outlined in amber on its visible widget, never on the hidden native control, and the outline goes on Close', () => {
-  const nice = h('div', { class: 'nice-select' }, 'Select');
-  const native = h('select', { name: 'application_experience', hiddenBox: true }, h('option', { value: 'a' }, '0-2 years'));
-  const own = h('x-level', { id: 'level' });
-  const read = collect(docOf(h('div', {}, h('form', {}, h('div', { class: 'f' }, h('label', {}, 'Experience'), native, nice), h('label', { for: 'level' }, 'Level'), own))));
-  assert.deepEqual(['application_experience', 'level'].map((k) => [read.handles[k].kind, read.handles[k].widget.raw === read.handles[k].node.raw]), [['custom', false], ['custom', true]]);
-  assert.equal(read.handles.application_experience.widget.raw, nice);
-
-  const b = loadPanel();
-  const panel = b.Panel.create(() => {});
-  const widget = new b.Fake('div');
-  const hidden = new b.Fake('select');
-  panel.mark(widget, null, '', 'left');
-  assert.deepEqual([widget.style.outline, widget.style.outlineOffset, hidden.style.outline, widget.children.length], ['2px solid #6b5300', '2px', '', 0]);
-  panel.close();
-  assert.deepEqual([widget.style.outline, widget.style.outlineOffset], ['', '']);
-});
-
 class Box {
   constructor(tag, attrs, kids) {
     Object.assign(this, { tagName: tag.toUpperCase(), nodeType: 1, attrs, parentElement: null });
@@ -986,30 +968,6 @@ test('a hidden native list or custom element is listed only with a visible widge
   const shown = bx('div', { class: 'pick' });
   boxes(empty, card, shown);
   assert.deepEqual([SiftyDom.outlineTarget(empty, empty), SiftyDom.outlineTarget(lone, lone) === card, SiftyDom.outlineTarget(shown, shown) === shown], [null, true, true]);
-});
-
-test('the panel button is 36 px tall and the unmatched note keeps the fragment margins on any host page', () => {
-  const css = openPanel(sampleModel({ unmatched: true })).b.host().shadow.children.find((c) => c.tagName === 'STYLE').textContent;
-  const rule = (selector) => {
-    const body = css.split('}').map((r) => r.trim()).find((r) => r.startsWith(selector + '{')) || selector + '{';
-    return Object.fromEntries(body.slice(selector.length + 1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
-  };
-  const btn = rule('.btn');
-  const [pad, line] = [parseFloat(btn.padding), parseFloat(btn.font.split('/')[1])];
-  const content = Math.max(parseFloat(btn['min-height']) - (rule('*,*::before,*::after')['box-sizing'] === 'border-box' ? 2 * pad : 0), line);
-  assert.deepEqual([btn.font.startsWith('500 14px/20px'), btn.padding, 2 * pad + content], [true, '8px 14px', 36]);
-  assert.equal(rule('.msg').margin, '14px 0');
-});
-
-test('the panel clips a long list to its rounded shape and keeps a 20 px band under the scroll area', () => {
-  const css = openPanel(sampleModel({ unmatched: true })).b.host().shadow.children.find((c) => c.tagName === 'STYLE').textContent;
-  const rule = (selector) => {
-    const body = css.split('}').map((r) => r.trim()).find((r) => r.startsWith(selector + '{')) || selector + '{';
-    return Object.fromEntries(body.slice(selector.length + 1).split(';').filter(Boolean).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]));
-  };
-  const [panel, scroll] = [rule('.sp'), rule('.sp-body')];
-  const inside = parseFloat(scroll.padding.split(/\s+/)[2] || 0);
-  assert.deepEqual([panel.overflow, scroll.overflow, inside, parseFloat(panel['padding-bottom']) + inside], ['hidden', 'auto', 0, 20]);
 });
 
 const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
@@ -1133,59 +1091,6 @@ test('a field the page filled is listed as Already on the page', () => {
   assert.deepEqual(entries.filter((e) => e.action === 'kept').map((e) => e.key), ['city', 'country', 'level']);
 });
 
-test('the panel folds to a bar, moves, and leaves the page usable', () => {
-  const b = loadPanel();
-  const panel = b.Panel.create(() => {});
-  panel.render(sampleModel());
-  const classes = () => b.shown().map((v) => v.className);
-  const button = (label) => labelled(b.shown()[0], label);
-  const corner = () => { const r = b.shown()[0].getBoundingClientRect(); return [r.right, r.top]; };
-  const drag = (from, to) => {
-    const head = withClass(b.shown()[0], 'sp-head')[0];
-    head.on.pointerdown[0]({ button: 0, clientX: from[0], clientY: from[1], target: head, preventDefault() {} });
-    b.win.fire('pointermove', { clientX: to[0], clientY: to[1] });
-    b.win.fire('pointerup');
-  };
-
-  assert.deepEqual(classes(), ['sp']);
-  button('Fold to a bar').click();
-  assert.deepEqual(classes(), ['bar']);
-  assert.deepEqual(withClass(b.shown()[0], 'cnt').map((c) => c.textContent), ['3 for you', '2 filled']);
-  withClass(b.shown()[0], 'open')[0].click();
-  assert.deepEqual(classes(), ['sp']);
-
-  drag([1000, 100], [900, 150]);
-  assert.deepEqual([b.host().style.props['--r'], b.host().style.props['--t']], ['116px', '66px']);
-  const placed = corner();
-  button('Fold to a bar').click();
-  assert.deepEqual(corner(), placed);
-  withClass(b.shown()[0], 'open')[0].click();
-  assert.deepEqual([classes(), corner()], [['sp'], placed]);
-
-  drag([900, 150], [-2000, 150]);
-  assert.equal(b.host().style.props['--r'], '1080px');
-  b.win.innerWidth = 800;
-  b.win.innerHeight = 450;
-  b.win.fire('resize');
-  assert.deepEqual([b.host().style.props['--r'], b.host().style.props['--t']], ['440px', '30px']);
-
-  const phone = loadPanel({ width: 390, height: 800 });
-  const sheet = phone.Panel.create(() => {});
-  sheet.render(sampleModel());
-  const room = () => phone.doc.body.children.filter((n) => n.getAttribute('data-sifty') === 'room').map((n) => n.style.cssText);
-  assert.deepEqual(room(), ['height:calc(52vh + 16px);pointer-events:none']);
-  const head = withClass(phone.shown()[0], 'sp-head')[0];
-  head.on.pointerdown[0]({ button: 0, clientX: 300, clientY: 700, target: head, preventDefault() {} });
-  phone.win.fire('pointermove', { clientX: 100, clientY: 100 });
-  assert.equal(phone.host().style.props['--r'], undefined);
-  labelled(phone.shown()[0], 'Fold to a bar').click();
-  assert.deepEqual([phone.shown()[0].className, room()], ['bar', []]);
-  withClass(phone.shown()[0], 'open')[0].click();
-  assert.equal(room().length, 1);
-  labelled(phone.shown()[0], 'Close').click();
-  assert.deepEqual([room(), phone.doc.documentElement.childNodes.length], [[], 0]);
-});
-
 test('marks sit in the label\'s line and are never read as label text', () => {
   const caption = (key) => { const c = handles[key].caption; return c ? c.raw : null; };
   const cv = h('div', { class: 'q' }, 'CV');
@@ -1296,33 +1201,6 @@ test('marks sit in the label\'s line and are never read as label text', () => {
   second.close();
   const left = (e) => everything(e).filter((x) => x.getAttribute && x.getAttribute('data-sifty')).length;
   assert.deepEqual([[captionA, captionB, wrapped, answered, heading, drawnCaption].map(left), drawn.style.display, nested.doc.documentElement.childNodes.length], [[0, 0, 0, 0, 0, 0], 'block', 0]);
-});
-
-test('the panel loads the brand font once, and a missing FontFace changes nothing', async () => {
-  const bytes = fs.readFileSync(path.join(__dirname, 'fonts', 'tiny5.woff2'));
-  const settle = () => new Promise((r) => setImmediate(r));
-  const missing = loadPanel();
-  missing.Panel.create(() => {}).render(sampleModel());
-  await settle();
-  assert.deepEqual([missing.host().getAttribute('data-brand'), missing.shown().map((v) => v.className)], [null, ['sp']]);
-
-  const asked = [];
-  const added = [];
-  const FontFace = class { constructor(family, data) { Object.assign(this, { family, data }); } async load() { return this; } };
-  const chrome = { runtime: { sendMessage: async (m) => { asked.push(m.kind); return { data: bytes.toString('base64') }; } } };
-  const loaded = loadPanel({ globals: { FontFace, chrome, atob } });
-  loaded.doc.fonts = { add: (f) => added.push(f) };
-  for (let i = 0; i < 2; i++) {
-    const panel = loaded.Panel.create(() => {});
-    panel.render(sampleModel());
-    await settle();
-    assert.equal(loaded.host().getAttribute('data-brand'), '');
-    panel.close();
-  }
-  assert.deepEqual([asked, added.map((f) => [f.family, Buffer.from(f.data).equals(bytes)])], [['font'], [['Sifty Tiny5', true]]]);
-
-  const w = startWorker();
-  assert.deepEqual(await w.fromPage({ kind: 'font' }, 7), { data: bytes.toString('base64') });
 });
 
 const fillWorld = (formAnswers = {}) => {

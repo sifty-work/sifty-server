@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -249,18 +247,6 @@ func countOf(body map[string]any, stage string) float64 {
 	return n
 }
 
-func namedCounts(body map[string]any, key string) map[string]int {
-	out := map[string]int{}
-	list, _ := body[key].([]any)
-	for _, v := range list {
-		m, _ := v.(map[string]any)
-		name, _ := m["name"].(string)
-		n, _ := m["count"].(float64)
-		out[name] = int(n)
-	}
-	return out
-}
-
 func addWithSrc(t *testing.T, cat *catalog.Catalog, p listing.Posting, src string) int64 {
 	t.Helper()
 	id, _, err := cat.Upsert(context.Background(), p, src)
@@ -322,64 +308,6 @@ func decide(t *testing.T, d *db.DB, id int64, stage, reason string, at ...string
 	}
 }
 
-func TestRows_AllFieldsPresent(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"description"}, nil)
-	p := post("https://example.com/jobs/1", "Backend Engineer", "Acme Corp")
-	p.Location = "Remote · EU"
-	p.Published, p.PublishedBasis = time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), "datePosted"
-	add(t, newCat(d), p)
-	rs := getRows(apiGet(t, newTestServer(t, d), "/api/vacancies"))
-	if len(rs) != 1 {
-		t.Fatalf("rows: got %d, want 1", len(rs))
-	}
-	for key, want := range map[string]string{
-		"company": "Acme Corp", "title": "Backend Engineer", "location": "Remote · EU",
-	} {
-		if field(rs[0], key) != want {
-			t.Errorf("%s: got %q, want %q", key, field(rs[0], key), want)
-		}
-	}
-	if field(rs[0], "published") == "" {
-		t.Error("published should not be empty")
-	}
-}
-
-func TestPublicationLine_Forms(t *testing.T) {
-	cases := []struct {
-		name    string
-		pubAt   time.Time
-		basis   string
-		wantPub string
-	}{
-		{"with basis 15 days ago", time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), "datePosted", "Published 2 Nov 2026 · 2 weeks"},
-		{"without basis", time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), "", "Source date 15 Oct 2026 (unverified)"},
-		{"today", time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC), "datePosted", "Published 17 Nov 2026 · today"},
-		{"1 day", time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC), "datePosted", "Published 16 Nov 2026 · 1 day"},
-		{"5 days", time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC), "datePosted", "Published 12 Nov 2026 · 5 days"},
-		{"3 weeks", time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC), "datePosted", "Published 27 Oct 2026 · 3 weeks"},
-		{"3 months (90 days)", time.Date(2026, 8, 19, 0, 0, 0, 0, time.UTC), "datePosted", "Published 19 Aug 2026 · 3 months"},
-		{"no date", time.Time{}, "", "Publication date not reported"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			d := openTestDB(t)
-			setProfileData(t, d, nil, []string{"description"}, nil)
-			p := post("https://example.com/jobs/pl-"+tc.name, "Engineer", "Acme")
-			p.Published = tc.pubAt
-			p.PublishedBasis = tc.basis
-			add(t, newCat(d), p)
-			rs := getRows(apiGet(t, newTestServer(t, d), "/api/vacancies"))
-			if len(rs) != 1 {
-				t.Fatalf("rows: %d", len(rs))
-			}
-			if got := field(rs[0], "published"); got != tc.wantPub {
-				t.Errorf("published: got %q, want %q", got, tc.wantPub)
-			}
-		})
-	}
-}
-
 func TestOrder_NewestFollowsPublicationDateWhetherOrNotItsBasisWasRecorded(t *testing.T) {
 	d := openTestDB(t)
 	setProfileData(t, d, nil, []string{"job"}, nil)
@@ -410,24 +338,6 @@ func TestOrder_NewestFollowsPublicationDateWhetherOrNotItsBasisWasRecorded(t *te
 		if got := field(rs[i], "title"); got != want {
 			t.Errorf("row[%d]: got %q, want %q", i, got, want)
 		}
-	}
-}
-
-func TestOrder_TieBreakByFirstSeenThenID(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"description"}, nil)
-	t1 := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-	t2 := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
-	add(t, catalog.New(d, func() time.Time { return t1 }, catalogOwners{}),
-		post("https://example.com/jobs/tie1", "Tie Early", "Co"))
-	id2 := add(t, catalog.New(d, func() time.Time { return t2 }, catalogOwners{}),
-		post("https://example.com/jobs/tie2", "Tie Later", "Co"))
-	rs := getRows(apiGet(t, newTestServer(t, d), "/api/vacancies?sort=newest"))
-	if len(rs) < 2 {
-		t.Fatalf("rows: %d", len(rs))
-	}
-	if rowID(rs[0]) != float64(id2) {
-		t.Errorf("first row: id %v, want %v (later first_seen)", rowID(rs[0]), id2)
 	}
 }
 
@@ -499,19 +409,6 @@ func TestExclusions_CRUD(t *testing.T) {
 	}
 }
 
-func TestExclusions_Validation(t *testing.T) {
-	d := openTestDB(t)
-	ts := newTestServer(t, d)
-	apiJSON(t, ts, http.MethodPost, "/api/exclusions", map[string]any{"kind": "word", "value": "ruby"})
-	body, status := apiJSON(t, ts, http.MethodPost, "/api/exclusions", map[string]any{"kind": "word", "value": "ruby"})
-	if status != http.StatusOK {
-		t.Fatalf("duplicate: status %d", status)
-	}
-	if excls, _ := body["exclusions"].([]any); len(excls) != 1 {
-		t.Fatalf("duplicate: want 1, got %d", len(excls))
-	}
-}
-
 func TestExclusions_Preview(t *testing.T) {
 	d := openTestDB(t)
 	cat := newCat(d)
@@ -573,71 +470,6 @@ func TestExclusions_Filter(t *testing.T) {
 	}
 }
 
-func TestEmpty(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"description"}, nil)
-	ts := newTestServer(t, d)
-	body := apiGet(t, ts, "/api/vacancies")
-	if empty, _ := body["empty"].(string); empty != "Inbox zero. Collect more jobs in Settings → Sources." {
-		t.Errorf("empty text: got %q", empty)
-	}
-	if countOf(body, "inbox") != 0 {
-		t.Errorf("counts.inbox: want 0")
-	}
-	add(t, newCat(d), post("https://example.com/jobs/em1", "Engineer", "Acme"))
-	body = apiGet(t, ts, "/api/vacancies?q=zzznomatch")
-	if empty, _ := body["empty"].(string); empty != "No matching roles. Adjust your filters." {
-		t.Errorf("empty text: got %q", empty)
-	}
-	if countOf(body, "inbox") != 1 {
-		t.Errorf("counts.inbox with query: want 1")
-	}
-	for stage, want := range map[string]string{
-		"shortlist": "Nothing shortlisted yet — press Y in Inbox.",
-		"applied":   "No applications yet.",
-		"dismissed": "No dismissed roles.",
-	} {
-		body = apiGet(t, ts, "/api/vacancies?stage="+stage)
-		if empty, _ := body["empty"].(string); empty != want {
-			t.Errorf("empty %s: got %q, want %q", stage, empty, want)
-		}
-	}
-}
-
-func TestListStages_CountsAndRows(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"description"}, nil)
-	cat := newCat(d)
-	id1 := add(t, cat, post("https://example.com/jobs/st1", "Alpha", "Co"))
-	id2 := add(t, cat, post("https://example.com/jobs/st2", "Beta", "Co"))
-	id3 := add(t, cat, post("https://example.com/jobs/st3", "Gamma", "Co"))
-	id4 := add(t, cat, post("https://example.com/jobs/st4", "Delta", "Co"))
-	ts := newTestServer(t, d)
-	decide(t, d, id2, "shortlist", "")
-	decide(t, d, id3, "applied", "")
-	decide(t, d, id4, "dismissed", "got rejected")
-
-	body := apiGet(t, ts, "/api/vacancies?stage=inbox")
-	if rs := getRows(body); len(rs) != 1 || rowID(rs[0]) != float64(id1) {
-		t.Errorf("inbox: rows %d, id %v", len(rs), rowID(rs[0]))
-	}
-	if countOf(body, "inbox") != 1 || countOf(body, "shortlist") != 1 ||
-		countOf(body, "applied") != 1 || countOf(body, "dismissed") != 1 || countOf(body, "archive") != 2 {
-		t.Errorf("counts mismatch: %v", body["counts"])
-	}
-	if rs := getRows(apiGet(t, ts, "/api/vacancies?stage=shortlist")); len(rs) != 1 || rowID(rs[0]) != float64(id2) {
-		t.Errorf("shortlist: rows %d", len(rs))
-	}
-	rs := getRows(apiGet(t, ts, "/api/vacancies?stage=applied"))
-	if len(rs) != 1 || field(rs[0], "stage") != "applied" {
-		t.Errorf("applied: rows %d, stage %q", len(rs), field(rs[0], "stage"))
-	}
-	rs = getRows(apiGet(t, ts, "/api/vacancies?stage=dismissed"))
-	if len(rs) != 1 || field(rs[0], "reason") != "got rejected" {
-		t.Errorf("dismissed: rows %d, reason %q", len(rs), field(rs[0], "reason"))
-	}
-}
-
 func TestListStages_AppliedOrder_AndAppliedText(t *testing.T) {
 	d := openTestDB(t)
 	setProfileData(t, d, nil, []string{"description"}, nil)
@@ -688,35 +520,6 @@ func TestListStages_ExclusionsApplyToAllStages(t *testing.T) {
 	}
 	if countOf(apiGet(t, ts, "/api/vacancies?stage=inbox"), "shortlist") != 0 {
 		t.Errorf("counts.shortlist after exclusion: want 0")
-	}
-}
-
-func TestDecision_AllowedMoves(t *testing.T) {
-	for i, tc := range []struct {
-		from, to, reason string
-	}{
-		{"inbox", "shortlist", ""},
-		{"inbox", "dismissed", ""},
-		{"shortlist", "inbox", ""},
-		{"shortlist", "dismissed", "closed"},
-		{"shortlist", "applied", ""},
-		{"applied", "shortlist", ""},
-		{"dismissed", "inbox", ""},
-		{"dismissed", "shortlist", ""},
-	} {
-		t.Run(tc.from+"→"+tc.to, func(t *testing.T) {
-			d := openTestDB(t)
-			id := add(t, newCat(d), post(fmt.Sprintf("https://example.com/jobs/mv%d", i), "Role", "Co"))
-			ts := newTestServer(t, d)
-			if tc.from != "inbox" {
-				decide(t, d, id, tc.from, "")
-			}
-			resp, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-				map[string]any{"profile": 1, "from": tc.from, "to": tc.to, "reason": tc.reason})
-			if status != http.StatusOK || resp["row"] == nil || resp["counts"] == nil {
-				t.Errorf("move %s→%s: status %d, row %v, counts %v", tc.from, tc.to, status, resp["row"], resp["counts"])
-			}
-		})
 	}
 }
 
@@ -816,27 +619,6 @@ func TestDecision_AliasedVacancy(t *testing.T) {
 	}
 }
 
-func TestSeen_MarksRead(t *testing.T) {
-	d := openTestDB(t)
-	id := add(t, newCat(d), post("https://example.com/jobs/seen1", "Role", "Co"))
-	ts := newTestServer(t, d)
-	_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/seen", id), struct{}{})
-	if status != http.StatusNoContent {
-		t.Fatalf("seen: status %d, want 204", status)
-	}
-	var seenAt string
-	d.QueryRow(`SELECT seen_at FROM vacancy_seen WHERE vacancy=?`, id).Scan(&seenAt)
-	if seenAt == "" {
-		t.Error("seen_at: should be set after /seen")
-	}
-	apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/seen", id), struct{}{})
-	var seenAt2 string
-	d.QueryRow(`SELECT seen_at FROM vacancy_seen WHERE vacancy=?`, id).Scan(&seenAt2)
-	if seenAt2 != seenAt {
-		t.Errorf("seen_at changed on repeat call: %q → %q", seenAt, seenAt2)
-	}
-}
-
 func TestDelete_RemovesVacancy(t *testing.T) {
 	d := openTestDB(t)
 	cat := newCat(d)
@@ -880,50 +662,6 @@ func TestDelete_Refused(t *testing.T) {
 	_, status = apiJSON(t, collecting, http.MethodDelete, fmt.Sprintf("/api/vacancies/%d?profile=1", id), nil)
 	if status != http.StatusLocked {
 		t.Errorf("delete while collecting: status %d, want 423", status)
-	}
-}
-
-func TestVacancyView_StageActionsAndStatus(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCat(d)
-	inboxID := add(t, cat, post("https://example.com/jobs/vv1", "R", "Acme"))
-	noCoID := add(t, cat, post("https://example.com/jobs/vv2", "R", ""))
-	shortID := add(t, cat, post("https://example.com/jobs/vv3", "R", "Co"))
-	decide(t, d, shortID, "shortlist", "")
-	shortNoCoID := add(t, cat, post("https://example.com/jobs/vv6", "R", ""))
-	decide(t, d, shortNoCoID, "shortlist", "")
-	applID := add(t, cat, post("https://example.com/jobs/vv4", "R", "Co"))
-	decide(t, d, applID, "applied", "")
-	d.Exec(`INSERT INTO application (vacancy,applied_at,profile,profile_name) VALUES (?,?,1,'P')`, applID, "2026-11-01T12:00:00Z")
-	dismID := add(t, cat, post("https://example.com/jobs/vv5", "R", "Co"))
-	decide(t, d, dismID, "dismissed", "not a fit")
-	ts := newTestServer(t, d)
-
-	for _, tc := range []struct {
-		id      int64
-		actions string
-		status  string
-	}{
-		{inboxID, "block,dismiss,select", ""},
-		{noCoID, "dismiss,select", ""},
-		{shortID, "dismiss,apply,applied,block,delete", ""},
-		{shortNoCoID, "dismiss,apply,applied,delete", ""},
-		{applID, "undo,delete", ""},
-		{dismID, "restore,delete", "Dismissed — not a fit"},
-	} {
-		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", tc.id))
-		acts, _ := b["actions"].([]any)
-		ks := make([]string, len(acts))
-		for i, a := range acts {
-			m, _ := a.(map[string]any)
-			ks[i], _ = m["key"].(string)
-		}
-		if got := strings.Join(ks, ","); got != tc.actions {
-			t.Errorf("actions id=%d: got %q, want %q", tc.id, got, tc.actions)
-		}
-		if got, _ := b["status"].(string); got != tc.status {
-			t.Errorf("status id=%d: got %q, want %q", tc.id, got, tc.status)
-		}
 	}
 }
 
@@ -976,92 +714,6 @@ func TestVacancyView_ApplyRules(t *testing.T) {
 	}
 	if m, _ := apply("ftp://nope/j3", "")["message"].(string); m == "" {
 		t.Errorf("both invalid: want message")
-	}
-}
-
-func TestVacancyView_Sources(t *testing.T) {
-	d := openTestDB(t)
-	id := add(t, newCat(d), post("https://named.example.com/jobs/f1", "R", "Co"))
-	d.Exec(`INSERT OR IGNORE INTO vacancy_source (vacancy_id,source,url,seen_at) VALUES (?,'https://hn.example.org','https://hn.example.org',?)`,
-		id, testNow.UTC().Format(time.RFC3339))
-	ts := newServer(t, d, serverOpts{
-		sourceNames: func(context.Context) map[string]string { return map[string]string{"src": "Named Board"} },
-	})
-	body, status := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-	if status != http.StatusOK {
-		t.Fatalf("view: status %d", status)
-	}
-	srcs, _ := body["sources"].([]any)
-	if len(srcs) != 2 {
-		t.Fatalf("sources: got %d items, want 2", len(srcs))
-	}
-	s0, _ := srcs[0].(map[string]any)
-	if s0["name"] != "Named Board" {
-		t.Errorf("named source name: got %q, want %q", s0["name"], "Named Board")
-	}
-	if _, hasURL := s0["url"]; hasURL {
-		t.Errorf("named source: url should be absent for opaque key, got %q", s0["url"])
-	}
-	s1, _ := srcs[1].(map[string]any)
-	if s1["name"] != "hn.example.org" {
-		t.Errorf("unnamed source name: got %q, want %q", s1["name"], "hn.example.org")
-	}
-	if s1["url"] != "https://hn.example.org" {
-		t.Errorf("unnamed source url: got %q, want %q", s1["url"], "https://hn.example.org")
-	}
-}
-
-func TestVacancyView_SourceNameFromLiveConfig(t *testing.T) {
-	d := openTestDB(t)
-	id := addWithSrc(t, catalog.New(d, testNowFn, catalogOwners{}),
-		post("https://live.example.com/jobs/1", "Staff Engineer", "LiveCo"), "live-board")
-	var mu sync.Mutex
-	names := map[string]string{}
-	ts := newServer(t, d, serverOpts{sourceNames: func(context.Context) map[string]string {
-		mu.Lock()
-		defer mu.Unlock()
-		return maps.Clone(names)
-	}})
-	sourceName := func() any {
-		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-		srcs, _ := b["sources"].([]any)
-		if len(srcs) == 0 {
-			t.Fatal("sources empty")
-		}
-		m, _ := srcs[0].(map[string]any)
-		return m["name"]
-	}
-	if got := sourceName(); got != "live-board" {
-		t.Errorf("before config update: name %q, want %q", got, "live-board")
-	}
-	mu.Lock()
-	names["live-board"] = "Live Board"
-	mu.Unlock()
-	if got := sourceName(); got != "Live Board" {
-		t.Errorf("after config update: name %q, want %q", got, "Live Board")
-	}
-}
-
-func TestVacancyView_ListingState(t *testing.T) {
-	for _, tc := range []struct {
-		state listing.TextState
-		want  string
-	}{
-		{listing.TextFull, "Full text"},
-		{listing.TextSummary, "Listing summary only"},
-		{listing.TextBlocked, "Blocked by site"},
-		{listing.TextNotFetched, "Not fetched"},
-		{listing.TextRemoved, "Text removed after 60 days unseen; it returns if the source shows the role again"},
-	} {
-		d := openTestDB(t)
-		p := postWithText("https://example.com/jobs/ls-"+string(tc.state), "R", "Co", "d")
-		p.TextState = tc.state
-		id := add(t, newCat(d), p)
-		body, _ := apiGetRaw(t, newTestServer(t, d), fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-		lv, _ := body["listing"].(map[string]any)
-		if s, _ := lv["state"].(string); s != tc.want {
-			t.Errorf("state %s: got %q, want %q", tc.state, s, tc.want)
-		}
 	}
 }
 

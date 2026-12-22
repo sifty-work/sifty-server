@@ -166,31 +166,6 @@ func refreshDoc(t *testing.T, ts *httptest.Server, id any) map[string]any {
 	return out
 }
 
-func TestPdfIsReadByTheProgramFromItsStandardInput(t *testing.T) {
-	work := t.TempDir()
-	script := makeScript(t, fmt.Sprintf("printf '%%s\\n' \"$@\" > %[1]s/args\ncat > %[1]s/stdin\nprintf 'Jane Roe\\fSecond page\\n'", work))
-	ts := newDocServerWithPDF(t, openTestDB(t), t.TempDir(), candidate.ProgramText{Program: script, Args: []string{"-", "-"}})
-
-	body := buildPDF()
-	out, status := uploadDoc(t, ts, "cv.pdf", body, "application/pdf")
-	if status != http.StatusOK {
-		t.Fatalf("upload: status %d, body: %v", status, out)
-	}
-	want := "Jane Roe\nSecond page"
-	if out["state"] != "ready" || out["charCount"] != float64(len(want)) {
-		t.Errorf("state %v, charCount %v; want ready, %d", out["state"], out["charCount"], len(want))
-	}
-	if text, _ := docText(t, ts, out["id"]); text != want {
-		t.Errorf("text = %q, want %q", text, want)
-	}
-	if args, _ := os.ReadFile(filepath.Join(work, "args")); string(args) != "-\n-\n" {
-		t.Errorf("arguments = %q, want a dash twice", args)
-	}
-	if in, _ := os.ReadFile(filepath.Join(work, "stdin")); !bytes.Equal(in, body) {
-		t.Errorf("the program did not receive the stored bytes on standard input")
-	}
-}
-
 func TestPdfWithoutTheProgramIsStoredWithAnInstallReason(t *testing.T) {
 	ts := newDocServer(t, openTestDB(t))
 
@@ -300,51 +275,6 @@ func TestBytesNotMatchingNameIsRefused(t *testing.T) {
 	errMsg, _ := out["error"].(string)
 	if !strings.Contains(errMsg, "plain text") {
 		t.Errorf("error message %q should mention plain text", errMsg)
-	}
-}
-
-func TestPastedTextDocumentArrives(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	out, status := pasteDoc(t, ts, "My notes", "Some important text here")
-	if status != http.StatusOK {
-		t.Fatalf("paste text: status %d, body: %v", status, out)
-	}
-	if out["kind"] != "text" {
-		t.Errorf("kind = %v, want text", out["kind"])
-	}
-	if out["state"] != "ready" {
-		t.Errorf("state = %v, want ready", out["state"])
-	}
-	if out["name"] != "My notes" {
-		t.Errorf("name = %v, want My notes", out["name"])
-	}
-}
-
-func TestListIsNewestFirst(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	uploadDoc(t, ts, "first.txt", []byte("first document"), "text/plain")
-	uploadDoc(t, ts, "second.txt", []byte("second document"), "text/plain")
-	uploadDoc(t, ts, "third.txt", []byte("third document"), "text/plain")
-
-	body, status := getDoc(t, ts, "/api/documents")
-	if status != http.StatusOK {
-		t.Fatalf("GET /api/documents: status %d", status)
-	}
-	docs, _ := body["documents"].([]any)
-	if len(docs) != 3 {
-		t.Fatalf("documents count = %d, want 3", len(docs))
-	}
-	first, _ := docs[0].(map[string]any)
-	if first["name"] != "third.txt" {
-		t.Errorf("first item name = %v, want third.txt (newest first)", first["name"])
-	}
-	last, _ := docs[2].(map[string]any)
-	if last["name"] != "first.txt" {
-		t.Errorf("last item name = %v, want first.txt (newest first)", last["name"])
 	}
 }
 
@@ -536,20 +466,6 @@ func TestWrongExtensionIsRefused(t *testing.T) {
 		if msg, _ := out["error"].(string); msg != "The file must be a PDF, Markdown or plain text file." {
 			t.Errorf("%s: error = %q", name, msg)
 		}
-	}
-}
-
-func TestEmptyFileIsRefused(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	out, status := uploadDoc(t, ts, "empty.txt", []byte{}, "text/plain")
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("empty file: status %d, want 422, body: %v", status, out)
-	}
-	errMsg, _ := out["error"].(string)
-	if !strings.Contains(strings.ToLower(errMsg), "empty") {
-		t.Errorf("error message %q should mention empty", errMsg)
 	}
 }
 

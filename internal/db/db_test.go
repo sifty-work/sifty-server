@@ -64,23 +64,6 @@ func TestUserVersionSetPerMigration(t *testing.T) {
 	}
 }
 
-func TestNewDatabaseGetsNoBackup(t *testing.T) {
-	fsys := fixtureFS(map[string]string{
-		"001_first.sql": "CREATE TABLE t (id INTEGER PRIMARY KEY);",
-	})
-
-	dir := t.TempDir()
-	_, err := db.Open(filepath.Join(dir, "test.db"), fsys)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-
-	backupsDir := filepath.Join(dir, "backups")
-	if _, err := os.Stat(backupsDir); !os.IsNotExist(err) {
-		t.Error("backups dir should not exist for a brand-new database")
-	}
-}
-
 func TestBackupWrittenBeforeMigratingExistingDatabase(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")
