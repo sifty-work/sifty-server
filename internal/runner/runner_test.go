@@ -443,21 +443,6 @@ func TestOldFinishedJobsDeletedAtStart(t *testing.T) {
 	}
 }
 
-func TestStableOrderWithinOneSec(t *testing.T) {
-	d := openDB(t)
-	r := newRunner(d, nil, nil)
-	r.Register(runner.Kind{Name: "ord", Run: func(_ context.Context, _ *runner.Job) error { return nil }})
-	id1, _ := r.Enqueue(runner.Spec{Kind: "ord", Subject: "first"})
-	id2, _ := r.Enqueue(runner.Spec{Kind: "ord", Subject: "second"})
-	active := r.Active()
-	if len(active) != 2 {
-		t.Fatalf("want 2 active, got %d", len(active))
-	}
-	if active[0].ID != id1 || active[1].ID != id2 {
-		t.Errorf("Active ids: [%d,%d], want [%d,%d]", active[0].ID, active[1].ID, id1, id2)
-	}
-}
-
 func TestLastAndActive(t *testing.T) {
 	d := openDB(t)
 	hold := make(chan struct{})

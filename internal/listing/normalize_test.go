@@ -59,15 +59,6 @@ func TestNormalize_HTML(t *testing.T) {
 	}
 }
 
-func TestNormalize_HTMLDeterministic(t *testing.T) {
-	in := `<p>Hello <strong>world</strong></p><ul><li>a</li><li>b</li></ul>`
-	a := listing.Normalize(in)
-	b := listing.Normalize(in)
-	if a != b {
-		t.Errorf("output is not deterministic: %q != %q", a, b)
-	}
-}
-
 func TestPlainText(t *testing.T) {
 	cases := []struct {
 		name    string

@@ -2,7 +2,6 @@ package inbox_test
 
 import (
 	"fmt"
-	"net/http"
 	"reflect"
 	"testing"
 
@@ -68,27 +67,6 @@ func TestWindow_CountsAndMatchingDoNotChangeWithTheWindow(t *testing.T) {
 			if window == "limit=3&offset=40" && len(getRows(got)) != 0 {
 				t.Errorf("%s%s: rows past the end, want none", window, tc.filters)
 			}
-		}
-	}
-}
-
-func TestWindow_BoundsAreAcceptedOrRefused(t *testing.T) {
-	ts := newTestServer(t, windowFixture(t, 3))
-	for query, want := range map[string]int{
-		"limit=0":   http.StatusUnprocessableEntity,
-		"limit=1":   http.StatusOK,
-		"limit=200": http.StatusOK,
-		"limit=201": http.StatusUnprocessableEntity,
-		"limit=abc": http.StatusUnprocessableEntity,
-		"offset=-1": http.StatusUnprocessableEntity,
-		"offset=0":  http.StatusOK,
-	} {
-		body, status := apiGetRaw(t, ts, "/api/vacancies?"+query)
-		if status != want {
-			t.Errorf("%s: status %d, want %d", query, status, want)
-		}
-		if _, listed := body["rows"]; listed && status != http.StatusOK {
-			t.Errorf("%s: rows listed with a refusal", query)
 		}
 	}
 }

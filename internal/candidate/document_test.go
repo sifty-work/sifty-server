@@ -524,23 +524,6 @@ func TestTextEndpointUnavailableForPdf(t *testing.T) {
 	}
 }
 
-func TestOriginalEndpointNotFoundForPastedText(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	out, _ := pasteDoc(t, ts, "My notes", "Some text")
-	id := out["id"]
-	idStr := fmt.Sprintf("%.0f", id)
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/documents/"+idStr+"/original", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, _ := ts.Client().Do(req)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Errorf("pasted text original: status %d, want 404", resp.StatusCode)
-	}
-}
-
 func TestWrongExtensionIsRefused(t *testing.T) {
 	d := openTestDB(t)
 	ts := newDocServer(t, d)

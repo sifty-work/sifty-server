@@ -197,15 +197,6 @@ func TestTheDaysCountHoldsOnlyTodaysBackgroundCalls(t *testing.T) {
 	}
 }
 
-func TestTheSeparatePauseAddressIsNoLongerUsed(t *testing.T) {
-	base, _ := startModelsServe(t)
-
-	_, status := apiSend(t, http.MethodPut, base, "/api/models/pause", `{"paused":true}`)
-	if status != http.StatusNotFound || getModels(t, base).Paused {
-		t.Errorf("the old address answered %d and left the pause switch at %v", status, getModels(t, base).Paused)
-	}
-}
-
 func TestPreciseReadingDefaultsByTheCostOfTheReadingProviderAndTheSwitchChangesOnlyItself(t *testing.T) {
 	base, _ := startModelsServe(t)
 

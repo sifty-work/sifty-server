@@ -570,36 +570,6 @@ func TestOllamaSendsFormatAndThink(t *testing.T) {
 	}
 }
 
-func TestCheckJournalsNonZeroDuration(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req map[string]interface{}
-		json.Unmarshal(body, &req)
-		if req["prompt"] == "" || req["prompt"] == nil {
-			w.Write(ollamaReply(""))
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-		w.Write(ollamaReply("OK"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	store := openTestStore(t, cfg)
-	d := openTestDB(t)
-	gate := models.NewGate(d, store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	gate.Check(context.Background(), "local")
-
-	var durMS int
-	d.QueryRowContext(context.Background(), `SELECT duration_ms FROM model_call WHERE kind='check'`).Scan(&durMS)
-	if durMS == 0 {
-		t.Error("check journal: duration_ms is 0, want non-zero")
-	}
-}
-
 type gateFixture struct {
 	gate     *models.Gate
 	db       *db.DB

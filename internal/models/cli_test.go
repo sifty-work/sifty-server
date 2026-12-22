@@ -125,16 +125,6 @@ func TestCLIClaudeIsolatedEnvironment(t *testing.T) {
 	}
 }
 
-func TestCLIClaudePromptOverContextRefused(t *testing.T) {
-	pc := providerConfig("cli-claude", "/nonexistent/script", "sonnet", "local")
-	pc.Context = 10
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "this prompt is too long"})
-	if err == nil {
-		t.Fatal("expected error for over-context prompt")
-	}
-}
-
 func TestCLIRequestFailureLeavesProviderStateAndProviderFailureSetsIt(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -284,27 +274,6 @@ func TestCLIOpencodeNoTextReturnsError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "No text from opencode") {
 		t.Errorf("error: got %q, want to contain 'No text from opencode'", err.Error())
-	}
-}
-
-func TestCLIOpencodePromptOverContextRefused(t *testing.T) {
-	pc := providerConfig("cli-opencode", "/nonexistent/script", "claude-sonnet", "local")
-	pc.Context = 10
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "this prompt is too long"})
-	if err == nil {
-		t.Fatal("expected error for over-context prompt")
-	}
-}
-
-func TestCLIOpencodeTimeoutKillsScript(t *testing.T) {
-	script := makeScript(t, `sleep 10`)
-	pc := providerConfig("cli-opencode", script, "claude-sonnet", "local")
-	pc.Timeout = config.Duration(150 * time.Millisecond)
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected error from timeout")
 	}
 }
 

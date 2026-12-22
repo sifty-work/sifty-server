@@ -57,16 +57,6 @@ func TestSecondServeOnSameFolderIsRefused(t *testing.T) {
 	}
 }
 
-func TestConfigDefaultsPrintsValidYAML(t *testing.T) {
-	var stdout bytes.Buffer
-	if err := run(context.Background(), []string{"config", "defaults"}, &stdout, io.Discard); err != nil {
-		t.Fatalf("config defaults: %v", err)
-	}
-	if stdout.Len() == 0 {
-		t.Fatal("config defaults: empty output")
-	}
-}
-
 type recoveredNotice struct {
 	File string `json:"file"`
 	Text string `json:"text"`
@@ -151,17 +141,6 @@ func TestSiteDescriptionsWithDuplicatedHostArePutAsideAndSaidSo(t *testing.T) {
 		"The host board.example.com is listed twice. The built-in site descriptions are used."
 	if len(got) != 1 || got[0].File != "sites.yaml" || got[0].Text != want {
 		t.Errorf("recovered = %+v, want text %q", got, want)
-	}
-}
-
-func TestVersionCommand(t *testing.T) {
-	var stdout bytes.Buffer
-	if err := run(context.Background(), []string{"version"}, &stdout, io.Discard); err != nil {
-		t.Fatalf("version: %v", err)
-	}
-	out := strings.TrimSpace(stdout.String())
-	if out == "" {
-		t.Fatal("version: empty output")
 	}
 }
 

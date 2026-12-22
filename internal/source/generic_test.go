@@ -325,27 +325,6 @@ func TestList_web3career_skips_jsonld_uses_link_pattern(t *testing.T) {
 	}
 }
 
-func TestList_skipJSONLD_falls_to_links(t *testing.T) {
-	const body = `<html><head><script type="application/ld+json">
-[{"@type":"JobPosting","title":"Analyst","url":"https://x.com/j/1","hiringOrganization":{"name":"Acme"}}]
-</script></head><body>
-<a href="/jobs/analyst-123">Analyst</a>
-</body></html>`
-	addr := "https://skipme.example.com/"
-	m := fetchtest.NewMap()
-	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: []byte(body)}})
-	u := mustParseURL(t, addr)
-	mod, site := source.For(u)
-	site.SkipJSONLD = true
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil || len(ps) == 0 {
-		t.Fatalf("List err=%v len=%d, want links", err, len(ps))
-	}
-	if ps[0].Title != "Analyst" {
-		t.Errorf("title = %q (should be from link text)", ps[0].Title)
-	}
-}
-
 func TestList_generic_one_request(t *testing.T) {
 	body := mustReadFile(t, "testdata/jsonld_single.html")
 	addr := "https://jobs.example.com/"

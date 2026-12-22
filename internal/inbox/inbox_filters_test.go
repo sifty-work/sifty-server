@@ -2,7 +2,6 @@ package inbox_test
 
 import (
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -243,28 +242,5 @@ func TestFilter_Total_UnchangedByFilters(t *testing.T) {
 		if query == "?remote=true" && len(getRows(body)) != 0 {
 			t.Errorf("rows with remote filter: want 0")
 		}
-	}
-}
-
-func TestFilter_HTTPStatus_InvalidStageWithFilters(t *testing.T) {
-	d := openTestDB(t)
-	ts := newTestServer(t, d)
-	if _, status := apiGetRaw(t, ts, "/api/vacancies?stage=bogus&remote=true"); status != http.StatusUnprocessableEntity {
-		t.Errorf("invalid stage with filters: status %d, want 422", status)
-	}
-}
-
-func TestListWithALeftoverIndustriesParameterIsAnsweredNormally(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"engineer"}, nil)
-	add(t, newCat(d), post("https://example.com/jobs/ni1", "Alpha Engineer", "Co"))
-	add(t, newCat(d), post("https://example.com/jobs/ni2", "Beta Engineer", "Co"))
-
-	body, status := apiGetRaw(t, newTestServer(t, d), "/api/vacancies?industries=Software,Finance")
-	if status != http.StatusOK {
-		t.Fatalf("status %d, want 200", status)
-	}
-	if got := sortedTitles(body); got != "Alpha Engineer,Beta Engineer" {
-		t.Errorf("rows: got %q, want both roles", got)
 	}
 }

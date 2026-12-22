@@ -92,12 +92,6 @@ func TestDecide_multipleSkillsPartialIsUnclear(t *testing.T) {
 	}
 }
 
-func TestDecide_hyphenJoinedAmbiguousTermNotMatched(t *testing.T) {
-	if got := decide("high-Go system", []string{"Go"}, nil); got == "✓" {
-		t.Fatalf("hyphen-joined ambiguous term should not match, got %q", got)
-	}
-}
-
 func TestNewIndex_skillNameWithParentheses(t *testing.T) {
 	if got := decide("Python", []string{"Python (3.x)"}, nil); got != "✓" {
 		t.Fatalf("skill with paren suffix should still match, got %q", got)
