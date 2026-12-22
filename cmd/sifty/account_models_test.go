@@ -85,28 +85,6 @@ func (c *frozenClock) after(d time.Duration) <-chan time.Time {
 	return ch
 }
 
-func (c *frozenClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	t := c.frozen.Add(d)
-	c.frozen = &t
-	kept := c.timers[:0]
-	for _, timer := range c.timers {
-		if timer.at.After(t) {
-			kept = append(kept, timer)
-			continue
-		}
-		timer.ch <- t
-	}
-	c.timers = kept
-}
-
-func (c *frozenClock) pending() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.timers)
-}
-
 type modelsFix struct {
 	formFix
 	accounts *auth.Store

@@ -246,15 +246,6 @@ func keptFacts(t *testing.T, base string) map[string]map[string]any {
 	return byText
 }
 
-func (f topicsFix) keep(t *testing.T, texts ...string) {
-	t.Helper()
-	for i, s := range texts {
-		if _, err := f.d.Exec(`INSERT INTO said (account, text, original, state, company, question, created_at) VALUES (1, ?, ?, 'kept', '', '', ?)`, s, s, fmt.Sprintf("2026-01-0%dT00:00:00Z", i+1)); err != nil {
-			t.Fatalf("seed said: %v", err)
-		}
-	}
-}
-
 func TestOneFurtherCallCarriesOnlyTheLongStatements(t *testing.T) {
 	m := &models.FakeModel{}
 	m.AddReply(models.Response{Text: `{"facts":[` +
