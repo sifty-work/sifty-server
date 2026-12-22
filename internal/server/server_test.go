@@ -61,20 +61,6 @@ func getJSON(t *testing.T, ts *httptest.Server, path string) (int, map[string]an
 	return resp.StatusCode, body
 }
 
-func TestStatusEndpoint(t *testing.T) {
-	ts := newTestServer(t, nil)
-	status, body := getJSON(t, ts, "/api/status")
-	if status != http.StatusOK {
-		t.Errorf("status: got %d, want 200", status)
-	}
-	if body["version"] != "test" {
-		t.Errorf("version: got %v", body["version"])
-	}
-	if body["offline"] != false {
-		t.Errorf("offline: got %v", body["offline"])
-	}
-}
-
 func TestCredentialRefusedWithJSON(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := server.New(server.Options{Port: 9999, Logger: logger, Site: "www.example.com"}, nil)

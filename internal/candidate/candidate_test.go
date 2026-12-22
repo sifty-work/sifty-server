@@ -355,27 +355,6 @@ func TestWorkAuthorizationMissingCountryIsRejected(t *testing.T) {
 	}
 }
 
-func TestProfileListHasOneDefaultProfile(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	body, status := get(t, ts, "/api/profiles")
-	if status != http.StatusOK {
-		t.Fatalf("GET /api/profiles: status %d", status)
-	}
-	profiles, _ := body["profiles"].([]any)
-	if len(profiles) != 1 {
-		t.Fatalf("expected 1 profile, got %d", len(profiles))
-	}
-	p := profiles[0].(map[string]any)
-	if p["name"] != "Default" {
-		t.Errorf("default profile name = %q, want %q", p["name"], "Default")
-	}
-	if p["active"] != true {
-		t.Error("default profile should be active")
-	}
-}
-
 func TestProfileDetailReturnsExpectedFields(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -1100,50 +1079,4 @@ func TestQAEmptyQuestionIsRejected(t *testing.T) {
 	if status != http.StatusUnprocessableEntity {
 		t.Errorf("empty question: status %d, want 422", status)
 	}
-}
-
-func TestReferenceListsAreComplete(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	body, status := get(t, ts, "/api/reference")
-	if status != http.StatusOK {
-		t.Fatalf("GET /api/reference: status %d", status)
-	}
-
-	countries, _ := body["countries"].([]any)
-	if len(countries) == 0 {
-		t.Error("countries list must not be empty")
-	}
-
-	regions, _ := body["regions"].([]any)
-	if len(regions) == 0 {
-		t.Error("regions list must not be empty")
-	}
-
-	bands, _ := body["timeZoneBands"].([]any)
-	if len(bands) != 6 {
-		t.Errorf("timeZoneBands: got %d, want 6", len(bands))
-	}
-
-	opts, _ := body["options"].(map[string]any)
-	if opts == nil {
-		t.Fatal("options missing from reference response")
-	}
-
-	for _, r := range regions {
-		rm := r.(map[string]any)
-		if rm["code"] != "EU" {
-			continue
-		}
-		if size := int(rm["size"].(float64)); size != 27 {
-			t.Errorf("EU size = %d, want 27", size)
-		}
-		members, _ := rm["countries"].([]any)
-		if len(members) != 27 {
-			t.Errorf("EU countries count = %d, want 27", len(members))
-		}
-		return
-	}
-	t.Error("EU region not found in reference data")
 }

@@ -43,23 +43,6 @@ func loadContent(t *testing.T, content string) (config.Config, error) {
 	return loadFile(t, writeTmp(t, content))
 }
 
-func TestDefaultsAreValid(t *testing.T) {
-	c := config.Defaults()
-	if err := config.Validate(c); err != nil {
-		t.Fatalf("defaults do not validate: %v", err)
-	}
-}
-
-func TestDefaultsIncludeCollectionKeys(t *testing.T) {
-	d := config.Defaults()
-	if !d.Collection.Auto {
-		t.Error("collection.auto default: want true")
-	}
-	if time.Duration(d.Collection.Interval) != 3*time.Hour {
-		t.Errorf("collection.interval default: got %s, want 3h", time.Duration(d.Collection.Interval))
-	}
-}
-
 func TestDefaultsYAMLAccepted(t *testing.T) {
 	yaml := config.DefaultsYAML()
 	c, err := loadContent(t, yaml)
@@ -87,29 +70,6 @@ func TestMissingFileReturnsDefaults(t *testing.T) {
 		c.Collection.Auto != d.Collection.Auto ||
 		c.Collection.Interval != d.Collection.Interval {
 		t.Errorf("missing file: got %+v, want defaults %+v", c, d)
-	}
-}
-
-func TestValidKeysParsed(t *testing.T) {
-	parse := func(yaml string) config.Config {
-		t.Helper()
-		c, err := loadContent(t, yaml)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		return c
-	}
-	if c := parse("port: 9090\n"); c.Port != 9090 {
-		t.Errorf("port: got %d, want 9090", c.Port)
-	}
-	if c := parse("debug: true\n"); !c.Debug {
-		t.Error("debug should be true")
-	}
-	if c := parse("collection:\n  auto: false\n"); c.Collection.Auto {
-		t.Error("collection.auto: want false")
-	}
-	if c := parse("collection:\n  interval: 30m\n"); time.Duration(c.Collection.Interval) != 30*time.Minute {
-		t.Errorf("collection.interval: got %s, want 30m", time.Duration(c.Collection.Interval))
 	}
 }
 

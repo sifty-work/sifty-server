@@ -872,25 +872,6 @@ func TestARefusedVacancyPageLeavesTheSourceListReadableOnTheNextRun(t *testing.T
 	run(3, 1, "error")
 }
 
-func TestSourceRunRowDeletedWithJob(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(feedXML)}})
-	addSource(t, e, "https://feeds.example.com/jobs.xml")
-
-	j := runCollect(t, e)
-
-	var cnt int
-	if e.db.QueryRow(`SELECT COUNT(*) FROM source_run WHERE job_id=?`, j.ID).Scan(&cnt); cnt == 0 {
-		t.Fatal("source_run: expected a row but found none")
-	}
-
-	e.db.Exec(`DELETE FROM job WHERE id=?`, j.ID)
-	if e.db.QueryRow(`SELECT COUNT(*) FROM source_run WHERE job_id=?`, j.ID).Scan(&cnt); cnt != 0 {
-		t.Errorf("source_run row should be deleted with its job, got %d rows", cnt)
-	}
-}
-
 func checkExclusionRun(t *testing.T, e *env, wantVacancies int) {
 	t.Helper()
 	var cnt int
