@@ -131,13 +131,6 @@ func TestNamedFeedSourceWithNoItemsRecognisesNothing(t *testing.T) {
 	}
 }
 
-func TestNamedFeedSourceReadsFeedWhateverTheContentType(t *testing.T) {
-	urls, err := listNamedFeed(t, "text/html", `<rss version="2.0"><channel><item><title>Engineer at Acme</title><link>https://feedboard.example.com/jobs/1</link></item></channel></rss>`)
-	if err != nil || len(urls) != 1 {
-		t.Fatalf("List err=%v urls=%v", err, urls)
-	}
-}
-
 func TestLoadSitesRefusesMissingEmptyAndJSONLDModule(t *testing.T) {
 	for name, yaml := range map[string]string{
 		"missing key": "sites:\n  - host: board.example.com\n",

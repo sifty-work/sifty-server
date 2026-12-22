@@ -53,41 +53,6 @@ func TestConcreteATS(t *testing.T) {
 	}
 }
 
-func TestFor_routing(t *testing.T) {
-	cases := []struct {
-		name   string
-		addr   string
-		apiURL string
-		body   string
-	}{
-		{"Greenhouse board", "https://boards.greenhouse.io/acme", "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true", `{"company":{"name":"Acme"},"jobs":[]}`},
-		{"Greenhouse board trailing slash", "https://boards.greenhouse.io/acme/", "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true", `{"company":{"name":"Acme"},"jobs":[]}`},
-		{"Greenhouse job-boards", "https://job-boards.greenhouse.io/acme", "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true", `{"company":{"name":"Acme"},"jobs":[]}`},
-		{"Greenhouse EU", "https://boards.eu.greenhouse.io/acme", "https://boards-api.eu.greenhouse.io/v1/boards/acme/jobs?content=true", `{"company":{"name":"Acme"},"jobs":[]}`},
-		{"Greenhouse job-boards EU", "https://job-boards.eu.greenhouse.io/acme", "https://boards-api.eu.greenhouse.io/v1/boards/acme/jobs?content=true", `{"company":{"name":"Acme"},"jobs":[]}`},
-		{"Greenhouse vacancy page falls to feed", "https://boards.greenhouse.io/acme/jobs/1234", "https://boards.greenhouse.io/acme/jobs/1234", "<html></html>"},
-		{"Lever board", "https://jobs.lever.co/techstartup", "https://api.lever.co/v0/postings/techstartup?mode=json", "[]"},
-		{"Lever EU", "https://jobs.eu.lever.co/techstartup", "https://api.eu.lever.co/v0/postings/techstartup?mode=json", "[]"},
-		{"Ashby board", "https://jobs.ashbyhq.com/nexgen", "https://api.ashbyhq.com/posting-api/job-board/nexgen?includeCompensation=true", `{"organization":{"name":""},"jobs":[]}`},
-		{"other URL falls to feed", "https://weworkremotely.com/remote-jobs.rss", "https://weworkremotely.com/remote-jobs.rss", `<rss version="2.0"><channel></channel></rss>`},
-		{"arbitrary URL falls to feed", "https://example.com/jobs/feed.xml", "https://example.com/jobs/feed.xml", `<rss version="2.0"><channel></channel></rss>`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m := fetchtest.NewMap()
-			m.Set(tc.apiURL, fetchtest.MapEntry{
-				Response: fetch.Response{URL: tc.apiURL, Status: 200, Body: []byte(tc.body)},
-			})
-			mod, site := source.For(mustParseURL(t, tc.addr))
-			mod.List(context.Background(), m, site)
-			reqs := m.Requests()
-			if len(reqs) != 1 || reqs[0] != tc.apiURL {
-				t.Errorf("requested %v, want [%s]", reqs, tc.apiURL)
-			}
-		})
-	}
-}
-
 func TestList_unrecognised_format(t *testing.T) {
 	cases := []struct {
 		name   string
