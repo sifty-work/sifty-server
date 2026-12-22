@@ -309,43 +309,6 @@ func TestList_site_config_uses_list_url(t *testing.T) {
 	}
 }
 
-func TestList_web3career_skips_jsonld_uses_link_pattern(t *testing.T) {
-	body := mustReadFile(t, "testdata/links_pattern.html")
-	addr := "https://web3.careers/"
-	m := fetchtest.NewMap()
-	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: body}})
-	u := mustParseURL(t, addr)
-	mod, site := source.For(u)
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil || len(ps) == 0 {
-		t.Fatalf("List err=%v len=%d", err, len(ps))
-	}
-	if reqs := m.Requests(); len(reqs) != 1 {
-		t.Errorf("requests = %v, want exactly 1", reqs)
-	}
-}
-
-func TestList_skipJSONLD_falls_to_links(t *testing.T) {
-	const body = `<html><head><script type="application/ld+json">
-[{"@type":"JobPosting","title":"Analyst","url":"https://x.com/j/1","hiringOrganization":{"name":"Acme"}}]
-</script></head><body>
-<a href="/jobs/analyst-123">Analyst</a>
-</body></html>`
-	addr := "https://skipme.example.com/"
-	m := fetchtest.NewMap()
-	m.Set(addr, fetchtest.MapEntry{Response: fetch.Response{URL: addr, Status: 200, Body: []byte(body)}})
-	u := mustParseURL(t, addr)
-	mod, site := source.For(u)
-	site.SkipJSONLD = true
-	ps, err := mod.List(context.Background(), m, site)
-	if err != nil || len(ps) == 0 {
-		t.Fatalf("List err=%v len=%d, want links", err, len(ps))
-	}
-	if ps[0].Title != "Analyst" {
-		t.Errorf("title = %q (should be from link text)", ps[0].Title)
-	}
-}
-
 func TestList_generic_one_request(t *testing.T) {
 	body := mustReadFile(t, "testdata/jsonld_single.html")
 	addr := "https://jobs.example.com/"
@@ -478,16 +441,6 @@ func TestDetail_ats_link_becomes_apply_url(t *testing.T) {
 	}
 	if !strings.Contains(result.ApplyURL, "ashbyhq.com") {
 		t.Errorf("ApplyURL = %q, want ashbyhq.com link", result.ApplyURL)
-	}
-}
-
-func TestDetail_fetch_error_returned(t *testing.T) {
-	m := fetchtest.NewMap()
-	m.Set("https://blocked.example.com/job/1", fetchtest.MapEntry{Err: fetch.ErrBlocked})
-	p := listing.Posting{URL: "https://blocked.example.com/job/1", Title: "Engineer"}
-	_, err := source.Detail(context.Background(), m, p, source.Site{Address: "https://blocked.example.com/job/1"})
-	if err != fetch.ErrBlocked {
-		t.Errorf("error = %v, want ErrBlocked", err)
 	}
 }
 

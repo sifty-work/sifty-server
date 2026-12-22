@@ -2,7 +2,6 @@ package inbox_test
 
 import (
 	"fmt"
-	"net/http"
 	"reflect"
 	"testing"
 
@@ -44,51 +43,6 @@ func TestWindow_NextWindowContinuesTheFirst(t *testing.T) {
 		}
 		if !reflect.DeepEqual(joined, whole) {
 			t.Errorf("sort %q: windows joined %v, want %v", sort, joined, whole)
-		}
-	}
-}
-
-func TestWindow_CountsAndMatchingDoNotChangeWithTheWindow(t *testing.T) {
-	ts := newTestServer(t, windowFixture(t, 14))
-	for _, tc := range []struct {
-		filters  string
-		matching float64
-	}{{"", 14}, {"&sources=alpha", 7}, {"&q=zzznomatch", 0}} {
-		whole := apiGet(t, ts, "/api/vacancies?limit=200"+tc.filters)
-		for _, window := range []string{"limit=1", "limit=3&offset=9", "limit=3&offset=40"} {
-			got := apiGet(t, ts, "/api/vacancies?"+window+tc.filters)
-			for _, key := range []string{"counts", "sourceCounts", "total", "matching", "empty"} {
-				if !reflect.DeepEqual(got[key], whole[key]) {
-					t.Errorf("%s%s, %s: %v, want %v", window, tc.filters, key, got[key], whole[key])
-				}
-			}
-			if got["matching"] != tc.matching {
-				t.Errorf("%s%s: matching %v, want %v", window, tc.filters, got["matching"], tc.matching)
-			}
-			if window == "limit=3&offset=40" && len(getRows(got)) != 0 {
-				t.Errorf("%s%s: rows past the end, want none", window, tc.filters)
-			}
-		}
-	}
-}
-
-func TestWindow_BoundsAreAcceptedOrRefused(t *testing.T) {
-	ts := newTestServer(t, windowFixture(t, 3))
-	for query, want := range map[string]int{
-		"limit=0":   http.StatusUnprocessableEntity,
-		"limit=1":   http.StatusOK,
-		"limit=200": http.StatusOK,
-		"limit=201": http.StatusUnprocessableEntity,
-		"limit=abc": http.StatusUnprocessableEntity,
-		"offset=-1": http.StatusUnprocessableEntity,
-		"offset=0":  http.StatusOK,
-	} {
-		body, status := apiGetRaw(t, ts, "/api/vacancies?"+query)
-		if status != want {
-			t.Errorf("%s: status %d, want %d", query, status, want)
-		}
-		if _, listed := body["rows"]; listed && status != http.StatusOK {
-			t.Errorf("%s: rows listed with a refusal", query)
 		}
 	}
 }

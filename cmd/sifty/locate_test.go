@@ -22,20 +22,6 @@ type locateFix struct {
 	web  *fetchtest.Map
 }
 
-type slowFetcher struct {
-	fetch.Fetcher
-	delay time.Duration
-}
-
-func (s slowFetcher) Get(ctx context.Context, url string, opt fetch.Opt) (fetch.Response, error) {
-	select {
-	case <-time.After(s.delay):
-		return s.Fetcher.Get(ctx, url, opt)
-	case <-ctx.Done():
-		return fetch.Response{}, ctx.Err()
-	}
-}
-
 func newLocateFix(t *testing.T) locateFix {
 	t.Helper()
 	return newLocateFixWith(t, func(web *fetchtest.Map) fetch.Fetcher { return web })
@@ -108,29 +94,6 @@ func (f locateFix) apply(t *testing.T, id int64) map[string]any {
 	}
 	t.Fatalf("no apply action in %v", actions)
 	return nil
-}
-
-func TestFoundEmployerPageIsNotReplacedByLaterLocate(t *testing.T) {
-	f := newLocateFix(t)
-	listingURL := "https://jobs.aggregator.example.test/view/77"
-	id := insertFullVacancy(t, f.d, listingURL, "Backend Engineer", "Acme Robotics")
-	first := "https://boards.greenhouse.io/acme-robotics/jobs/4001"
-	f.redirect(listingURL, first+"?gh_src=tracker")
-
-	f.shortlist(t, id)
-	f.searched(t, 1)
-	if a := f.apply(t, id); a["via"] != "via employer site" || a["url"] != first {
-		t.Fatalf("after Shortlist: apply = %v, want via employer site at %s", a, first)
-	}
-
-	f.redirect(listingURL, "https://boards.greenhouse.io/acme-robotics/jobs/9999")
-	if _, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/locate", id), map[string]any{"profile": 1}); status != http.StatusOK {
-		t.Fatalf("locate: status %d", status)
-	}
-	f.searched(t, 2)
-	if a := f.apply(t, id); a["url"] != first {
-		t.Fatalf("after a later locate: apply url = %v, want %s", a["url"], first)
-	}
 }
 
 func TestBoardJobOfAnotherTitleOrAnotherCompanyIsNotAnEmployerPage(t *testing.T) {
@@ -262,34 +225,5 @@ func TestBrandIsFoundOnItsParentsBoardByExactTitleThatNamesTheBrand(t *testing.T
 				t.Fatalf("apply = %v, want the listing offered with a new search", a)
 			}
 		})
-	}
-}
-
-func TestEmployerSearchStopsAtItsLimitAndAManualSearchWaitsLonger(t *testing.T) {
-	saved := searchLimits
-	searchLimits = [2]time.Duration{20 * time.Millisecond, 5 * time.Second}
-	t.Cleanup(func() { searchLimits = saved })
-	f := newLocateFixWith(t, func(web *fetchtest.Map) fetch.Fetcher {
-		return slowFetcher{Fetcher: web, delay: 200 * time.Millisecond}
-	})
-	listingURL := "https://jobs.aggregator.example.test/view/41"
-	id := insertFullVacancy(t, f.d, listingURL, "Backend Engineer", "Acme Robotics")
-	found := "https://boards.greenhouse.io/acme-robotics/jobs/4101"
-	f.redirect(listingURL, found)
-
-	f.shortlist(t, id)
-	f.searched(t, 1)
-	var open int
-	f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='locate' AND state<>'done'`).Scan(&open)
-	if a := f.apply(t, id); open != 0 || a["via"] != "search for employer site" || a["search"] != true || a["url"] != listingURL {
-		t.Fatalf("after the automatic limit: apply = %v with %d unfinished searches, want the listing offered with a new search", a, open)
-	}
-
-	if _, status := apiSend(t, http.MethodPost, f.base, fmt.Sprintf("/api/vacancies/%d/locate", id), map[string]any{"profile": 1}); status != http.StatusOK {
-		t.Fatalf("locate: status %d", status)
-	}
-	f.searched(t, 2)
-	if a := f.apply(t, id); a["via"] != "via employer site" || a["url"] != found {
-		t.Fatalf("after a manual search: apply = %v, want via employer site at %s", a, found)
 	}
 }

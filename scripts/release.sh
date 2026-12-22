@@ -93,6 +93,7 @@ release() {
   fragments
   ! grep -q '^## Unreleased' CHANGELOG.md || die "Release refused: CHANGELOG.md has an Unreleased section; move its lines into files in changes/."
   ver=$(next_version)
+  make check ALL=1 || die "Release refused: the checks or a test failed."
   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/sifty || die "Release refused: the build for the server machine failed."
   [ ! -e "$rel/$ver" ] || die "Release refused: $rel/$ver exists; to finish that release run: bash scripts/release.sh publish $ver"
   mkdir -p "$rel/$ver"

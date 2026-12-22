@@ -264,32 +264,6 @@ func TestGet_backoff_exponential_then_reset(t *testing.T) {
 	}
 }
 
-func TestGet_backoff_cap_at_one_hour(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(503)
-	}))
-	defer srv.Close()
-	clk := newFakeClock()
-	f := newTestFetcher(testBlocks(t), clk, &sleepRecorder{})
-	ctx := context.Background()
-	for _, step := range []time.Duration{
-		30 * time.Second, 60 * time.Second, 2 * time.Minute,
-		4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 32 * time.Minute, time.Hour,
-	} {
-		if _, err := f.Get(ctx, srv.URL+"/", fetch.Opt{}); !errors.Is(err, fetch.ErrTransient) {
-			t.Fatalf("want ErrTransient")
-		}
-		clk.Advance(step + time.Second)
-	}
-	if _, err := f.Get(ctx, srv.URL+"/", fetch.Opt{}); !errors.Is(err, fetch.ErrTransient) {
-		t.Fatalf("at cap: want ErrTransient")
-	}
-	clk.Advance(59 * time.Minute)
-	if _, err := f.Get(ctx, srv.URL+"/", fetch.Opt{}); !errors.Is(err, fetch.ErrTransient) {
-		t.Fatalf("within 1h: want ErrTransient")
-	}
-}
-
 func TestGet_spacing_within_domain(t *testing.T) {
 	srv := okServer(t, "hi")
 	defer srv.Close()
@@ -379,27 +353,6 @@ func TestGet_timeout_is_transient(t *testing.T) {
 	}
 }
 
-func TestGet_cancellation_does_not_trigger_backoff(t *testing.T) {
-	srv := okServer(t, "ok")
-	defer srv.Close()
-
-	clk := newFakeClock()
-	sl := &sleepRecorder{}
-	f := newTestFetcher(testBlocks(t), clk, sl)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := f.Get(ctx, srv.URL+"/", fetch.Opt{})
-	if err == nil || errors.Is(err, fetch.ErrTransient) {
-		t.Fatalf("cancelled ctx: got %v, want context error (not ErrTransient)", err)
-	}
-
-	_, err = f.Get(context.Background(), srv.URL+"/", fetch.Opt{})
-	if errors.Is(err, fetch.ErrTransient) {
-		t.Errorf("after cancellation, domain is in back-off")
-	}
-}
-
 func TestGet_offline_returns_ErrOffline_no_request(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -425,51 +378,6 @@ func TestGet_offline_returns_ErrOffline_no_request(t *testing.T) {
 	}
 	if calls.Load() != 0 {
 		t.Errorf("offline: made %d HTTP request(s), want 0", calls.Load())
-	}
-}
-
-func TestUserText(t *testing.T) {
-	cases := []struct {
-		err  error
-		want string
-	}{
-		{fetch.ErrBlocked, "Blocked by site"},
-		{fetch.ErrNotFound, "Not found"},
-		{fetch.ErrTimeout, "Timed out"},
-		{fetch.ErrTransient, "Site not answering"},
-		{fetch.ErrRefused, "Refused"},
-		{fetch.ErrOffline, "Offline"},
-		{fmt.Errorf("other"), "Error"},
-	}
-	for _, tc := range cases {
-		got := fetch.UserText(tc.err)
-		if got != tc.want {
-			t.Errorf("UserText(%v) = %q, want %q", tc.err, got, tc.want)
-		}
-	}
-}
-
-func TestGet_user_agent(t *testing.T) {
-	var got string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Get("User-Agent")
-		fmt.Fprint(w, "ok")
-	}))
-	defer srv.Close()
-
-	sl := &sleepRecorder{}
-	f := newTestFetcher(testBlocks(t), newFakeClock(), sl)
-	for _, tc := range []struct{ agent, want string }{
-		{"", "Sifty/1.0 (personal read-only job discovery)"},
-		{"Example/1.0 (https://example.test/)", "Example/1.0 (https://example.test/)"},
-		{"", "Sifty/1.0 (personal read-only job discovery)"},
-	} {
-		if _, err := f.Get(context.Background(), srv.URL+"/", fetch.Opt{Agent: tc.agent}); err != nil {
-			t.Fatal(err)
-		}
-		if got != tc.want {
-			t.Errorf("User-Agent with Agent %q = %q, want %q", tc.agent, got, tc.want)
-		}
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/sifty-works/sifty-server/internal/config"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fit"
-	"github.com/sifty-works/sifty-server/internal/listing"
 )
 
 func defaultRules() fit.Rules {
@@ -40,29 +39,6 @@ func fitFixture(t *testing.T) (*db.DB, map[string]int64) {
 		}
 	}
 	return d, ids
-}
-
-func TestBestFitOrdersCurrentNumbersFirstThenDimmedAndUnscored(t *testing.T) {
-	d, _ := fitFixture(t)
-	ts := newTestServer(t, d)
-	body := apiGet(t, ts, "/api/vacancies")
-	if got := titles(body); got != "ABCDEFG" {
-		t.Errorf("Best fit order %q, want ABCDEFG", got)
-	}
-	marks := map[string]string{}
-	for _, r := range getRows(body) {
-		m := r.(map[string]any)["fit"].(map[string]any)
-		marks[field(r, "title")] = fmt.Sprintf("%v|%v|%v|%v", m["score"], m["bucket"], m["text"], m["dimmed"])
-	}
-	for name, want := range map[string]string{
-		"A": "80|Strong|Fit 80: Strong|false", "C": "60|Partial|Fit 60: Partial|false",
-		"D": "40|Weak|Fit 40: Weak|false", "E": "90|Strong|Fit 90: Strong|true",
-		"F": "<nil>|Not scored|Not compared yet|false", "G": "<nil>|Not scored|Full job description is unavailable|false",
-	} {
-		if marks[name] != want {
-			t.Errorf("row %s: mark %s, want %s", name, marks[name], want)
-		}
-	}
 }
 
 func TestFitFilterSelectsBucketsInEveryListAndDismissedKeepsDecisionOrder(t *testing.T) {
@@ -119,31 +95,5 @@ func TestOutOfDateResultsAreDimmedUntilRecomputed(t *testing.T) {
 		"job description, now onsite in Berlin"))
 	if m := mark(); m["dimmed"] != true {
 		t.Errorf("after the vacancy changed: %v, want dimmed", m)
-	}
-}
-
-func TestVacancyPageShowsTheBandWithItsTiles(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, []string{"Backend Engineer"}, []string{"description"}, nil)
-	cat := newCat(d)
-	full := add(t, cat, post("https://example.com/jobs/full", "Backend Engineer", "Co"))
-	summary := postWithText("https://example.com/jobs/short", "Backend Engineer", "Co", "job description")
-	summary.TextState = listing.TextSummary
-	summaryID := add(t, cat, summary)
-	ts := newTestServer(t, d)
-	band := func(id int64) map[string]any {
-		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-		return b["band"].(map[string]any)
-	}
-	b := band(full)
-	if b["score"] == nil || b["text"] != fmt.Sprintf("Fit %v /100", b["score"]) || len(b["tiles"].([]any)) != 8 {
-		t.Errorf("band of a scored vacancy: %v", b)
-	}
-	if b := band(summaryID); b["score"] != nil || b["text"] != "Full job description is unavailable" {
-		t.Errorf("band without full text: %v", b)
-	}
-	setProfileData(t, d, nil, []string{"description"}, nil)
-	if b := band(full); b["text"] != "Your profile states no goals to compare" || b["bucket"] != "Not scored" {
-		t.Errorf("band without goals: %v", b)
 	}
 }

@@ -79,9 +79,17 @@ check: build
 	@echo "--- layers ---"
 	@bash scripts/layers.sh
 	@echo "--- go test ---"
-	go test ./...
+	@set -e; if [ "$(ALL)" = 1 ]; then pkgs=./...; untested=; else \
+	   pkgs=$$(bash scripts/changed-packages.sh go); untested=$$(bash scripts/changed-packages.sh untested); \
+	 fi; \
+	 if [ -n "$$untested" ]; then echo "No local test for these files: $$untested; GitHub runs all tests before the merge."; fi; \
+	 if [ -n "$$pkgs" ]; then echo go test $$pkgs; go test $$pkgs; elif [ -z "$$untested" ]; then echo "No Go package changed: ran no tests."; fi
 	@echo "--- extension tests ---"
-	@if command -v node >/dev/null 2>&1; then node --test 'extension/*.test.js'; else echo "node is not installed; extension tests skipped"; fi
+	@set -e; if [ "$(ALL)" != 1 ]; then \
+	   touched=$$(bash scripts/changed-packages.sh extension); \
+	   if [ -z "$$touched" ]; then echo "No extension file changed: ran no extension tests."; exit 0; fi; \
+	 fi; \
+	 if command -v node >/dev/null 2>&1; then node --test 'extension/*.test.js'; else echo "node is not installed; extension tests skipped"; fi
 	@echo "--- changes ---"
 	@bash scripts/release.sh fragments
 	@echo "--- openapi ---"

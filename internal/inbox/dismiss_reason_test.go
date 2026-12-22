@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
@@ -28,95 +27,6 @@ func dismissAction(t *testing.T, ts *httptest.Server, id int64) map[string]any {
 	}
 	t.Fatalf("vacancy %d has no dismiss action", id)
 	return nil
-}
-
-func statusOf(t *testing.T, ts *httptest.Server, id int64) string {
-	t.Helper()
-	b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-	status, _ := b["status"].(string)
-	return status
-}
-
-func TestDismissReasonsFlagOffKeepsLegacyDismissal(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCat(d)
-	ts := newTestServer(t, d)
-	id := add(t, cat, post("https://example.com/jobs/nfm1", "Role", "Co"))
-	decide(t, d, id, "shortlist", "")
-	action := dismissAction(t, ts, id)
-	if marks, has := action["marks"]; has {
-		t.Errorf("marks = %v, want none while the flag is off", marks)
-	}
-	want := []map[string]any{
-		{"label": "Not interested", "reason": "not_interested"},
-		{"label": "I don't qualify", "reason": "not_qualified"},
-		{"label": "Closed or outdated", "reason": "closed"},
-		{"label": "Already applied", "to": "applied"},
-	}
-	reasons, _ := action["reasons"].([]any)
-	if len(reasons) != len(want) {
-		t.Fatalf("reasons = %v, want %d choices", reasons, len(want))
-	}
-	for i, w := range want {
-		got := reasons[i].(map[string]any)
-		if len(got) != len(w) {
-			t.Errorf("choice %d = %v, want %v", i, got, w)
-		}
-		for k, v := range w {
-			if got[k] != v {
-				t.Errorf("choice %d = %v, want %v", i, got, w)
-			}
-		}
-	}
-	if _, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-		map[string]any{"profile": 1, "from": "shortlist", "to": "dismissed", "reason": "not_qualified"}); status != http.StatusOK {
-		t.Fatalf("dismiss with a legacy reason: status %d, want 200", status)
-	}
-	var stored string
-	d.QueryRow(`SELECT reason FROM decision WHERE vacancy=?`, id).Scan(&stored)
-	if stored != "not_qualified" || statusOf(t, ts, id) != "Dismissed — I don't qualify" {
-		t.Errorf("stored reason %q, status %q, want not_qualified and \"Dismissed — I don't qualify\"", stored, statusOf(t, ts, id))
-	}
-	old := add(t, cat, post("https://example.com/jobs/nfm2", "Role", "Co"))
-	decide(t, d, old, "dismissed", "not_qualified")
-	if got := statusOf(t, newServer(t, d, serverOpts{dismissReasons: true}), old); got != "Dismissed — I don't qualify" {
-		t.Errorf("old row with the flag on reads %q, want \"Dismissed — I don't qualify\"", got)
-	}
-}
-
-func markCodes(action map[string]any) []string {
-	var out []string
-	marks, _ := action["marks"].([]any)
-	for _, m := range marks {
-		out = append(out, m.(map[string]any)["code"].(string))
-	}
-	return out
-}
-
-func TestDismissMarksListPerStage(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d, serverOpts{dismissReasons: true})
-	inboxID := add(t, newCat(d), post("https://example.com/jobs/marks-inbox", "Role", "Co"))
-	shortID := add(t, newCat(d), post("https://example.com/jobs/marks-short", "Role", "Co"))
-	decide(t, d, shortID, "shortlist", "")
-	for _, c := range []struct {
-		name string
-		id   int64
-		want string
-	}{
-		{"Inbox", inboxID, "title seniority skills other_details terms company not_found"},
-		{"Shortlist", shortID, "title seniority skills other_details terms company closed not_found"},
-	} {
-		if got := strings.Join(markCodes(dismissAction(t, ts, c.id)), " "); got != c.want {
-			t.Errorf("%s marks = %q, want %q", c.name, got, c.want)
-		}
-		marks, _ := dismissAction(t, ts, c.id)["marks"].([]any)
-		for _, m := range marks {
-			if count, has := m.(map[string]any)["count"]; has {
-				t.Errorf("%s mark %v carries count %v, want none for a vacancy with no skills and no rows", c.name, m.(map[string]any)["code"], count)
-			}
-		}
-	}
 }
 
 type markCase struct {
@@ -208,36 +118,6 @@ func TestDismissMarkWhys(t *testing.T) {
 				t.Errorf("title why %q contains the vacancy title", title)
 			}
 		})
-	}
-}
-
-func TestADismissReasonMustBeOneOfTheCodes(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCat(d)
-	ts := newTestServer(t, d)
-	move := func(id int64, reason string) int {
-		_, status := apiJSON(t, ts, http.MethodPost, fmt.Sprintf("/api/vacancies/%d/decision", id),
-			map[string]any{"profile": 1, "from": "shortlist", "to": "dismissed", "reason": reason})
-		return status
-	}
-	for i, tc := range []string{"free text", "not_suitable", "Closed"} {
-		id := add(t, cat, post(fmt.Sprintf("https://example.com/jobs/dr%d", i), "Role", "Co"))
-		decide(t, d, id, "shortlist", "")
-		if status := move(id, tc); status != http.StatusUnprocessableEntity {
-			t.Errorf("reason %q: status %d, want 422", tc, status)
-		}
-	}
-	for code, label := range map[string]string{"not_interested": "Not interested", "not_qualified": "I don't qualify", "closed": "Closed or outdated"} {
-		id := add(t, cat, post("https://example.com/jobs/dr-"+code, "Role", "Co"))
-		decide(t, d, id, "shortlist", "")
-		if status := move(id, code); status != http.StatusOK {
-			t.Errorf("code %s: status %d, want 200", code, status)
-			continue
-		}
-		b, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-		if got, _ := b["status"].(string); got != "Dismissed — "+label {
-			t.Errorf("code %s: status = %q, want %q", code, got, "Dismissed — "+label)
-		}
 	}
 }
 

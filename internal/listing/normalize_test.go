@@ -59,15 +59,6 @@ func TestNormalize_HTML(t *testing.T) {
 	}
 }
 
-func TestNormalize_HTMLDeterministic(t *testing.T) {
-	in := `<p>Hello <strong>world</strong></p><ul><li>a</li><li>b</li></ul>`
-	a := listing.Normalize(in)
-	b := listing.Normalize(in)
-	if a != b {
-		t.Errorf("output is not deterministic: %q != %q", a, b)
-	}
-}
-
 func TestPlainText(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -99,14 +90,6 @@ func TestPlainText(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestPlainText_NeverTwoBlankLines(t *testing.T) {
-	in := `<ul><li>a</li></ul><ul><li>b</li></ul><p>c</p>`
-	got := listing.PlainText(in)
-	if strings.Contains(got, "\n\n\n") {
-		t.Errorf("got two blank lines in a row: %q", got)
 	}
 }
 

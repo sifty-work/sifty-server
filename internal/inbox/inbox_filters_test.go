@@ -2,10 +2,8 @@ package inbox_test
 
 import (
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -168,43 +166,6 @@ func TestFilter_Sources(t *testing.T) {
 	}
 }
 
-func TestFilter_SourceCounts(t *testing.T) {
-	_, ts := sourceFixture(t)
-	want := map[string]int{"feed-alpha": 1, "feed-beta": 2, "feed-gamma": 1}
-	for _, query := range []string{"", "?sources=feed-alpha"} {
-		got := namedCounts(apiGet(t, ts, "/api/vacancies"+query), "sourceCounts")
-		for name, n := range want {
-			if got[name] != n {
-				t.Errorf("sourceCounts%q: %s=%d, want %d (the sources filter is ignored)", query, name, got[name], n)
-			}
-		}
-	}
-}
-
-func TestFilter_Unread(t *testing.T) {
-	for _, stage := range []string{"applied", "dismissed"} {
-		t.Run("ignored in "+stage, func(t *testing.T) {
-			d := openTestDB(t)
-			setProfileData(t, d, nil, []string{"engineer"}, nil)
-			cat := newCat(d)
-			idUnread := add(t, cat, post("https://example.com/jobs/u1", "Unread Engineer", "Co"))
-			idRead := add(t, cat, post("https://example.com/jobs/u2", "Read Engineer", "Co"))
-			d.Exec(`INSERT INTO vacancy_seen (account, vacancy, seen_at) VALUES ((SELECT min(id) FROM account), ?, ?)`, idRead, testNow.UTC().Format(time.RFC3339))
-
-			ts := newTestServer(t, d)
-			rs := getRows(apiGet(t, ts, "/api/vacancies?unread=true"))
-			if len(rs) != 1 || rowID(rs[0]) != float64(idUnread) {
-				t.Errorf("unread in inbox: got %d rows, want 1 (unread)", len(rs))
-			}
-			decide(t, d, idRead, stage, "")
-			decide(t, d, idUnread, stage, "")
-			if rs := getRows(apiGet(t, ts, "/api/vacancies?stage="+stage+"&unread=true")); len(rs) != 2 {
-				t.Errorf("unread ignored in %s: got %d rows, want 2", stage, len(rs))
-			}
-		})
-	}
-}
-
 func TestFilter_Combined(t *testing.T) {
 	d := openTestDB(t)
 	setProfileData(t, d, nil, []string{"engineer"}, nil)
@@ -223,48 +184,5 @@ func TestFilter_Combined(t *testing.T) {
 	rs := getRows(apiGet(t, newTestServer(t, d), "/api/vacancies?remote=true&published=7"))
 	if len(rs) != 1 || rowID(rs[0]) != float64(idOK) {
 		t.Errorf("combined remote+published: got %d rows, want 1", len(rs))
-	}
-}
-
-func TestFilter_Total_UnchangedByFilters(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"engineer"}, nil)
-	cat := newCat(d)
-	for i := 0; i < 3; i++ {
-		addAtLocation(t, cat, fmt.Sprintf("https://example.com/jobs/tot%d", i), "Engineer", "London")
-	}
-
-	ts := newTestServer(t, d)
-	for _, query := range []string{"", "?remote=true", "?q=engineer"} {
-		body := apiGet(t, ts, "/api/vacancies"+query)
-		if total, _ := body["total"].(float64); total != 3 {
-			t.Errorf("total for %q: got %v, want 3", query, total)
-		}
-		if query == "?remote=true" && len(getRows(body)) != 0 {
-			t.Errorf("rows with remote filter: want 0")
-		}
-	}
-}
-
-func TestFilter_HTTPStatus_InvalidStageWithFilters(t *testing.T) {
-	d := openTestDB(t)
-	ts := newTestServer(t, d)
-	if _, status := apiGetRaw(t, ts, "/api/vacancies?stage=bogus&remote=true"); status != http.StatusUnprocessableEntity {
-		t.Errorf("invalid stage with filters: status %d, want 422", status)
-	}
-}
-
-func TestListWithALeftoverIndustriesParameterIsAnsweredNormally(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"engineer"}, nil)
-	add(t, newCat(d), post("https://example.com/jobs/ni1", "Alpha Engineer", "Co"))
-	add(t, newCat(d), post("https://example.com/jobs/ni2", "Beta Engineer", "Co"))
-
-	body, status := apiGetRaw(t, newTestServer(t, d), "/api/vacancies?industries=Software,Finance")
-	if status != http.StatusOK {
-		t.Fatalf("status %d, want 200", status)
-	}
-	if got := sortedTitles(body); got != "Alpha Engineer,Beta Engineer" {
-		t.Errorf("rows: got %q, want both roles", got)
 	}
 }

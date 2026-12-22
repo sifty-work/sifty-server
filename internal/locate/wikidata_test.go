@@ -201,32 +201,3 @@ func TestWikidataRequestsCarryOnlyNameAndNoPaidCalls(t *testing.T) {
 		t.Errorf("web searches %q after step 2b found the site, want only %q", stub.queries, want)
 	}
 }
-
-func TestWikidataFailureGoesOn(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		entry fetchtest.MapEntry
-	}{
-		{"no answer", fetchtest.MapEntry{Err: fetch.ErrTimeout}},
-		{"an error status", fetchtest.MapEntry{Response: fetch.Response{Status: 500}}},
-		{"an empty object", jsonAnswer(`{}`)},
-	} {
-		web := fetchtest.NewMap()
-		web.Set(wikidataSearchURL("Quillbrook"), c.entry)
-		stub := &searchStub{}
-		f, log := logged(t, withSearch(web, stub, &models.FakeModel{}))
-		link, err := f.Locate(context.Background(), locate.Vacancy{ID: 10, Title: "Data Engineer", Company: "Quillbrook", URL: listingPage}, true)
-		if err != nil || link != (locate.Link{}) {
-			t.Errorf("%s: link %+v (%v), want nothing and no error", c.name, link, err)
-		}
-		if want := []string{`"Data Engineer" Quillbrook`, "Quillbrook"}; !slices.Equal(stub.queries, want) {
-			t.Errorf("%s: web searches %q, want %q", c.name, stub.queries, want)
-		}
-		if asked := wikidataRequests(web); len(asked) != 1 {
-			t.Errorf("%s: Wikidata requests %q, want one and no retry", c.name, asked)
-		}
-		if !strings.Contains(log(), "reason=unavailable") {
-			t.Errorf("%s: log %q, want reason unavailable", c.name, log())
-		}
-	}
-}

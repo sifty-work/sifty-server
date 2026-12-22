@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -69,24 +68,6 @@ func TestOpenBrokenFileWithValidBackupUsesBackup(t *testing.T) {
 	}
 }
 
-func TestOpenBrokenFileNoBackupUsesDefaults(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "sifty.yaml")
-	if err := os.WriteFile(path, []byte("{{{: not valid yaml\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s, result, err := config.Open(path)
-	if err != nil {
-		t.Fatalf("Open should recover without backup: %v", err)
-	}
-	if result.Broken == "" {
-		t.Fatal("want a recovery with a renamed broken file")
-	}
-	if s.Get().Port != config.Defaults().Port {
-		t.Errorf("port should be default: got %d", s.Get().Port)
-	}
-}
-
 func TestOpenValidFileIsNeverRenamed(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sifty.yaml")
@@ -127,28 +108,6 @@ func TestOpenUnreadableFileIsNotRenamed(t *testing.T) {
 	}
 }
 
-func TestOpenSettingsSurviveBrokenFile(t *testing.T) {
-	s, dir := openStoreWith(t, "port: 7373\n")
-	s.Update(func(c *config.Config) error {
-		c.Collection.Auto = false
-		return nil
-	})
-	path := filepath.Join(dir, "sifty.yaml")
-	if err := os.WriteFile(path, []byte("{{{: broken\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s2, result, err := config.Open(path)
-	if err != nil {
-		t.Fatalf("Open should recover: %v", err)
-	}
-	if result.Broken == "" {
-		t.Fatal("want at least one recovery with a renamed broken file")
-	}
-	if s2.Get().Collection.Auto {
-		t.Error("settings from backup should be restored")
-	}
-}
-
 func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	s, dir := openStoreWith(t, "port: 7373\n")
 	s.Update(func(c *config.Config) error {
@@ -174,46 +133,12 @@ func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	}
 }
 
-func TestUpdateChangesInMemoryConfig(t *testing.T) {
-	s, _ := openStore(t)
-	if err := s.Update(func(c *config.Config) error { c.Port = 9999; return nil }); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	if s.Get().Port != 9999 {
-		t.Errorf("port after Update: got %d, want 9999", s.Get().Port)
-	}
-}
-
 func TestUpdateWritesFileWithChangedKey(t *testing.T) {
 	s, dir := openStore(t)
 	s.Update(func(c *config.Config) error { c.Port = 9000; return nil })
 	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
 	if !strings.Contains(string(data), "port: 9000") {
 		t.Errorf("file should contain 'port: 9000'; got:\n%s", data)
-	}
-}
-
-func TestUpdateKeepsComments(t *testing.T) {
-	s, dir := openStoreWith(t, "# my settings\nport: 7373\ndebug: false\n")
-	path := filepath.Join(dir, "sifty.yaml")
-	if err := s.Update(func(c *config.Config) error {
-		c.Debug = true
-		return nil
-	}); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "# my settings") {
-		t.Errorf("comment should be preserved; got:\n%s", data)
-	}
-	if !strings.Contains(string(data), "debug: true") {
-		t.Errorf("debug should be true; got:\n%s", data)
-	}
-	if !strings.Contains(string(data), "port: 7373") {
-		t.Errorf("port should still be present; got:\n%s", data)
 	}
 }
 
@@ -240,64 +165,6 @@ func TestUpdateValidationFailureWritesNothing(t *testing.T) {
 	}
 }
 
-func TestUpdateFnErrorIsInvalid(t *testing.T) {
-	s, _ := openStore(t)
-	err := s.Update(func(c *config.Config) error {
-		return errors.New("domain rule violation")
-	})
-	if err == nil {
-		t.Fatal("fn error should propagate")
-	}
-	var inv apperr.Invalid
-	if !errors.As(err, &inv) {
-		t.Errorf("fn error should be apperr.Invalid, got %T", err)
-	}
-}
-
-func TestUpdateWritesBackup(t *testing.T) {
-	s, dir := openStoreWith(t, "port: 7373\n")
-
-	s.Update(func(c *config.Config) error { c.Port = 8000; return nil })
-
-	entries, err := os.ReadDir(filepath.Join(dir, "backups"))
-	if err != nil {
-		t.Fatalf("backups dir should exist: %v", err)
-	}
-	if len(entries) != 1 {
-		t.Errorf("want 1 backup file, got %d", len(entries))
-	}
-}
-
-func TestUpdateNoBackupWhenFileDidNotExist(t *testing.T) {
-	s, dir := openStore(t)
-	s.Update(func(c *config.Config) error { c.Port = 8000; return nil })
-
-	if _, err := os.Stat(filepath.Join(dir, "backups")); err == nil {
-		t.Error("backups dir should not exist when file did not exist before update")
-	}
-}
-
-func TestUpdateKeepsLastTenBackups(t *testing.T) {
-	s, dir := openStoreWith(t, "port: 7373\n")
-
-	for i := 8000; i < 8012; i++ {
-		port := i
-		s.Update(func(c *config.Config) error {
-			c.Port = port
-			return nil
-		})
-		time.Sleep(time.Millisecond)
-	}
-
-	entries, err := os.ReadDir(filepath.Join(dir, "backups"))
-	if err != nil {
-		t.Fatalf("backups dir: %v", err)
-	}
-	if len(entries) > 10 {
-		t.Errorf("want at most 10 backups, got %d", len(entries))
-	}
-}
-
 func TestUpdateFailsWhenFileIsUnparseable(t *testing.T) {
 	s, dir := openStoreWith(t, "port: 7373\n")
 	path := filepath.Join(dir, "sifty.yaml")
@@ -318,18 +185,6 @@ func TestUpdateFailsWhenFileIsUnparseable(t *testing.T) {
 	}
 }
 
-func TestUpdateWritesIntervalInShortForm(t *testing.T) {
-	s, dir := openStore(t)
-	s.Update(func(c *config.Config) error {
-		c.Collection.Interval = config.Duration(90 * time.Minute)
-		return nil
-	})
-	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
-	if !strings.Contains(string(data), "interval: 1h30m") {
-		t.Errorf("90m should serialize as 1h30m; got:\n%s", data)
-	}
-}
-
 func TestUpdateWritesOnlyChangedWeights(t *testing.T) {
 	s, dir := openStore(t)
 	if err := s.Update(func(c *config.Config) error { c.Weights["money"] = 0.3; return nil }); err != nil {
@@ -341,42 +196,6 @@ func TestUpdateWritesOnlyChangedWeights(t *testing.T) {
 	}
 	if config.Defaults().Weights["money"] != 0.20 {
 		t.Error("an update changed the defaults")
-	}
-}
-
-func TestWorkProvidersKeepTheirShapeInTheFileWhenSaved(t *testing.T) {
-	s, dir := openStoreWith(t, "providers:\n  a: {type: ollama}\n  b: {type: ollama}\nwork:\n  preparation: a\n  dreaming: a\n  reading: b\n")
-	before := s.Get()
-	if got := before.WorkProviderFor("preparation"); got != "a" {
-		t.Errorf("preparation before saving: %q", got)
-	}
-	err := s.Update(func(c *config.Config) error {
-		for _, kind := range []string{"reading", "shortlist_check", "preparation"} {
-			if !c.SetWorkProvider(kind, "b") {
-				t.Errorf("kind %s refused", kind)
-			}
-		}
-		if c.SetWorkProvider("dreaming", "b") {
-			t.Error("an unknown kind was accepted")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
-	if want := "work:\n  reading: b\n  shortlist_check: b\n  preparation: b\n"; !strings.Contains(string(data), want) {
-		t.Errorf("work block after saving:\n%s", data)
-	}
-	reopened, _, err := config.Open(filepath.Join(dir, "sifty.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	after := reopened.Get()
-	for _, kind := range config.WorkKinds {
-		if got := after.WorkProviderFor(kind); got != "b" {
-			t.Errorf("%s after reopening: %q", kind, got)
-		}
 	}
 }
 

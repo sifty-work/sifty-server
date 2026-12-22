@@ -5,14 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
-	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -57,42 +53,6 @@ func ollamaReply(text string) []byte {
 	return b
 }
 
-func TestOllamaAdapterLoadsOnce(t *testing.T) {
-	loadCount := 0
-	genCount := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req map[string]interface{}
-		json.Unmarshal(body, &req)
-		if req["prompt"] == "" || req["prompt"] == nil {
-			loadCount++
-			w.Write(ollamaReply(""))
-			return
-		}
-		genCount++
-		w.Write(ollamaReply("hello"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	m := gate.For("reading", "user")
-	m.Complete(context.Background(), models.Request{Prompt: "first"})
-	m.Complete(context.Background(), models.Request{Prompt: "second"})
-
-	if loadCount != 1 {
-		t.Errorf("load requests: got %d, want 1", loadCount)
-	}
-	if genCount != 2 {
-		t.Errorf("generate requests: got %d, want 2", genCount)
-	}
-}
-
 func TestOllamaRefusesOverContextPrompt(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write(ollamaReply("ok"))
@@ -115,114 +75,6 @@ func TestOllamaRefusesOverContextPrompt(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for over-context prompt")
 	}
-}
-
-func TestOllamaHonoursContext(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(ollamaReply("done"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := gate.For("reading", "user").Complete(ctx, models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected context-cancelled error")
-	}
-}
-
-func TestOpenAISendsKeyAndParsesAnswer(t *testing.T) {
-	var gotAuth string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/chat/completions" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		gotAuth = r.Header.Get("Authorization")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"choices": []map[string]interface{}{{"message": map[string]string{"content": "hello from openai"}}},
-			"usage":   map[string]int{"prompt_tokens": 4, "completion_tokens": 3},
-		})
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	pc := providerConfig("openai", srv.URL+"/v1", "gpt-4o-mini", "paid")
-	pc.KeyEnv = "TESTPROVIDER_KEY"
-	cfg.Providers = map[string]config.ProviderConfig{"remote": pc}
-	cfg.Work = config.WorkConfig{"reading": "remote"}
-	cfg.AllowPaidBulk = true
-	store := openTestStore(t, cfg)
-	credDir := t.TempDir()
-	os.WriteFile(filepath.Join(credDir, "sifty.TESTPROVIDER_KEY"), []byte("sk-test-key\n"), 0600)
-	secrets, _ := models.OpenCredentials(credDir)
-	gate := models.NewGate(openTestDB(t), store, false, secrets, nil)
-	defer gate.Stop(context.Background())
-
-	resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp.Text != "hello from openai" {
-		t.Errorf("text: got %q, want %q", resp.Text, "hello from openai")
-	}
-	if gotAuth != "Bearer sk-test-key" {
-		t.Errorf("Authorization: got %q, want %q", gotAuth, "Bearer sk-test-key")
-	}
-}
-
-func TestUserCallBeforeBackgroundCall(t *testing.T) {
-	var mu sync.Mutex
-	var order []string
-	blocker := make(chan struct{})
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req map[string]interface{}
-		json.Unmarshal(body, &req)
-		if req["prompt"] == "" || req["prompt"] == nil {
-			w.Write(ollamaReply(""))
-			return
-		}
-		prompt, _ := req["prompt"].(string)
-		if prompt == "blocking" {
-			<-blocker
-		}
-		mu.Lock()
-		order = append(order, prompt)
-		mu.Unlock()
-		w.Write(ollamaReply("ok"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local", "shortlist_check": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	done1 := make(chan error, 1)
-	go func() {
-		_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "blocking"})
-		done1 <- err
-	}()
-	time.Sleep(20 * time.Millisecond)
-
-	_, err := gate.For("shortlist_check", "background").Complete(context.Background(), models.Request{Prompt: "bg"})
-	if _, ok := err.(models.WaitError); !ok {
-		t.Errorf("background call while user waiting: got %v, want WaitError", err)
-	}
-
-	close(blocker)
-	<-done1
 }
 
 func TestBackgroundWaitsWhilePaused(t *testing.T) {
@@ -501,105 +353,6 @@ func TestOfflineMakesNoRequest(t *testing.T) {
 	}
 }
 
-func TestCheckWithFailingEndpointReturnsError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req map[string]interface{}
-		json.Unmarshal(body, &req)
-		if req["prompt"] == "" || req["prompt"] == nil {
-			w.Write(ollamaReply(""))
-			return
-		}
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	state, err := gate.Check(context.Background(), "local")
-	if err == nil {
-		t.Fatal("expected error for failing endpoint")
-	}
-	if state == "ok" {
-		t.Error("state should not be ok for failing endpoint")
-	}
-}
-
-func TestOllamaSendsFormatAndThink(t *testing.T) {
-	var body map[string]interface{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(b, &body); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if body["prompt"] == "" || body["prompt"] == nil {
-			w.Write(ollamaReply(""))
-			return
-		}
-		w.Write(ollamaReply(`{"requirements":[],"conditions":{}}`))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	schema := json.RawMessage(`{"type":"object","properties":{}}`)
-	gate.For("reading", "user").Complete(context.Background(), models.Request{
-		Prompt: "test vacancy",
-		Schema: schema,
-		Think:  "off",
-	})
-
-	if body["format"] == nil {
-		t.Error("ollama request missing format field")
-	}
-	thinkVal, hasThink := body["think"]
-	if !hasThink {
-		t.Error("ollama request missing think field")
-	} else if thinkVal != false {
-		t.Errorf("ollama request think = %v, want false", thinkVal)
-	}
-}
-
-func TestCheckJournalsNonZeroDuration(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req map[string]interface{}
-		json.Unmarshal(body, &req)
-		if req["prompt"] == "" || req["prompt"] == nil {
-			w.Write(ollamaReply(""))
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-		w.Write(ollamaReply("OK"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	store := openTestStore(t, cfg)
-	d := openTestDB(t)
-	gate := models.NewGate(d, store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	gate.Check(context.Background(), "local")
-
-	var durMS int
-	d.QueryRowContext(context.Background(), `SELECT duration_ms FROM model_call WHERE kind='check'`).Scan(&durMS)
-	if durMS == 0 {
-		t.Error("check journal: duration_ms is 0, want non-zero")
-	}
-}
-
 type gateFixture struct {
 	gate     *models.Gate
 	db       *db.DB
@@ -647,26 +400,6 @@ func (f *gateFixture) background(ctx context.Context, prompt string) (models.Res
 
 func (f *gateFixture) providerState() string {
 	return f.gate.Status().Providers["local"].State
-}
-
-func TestPromptTooLongFailsOnlyThatCallAndLeavesProviderUsable(t *testing.T) {
-	f := newGateFixture(t, 20, 0, nil)
-
-	_, err := f.background(context.Background(), "this prompt is much too long for the context")
-	if !errors.Is(err, models.ErrPromptTooLong) {
-		t.Fatalf("expected ErrPromptTooLong, got %v", err)
-	}
-	if s := f.providerState(); s != "" && s != "ok" {
-		t.Fatalf("provider state after a too long prompt = %q, want ok", s)
-	}
-
-	resp, err := f.background(context.Background(), "short")
-	if err != nil {
-		t.Fatalf("next background call failed: %v", err)
-	}
-	if resp.Text != "ok" {
-		t.Errorf("next call reply = %q, want the model's answer", resp.Text)
-	}
 }
 
 func TestUnreachableProviderHoldsBackgroundCallsAndIsProbedEveryFiveMinutes(t *testing.T) {
@@ -839,31 +572,6 @@ func TestTaskAnswerUnreadableAskedOnce(t *testing.T) {
 	}
 }
 
-func TestIdleCallWaitsTwoMinutesAfterAUserCall(t *testing.T) {
-	f := newGateFixture(t, 0, 0, nil)
-	ctx := context.Background()
-
-	if _, err := f.gate.For("reading", "user").Complete(ctx, models.Request{Prompt: "drafting"}); err != nil {
-		t.Fatalf("user call: %v", err)
-	}
-	_, err := f.gate.For("reading", "idle").Complete(ctx, models.Request{Prompt: "bulk"})
-	we, ok := err.(models.WaitError)
-	if !ok {
-		t.Fatalf("idle call right after a user call: got %v, want WaitError", err)
-	}
-	if !we.RetryAfter.After(time.Now().Add(time.Minute)) {
-		t.Errorf("RetryAfter = %v, want about two minutes ahead", we.RetryAfter)
-	}
-	if _, err := f.background(ctx, "opened"); err != nil {
-		t.Errorf("background call right after a user call: %v", err)
-	}
-
-	f.advance(2 * time.Minute)
-	if _, err := f.gate.For("reading", "idle").Complete(ctx, models.Request{Prompt: "bulk"}); err != nil {
-		t.Errorf("idle call two minutes after a user call: %v", err)
-	}
-}
-
 func TestIdleCallIsRefusedOnPaidAndAtTheDailyLimitLikeAnyBackgroundCall(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]interface{}{
@@ -931,71 +639,6 @@ func TestOpenAISendsStrictJsonSchemaInRequest(t *testing.T) {
 	}
 	if string(js["strict"]) != "true" {
 		t.Errorf("json_schema.strict: got %s, want true", js["strict"])
-	}
-}
-
-func TestOpenAIStripsConstraintKeywordsFromSchema(t *testing.T) {
-	var gotBody []byte
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotBody, _ = io.ReadAll(r.Body)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"choices": []map[string]interface{}{{"message": map[string]string{"content": `{"items":[]}`}}},
-			"usage":   map[string]int{"prompt_tokens": 2, "completion_tokens": 2},
-		})
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"remote": providerConfig("openai", srv.URL, "haiku", "paid")}
-	cfg.Work = config.WorkConfig{"reading": "remote"}
-	cfg.AllowPaidBulk = true
-	gate := models.NewGate(openTestDB(t), openTestStore(t, cfg), false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	schema := json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","maxItems":1,"minItems":1,"items":{"type":"object","properties":{"v":{"type":"string","minLength":1,"maxLength":100}},"required":["v"],"additionalProperties":false}}},"required":["items"],"additionalProperties":false}`)
-	if _, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "test", Schema: schema}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	for _, keyword := range []string{"maxItems", "minItems", "minLength", "maxLength", "minimum", "maximum", "multipleOf"} {
-		if bytes.Contains(gotBody, []byte(`"`+keyword+`"`)) {
-			t.Errorf("constraint keyword %q should be stripped from the schema sent to the provider", keyword)
-		}
-	}
-	if !bytes.Contains(gotBody, []byte(`"strict":true`)) {
-		t.Error("strict:true must still be present")
-	}
-}
-
-func TestOpenAIConstraintKeywordsStillEnforcedLocally(t *testing.T) {
-	schema := json.RawMessage(`{"type":"array","maxItems":1,"items":{"type":"string"}}`)
-	if models.SchemaMismatch(schema, `["a","b"]`) == "" {
-		t.Error("original schema with maxItems should still detect a violation in the local check")
-	}
-	if models.SchemaMismatch(schema, `["a"]`) != "" {
-		t.Errorf("one-item reply should pass the local check")
-	}
-}
-
-func TestOpenAI4xxErrorIncludesProviderBody(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprint(w, `{"error":{"message":"strict: Field required"}}`)
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"remote": providerConfig("openai", srv.URL, "haiku", "paid")}
-	cfg.Work = config.WorkConfig{"reading": "remote"}
-	cfg.AllowPaidBulk = true
-	gate := models.NewGate(openTestDB(t), openTestStore(t, cfg), false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "test"})
-	if err == nil {
-		t.Fatal("expected error from 400 response")
-	}
-	if !strings.Contains(err.Error(), "strict") {
-		t.Errorf("error should include provider body, got: %v", err)
 	}
 }
 

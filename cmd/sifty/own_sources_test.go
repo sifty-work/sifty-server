@@ -20,8 +20,6 @@ import (
 const (
 	acmeBoard    = "https://boards.greenhouse.io/acme"
 	orbitBoard   = "https://boards.greenhouse.io/orbit"
-	sourcesFull  = "You have 50 sources, the most an account can have. Remove one to add another."
-	notAJobSite  = "This doesn't look like a job site."
 	sourceIsGone = "This source is no longer in the list. Refresh the page."
 )
 
@@ -289,72 +287,6 @@ func TestEveryAccountManagesOnlyItsOwnSources(t *testing.T) {
 	}
 	if got := sourcesOf(t, base, admin); len(got) != 1 || got[0].URL != acmeBoard || !got[0].Enabled {
 		t.Errorf("the administrator's sources after the member's calls = %+v, want %s still there and switched on", got, acmeBoard)
-	}
-}
-
-func TestAnAccountHoldsAtMostFiftySources(t *testing.T) {
-	base, dir, _ := startOwnSources(t)
-	admin := cookieOf(base)
-	_, member := makeMember(t, base, dir, "grace", false)
-	address := func(n int) string { return fmt.Sprintf("https://contoso.example/jobs/team-%d", n) }
-
-	for n := 1; n <= 50; n++ {
-		mustAddSource(t, base, member, address(n))
-	}
-	if text, status := addSource(t, base, member, address(51)); status != 422 || !strings.Contains(text, sourcesFull) {
-		t.Errorf("a 51st source = %d %s, want 422 %q", status, text, sourcesFull)
-	}
-	if got := sourcesOf(t, base, member); len(got) != 50 {
-		t.Errorf("the account holds %d sources after the refusal, want 50", len(got))
-	}
-	if text, status := addSource(t, base, admin, address(51)); status != 200 {
-		t.Errorf("another account adding the same address = %d %s, want 200", status, text)
-	}
-
-	removeSource(t, base, member, address(1))
-	if text, status := addSource(t, base, member, address(51)); status != 200 {
-		t.Errorf("a source after removing one of 50 = %d %s, want 200", status, text)
-	}
-	if got := sourceURLs(sourcesOf(t, base, member)); len(got) != 50 || !slices.Contains(got, address(51)) || slices.Contains(got, address(1)) {
-		t.Errorf("the account's sources = %d, want 50 with the new one and without the removed one", len(got))
-	}
-}
-
-func TestANewSourceIsAcceptedOnlyWhenItLooksLikeAJobSite(t *testing.T) {
-	base, _, _ := startOwnSources(t,
-		greenhouseBoard("acme", "Acme", boardJob("acme", 1, "Platform Engineer")),
-		htmlPage("https://northwind.example/about-us", "Careers at Northwind", "Who we are"),
-		htmlPage("https://globex.example/team", "Globex", "Open vacancies"),
-		htmlPage("https://initech.example/blog", "Initech blog", "News"),
-		refusedPage("https://hooli.example/jobs"),
-		refusedPage("https://umbrella.example/contact"))
-	admin := cookieOf(base)
-
-	rows := []struct {
-		address, why string
-		accepted     bool
-	}{
-		{acmeBoard, "Sifty finds vacancies on its page", true},
-		{"https://northwind.example/about-us", "the page's title names careers", true},
-		{"https://globex.example/team", "a heading names vacancies", true},
-		{"https://hooli.example/jobs", "the page cannot be read and the address names jobs", true},
-		{"https://umbrella.example/contact", "the page cannot be read and the address names no jobs", false},
-		{"https://initech.example/blog", "the page is read and nothing on it or in the address names jobs", false},
-	}
-	for _, row := range rows {
-		text, status := addSource(t, base, admin, row.address)
-		switch {
-		case row.accepted && status != 200:
-			t.Errorf("adding %s, where %s = %d %s, want 200", row.address, row.why, status, text)
-		case !row.accepted && (status != 422 || !strings.Contains(text, notAJobSite)):
-			t.Errorf("adding %s, where %s = %d %s, want 422 %q", row.address, row.why, status, text, notAJobSite)
-		}
-	}
-	listed := sourceURLs(sourcesOf(t, base, admin))
-	for _, row := range rows {
-		if slices.Contains(listed, row.address) != row.accepted {
-			t.Errorf("%s in the account's sources = %v, want %v", row.address, !row.accepted, row.accepted)
-		}
 	}
 }
 

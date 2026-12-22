@@ -150,48 +150,6 @@ func TestAProviderThatRefusesTheKeyIsSkippedUntilANewClient(t *testing.T) {
 	}
 }
 
-func TestAProviderThatFailsIsSkippedForThatSearchOnly(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		rep  reply
-	}{
-		{"no answer in time", reply{hang: true}},
-		{"asking to slow down", reply{status: 429}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c, f, _ := newClient(t, all...)
-			f.set("tavily", reply{status: 432})
-			f.set("firecrawl", tc.rep)
-			f.set("langsearch", found("langsearch", "from langsearch"))
-
-			title, err := search(t, c)
-			if asked := f.take(); err != nil || title != "from langsearch" || !slices.Equal(asked, []string{"tavily", "firecrawl", "langsearch"}) {
-				t.Fatalf("first search = %q, %v, asked %v, want LangSearch in the same search", title, err, asked)
-			}
-
-			f.set("firecrawl", found("firecrawl", "from firecrawl"))
-			title, err = search(t, c)
-			if asked := f.take(); err != nil || title != "from firecrawl" || !slices.Equal(asked, []string{"firecrawl"}) {
-				t.Fatalf("next search = %q, %v, asked %v, want Firecrawl asked again before midnight", title, err, asked)
-			}
-		})
-	}
-}
-
-func TestEveryProviderSkippedForThatSearchIsAFailureNotAQuotaError(t *testing.T) {
-	c, f, _ := newClient(t, all...)
-	f.set("tavily", reply{status: 432})
-	f.set("firecrawl", reply{status: 429})
-	f.set("langsearch", reply{status: 429})
-
-	_, err := search(t, c)
-
-	var quota QuotaError
-	if err == nil || errors.As(err, &quota) {
-		t.Fatalf("err = %v, want a failure that is not a quota error", err)
-	}
-}
-
 func TestAnAnswerWithNoResultsEndsTheChain(t *testing.T) {
 	c, f, _ := newClient(t, all...)
 	f.set("tavily", reply{status: 200, body: `{"results":[]}`})

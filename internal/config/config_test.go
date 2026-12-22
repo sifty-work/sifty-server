@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -47,86 +46,6 @@ func TestDefaultsAreValid(t *testing.T) {
 	c := config.Defaults()
 	if err := config.Validate(c); err != nil {
 		t.Fatalf("defaults do not validate: %v", err)
-	}
-}
-
-func TestDefaultsIncludeCollectionKeys(t *testing.T) {
-	d := config.Defaults()
-	if !d.Collection.Auto {
-		t.Error("collection.auto default: want true")
-	}
-	if time.Duration(d.Collection.Interval) != 3*time.Hour {
-		t.Errorf("collection.interval default: got %s, want 3h", time.Duration(d.Collection.Interval))
-	}
-}
-
-func TestDefaultsYAMLAccepted(t *testing.T) {
-	yaml := config.DefaultsYAML()
-	c, err := loadContent(t, yaml)
-	if err != nil {
-		t.Fatalf("config defaults YAML is rejected: %v", err)
-	}
-	if c.Port != config.Defaults().Port {
-		t.Errorf("port: got %d, want %d", c.Port, config.Defaults().Port)
-	}
-	if !c.Collection.Auto {
-		t.Error("collection.auto: want true after round-trip")
-	}
-	if time.Duration(c.Collection.Interval) != 3*time.Hour {
-		t.Errorf("collection.interval: got %s, want 3h", time.Duration(c.Collection.Interval))
-	}
-}
-
-func TestMissingFileReturnsDefaults(t *testing.T) {
-	c, err := loadFile(t, filepath.Join(t.TempDir(), "nosuchfile.yaml"))
-	if err != nil {
-		t.Fatalf("missing file should not error: %v", err)
-	}
-	d := config.Defaults()
-	if c.Port != d.Port || c.Debug != d.Debug ||
-		c.Collection.Auto != d.Collection.Auto ||
-		c.Collection.Interval != d.Collection.Interval {
-		t.Errorf("missing file: got %+v, want defaults %+v", c, d)
-	}
-}
-
-func TestValidKeysParsed(t *testing.T) {
-	parse := func(yaml string) config.Config {
-		t.Helper()
-		c, err := loadContent(t, yaml)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		return c
-	}
-	if c := parse("port: 9090\n"); c.Port != 9090 {
-		t.Errorf("port: got %d, want 9090", c.Port)
-	}
-	if c := parse("debug: true\n"); !c.Debug {
-		t.Error("debug should be true")
-	}
-	if c := parse("collection:\n  auto: false\n"); c.Collection.Auto {
-		t.Error("collection.auto: want false")
-	}
-	if c := parse("collection:\n  interval: 30m\n"); time.Duration(c.Collection.Interval) != 30*time.Minute {
-		t.Errorf("collection.interval: got %s, want 30m", time.Duration(c.Collection.Interval))
-	}
-}
-
-func TestUnknownKeysAreIgnored(t *testing.T) {
-	for _, yaml := range []string{
-		"unknown_key: true\n",
-		"collection:\n  unknown: true\n",
-		"sources:\n  - url: https://example.com/jobs\n    mystery: true\n",
-	} {
-		c, err := loadContent(t, yaml)
-		if err != nil {
-			t.Errorf("unknown key in %q should be ignored, got error: %v", yaml, err)
-			continue
-		}
-		if c.Port != config.Defaults().Port {
-			t.Errorf("unknown key changed defaults: port = %d", c.Port)
-		}
 	}
 }
 

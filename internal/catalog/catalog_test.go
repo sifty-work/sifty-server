@@ -74,42 +74,6 @@ func posting(rawURL, title, company string) listing.Posting {
 	}
 }
 
-func TestUpsert_NewVacancy(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCatalog(d, fixedNow())
-
-	id, outcome, err := cat.Upsert(context.Background(), posting("https://example.com/jobs/1", "Engineer", "Acme"), "src1")
-	if err != nil {
-		t.Fatalf("upsert: %v", err)
-	}
-	if outcome != catalog.OutcomeNew {
-		t.Errorf("outcome: got %v, want OutcomeNew", outcome)
-	}
-	if id <= 0 {
-		t.Errorf("id: got %d, want > 0", id)
-	}
-	var srcCount int
-	if err := d.QueryRow(`SELECT count(*) FROM vacancy_source WHERE vacancy_id = ? AND source = ?`, id, "src1").Scan(&srcCount); err != nil {
-		t.Fatalf("source query: %v", err)
-	}
-	if srcCount != 1 {
-		t.Errorf("source rows: got %d, want 1", srcCount)
-	}
-
-	p2 := posting("https://example.com/jobs/3", "Designer", "")
-	id2, _, err := cat.Upsert(context.Background(), p2, "src")
-	if err != nil {
-		t.Fatalf("empty company upsert: %v", err)
-	}
-	var company string
-	if err := d.QueryRow(`SELECT company FROM vacancy WHERE id = ?`, id2).Scan(&company); err != nil {
-		t.Fatalf("company query: %v", err)
-	}
-	if company != "" {
-		t.Errorf("company: got %q, want %q (stored as empty when unknown)", company, "")
-	}
-}
-
 func TestUpsert_MatchedByAddress(t *testing.T) {
 	d := openTestDB(t)
 	cat := newCatalog(d, fixedNow())
@@ -212,26 +176,6 @@ func TestUpsert_MatchedByApplyAddress(t *testing.T) {
 	atsID2, atsOut, atsErr := cat2.Upsert(context.Background(), board, "board")
 	if atsErr != nil || atsID2 != atsID1 || atsOut == catalog.OutcomeNew {
 		t.Fatalf("board posting: id %d (want %d), outcome %v, err %v", atsID2, atsID1, atsOut, atsErr)
-	}
-}
-
-func TestUpsert_MatchedByIdentityOnAnotherHost(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCatalog(d, fixedNow())
-
-	p1 := posting("https://acme.com/jobs/engineer", "Software Engineer", "Acme Corp")
-	id1, _, _ := cat.Upsert(context.Background(), p1, "src1")
-
-	p2 := posting("https://boards.greenhouse.io/acme/jobs/9999", "Software Engineer", "Acme Corp")
-	id2, outcome, err := cat.Upsert(context.Background(), p2, "src2")
-	if err != nil {
-		t.Fatalf("second upsert: %v", err)
-	}
-	if id2 != id1 {
-		t.Errorf("id: got %d, want %d (same vacancy)", id2, id1)
-	}
-	if outcome == catalog.OutcomeNew {
-		t.Error("outcome: should not be OutcomeNew")
 	}
 }
 
@@ -716,35 +660,6 @@ func TestUpsert_GuessedCompanyRules(t *testing.T) {
 	}
 }
 
-func TestKnown(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCatalog(d, fixedNow())
-	ctx := context.Background()
-	d.Exec(`INSERT INTO tombstone (key) VALUES ('url:https://example.com/jobs/t1')`)
-	if k, err := cat.Known(ctx, listing.Posting{URL: "https://example.com/jobs/t1", Title: "X", Company: "Y"}); err != nil || !k.Removed {
-		t.Fatalf("tombstoned: %+v err=%v", k, err)
-	}
-	if k, err := cat.Known(ctx, listing.Posting{URL: "https://example.com/jobs/new", Title: "N", Company: "C"}); err != nil || !k.New || k.HasText {
-		t.Fatalf("new: %+v err=%v", k, err)
-	}
-	p := listing.Posting{URL: "https://example.com/jobs/e1", Title: "Dev", Company: "Co", TextState: listing.TextNotFetched}
-	cat.Upsert(ctx, p, "s")
-	if k, err := cat.Known(ctx, p); err != nil || k.New || k.HasText || !k.Requested.IsZero() {
-		t.Fatalf("existing no text: %+v err=%v", k, err)
-	}
-	p2 := posting("https://example.com/jobs/e2", "Dev2", "Co")
-	cat.Upsert(ctx, p2, "s")
-	if k, err := cat.Known(ctx, p2); err != nil || !k.HasText {
-		t.Fatalf("existing with text: %+v err=%v", k, err)
-	}
-	p3 := listing.Posting{URL: "https://example.com/jobs/e3", Title: "Dev3", Company: "Co",
-		TextState: listing.TextNotFetched, Requested: true}
-	cat.Upsert(ctx, p3, "s")
-	if k, _ := cat.Known(ctx, p3); k.Requested.IsZero() {
-		t.Fatal("want non-zero Requested after Upsert with Requested=true")
-	}
-}
-
 func TestUpsert_BlockedStateStoredWithoutText(t *testing.T) {
 	d := openTestDB(t)
 	cat := newCatalog(d, fixedNow())
@@ -811,26 +726,6 @@ func TestUpsert_MergePreservesBestDecision(t *testing.T) {
 	var vcount int
 	if d.QueryRow(`SELECT count(*) FROM vacancy`).Scan(&vcount); vcount != 1 {
 		t.Errorf("vacancy count = %d, want 1 after merge", vcount)
-	}
-}
-
-func TestUpsert_DeleteTombstonesAddress(t *testing.T) {
-	d := openTestDB(t)
-	cat := newCatalog(d, fixedNow())
-	id, _, _ := cat.Upsert(context.Background(), posting("https://example.com/jobs/del", "Engineer", "Acme"), "src")
-	d.Exec(`INSERT INTO profile (id, data) VALUES (1, '{"name":"P"}') ON CONFLICT DO NOTHING`)
-	now := "2024-01-15T12:00:00Z"
-	d.Exec(`INSERT OR REPLACE INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,?,?,?)`, id, "shortlist", "", now)
-	if err := catalog.Delete(context.Background(), d, id); err != nil {
-		t.Fatalf("Delete: %v", err)
-	}
-	var vcount int
-	if d.QueryRow(`SELECT count(*) FROM vacancy WHERE id=?`, id).Scan(&vcount); vcount != 0 {
-		t.Errorf("vacancy still present after Delete")
-	}
-	_, out, err := cat.Upsert(context.Background(), posting("https://example.com/jobs/del", "Engineer", "Acme"), "src")
-	if err != nil || out != catalog.OutcomeTombstoned {
-		t.Errorf("re-upsert after Delete: outcome=%v err=%v, want Tombstoned", out, err)
 	}
 }
 

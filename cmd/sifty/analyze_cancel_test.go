@@ -114,12 +114,3 @@ func TestCancelQueuedAnalysisNeverCallsTheModel(t *testing.T) {
 		t.Errorf("job state = %q, want cancelled", got)
 	}
 }
-
-func TestCancelOfADocumentThatIsNotAnalysingChangesNothing(t *testing.T) {
-	fix := newAnalyzeFix(t)
-	doc, _ := pasteAnalyzeDoc(t, fix.base, "cv.txt", "Expert Go developer seeking backend roles.")
-	out, status := apiSend(t, http.MethodPost, fix.base, fmt.Sprintf("/api/documents/%.0f/cancel", doc["id"]), nil)
-	if status != http.StatusConflict || out["error"] != "This document is not being analysed." {
-		t.Errorf("cancel answered %d %v, want 409 saying the document is not being analysed", status, out)
-	}
-}

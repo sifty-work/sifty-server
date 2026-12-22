@@ -31,7 +31,7 @@ These are the rules for every coding agent working in this repository. `docs/ARC
 - Name each test by the behaviour it checks.
 - Use the fakes behind `Fetcher` and `Model`. Tests make no network request and no model call.
 - Do not write tests that read source files or check that some code exists.
-- Run only what the step needs: `go test ./internal/<package>/` for the package you changed, and `make check` once, before you report. Do not run the whole set after every step, and do not pass `-count=1` in ordinary work: it throws the cache away and runs everything again.
+- Run only the named tests of what changed: `go test -run '^(TestA|TestB)$' ./internal/<package>/` for the tests you wrote or touched, and before you report `make check`, which runs the static checks and tests the changed packages. Locally, all tests run only in an audit or a production release (ALL=1). GitHub runs them all on every push, and a merge waits for that full run to pass. Do not run the whole set after every step, and do not pass `-count=1` in ordinary work: it throws the cache away and runs everything again.
 - To show that a test catches a break, break one thing and run that one test: `go test -count=1 -run '^TestName$' ./internal/<package>/`.
 - Before you finish, stop what you started: servers, test binaries, `caffeinate`. Stop a process together with its children, or a test binary is left holding a core.
 
@@ -62,7 +62,7 @@ Before a branch is merged, every behaviour in this list that the change touches 
 - Write only the tests the card's build plan declares under Tests. When a real defect found during work seems to deserve another test, ask your lead.
 - At the end, ask the test reviewer only about the hunks the acceptance script routes to it.
 - A filler card changes neither the spec nor the skeleton; when it needs to, stop and ask. When the card is unclear, needs a file outside the packages its build plan names, seems to need a rule in this file or in `docs/` changed, or a tool, hook or permission refuses a command, stop and ask your lead; never route around a refusal. Changing a documented rule so that a test passes is not an executor's decision.
-- Before you report, run `make check`, make it pass, and commit. A report counts only what is committed on the branch.
+- Before you report, run the tests you wrote or touched by name and `make check`, make them pass, and commit. A report counts only what is committed on the branch.
 - End with a report: the test reviewer's replies, quoted; what changed for the user; what was removed; which checks ran and their results; what was not verified; open questions.
 
 ## Coordinator and releaser

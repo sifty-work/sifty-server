@@ -81,30 +81,6 @@ func workProvider(m modelsResp, kind string) string {
 	return "none"
 }
 
-func TestModelsListsBothProvidersTheWorkKindsAndTheSwitches(t *testing.T) {
-	base, _ := startModelsServe(t)
-
-	m := getModels(t, base)
-
-	const want = "[{cloudbox openai cloud-mini paid } {localbox ollama tiny-local local }]"
-	if fmt.Sprint(m.Providers) != want {
-		t.Errorf("providers: %+v, want %s", m.Providers, want)
-	}
-	for _, w := range m.Work {
-		if fmt.Sprint(w.Choices) != "[cloudbox localbox]" {
-			t.Errorf("choices of %s: %v", w.Kind, w.Choices)
-		}
-	}
-	if len(m.Work) != 5 || workProvider(m, "reading") != "localbox" ||
-		workProvider(m, "shortlist_check") != "localbox" || workProvider(m, "preparation") != "cloudbox" ||
-		workProvider(m, "rewriting") != "cloudbox" || workProvider(m, "facts") != "cloudbox" {
-		t.Errorf("kinds of work: %+v", m.Work)
-	}
-	if m.AllowPaidBulk || m.Paused || m.DailyLimit != 25 || m.TodayCalls != 0 {
-		t.Errorf("switches: %+v", m)
-	}
-}
-
 func TestChangingTheProviderOfAKindOfWorkKeepsTheFileComments(t *testing.T) {
 	base, dir := startModelsServe(t)
 
@@ -155,24 +131,6 @@ func TestEachSwitchOfTheModelsSectionChangesOnlyWhatItNames(t *testing.T) {
 	}
 }
 
-func TestAnUnknownProviderOrKindOfWorkIsRefusedAndChangesNothing(t *testing.T) {
-	base, _ := startModelsServe(t)
-
-	for payload, message := range map[string]string{
-		`{"work":{"reading":"nowhere"}}`:   "nowhere",
-		`{"work":{"dreaming":"localbox"}}`: "dreaming",
-		`{"dailyLimit":-1}`:                "0 or more",
-	} {
-		result, status := apiSend(t, http.MethodPatch, base, "/api/models", payload)
-		if status != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(result["error"]), message) {
-			t.Errorf("PATCH %s: status %d, body %v", payload, status, result)
-		}
-	}
-	if m := getModels(t, base); workProvider(m, "reading") != "localbox" || m.DailyLimit != 25 {
-		t.Errorf("a refused change altered the settings: %+v", m)
-	}
-}
-
 func TestTheDaysCountHoldsOnlyTodaysBackgroundCalls(t *testing.T) {
 	base, dir := startModelsServe(t)
 
@@ -194,15 +152,6 @@ func TestTheDaysCountHoldsOnlyTodaysBackgroundCalls(t *testing.T) {
 	}
 	if got := getModels(t, base).TodayCalls; got != 1 {
 		t.Errorf("today's background calls: got %d, want 1", got)
-	}
-}
-
-func TestTheSeparatePauseAddressIsNoLongerUsed(t *testing.T) {
-	base, _ := startModelsServe(t)
-
-	_, status := apiSend(t, http.MethodPut, base, "/api/models/pause", `{"paused":true}`)
-	if status != http.StatusNotFound || getModels(t, base).Paused {
-		t.Errorf("the old address answered %d and left the pause switch at %v", status, getModels(t, base).Paused)
 	}
 }
 

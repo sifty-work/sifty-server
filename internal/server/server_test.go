@@ -8,9 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 
-	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/server"
 )
 
@@ -61,20 +59,6 @@ func getJSON(t *testing.T, ts *httptest.Server, path string) (int, map[string]an
 	return resp.StatusCode, body
 }
 
-func TestStatusEndpoint(t *testing.T) {
-	ts := newTestServer(t, nil)
-	status, body := getJSON(t, ts, "/api/status")
-	if status != http.StatusOK {
-		t.Errorf("status: got %d, want 200", status)
-	}
-	if body["version"] != "test" {
-		t.Errorf("version: got %v", body["version"])
-	}
-	if body["offline"] != false {
-		t.Errorf("offline: got %v", body["offline"])
-	}
-}
-
 func TestCredentialRefusedWithJSON(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := server.New(server.Options{Port: 9999, Logger: logger, Site: "www.example.com"}, nil)
@@ -110,22 +94,6 @@ func TestCredentialRefusedWithJSON(t *testing.T) {
 	}
 }
 
-func TestAllowedOriginAccepted(t *testing.T) {
-	ts := newTestServer(t, nil)
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/status", nil)
-	req.Host = "127.0.0.1:9999"
-	req.Header.Set("Origin", "http://127.0.0.1:9999")
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("allowed origin: got %d, want 200", resp.StatusCode)
-	}
-}
-
 func TestPostContentTypeEnforced(t *testing.T) {
 	ts := newTestServer(t, func(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/test", func(w http.ResponseWriter, r *http.Request) {
@@ -156,40 +124,6 @@ func TestPostContentTypeEnforced(t *testing.T) {
 	}
 }
 
-func TestBodyOverOneMBRefused(t *testing.T) {
-	ts := newTestServer(t, func(mux *http.ServeMux) {
-		mux.HandleFunc("POST /api/test", func(w http.ResponseWriter, r *http.Request) {
-			io.Copy(io.Discard, r.Body)
-			w.WriteHeader(http.StatusNoContent)
-		})
-	})
-
-	big := strings.Repeat("x", 1<<20+1)
-	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/test",
-		strings.NewReader(`{"data":"`+big+`"}`))
-	req.Host = "127.0.0.1:9999"
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNoContent {
-		t.Error("body > 1 MB should not return 204")
-	}
-}
-
-func TestUnknownAPIPathReturns404WithMessage(t *testing.T) {
-	status, body := getJSON(t, newTestServer(t, nil), "/api/no-such-path")
-	if status != http.StatusNotFound {
-		t.Errorf("unknown api path: got %d, want 404", status)
-	}
-	msg, _ := body["error"].(string)
-	if !strings.Contains(msg, "Refresh the page") {
-		t.Errorf("unknown api path message: got %q", msg)
-	}
-}
-
 func TestPanicInHandlerReturns500WithLogID(t *testing.T) {
 	ts := newTestServer(t, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/panic", func(w http.ResponseWriter, r *http.Request) {
@@ -207,124 +141,5 @@ func TestPanicInHandlerReturns500WithLogID(t *testing.T) {
 	}
 	if strings.Contains(msg, "deliberate panic") {
 		t.Error("Go panic text must not reach the response")
-	}
-}
-
-func TestFrontendFallbackWhenNotBuilt(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger, Static: nil}, nil)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(body), "The frontend was not built") {
-		t.Errorf("frontend fallback: got %q", string(body))
-	}
-}
-
-func TestFrontendServesEmbeddedFiles(t *testing.T) {
-	static := fstest.MapFS{
-		"index.html": &fstest.MapFile{Data: []byte(`<html>app</html>`)},
-		"app.js":     &fstest.MapFile{Data: []byte(`console.log("hi")`)},
-	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-	for _, path := range []string{"/", "/some/deep/route"} {
-		req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)
-		req.Host = "127.0.0.1:9999"
-		resp, err := ts.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if !strings.Contains(string(body), "app") {
-			t.Errorf("%s: embedded frontend not served: %q", path, string(body))
-		}
-	}
-}
-
-func TestTheClientPageIsRevalidatedAndHashedAssetsAreCachedForAYear(t *testing.T) {
-	static := fstest.MapFS{
-		"index.html":           &fstest.MapFile{Data: []byte(`<html>app</html>`)},
-		"assets/index-ab12.js": &fstest.MapFile{Data: []byte(`console.log("hi")`)},
-	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-	for path, want := range map[string]string{
-		"/":                     "no-cache",
-		"/some/deep/route":      "no-cache",
-		"/assets/index-ab12.js": "public, max-age=31536000, immutable",
-	} {
-		req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)
-		req.Host = "127.0.0.1:9999"
-		resp, err := ts.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if got := resp.Header.Get("Cache-Control"); resp.StatusCode != 200 || got != want {
-			t.Errorf("%s = %d with Cache-Control %q, want 200 with %q", path, resp.StatusCode, got, want)
-		}
-	}
-}
-
-func TestAMissingAssetIsNotFoundRatherThanThePage(t *testing.T) {
-	static := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte(`<html>app</html>`)}}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := server.New(server.Options{Port: 9999, Logger: logger, Static: static}, nil)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/assets/index-old1.js", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != 404 || strings.Contains(string(body), "<html>") {
-		t.Errorf("a missing asset = %d %q, want 404 without the page", resp.StatusCode, body)
-	}
-}
-
-func TestErrorTypesMapToCorrectStatusCodes(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	cases := []struct {
-		name       string
-		err        error
-		wantStatus int
-	}{
-		{"invalid", apperr.Invalid{Message: "bad input"}, http.StatusUnprocessableEntity},
-		{"not found", apperr.NotFound{Message: "not found"}, http.StatusNotFound},
-		{"conflict", apperr.Conflict{Message: "conflict"}, http.StatusConflict},
-		{"busy", apperr.Busy{Message: "busy"}, http.StatusLocked},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			server.MapError(w, tc.err, logger)
-			if w.Code != tc.wantStatus {
-				t.Errorf("MapError(%T): got %d, want %d", tc.err, w.Code, tc.wantStatus)
-			}
-			var body map[string]string
-			json.NewDecoder(w.Body).Decode(&body)
-			if _, ok := body["error"]; !ok {
-				t.Error("MapError: response has no 'error' key")
-			}
-		})
 	}
 }

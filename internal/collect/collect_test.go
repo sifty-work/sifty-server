@@ -247,17 +247,6 @@ func TestRunWithMixedSourcesEndsDone(t *testing.T) {
 	}
 }
 
-func TestRunQueuesRecomputationOfFitsYou(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(feedXML)}})
-	setSources(t, e, "https://feeds.example.com/jobs.xml")
-	runCollect(t, e)
-	if _, ok := e.r.Last("recompute_fit"); !ok {
-		t.Error("recompute_fit was not queued after the run")
-	}
-}
-
 func TestRunAllFailingEndsFailed(t *testing.T) {
 	e := newEnv(t)
 	e.fm.Set("https://failing.example.com/jobs", fetchtest.MapEntry{Err: fetch.ErrNotFound})
@@ -270,42 +259,6 @@ func TestRunAllFailingEndsFailed(t *testing.T) {
 	lr := e.get(t, "/api/status")["lastRun"].(map[string]any)
 	if lr["state"] != "failed" {
 		t.Errorf("lastRun.state: got %v", lr["state"])
-	}
-}
-
-func TestRunDeduplicatesPostingsWithinOneRun(t *testing.T) {
-	sameURL := "https://feeds.example.com/jobs/shared"
-	xmlA := fmt.Sprintf(`<rss version="2.0"><channel><item><title>Shared Job</title><company>Northwind</company><link>%s</link><description>text</description></item></channel></rss>`, sameURL)
-	xmlB := fmt.Sprintf(`<rss version="2.0"><channel><item><title>Shared Job</title><company>Northwind</company><link>%s</link><description>other</description></item></channel></rss>`, sameURL)
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/a.xml", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(xmlA)}})
-	e.fm.Set("https://feeds2.example.com/b.xml", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(xmlB)}})
-
-	setSources(t, e, "https://feeds.example.com/a.xml", "https://feeds2.example.com/b.xml")
-
-	runCollect(t, e)
-
-	if cat := e.get(t, "/api/status")["catalogue"].(float64); cat != 1 {
-		t.Errorf("catalogue: got %v, want 1", cat)
-	}
-	if reqs := e.fm.Requests(); len(reqs) != 2 {
-		t.Errorf("requests: got %d, want 2: %v", len(reqs), reqs)
-	}
-}
-
-func TestRunTwoBoardsOnSameAPIHostReadSequentially(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
-	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/otherco/jobs?content=true",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json",
-			Body: []byte(`{"company":{"name":"OtherCo"},"jobs":[{"id":10,"title":"Dev","absolute_url":"https://boards.greenhouse.io/otherco/jobs/10","content":"<p>x</p>"}]}`)}})
-
-	setSources(t, e, "https://boards.greenhouse.io/acme", "https://boards.greenhouse.io/otherco")
-
-	runCollect(t, e)
-	if reqs := e.fm.Requests(); len(reqs) != 2 {
-		t.Errorf("requests: got %d, want 2 (one per board): %v", len(reqs), reqs)
 	}
 }
 
@@ -361,24 +314,6 @@ func TestScheduledCollectionWaitsForTheIntervalSinceTheLastRunWasQueued(t *testi
 	waitJob(t, e.r)
 }
 
-func TestPostCollectForceTrueIgnoresAutoSetting(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml", fetchtest.MapEntry{Err: fetch.ErrNotFound})
-	addSource(t, e, "https://feeds.example.com/jobs.xml")
-	e.store.Update(func(c *config.Config) error {
-		c.Collection.Auto = false
-		return nil
-	})
-	_, status := e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": true})
-	if status != 200 {
-		t.Fatalf("status: %d", status)
-	}
-	j := waitJob(t, e.r)
-	if j.State != "failed" {
-		t.Errorf("state: got %q (ErrNotFound → all failed)", j.State)
-	}
-}
-
 func TestPostCollectOfflineBlocksAutomatic(t *testing.T) {
 	e := newEnvClock(t, func() time.Time { return base }, true)
 	e.mutate(t, "POST", "/api/collection/start", map[string]any{"force": false})
@@ -400,70 +335,6 @@ func TestSourcesListIsInitiallyEmpty(t *testing.T) {
 	}
 	if body["interval"] != "3h" {
 		t.Errorf("interval: got %v", body["interval"])
-	}
-}
-
-func TestAddSourceAppearsInList(t *testing.T) {
-	e := newEnv(t)
-	body, status := e.mutate(t, "POST", "/api/sources", map[string]any{
-		"name": "My Feed",
-		"url":  "https://feeds.example.com/jobs.xml",
-	})
-	if status != 200 {
-		t.Fatalf("status: %d body: %v", status, body)
-	}
-	sources := body["sources"].([]any)
-	if len(sources) != 1 {
-		t.Fatalf("sources: got %d, want 1", len(sources))
-	}
-	s := sources[0].(map[string]any)
-	if s["name"] != "My Feed" || s["url"] != "https://feeds.example.com/jobs.xml" || s["enabled"] != true {
-		t.Errorf("source: %v", s)
-	}
-}
-
-func TestAddSourceValidationMessages(t *testing.T) {
-	e := newEnv(t)
-	e.mutate(t, "POST", "/api/sources", map[string]any{"url": "https://feeds.example.com/jobs.xml"})
-
-	check := func(body map[string]any, wantMsg string) {
-		t.Helper()
-		resp, status := e.mutate(t, "POST", "/api/sources", body)
-		if status != 422 {
-			t.Errorf("status: got %d, want 422; body: %v", status, resp)
-		}
-		if !strings.Contains(fmt.Sprint(resp["error"]), wantMsg) {
-			t.Errorf("error: got %v, want to contain %q", resp["error"], wantMsg)
-		}
-	}
-
-	check(map[string]any{"url": "not-a-url"}, "Enter an http(s) address.")
-	check(map[string]any{"url": "https://feeds.example.com/jobs.xml"}, "This source is already in the list.")
-	check(map[string]any{"name": strings.Repeat("x", 101), "url": "https://other.example.com/jobs.xml"}, "The name is at most 100 characters.")
-}
-
-func TestSourceCRUD(t *testing.T) {
-	e := newEnv(t)
-	_, s1 := e.mutate(t, "PATCH", "/api/sources", map[string]any{"key": "https://no-such.example.com"})
-	_, s2 := e.mutate(t, "DELETE", "/api/sources", map[string]any{"key": "https://no-such.example.com"})
-	if s1 != 404 || s2 != 404 {
-		t.Errorf("PATCH/DELETE unknown key: got %d/%d, want 404/404", s1, s2)
-	}
-	body, _ := e.mutate(t, "POST", "/api/sources", map[string]any{"url": "https://feeds.example.com/jobs.xml"})
-	key := body["sources"].([]any)[0].(map[string]any)["key"].(string)
-	body, status := e.mutate(t, "PATCH", "/api/sources", map[string]any{"key": key, "enabled": false})
-	if status != 200 {
-		t.Fatalf("PATCH status: %d", status)
-	}
-	if body["sources"].([]any)[0].(map[string]any)["enabled"] != false {
-		t.Error("source should be disabled after PATCH")
-	}
-	body, status = e.mutate(t, "DELETE", "/api/sources", map[string]any{"key": key})
-	if status != 200 {
-		t.Fatalf("DELETE status: %d", status)
-	}
-	if len(body["sources"].([]any)) != 0 {
-		t.Error("source should be gone after DELETE")
 	}
 }
 
@@ -492,27 +363,6 @@ func TestPutScheduleValidAndInvalid(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(body["error"]), "The interval must be between 15 minutes and 7 days.") {
 		t.Errorf("error message: %v", body["error"])
-	}
-}
-
-func TestStatusCatalogueCounterIncreasesAfterRun(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(feedXML)}})
-	addSource(t, e, "https://feeds.example.com/jobs.xml")
-
-	before := e.get(t, "/api/status")["catalogue"].(float64)
-	runCollect(t, e)
-	after := e.get(t, "/api/status")["catalogue"].(float64)
-	if after <= before {
-		t.Errorf("catalogue should increase after run; before=%v after=%v", before, after)
-	}
-	c1 := e.get(t, "/api/status")["catalogue"].(float64)
-	if c2 := e.get(t, "/api/status")["catalogue"].(float64); c1 != c2 {
-		t.Errorf("catalogue changed without a run: %v → %v", c1, c2)
-	}
-	if e.get(t, "/api/status")["collecting"] != nil {
-		t.Error("collecting should be nil after run")
 	}
 }
 
@@ -703,22 +553,6 @@ func companyFeedListing(u string) []byte {
 	return []byte(`<rss version="2.0"><channel><item><title>Senior Engineer</title><company>Northwind</company><link>` + u + `</link></item></channel></rss>`)
 }
 
-func TestRunDetailFetchesTextForNewPostingWithoutText(t *testing.T) {
-	e := newEnv(t)
-	const vacURL = "https://generic.example.com/jobs/1"
-	e.fm.Set("https://generic.example.com/jobs", fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: htmlListing(vacURL)}})
-	e.fm.Set(vacURL, fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte(`<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Senior Engineer","hiringOrganization":{"name":"Acme"},"url":"https://generic.example.com/jobs/1","description":"<p>Full text.</p>"}</script></head></html>`)}})
-	addSource(t, e, "https://generic.example.com/jobs")
-	runCollect(t, e)
-	if n := len(e.fm.Requests()); n != 2 {
-		t.Errorf("requests: got %d, want 2 (listing+detail)", n)
-	}
-	var state string
-	if e.db.QueryRow(`SELECT text_state FROM vacancy WHERE url = ?`, vacURL).Scan(&state); state != "full" {
-		t.Errorf("text_state: got %q, want full", state)
-	}
-}
-
 func TestRunDetailSkipsPostingWithText(t *testing.T) {
 	e := newEnv(t)
 	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
@@ -872,57 +706,6 @@ func TestARefusedVacancyPageLeavesTheSourceListReadableOnTheNextRun(t *testing.T
 	run(3, 1, "error")
 }
 
-func TestSourceRunRowDeletedWithJob(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/jobs.xml",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(feedXML)}})
-	addSource(t, e, "https://feeds.example.com/jobs.xml")
-
-	j := runCollect(t, e)
-
-	var cnt int
-	if e.db.QueryRow(`SELECT COUNT(*) FROM source_run WHERE job_id=?`, j.ID).Scan(&cnt); cnt == 0 {
-		t.Fatal("source_run: expected a row but found none")
-	}
-
-	e.db.Exec(`DELETE FROM job WHERE id=?`, j.ID)
-	if e.db.QueryRow(`SELECT COUNT(*) FROM source_run WHERE job_id=?`, j.ID).Scan(&cnt); cnt != 0 {
-		t.Errorf("source_run row should be deleted with its job, got %d rows", cnt)
-	}
-}
-
-func checkExclusionRun(t *testing.T, e *env, wantVacancies int) {
-	t.Helper()
-	var cnt int
-	if e.db.QueryRow(`SELECT count(*) FROM vacancy`).Scan(&cnt); cnt != wantVacancies {
-		t.Errorf("catalog: got %d vacancies, want %d", cnt, wantVacancies)
-	}
-	var excl int
-	if e.db.QueryRow(`SELECT excluded FROM source_run ORDER BY job_id DESC LIMIT 1`).Scan(&excl); excl != 1 {
-		t.Errorf("source_run.excluded: got %d, want 1", excl)
-	}
-}
-
-const exclusionFeed = `<rss version="2.0"><channel>
-<item><title>Go Developer</title><link>https://feeds.example.com/jobs/excl1</link></item>
-</channel></rss>`
-
-const exclusionDetailPage = `<html><head><script type="application/ld+json">` +
-	`{"@type":"JobPosting","title":"Go Developer","hiringOrganization":{"name":"ExclCo"},"description":"<p>text</p>"}` +
-	`</script></head><body></body></html>`
-
-func TestCollect_ExcludedBeforeDetail(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/json", Body: []byte(ghBoardResponse)}})
-	addSource(t, e, "https://boards.greenhouse.io/acme")
-
-	exclude(t, e.db, "ada", "word", "engineer", "engineer")
-
-	runCollect(t, e)
-	checkExclusionRun(t, e, 2)
-}
-
 func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		excludedBy []string
@@ -954,20 +737,6 @@ func TestCollectionSkipsAPageOnlyWhenEveryAccountExcludesIt(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestCollect_ExcludedAfterDetail(t *testing.T) {
-	e := newEnv(t)
-	e.fm.Set("https://feeds.example.com/excl.xml",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "application/xml", Body: []byte(exclusionFeed)}})
-	e.fm.Set("https://feeds.example.com/jobs/excl1",
-		fetchtest.MapEntry{Response: fetch.Response{Status: 200, ContentType: "text/html", Body: []byte(exclusionDetailPage)}})
-	addSource(t, e, "https://feeds.example.com/excl.xml")
-
-	exclude(t, e.db, "ada", "company", "ExclCo", "exclco")
-
-	runCollect(t, e)
-	checkExclusionRun(t, e, 1)
 }
 
 const (

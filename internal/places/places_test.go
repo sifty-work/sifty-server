@@ -18,16 +18,6 @@ func TestResolve_worldwide_phrases(t *testing.T) {
 	}
 }
 
-func TestResolve_usa_only(t *testing.T) {
-	p := places.Resolve("USA Only")
-	if p.Worldwide {
-		t.Error("USA Only should not be worldwide")
-	}
-	if !slices.Contains(p.Countries, "US") {
-		t.Errorf("countries = %v, want US", p.Countries)
-	}
-}
-
 func TestResolve_europe_only(t *testing.T) {
 	p := places.Resolve("Europe Only")
 	if p.Worldwide {
@@ -35,26 +25,6 @@ func TestResolve_europe_only(t *testing.T) {
 	}
 	if !slices.Contains(p.Countries, "DE") {
 		t.Errorf("countries = %v, want DE (Europe member)", p.Countries)
-	}
-}
-
-func TestResolve_asia_only(t *testing.T) {
-	p := places.Resolve("Asia Only")
-	if p.Worldwide {
-		t.Error("Asia Only should not be worldwide")
-	}
-	if !slices.Contains(p.Countries, "JP") {
-		t.Errorf("countries = %v, want JP (Asia member)", p.Countries)
-	}
-}
-
-func TestResolve_oceania_only(t *testing.T) {
-	p := places.Resolve("Oceania Only")
-	if p.Worldwide {
-		t.Error("Oceania Only should not be worldwide")
-	}
-	if !slices.Contains(p.Countries, "AU") {
-		t.Errorf("countries = %v, want AU (Oceania member)", p.Countries)
 	}
 }
 

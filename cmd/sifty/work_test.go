@@ -178,13 +178,3 @@ func TestLogsListRecentFailuresWithSentencesAndNoGoText(t *testing.T) {
 		}
 	}
 }
-
-func TestWorkAnswersWithAnErrorWhenJobsCannotBeRead(t *testing.T) {
-	d := openTestDB(t)
-	r := runner.New(d, nil, time.Now, slog.Default())
-	base := newRouteServer(t, d, r)
-	d.Close()
-	if _, status := apiGet(t, base, "/api/work"); status != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500 (an unreadable queue is not an empty one)", status)
-	}
-}

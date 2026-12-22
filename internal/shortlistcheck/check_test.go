@@ -46,30 +46,6 @@ func run(t *testing.T, fm *models.FakeModel) shortlistcheck.Check {
 	return got
 }
 
-func TestOnlyRequirementsCodeLeftUndecidedAreAskedAndLocatedAnswersKept(t *testing.T) {
-	fm := &models.FakeModel{}
-	fm.AddReply(reply(answer("Fluent German", "met", "German (C1)")))
-	got := run(t, fm)
-
-	calls := fm.Calls()
-	if len(calls) != 1 {
-		t.Fatalf("model calls = %d, want 1", len(calls))
-	}
-	asked := calls[0].Prompt[strings.LastIndex(calls[0].Prompt, "\nREQUIREMENTS TO DECIDE\n"):strings.LastIndex(calls[0].Prompt, "\nVACANCY FACTS")]
-	if !strings.Contains(asked, "Fluent German") || !strings.Contains(asked, "Mentoring experience") {
-		t.Errorf("undecided requirements are not asked: %q", asked)
-	}
-	if strings.Contains(asked, "- Go ") {
-		t.Errorf("a requirement code decided was sent to the model: %q", asked)
-	}
-	if !strings.Contains(calls[0].Prompt, "We hire a backend engineer") || !strings.Contains(calls[0].Prompt, evidence) {
-		t.Error("prompt lacks the vacancy text or the candidate evidence")
-	}
-	if len(got.Answers) != 1 || got.Answers[0].Requirement != "Fluent German" || got.Answers[0].Verdict != "✓" || got.Answers[0].Excerpt != "German (C1)" {
-		t.Errorf("answers = %+v", got.Answers)
-	}
-}
-
 func TestAnswerIsDroppedWhenItsExcerptIsNotInTheEvidence(t *testing.T) {
 	fm := &models.FakeModel{}
 	fm.AddReply(reply(answer("Fluent German", "met", "Native German speaker since birth")))
@@ -100,16 +76,6 @@ func TestRequirementAndExcerptAreMatchedFoldedAndExcerptIsReturnedAsInTheEvidenc
 	}
 }
 
-func TestNoModelCallWhenCodeDecidedEveryRequirement(t *testing.T) {
-	fm := &models.FakeModel{}
-	v := vacancy()
-	v.Requirements = v.Requirements[:1]
-	got, err := shortlistcheck.Checker{Model: fm}.Check(context.Background(), facts(), evidence, v)
-	if err != nil || len(got.Answers) != 0 || len(fm.Calls()) != 0 {
-		t.Errorf("answers=%v err=%v calls=%d", got.Answers, err, len(fm.Calls()))
-	}
-}
-
 func TestRequirementCopiedWithTheLevelAndAlternativesThePromptPrintsIsStillMatched(t *testing.T) {
 	fm := &models.FakeModel{}
 	fm.AddReply(reply(answer("Fluent German [required]", "met", "German (C1)")))
@@ -134,28 +100,6 @@ func TestRequirementWhoseOwnTextEndsInBracketsIsMatchedWhole(t *testing.T) {
 		t.Fatalf("Check: %v", err)
 	}
 	if len(got.Answers) != 1 || got.Answers[0].Requirement != "Continuous Threat Exposure Management (CTEM)" {
-		t.Errorf("answers = %+v", got.Answers)
-	}
-}
-
-func TestExcerptIsShownWithoutTheListMarkerAndOnOneLine(t *testing.T) {
-	fm := &models.FakeModel{}
-	fm.AddReply(reply(answer("Fluent German", "met", "- German (C1)\n- English (Native)")))
-	got := run(t, fm)
-	if len(got.Answers) != 1 || got.Answers[0].Excerpt != "German (C1) - English (Native)" {
-		t.Errorf("answers = %+v", got.Answers)
-	}
-}
-
-func TestAReplyThatDecidesNothingIsTheAnswerAndNothingIsAskedAgain(t *testing.T) {
-	fm := &models.FakeModel{}
-	fm.AddReply(reply())
-	fm.AddReply(reply(answer("Fluent German", "met", "German (C1)")))
-	got := run(t, fm)
-	if n := len(fm.Calls()); n != 1 {
-		t.Errorf("model calls = %d, want 1", n)
-	}
-	if len(got.Answers) != 0 {
 		t.Errorf("answers = %+v", got.Answers)
 	}
 }

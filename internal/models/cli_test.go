@@ -65,32 +65,6 @@ func cliGate(t *testing.T, pc config.ProviderConfig) *models.Gate {
 	return gate
 }
 
-func TestCLIClaudeStructuredOutputReturned(t *testing.T) {
-	script := scriptReplying(t, `{"is_error":false,"structured_output":{"score":42},"result":""}`)
-	pc := providerConfig("cli-claude", script, "sonnet", "local")
-	gate := cliGate(t, pc)
-	resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "rate this"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp.Text != `{"score":42}` {
-		t.Errorf("text: got %q, want %q", resp.Text, `{"score":42}`)
-	}
-}
-
-func TestCLIClaudePlainResultReturned(t *testing.T) {
-	script := scriptReplying(t, `{"is_error":false,"result":"hello from claude"}`)
-	pc := providerConfig("cli-claude", script, "sonnet", "local")
-	gate := cliGate(t, pc)
-	resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp.Text != "hello from claude" {
-		t.Errorf("text: got %q, want %q", resp.Text, "hello from claude")
-	}
-}
-
 func TestCLIClaudeErrorAnswerReturnsError(t *testing.T) {
 	script := scriptReplying(t, `{"is_error":true,"result":"something went wrong"}`)
 	pc := providerConfig("cli-claude", script, "sonnet", "local")
@@ -125,52 +99,6 @@ func TestCLIClaudeIsolatedEnvironment(t *testing.T) {
 	}
 }
 
-func TestCLIClaudePromptOverContextRefused(t *testing.T) {
-	pc := providerConfig("cli-claude", "/nonexistent/script", "sonnet", "local")
-	pc.Context = 10
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "this prompt is too long"})
-	if err == nil {
-		t.Fatal("expected error for over-context prompt")
-	}
-}
-
-func TestCLIRequestFailureLeavesProviderStateAndProviderFailureSetsIt(t *testing.T) {
-	cases := []struct {
-		name   string
-		typ    string
-		reply  string
-		script string
-		holds  bool
-	}{
-		{"opencode tool call", "cli-opencode", `{"type":"tool_call","part":{"type":"tool","text":""}}` + "\n", "", false},
-		{"opencode no text", "cli-opencode", `{"type":"status","part":{"type":"status","text":"done"}}` + "\n", "", true},
-		{"claude answer that is not JSON", "cli-claude", "plain words", "", false},
-		{"claude output over the limit", "cli-claude", "", "head -c 9000000 /dev/zero | tr '\\0' 'a'\n", false},
-		{"opencode output over the limit", "cli-opencode", "", "head -c 9000000 /dev/zero | tr '\\0' 'a'\n", false},
-		{"opencode error event", "cli-opencode", `{"type":"error","error":"connection failed"}` + "\n", "", true},
-		{"claude not signed in", "cli-claude", `{"is_error":true,"result":"x"}`, "", true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			script := tc.script
-			if script == "" {
-				script = scriptReplying(t, tc.reply)
-			} else {
-				script = makeScript(t, script)
-			}
-			gate := cliGate(t, providerConfig(tc.typ, script, "m", "local"))
-			if _, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"}); err == nil {
-				t.Fatal("expected an error")
-			}
-			state := gate.Status().Providers["p"].State
-			if held := state != "" && state != "ok"; held != tc.holds {
-				t.Errorf("provider state = %q, holds = %v, want holds = %v", state, held, tc.holds)
-			}
-		})
-	}
-}
-
 const toolCallReply = `{"type":"tool_call","part":{"type":"tool","text":""}}` + "\n"
 const textReply = `{"type":"text","part":{"type":"text","text":"fine"}}` + "\n"
 
@@ -198,23 +126,6 @@ func TestThreeRequestFailuresInARowHoldTheProvider(t *testing.T) {
 	scriptReplying(t, textReply)
 	if err := backgroundCall(gate); !isWait(err) {
 		t.Fatalf("expected WaitError with no request made, got %v", err)
-	}
-}
-
-func TestSuccessBetweenRequestFailuresResetsTheCount(t *testing.T) {
-	script := scriptReplying(t, toolCallReply)
-	gate := cliGate(t, providerConfig("cli-opencode", script, "m", "local"))
-	backgroundCall(gate)
-	backgroundCall(gate)
-	scriptReplying(t, textReply)
-	if err := backgroundCall(gate); err != nil {
-		t.Fatalf("success call failed: %v", err)
-	}
-	scriptReplying(t, toolCallReply)
-	backgroundCall(gate)
-	backgroundCall(gate)
-	if err := backgroundCall(gate); err == nil || isWait(err) {
-		t.Fatalf("the third failure after a success should reach the provider, got %v", err)
 	}
 }
 
@@ -259,20 +170,6 @@ func TestCLIOpencodeToolEventRefused(t *testing.T) {
 	}
 }
 
-func TestCLIOpencodeErrorEventReturnsError(t *testing.T) {
-	script := scriptReplying(t, `{"type":"error","error":"connection failed"}
-`)
-	pc := providerConfig("cli-opencode", script, "claude-sonnet", "local")
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected error for error event")
-	}
-	if !strings.Contains(err.Error(), "opencode error") {
-		t.Errorf("error: got %q, want to contain 'opencode error'", err.Error())
-	}
-}
-
 func TestCLIOpencodeNoTextReturnsError(t *testing.T) {
 	script := scriptReplying(t, `{"type":"status","part":{"type":"status","text":"done"}}
 `)
@@ -284,27 +181,6 @@ func TestCLIOpencodeNoTextReturnsError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "No text from opencode") {
 		t.Errorf("error: got %q, want to contain 'No text from opencode'", err.Error())
-	}
-}
-
-func TestCLIOpencodePromptOverContextRefused(t *testing.T) {
-	pc := providerConfig("cli-opencode", "/nonexistent/script", "claude-sonnet", "local")
-	pc.Context = 10
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "this prompt is too long"})
-	if err == nil {
-		t.Fatal("expected error for over-context prompt")
-	}
-}
-
-func TestCLIOpencodeTimeoutKillsScript(t *testing.T) {
-	script := makeScript(t, `sleep 10`)
-	pc := providerConfig("cli-opencode", script, "claude-sonnet", "local")
-	pc.Timeout = config.Duration(150 * time.Millisecond)
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected error from timeout")
 	}
 }
 

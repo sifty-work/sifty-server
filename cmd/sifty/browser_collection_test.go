@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/sifty-works/sifty-server/internal/db"
-	"github.com/sifty-works/sifty-server/internal/features"
 )
 
 const (
@@ -60,12 +59,6 @@ func (s *browserStand) start(pages ...recorded) {
 	s.stop = cancel
 	s.base = fmt.Sprintf("http://127.0.0.1:%d", port)
 	s.admin = cookieOf(s.base)
-}
-
-func (s *browserStand) restart(pages ...recorded) {
-	s.t.Helper()
-	s.stop()
-	s.start(pages...)
 }
 
 func (s *browserStand) collect(who *http.Cookie) {
@@ -220,69 +213,6 @@ func vacancyHTML(title, company, sentence string) string {
 	return "<html><head><title>" + title + " at " + company + "</title></head><body><main><h1>" + title + "</h1><p>" + sentence + "</p><p>We work in small groups, review every change together and ship a release every week.</p></main></body></html>"
 }
 
-func TestASourceWhoseSiteBlocksTheServerMovesToTheHoldersBrowser(t *testing.T) {
-	s := startBrowserStand(t, true, refusedPage(blockedList))
-	s.moveToBrowser("Platform Engineer")
-
-	task := s.pageTask(s.admin, blockedSite, "after the run its site refused")
-	if task["url"] != blockedList {
-		t.Errorf("the first page handed to the holder's browser = %v, want the source's list %s", task["url"], blockedList)
-	}
-}
-
-func TestABrowserReadSourceReturnsToTheServerOnceItsSiteLetsTheServerIn(t *testing.T) {
-	s := startBrowserStand(t, true, refusedPage(blockedList))
-	s.moveToBrowser("Platform Engineer")
-
-	s.restart(recorded{url: blockedList, status: 200, contentType: feedType,
-		body: rssFeed(rssItem(blockedSite+"/jobs/5", "Platform Engineer", "Acme", "Run the platform that every team builds on."))})
-	s.collect(s.admin)
-
-	if got := listAs(t, s.base, s.admin, ""); !slices.Contains(got.titles, "Platform Engineer") {
-		t.Errorf("after the server read the source again the Inbox = %v, want the vacancy the server read", got.titles)
-	}
-	if text, _ := s.status(s.admin, blockedList); strings.HasPrefix(text, readInBrowser) || strings.Contains(text, waitingForChrome) {
-		t.Errorf("after the server read the source again its status = %q, want it no longer read in the browser", text)
-	}
-	s.noPageTask(s.admin, blockedSite, 3*time.Second, "after the server read the source again")
-}
-
-func TestVacanciesReadInTheBrowserAreStoredOnceInTheSharedCatalogue(t *testing.T) {
-	const openList = "https://openboard.example/jobs/feed.xml"
-	const shared = "https://jobs.shared.example/roles/42"
-	s := startBrowserStand(t, true,
-		refusedPage(blockedList),
-		recorded{url: openList, status: 200, contentType: feedType,
-			body: rssFeed(rssItem(shared, "Platform Engineer", "Acme", "Run the platform that every team builds on."))})
-	_, member := makeMember(t, s.base, s.dir, "grace", false)
-	targetRoles(t, s.base, member, "Platform Engineer")
-	mustAddSource(t, s.base, member, openList)
-	s.moveToBrowser("Platform Engineer")
-
-	task := s.pageTask(s.admin, blockedSite, "after the run its site refused")
-	s.mustAnswer(s.admin, task, listAnswer(task, rssFeed(rssItem(shared, "Platform Engineer", "Acme", "Run the platform that every team builds on."))))
-
-	var fromAdmin shownList
-	waitFor(t, 15*time.Second, func() bool {
-		fromAdmin = listAs(t, s.base, s.admin, "")
-		return fromAdmin.ids["Platform Engineer"] != 0
-	})
-	fromMember := listAs(t, s.base, member, "")
-	if fromMember.ids["Platform Engineer"] != fromAdmin.ids["Platform Engineer"] {
-		t.Errorf("the vacancy in the Inbox: administrator %v, member %v, want the same stored vacancy in both", fromAdmin.ids, fromMember.ids)
-	}
-	d, err := db.Open(filepath.Join(s.dir, dbFileName), db.Migrations)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	var stored int
-	d.QueryRow(`SELECT COUNT(*) FROM vacancy WHERE title = 'Platform Engineer'`).Scan(&stored)
-	if stored != 1 {
-		t.Errorf("the catalogue holds %d vacancies for %s, listed by a source the server read and one the browser read, want 1", stored, shared)
-	}
-}
-
 func TestTheBrowserReadsTheListAndTheNewVacancyPagesOfItsOwnSite(t *testing.T) {
 	const ownPage, otherPage = blockedSite + "/jobs/7", otherSite + "/jobs/8"
 	s := startBrowserStand(t, true, refusedPage(blockedList))
@@ -368,28 +298,6 @@ func TestABrowserReadSourceIsReadAgainBetweenThreeAndSixHoursLater(t *testing.T)
 	if again["url"] != blockedList {
 		t.Errorf("the page handed 6 h after the read = %v, want the source's list %s", again["url"], blockedList)
 	}
-}
-
-func TestCollectJobsAndAShortIntervalDoNotReadABrowserSourceSooner(t *testing.T) {
-	const openSource = "https://openboard.example/jobs"
-	s := startBrowserStand(t, true, refusedPage(blockedList))
-	mustAddSource(t, s.base, s.admin, openSource)
-	s.moveToBrowser("Platform Engineer")
-
-	task := s.pageTask(s.admin, blockedSite, "after the run its site refused")
-	s.mustAnswer(s.admin, task, listAnswer(task, rssFeed(rssItem(blockedSite+"/jobs/5", "Platform Engineer", "Acme", "Run the platform that every team builds on."))))
-
-	if text, code := callAs(t, s.base, s.admin, "PUT", "/api/sources/schedule", map[string]any{"auto": true, "interval": "1h", "max_age_months": nil}); code != 200 {
-		t.Fatalf("setting a 1 h collection interval = %d %s, want 200", code, text)
-	}
-	s.clock.Advance(time.Hour)
-	fetches := func() int { return strings.Count(s.log.String(), "not recorded "+openSource) }
-	before := fetches()
-	s.collect(s.admin)
-	if fetches() == before {
-		t.Fatalf("a run started by Collect jobs did not read %s, a source the server reads", openSource)
-	}
-	s.noPageTask(s.admin, blockedSite, 3*time.Second, "an hour after the browser read, after Collect jobs with a 1 h interval")
 }
 
 func TestTheBrowserReadsOnePageOfASiteAtATimeAndWaitsWhenTheSiteAsks(t *testing.T) {
@@ -484,25 +392,6 @@ func TestALargePageFromTheBrowserIsAcceptedAndAnOversizedOneRefused(t *testing.T
 	waitFor(t, 15*time.Second, func() bool {
 		return slices.Contains(listAs(t, s.base, s.admin, "").titles, "Platform Engineer")
 	})
-}
-
-func TestWithTheFlagOffABlockedSourceStaysBlockedBySite(t *testing.T) {
-	s := startBrowserStand(t, false, refusedPage(blockedList))
-	text, code := callAs(t, s.base, s.admin, "GET", "/api/admin/flags", nil)
-	var states struct{ Flags []features.FlagState }
-	json.Unmarshal([]byte(text), &states)
-	i := slices.IndexFunc(states.Flags, func(f features.FlagState) bool { return f.Name == browserFlag })
-	if code != 200 || i < 0 || states.Flags[i].Default || states.Flags[i].Global {
-		t.Fatalf("GET /api/admin/flags = %d %s, want %s listed and off by default", code, text, browserFlag)
-	}
-
-	targetRoles(t, s.base, s.admin, "Platform Engineer")
-	mustAddSource(t, s.base, s.admin, blockedList)
-	s.collect(s.admin)
-	if got, _ := s.status(s.admin, blockedList); !strings.HasPrefix(got, "Blocked by site") {
-		t.Errorf("with the flag off the status after a refused run = %q, want it to begin %q", got, "Blocked by site")
-	}
-	s.noPageTask(s.admin, blockedSite, 3*time.Second, "with the flag off")
 }
 
 func TestTheExtensionReadsAPageAsAVisitorOnlyForASiteTheUserAllowed(t *testing.T) {

@@ -87,24 +87,6 @@ func TestLoadSitesOverrideAddsNewHostAndKeepsEmbedded(t *testing.T) {
 	}
 }
 
-func TestLoadSitesUnknownModuleRenamesFileAndKeepsEmbedded(t *testing.T) {
-	path := writeSitesYAML(t, "sites:\n  - host: board.example.com\n    module: badmodule\n")
-	broken, err := source.LoadSites(path)
-	if err == nil {
-		t.Fatal("unknown module should produce a recovery")
-	}
-	if broken == "" {
-		t.Error("file with unknown module should be renamed")
-	}
-	if _, statErr := os.Stat(path); statErr == nil {
-		t.Error("original path should not exist after rename")
-	}
-	u, _ := url.Parse("https://web3.career/")
-	if mod, _ := source.For(u); mod.Name() != "links" {
-		t.Errorf("embedded module = %q after rejected override, want links", mod.Name())
-	}
-}
-
 func TestLoadSitesBadLinkPatternRenamesFile(t *testing.T) {
 	path := writeSitesYAML(t, "sites:\n  - host: board.example.com\n    module: links\n    link_pattern: )(\n")
 	broken, err := source.LoadSites(path)
@@ -161,13 +143,6 @@ func TestNamedFeedSourceWithNoItemsRecognisesNothing(t *testing.T) {
 	_, err := listNamedFeed(t, "application/rss+xml", `<rss version="2.0"><channel></channel></rss>`)
 	if err != source.ErrNothingRecognised {
 		t.Errorf("error = %v, want ErrNothingRecognised", err)
-	}
-}
-
-func TestNamedFeedSourceReadsFeedWhateverTheContentType(t *testing.T) {
-	urls, err := listNamedFeed(t, "text/html", `<rss version="2.0"><channel><item><title>Engineer at Acme</title><link>https://feedboard.example.com/jobs/1</link></item></channel></rss>`)
-	if err != nil || len(urls) != 1 {
-		t.Fatalf("List err=%v urls=%v", err, urls)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"testing"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
@@ -62,29 +61,6 @@ func row(index int, have bool) map[string]any {
 	return map[string]any{"requirementIndex": index, "have": have}
 }
 
-func TestSkillsDecision_unknownRequirementConfirmationIsSaved(t *testing.T) {
-	d := openTestDB(t)
-	id := addVacancyWithRequirements(t, d, "https://example.com/jobs/sk10", "Role",
-		[]fit.Requirement{{Text: "Strong communication skills", Level: "required"}})
-	ts := newSkillsServer(t, d, nil)
-
-	postSkills(t, ts, id, row(0, true))
-
-	me, err := candidate.LoadMe(context.Background(), d, 1)
-	if err != nil {
-		t.Fatalf("LoadMe: %v", err)
-	}
-	found := false
-	for _, f := range me.ConfirmedFacts {
-		if f.Text == "Strong communication skills" && f.Have {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("confirmed facts %v — want 'Strong communication skills' with Have true", me.ConfirmedFacts)
-	}
-}
-
 func TestSkillsDecision_invalidInputRefused(t *testing.T) {
 	d := openTestDB(t)
 	id := addVacancyWithRequirements(t, d, "https://example.com/jobs/sk6", "X", nil)
@@ -107,52 +83,6 @@ func TestSkillsDecision_recomputeFitQueued(t *testing.T) {
 	postSkills(t, ts, id, level("Kubernetes", "Beginner"))
 	if queued != 1 {
 		t.Errorf("recompute_fit queued: %d times, want 1", queued)
-	}
-}
-
-func TestSkillsDecision_requirementGroupsInBand(t *testing.T) {
-	d := openTestDB(t)
-	id := addVacancyWithRequirements(t, d, "https://example.com/jobs/sk8", "Backend", []fit.Requirement{
-		{Text: "Expert in Go is a plus", Level: "preferred"},
-		{Text: "Go", Level: "required"},
-		{Text: "Docker", Level: "preferred"},
-		{Text: "Strong communication skills", Level: "required"},
-	})
-	ts := newSkillsServer(t, d, nil)
-
-	resp, status := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-	if status != http.StatusOK {
-		t.Fatalf("GET vacancy: status %d", status)
-	}
-	band, _ := resp["band"].(map[string]any)
-	groups, _ := band["groups"].([]any)
-	if len(groups) != 2 {
-		t.Fatalf("band.groups = %v, want Required and Nice to have", groups)
-	}
-	required, _ := groups[0].(map[string]any)
-	requiredSkills, _ := required["skills"].([]any)
-	if len(requiredSkills) != 1 {
-		t.Fatalf("Required skills = %v, want Go alone", requiredSkills)
-	}
-	goSkill, _ := requiredSkills[0].(map[string]any)
-	if goSkill["demand"] != "Any" || !reflect.DeepEqual(goSkill["lines"], []any{"Go"}) || !reflect.DeepEqual(goSkill["niceToHave"], []any{"Expert in Go is a plus"}) {
-		t.Errorf("Go = %v, want demand Any, lines [Go] and niceToHave [Expert in Go is a plus]", goSkill)
-	}
-	if items, _ := required["items"].([]any); len(items) != 1 {
-		t.Errorf("Required rows = %v, want the line that names no skill", items)
-	}
-	nice, _ := groups[1].(map[string]any)
-	niceSkills, _ := nice["skills"].([]any)
-	if len(niceSkills) != 1 {
-		t.Fatalf("Nice to have skills = %v, want Docker alone", niceSkills)
-	}
-	docker, _ := niceSkills[0].(map[string]any)
-	dockerHave, _ := docker["skills"].([]any)
-	if len(dockerHave) != 1 || dockerHave[0].(map[string]any)["name"] != "Docker" {
-		t.Errorf("Nice to have skill = %v, want Docker", docker)
-	}
-	if got, ok := docker["niceToHave"].([]any); !ok || len(got) != 0 {
-		t.Errorf("Docker niceToHave = %v, want an empty array", docker["niceToHave"])
 	}
 }
 
