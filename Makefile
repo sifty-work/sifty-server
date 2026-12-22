@@ -79,8 +79,11 @@ check: build
 	@echo "--- layers ---"
 	@bash scripts/layers.sh
 	@echo "--- go test ---"
-	@set -e; if [ "$(ALL)" = 1 ]; then pkgs=./...; else pkgs=$$(bash scripts/changed-packages.sh go); fi; \
-	 if [ -z "$$pkgs" ]; then echo "No Go package changed: ran no tests."; else echo go test $$pkgs; go test $$pkgs; fi
+	@set -e; if [ "$(ALL)" = 1 ]; then pkgs=./...; untested=; else \
+	   pkgs=$$(bash scripts/changed-packages.sh go); untested=$$(bash scripts/changed-packages.sh untested); \
+	 fi; \
+	 if [ -n "$$untested" ]; then echo "No local test for these files: $$untested; GitHub runs all tests before the merge."; fi; \
+	 if [ -n "$$pkgs" ]; then echo go test $$pkgs; go test $$pkgs; elif [ -z "$$untested" ]; then echo "No Go package changed: ran no tests."; fi
 	@echo "--- extension tests ---"
 	@set -e; if [ "$(ALL)" != 1 ]; then \
 	   touched=$$(bash scripts/changed-packages.sh extension); \
