@@ -137,7 +137,7 @@ type SkillsDecisionResp struct {
 	VacancyView VacancyView `json:"vacancyView"`
 }
 
-func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, logger *slog.Logger, collectActive func() bool, getSourceNames func(context.Context) map[string]string, rules func() fit.Rules, changed func(), enqueue func(kind, subject string) (int64, error), opened func(ctx context.Context, vacancyID int64) error,
+func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, logger *slog.Logger, collectActive func() bool, getSourceNames func(context.Context) map[string]string, rules func() fit.Rules, changed func(), enqueue func(runner.Spec) (int64, error), opened func(ctx context.Context, vacancyID int64) error,
 	requestSearch func(ctx context.Context, database *db.DB, vacancyID int64) error, page func(ctx context.Context, database *db.DB, vacancyID int64) (url, note string, err error),
 	flagEnabled func(ctx context.Context, accountID int64) bool) {
 	marksOn := func(ctx context.Context) bool { return flagEnabled != nil && flagEnabled(ctx, server.Account(ctx)) }
@@ -271,7 +271,7 @@ func RegisterRoutes(mux *http.ServeMux, database *db.DB, now func() time.Time, l
 			if err := requestSearch(r.Context(), database, vacancyID); err != nil {
 				return VacancyView{}, err
 			}
-			if _, err := enqueue("locate", runner.JobSubject(server.Account(r.Context()), vacancyID)); err != nil {
+			if _, err := enqueue(runner.Spec{Kind: "locate", Subject: runner.JobSubject(server.Account(r.Context()), vacancyID)}); err != nil {
 				return VacancyView{}, err
 			}
 		}

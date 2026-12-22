@@ -1,0 +1,1 @@
+- Fixed: opening a shortlisted vacancy and pressing Retry run its check even with "Allow paid bulk work" off, and a vacancy you did not open shows no "Check failed" for it.

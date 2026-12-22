@@ -213,15 +213,15 @@ func (r *Relay) park(account int64, taskType string, task RelayTask, site string
 	return c
 }
 
-func (r *Relay) call(ctx context.Context, account int64, task RelayTask, background, asked bool) (Response, error) {
-	a, err := r.hand(ctx, account, TaskModel, task, background, asked)
+func (r *Relay) call(ctx context.Context, account int64, task RelayTask, background, asked, jobLimit bool) (Response, error) {
+	a, err := r.hand(ctx, account, TaskModel, task, jobLimit, asked)
 	if err != nil {
 		return Response{}, err
 	}
 	return a.result(background, r.now())
 }
 
-func (r *Relay) hand(ctx context.Context, account int64, taskType string, task RelayTask, background, asked bool) (RelayAnswer, error) {
+func (r *Relay) hand(ctx context.Context, account int64, taskType string, task RelayTask, jobLimit, asked bool) (RelayAnswer, error) {
 	start := r.now()
 	reason := ""
 	if taskType == TaskSearch {
@@ -249,7 +249,7 @@ func (r *Relay) hand(ctx context.Context, account int64, taskType string, task R
 		}
 	}
 	answerBy := start.Add(relayAnswerUser)
-	if background {
+	if jobLimit {
 		answerBy = c.handedAt.Add(relayAnswerJob)
 	}
 	select {

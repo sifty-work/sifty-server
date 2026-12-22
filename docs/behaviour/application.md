@@ -115,7 +115,7 @@ What the user gets: Auto-fill in Sifty opens the employer's page and fills the a
 | Recomputing Fit | changes of vacancies, goals, My data, or weights | dimmed results until done | none |
 | Text retention | daily (see `settings-and-data.md`) | "Text removed after 60 days unseen" | none |
 | Updating exchange rates | weekly, not offline (see `assessment.md`) | Fit | none |
-| Shortlist check | entering Shortlist; opening a shortlisted vacancy whose check is outdated (see `assessment.md`) | the check on the vacancy page | 1 |
+| Shortlist check | entering Shortlist, in the background; opening a shortlisted vacancy whose check is missing or outdated, and Retry, as work the user starts (see `assessment.md`) | the check on the vacancy page | 1 |
 | Employer's page | entering Shortlist, the Open employer site button, startup | the Open employer site button's state | 0–1 to choose among search results; at most two web searches per search |
 | Form reading and drafting | entering Shortlist, opening the tab when nothing was prepared or when a form from an applicant tracking system was last read more than 24 hours ago, Retry preparation | the Application page's states | 1 to draft |
 | Fill with Sifty | the extension's button on the employer's page | the extension's panel | none |

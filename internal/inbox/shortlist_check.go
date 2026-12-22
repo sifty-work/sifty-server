@@ -11,6 +11,7 @@ import (
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
 	"github.com/sifty-works/sifty-server/internal/fit"
+	"github.com/sifty-works/sifty-server/internal/models"
 	"github.com/sifty-works/sifty-server/internal/runner"
 	"github.com/sifty-works/sifty-server/internal/shortlistcheck"
 )
@@ -49,8 +50,8 @@ type checkState struct {
 	refused  string
 }
 
-func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject string) (int64, error),
-	profileID, vacancyID int64, stage string, force bool) (checkState, error) {
+func loadCheck(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error),
+	profileID, vacancyID int64, stage string, force, started bool) (checkState, error) {
 
 	var cs checkState
 	if stage == string(StageInbox) {
@@ -76,6 +77,9 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 	if err != nil {
 		return cs, fmt.Errorf("inbox: check job: %w", err)
 	}
+	if stage == string(StageShortlist) && cs.jobState == "failed" && cs.jobError == models.ErrBulkOnPaid.Sentence() {
+		cs.jobID, cs.jobState, cs.jobError = 0, "", ""
+	}
 	active := cs.jobState == "queued" || cs.jobState == "running"
 	failed := cs.jobState == "failed" || cs.jobState == "interrupted"
 	owed := stage == string(StageShortlist) || cs.have
@@ -89,7 +93,11 @@ func loadCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject 
 		}
 		return cs, err
 	}
-	id, err := enqueue(shortlistcheck.Kind, subject)
+	spec := runner.Spec{Kind: shortlistcheck.Kind, Subject: subject}
+	if started {
+		spec.Params = shortlistcheck.UserStarted
+	}
+	id, err := enqueue(spec)
 	var explained runner.Explained
 	var forbidden apperr.Forbidden
 	switch {
@@ -151,7 +159,7 @@ func (cs checkState) view(open []fit.Open, queue []int64, now time.Time) *CheckV
 	return v
 }
 
-func retryCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject string) (int64, error), profileID, vacancyID int64) error {
+func retryCheck(ctx context.Context, database *db.DB, enqueue func(runner.Spec) (int64, error), profileID, vacancyID int64) error {
 	stage, found, err := storedStage(ctx, database, profileID, vacancyID)
 	if err != nil {
 		return err
@@ -159,16 +167,16 @@ func retryCheck(ctx context.Context, database *db.DB, enqueue func(kind, subject
 	if !found {
 		return apperr.Conflict{Message: "The role is not shortlisted."}
 	}
-	_, err = loadCheck(ctx, database, enqueue, profileID, vacancyID, stage, true)
+	_, err = loadCheck(ctx, database, enqueue, profileID, vacancyID, stage, true, true)
 	return err
 }
 
-func QueueDueChecks(ctx context.Context, database *db.DB, ownModel func(context.Context, int64) bool, enqueue func(kind, subject string) (int64, error)) error {
+func QueueDueChecks(ctx context.Context, database *db.DB, mayCheck func(context.Context, int64) bool, enqueue func(runner.Spec) (int64, error)) error {
 	return eachShortlisted(ctx, database, func(profile, vacancy, account int64) error {
-		if !ownModel(ctx, account) {
+		if !mayCheck(ctx, account) {
 			return nil
 		}
-		_, err := loadCheck(ctx, database, enqueue, profile, vacancy, string(StageShortlist), false)
+		_, err := loadCheck(ctx, database, enqueue, profile, vacancy, string(StageShortlist), false, false)
 		return err
 	})
 }

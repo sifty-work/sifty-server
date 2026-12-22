@@ -125,7 +125,7 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 - "Not for me" stores the ticked codes, `[]` when none are ticked, and its outcome; a fast "Dismiss" and the swipe store no `reasons` and no `outcome`, so they stay distinguishable from "Not for me" with no ticks;
 - nothing stored earlier is altered: the single `reason` column stays and is read when `reasons` is absent.
 
-**Entering Shortlist** starts, in the background, the Shortlist check (see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).
+**Entering Shortlist** starts, in the background, the Shortlist check when the account allows paid bulk work (otherwise the check waits until the vacancy is opened; see `assessment.md`), the search for the employer's site and the preparation of the application (see `application.md`).
 
 **Delete** removes a vacancy for good (administrators only; refused while another account has applied to it; see `collection.md` for how collection keeps it away).
 

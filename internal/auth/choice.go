@@ -80,9 +80,16 @@ func ReadChoice(ctx context.Context, database *db.DB, account int64) (Choice, er
 	return readChoice(ctx, database, account)
 }
 
+func (c Choice) hasKey() bool { return c.KeyState != "" && c.KeyState != models.KeyNone }
+
 func HasOwnModel(ctx context.Context, database *db.DB, account int64) (bool, error) {
 	c, err := readChoice(ctx, database, account)
-	return c.KeyState != "" && c.KeyState != models.KeyNone, err
+	return c.hasKey(), err
+}
+
+func MayWorkInAdvance(ctx context.Context, database *db.DB, account int64) (bool, error) {
+	c, err := readChoice(ctx, database, account)
+	return c.hasKey() && c.AllowPaidBulk, err
 }
 
 func RecordAnswer(ctx context.Context, database *db.DB, account int64, failure string, at time.Time) error {
