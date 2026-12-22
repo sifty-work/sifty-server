@@ -355,6 +355,20 @@ func TestPostCollectOfflineBlocksAutomatic(t *testing.T) {
 	waitJob(t, e.r)
 }
 
+func TestSourcesListIsInitiallyEmpty(t *testing.T) {
+	e := newEnv(t)
+	body := e.get(t, "/api/sources")
+	if sources := body["sources"].([]any); len(sources) != 0 {
+		t.Errorf("sources: got %d, want 0", len(sources))
+	}
+	if body["auto"] != true {
+		t.Errorf("auto: got %v", body["auto"])
+	}
+	if body["interval"] != "3h" {
+		t.Errorf("interval: got %v", body["interval"])
+	}
+}
+
 func TestPutScheduleValidAndInvalid(t *testing.T) {
 	e := newEnv(t)
 

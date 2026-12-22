@@ -83,6 +83,58 @@ func getDoc(t *testing.T, ts *httptest.Server, path string) (map[string]any, int
 	return get(t, ts, path)
 }
 
+func TestUploadKindsTable(t *testing.T) {
+	cases := []struct {
+		name          string
+		filename      string
+		body          []byte
+		ct            string
+		wantKind      string
+		wantState     string
+		wantCharCount float64
+	}{
+		{
+			name:          "txt kind state and exact charCount",
+			filename:      "notes.txt",
+			body:          []byte("hello world"),
+			ct:            "text/plain",
+			wantKind:      "txt",
+			wantState:     "ready",
+			wantCharCount: float64(len([]rune("hello world"))),
+		},
+		{
+			name:          "md kind state and exact charCount",
+			filename:      "readme.md",
+			body:          []byte("# Title"),
+			ct:            "text/plain",
+			wantKind:      "md",
+			wantState:     "ready",
+			wantCharCount: float64(len([]rune("# Title"))),
+		},
+	}
+
+	d := openTestDB(t)
+	ts := newDocServer(t, d)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, status := uploadDoc(t, ts, tc.filename, tc.body, tc.ct)
+			if status != http.StatusOK {
+				t.Fatalf("upload %s: status %d, body: %v", tc.filename, status, out)
+			}
+			if out["kind"] != tc.wantKind {
+				t.Errorf("kind = %v, want %v", out["kind"], tc.wantKind)
+			}
+			if out["state"] != tc.wantState {
+				t.Errorf("state = %v, want %v", out["state"], tc.wantState)
+			}
+			if out["charCount"] != tc.wantCharCount {
+				t.Errorf("charCount = %v, want %v", out["charCount"], tc.wantCharCount)
+			}
+		})
+	}
+}
+
 func makeScript(t *testing.T, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "pdftotext.sh")

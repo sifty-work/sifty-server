@@ -22,6 +22,23 @@ func fixtureFS(files map[string]string) fs.FS {
 	return m
 }
 
+func TestUserVersionSetPerMigration(t *testing.T) {
+	fsys := fixtureFS(map[string]string{
+		"001_base.sql": "CREATE TABLE base (id INTEGER PRIMARY KEY);",
+	})
+
+	dir := t.TempDir()
+	d, err := db.Open(filepath.Join(dir, "test.db"), fsys)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer d.Close()
+
+	if d.Version != 1 {
+		t.Errorf("version: got %d, want 1", d.Version)
+	}
+}
+
 func TestOnlyLastFiveBackupsKept(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")

@@ -688,6 +688,38 @@ func TestVacancyView_ApplyRules(t *testing.T) {
 	}
 }
 
+func TestVacancyView_Sources(t *testing.T) {
+	d := openTestDB(t)
+	id := add(t, newCat(d), post("https://named.example.com/jobs/f1", "R", "Co"))
+	d.Exec(`INSERT OR IGNORE INTO vacancy_source (vacancy_id,source,url,seen_at) VALUES (?,'https://hn.example.org','https://hn.example.org',?)`,
+		id, testNow.UTC().Format(time.RFC3339))
+	ts := newServer(t, d, serverOpts{
+		sourceNames: func(context.Context) map[string]string { return map[string]string{"src": "Named Board"} },
+	})
+	body, status := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
+	if status != http.StatusOK {
+		t.Fatalf("view: status %d", status)
+	}
+	srcs, _ := body["sources"].([]any)
+	if len(srcs) != 2 {
+		t.Fatalf("sources: got %d items, want 2", len(srcs))
+	}
+	s0, _ := srcs[0].(map[string]any)
+	if s0["name"] != "Named Board" {
+		t.Errorf("named source name: got %q, want %q", s0["name"], "Named Board")
+	}
+	if _, hasURL := s0["url"]; hasURL {
+		t.Errorf("named source: url should be absent for opaque key, got %q", s0["url"])
+	}
+	s1, _ := srcs[1].(map[string]any)
+	if s1["name"] != "hn.example.org" {
+		t.Errorf("unnamed source name: got %q, want %q", s1["name"], "hn.example.org")
+	}
+	if s1["url"] != "https://hn.example.org" {
+		t.Errorf("unnamed source url: got %q, want %q", s1["url"], "https://hn.example.org")
+	}
+}
+
 func TestVacancyView_AliasedVacancyAndNotFound(t *testing.T) {
 	d := openTestDB(t)
 	keptID := add(t, newCat(d), post("https://example.com/jobs/vva1", "R", "Co"))

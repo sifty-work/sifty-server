@@ -152,6 +152,15 @@ func TestOpenBrokenFileIsRestoredForNextStart(t *testing.T) {
 	}
 }
 
+func TestUpdateWritesFileWithChangedKey(t *testing.T) {
+	s, dir := openStore(t)
+	s.Update(func(c *config.Config) error { c.Port = 9000; return nil })
+	data, _ := os.ReadFile(filepath.Join(dir, "sifty.yaml"))
+	if !strings.Contains(string(data), "port: 9000") {
+		t.Errorf("file should contain 'port: 9000'; got:\n%s", data)
+	}
+}
+
 func TestUpdateValidationFailureWritesNothing(t *testing.T) {
 	s, dir := openStore(t)
 

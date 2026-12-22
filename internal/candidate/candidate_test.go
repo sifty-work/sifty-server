@@ -108,6 +108,28 @@ func send(t *testing.T, ts *httptest.Server, method, path string, payload any) (
 	return out, resp.StatusCode
 }
 
+func TestMeExperienceSectionRoundTrip(t *testing.T) {
+	d := openTestDB(t)
+	ts := newServer(t, d)
+
+	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
+		"experience": []any{
+			map[string]any{
+				"company": "Acme Corp",
+				"title":   "Senior Engineer",
+				"current": true,
+			},
+		},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("PATCH /api/me experience: status %d", status)
+	}
+	exp, _ := out["experience"].([]any)
+	if len(exp) != 1 {
+		t.Fatalf("experience: got %d, want 1", len(exp))
+	}
+}
+
 func TestSkillWithoutNameIsRejected(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -311,6 +333,26 @@ func TestDeletedProfileLeavesTheFirstActive(t *testing.T) {
 	p := profiles[0].(map[string]any)
 	if p["active"] != true {
 		t.Error("first profile should be active after deleting the active second profile")
+	}
+}
+
+func TestActiveProfileUsedWhenListHasNoProfileParam(t *testing.T) {
+	d := openTestDB(t)
+	ts := newServer(t, d)
+
+	send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
+
+	send(t, ts, http.MethodPut, "/api/active-profile", map[string]any{"id": 1})
+
+	listOut, _ := get(t, ts, "/api/profiles")
+	profiles, _ := listOut["profiles"].([]any)
+	for _, p := range profiles {
+		pm := p.(map[string]any)
+		id := int64(pm["id"].(float64))
+		active, _ := pm["active"].(bool)
+		if id == 1 && !active {
+			t.Error("profile 1 should be marked active in list")
+		}
 	}
 }
 
