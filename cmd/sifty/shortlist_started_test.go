@@ -100,6 +100,29 @@ func (b browser) answerChecks(t *testing.T, requirements ...string) []string {
 	return checked
 }
 
+func (b browser) failEveryAttempt(t *testing.T, subject, failure string) {
+	t.Helper()
+	const latest = `FROM job WHERE kind=? AND subject=? ORDER BY id DESC LIMIT 1`
+	for attempt, state := 1, ""; attempt <= 3 && state != "failed"; attempt++ {
+		task, ok := b.poll(t, 5)
+		if !ok {
+			t.Fatalf("attempt %d of check %s was not handed to the browser", attempt, subject)
+		}
+		b.answer(t, task, map[string]any{"failure": failure})
+		waitFor(t, 5*time.Second, func() bool {
+			var notBefore string
+			b.f.d.QueryRow(`SELECT state, not_before `+latest, shortlistcheck.Kind, subject).Scan(&state, &notBefore)
+			return state == "failed" || (state == "queued" && notBefore > time.Now().Add(time.Second).UTC().Format(time.RFC3339))
+		})
+		if _, err := b.f.d.Exec(`UPDATE job SET not_before='2026-01-01T00:00:00Z' WHERE state='queued' AND id=(SELECT id `+latest+`)`, shortlistcheck.Kind, subject); err != nil {
+			t.Fatal(err)
+		}
+		if attempt < 3 {
+			b.f.r.Wake()
+		}
+	}
+}
+
 func checkedVacancy(t *testing.T, subject string) int64 {
 	t.Helper()
 	_, vacancy, err := shortlistcheck.ParseSubject(subject)
@@ -175,5 +198,20 @@ func TestOpeningOrShortlistingAgainDoesNotHurryTheNextPaidAttempt(t *testing.T) 
 	f.decide(t, vacancy, "inbox", "shortlist")
 	if task, ok := me.poll(t, 3); ok {
 		t.Errorf("before the next attempt was due the browser was handed another paid call: %v", task)
+	}
+}
+
+func TestShortlistingAgainAfterTheOpenedCheckFailedMakesNoPaidCall(t *testing.T) {
+	f, me := newStartedFix(t, map[string]any{"allowPaidBulk": false})
+	me.poll(t, 1)
+	subject := f.checkableVacancy(t, 1)
+	vacancy := checkedVacancy(t, subject)
+	f.open(t, vacancy)
+	me.failEveryAttempt(t, subject, "failed")
+
+	f.decide(t, vacancy, "shortlist", "inbox")
+	f.decide(t, vacancy, "inbox", "shortlist")
+	if task, ok := me.poll(t, 3); ok {
+		t.Errorf("after the failed vacancy was shortlisted again and not opened the browser was handed a paid call: %v", task)
 	}
 }

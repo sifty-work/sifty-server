@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -65,5 +66,29 @@ func TestOpenedCheckNoBrowserTakesAsksToOpenChrome(t *testing.T) {
 	}
 	if !strings.Contains(page, want) {
 		t.Errorf("the vacancy page after more than 20 seconds with no browser = %s, want it to say %q", page, want)
+	}
+}
+
+func TestOpenedCheckTheProviderTurnsDownShowsAReasonAndRetry(t *testing.T) {
+	for _, failure := range []string{models.FailRefused, models.FailLimit} {
+		t.Run(failure, func(t *testing.T) {
+			f, me := newStartedFix(t, map[string]any{"allowPaidBulk": false})
+			me.poll(t, 1)
+			subject := f.checkableVacancy(t, 1)
+			f.open(t, checkedVacancy(t, subject))
+			me.failEveryAttempt(t, subject, failure)
+			var page struct {
+				Check struct {
+					State string
+					Retry bool
+				}
+			}
+			if err := json.Unmarshal([]byte(f.open(t, checkedVacancy(t, subject))), &page); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(page.Check.State, "Check failed: ") || !page.Check.Retry {
+				t.Errorf("after the provider answered %q to every attempt the page shows %+v, want a failure with its reason and Retry", failure, page.Check)
+			}
+		})
 	}
 }
