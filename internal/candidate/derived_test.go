@@ -11,6 +11,18 @@ func exp(title, start, end string, current bool) Experience {
 	return Experience{Title: title, Start: start, End: end, Current: current}
 }
 
+func TestDeriveYears_overlappingRolesCountOnce(t *testing.T) {
+	entries := []Experience{
+		exp("Software Engineer", "2019-01", "2021-12", false),
+		exp("Backend Developer", "2021-06", "2023-06", false),
+	}
+	dy := DeriveYears(entries, testNow)
+	want := 4
+	if dy.Total != want {
+		t.Errorf("Total: got %d, want %d", dy.Total, want)
+	}
+}
+
 func TestDeriveYears_currentRoleCountsToToday(t *testing.T) {
 	entries := []Experience{
 		exp("Lead Engineer", "2024-11", "", true),
