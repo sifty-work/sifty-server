@@ -1,1 +1,4 @@
 - Web client 0.74.2.
+- Fixed: "Not for me" in Shortlist takes the vacancy out of the list also while Unread is on, and offers Undo on the vacancy page as well as on the Application page.
+- Fixed: switching the profile leaves nothing of the previous profile on the screen: the list, the open vacancy and the Application page show only the new profile, also while Unread is on.
+- Fixed: the skill chips of a requirement with many alternatives wrap inside the left column of the vacancy page instead of running over the right column.
