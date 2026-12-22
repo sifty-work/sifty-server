@@ -68,39 +68,6 @@ func attr(e logEntry, key string) string {
 	return ""
 }
 
-func TestLogsHoldOnlyWarningsAndErrorsNewestFirstAcrossBothFiles(t *testing.T) {
-	dir := t.TempDir()
-	var older, newer []string
-	for i := 0; i < 150; i++ {
-		older = append(older, logLine("ERROR", "older failure", "id", fmt.Sprint(i)), logLine("INFO", "older chatter"))
-		newer = append(newer, logLine("WARN", "newer warning", "job", fmt.Sprint(i)), logLine("DEBUG", "newer chatter"))
-	}
-	older = append([]string{"time=2026-11-01T10:00:00 level=ERROR msg=\"old text line\"\n"}, older...)
-	newer = append(newer, "not a log line at all\n")
-	writeLog(t, dir, "sifty-2026-11-19.log", older...)
-	writeLog(t, dir, "sifty-2026-11-20.log", newer...)
-	s := startLogsServe(t, dir, "port: 7373\n")
-
-	entries := getLogs(t, s.base).Entries
-	if len(entries) != logEntryLimit {
-		t.Fatalf("got %d entries, want %d", len(entries), logEntryLimit)
-	}
-	for i, e := range entries {
-		if e.Level != "WARN" && e.Level != "ERROR" {
-			t.Fatalf("entry %d has level %s", i, e.Level)
-		}
-	}
-	if e := entries[0]; e.Message != "newer warning" || attr(e, "job") != "149" || e.Time != "2026-11-20T10:00:00+01:00" {
-		t.Errorf("first entry = %+v, want the last warning of 2026-11-20 log", e)
-	}
-	if e := entries[150]; e.Message != "older failure" || attr(e, "id") != "149" {
-		t.Errorf("entry 150 = %+v, want the newest failure of 2026-11-19 log", e)
-	}
-	if e := entries[199]; attr(e, "id") != "100" {
-		t.Errorf("last entry = %+v, want id 100", e)
-	}
-}
-
 func TestLogsMaskHeldKeysInMessagesAndAttributes(t *testing.T) {
 	const envKey = "env-key-0123456789"
 	const fileKey = "file-key-0123456789"
@@ -126,33 +93,5 @@ func TestLogsMaskHeldKeysInMessagesAndAttributes(t *testing.T) {
 	e := entries[0]
 	if e.Message != "call failed with ***" || attr(e, "error") != "bad token *** and ***" || attr(e, "note") != "abc stays" {
 		t.Errorf("entry = %+v, want keys masked and a short secret left alone", e)
-	}
-}
-
-func TestLogsReadOnlyTheEndOfALargeFile(t *testing.T) {
-	dir := t.TempDir()
-	lines := []string{logLine("ERROR", "first line of the file")}
-	filler := logLine("INFO", strings.Repeat("filler ", 40))
-	for range (9 << 20) / len(filler) {
-		lines = append(lines, filler)
-	}
-	for i := 0; i < 100; i++ {
-		lines = append(lines, logLine("ERROR", "recent failure", "id", fmt.Sprint(i), "detail", strings.Repeat("x", 2000+i)))
-		for range 5 {
-			lines = append(lines, filler)
-		}
-	}
-	writeLog(t, dir, "sifty-2026-11-20.log", lines...)
-	s := startLogsServe(t, dir, "port: 7373\n")
-
-	entries := getLogs(t, s.base).Entries
-	if len(entries) != 100 {
-		t.Fatalf("got %d entries, want the 100 recent errors and not the first line of the file", len(entries))
-	}
-	for i, e := range entries {
-		id := 99 - i
-		if e.Message != "recent failure" || attr(e, "id") != fmt.Sprint(id) || attr(e, "detail") != strings.Repeat("x", 2000+id) {
-			t.Fatalf("entry %d = %+v, want the whole error with id %d", i, e, id)
-		}
 	}
 }

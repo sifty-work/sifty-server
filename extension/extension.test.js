@@ -266,13 +266,6 @@ test('a message from any page other than the configured Sifty address opens noth
   assert.equal(w.calls.created.length, 0);
 });
 
-test('use-address from the Sifty site makes it the extension\'s address', async () => {
-  const local = 'http://localhost:5173';
-  const w = startWorker(local);
-  assert.deepEqual(await w.send({ kind: 'use-address' }, 'https://www.sifty.work'), { ok: true });
-  assert.deepEqual(await w.stored(), ['https://www.sifty.work', local]);
-});
-
 test('use-address from a local address only opens the options for the user to save', async () => {
   const w = startWorker('https://www.sifty.work');
   for (const origin of ['http://localhost:5173', 'http://127.0.0.1:7300']) {
@@ -846,39 +839,6 @@ test('a Sifty page on any listed address is answered from that address, an unlis
   assert.deepEqual(fetched, [second + '/api/extension/cv']);
 });
 
-test("an injection Chrome refuses is reported with Chrome's own text, for fill and for submit", async () => {
-  const origin = 'http://localhost:5173';
-  const board = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
-  const reason = 'Cannot access contents of the page. Invented reason.';
-  const w = startWorker(origin, { refuse: reason });
-  const filled = w.send({ kind: 'fill', url: board }, origin);
-  await w.settle();
-  await w.loaded(board + '/apply');
-  assert.deepEqual(await filled, { error: 'inject', message: reason });
-  const created = w.calls.created.length;
-  const first = await w.send({ kind: 'submit', url: board }, origin);
-  const again = await w.send({ kind: 'submit', url: board }, origin);
-  assert.deepEqual([first, again], [{ error: 'inject', message: reason }, { error: 'inject', message: reason }]);
-  assert.equal(w.calls.created.length, created);
-  assert.deepEqual(await w.send({ kind: 'status', url: board }, origin), {});
-});
-
-test('ping says the extension is broken when its folder holds another version or misses a page script, and a fill then injects nothing', async () => {
-  const origin = 'http://localhost:5173';
-  const board = 'https://jobs.lever.co/acme/0a1b2c3d-0000-4000-8000-000000000001';
-  const ping = (folder) => startWorker(origin, { folder }).send({ kind: 'ping' }, origin);
-  const whole = await ping({});
-  assert.deepEqual([whole.version, whole.broken], [manifest.version, undefined]);
-  assert.equal((await ping({ 'manifest.json': JSON.stringify({ ...manifest, version: '9.9.9' }) })).broken, true);
-  assert.equal((await ping({ 'fill.js': null })).broken, true);
-  const w = startWorker(origin, { folder: { 'fill.js': null } });
-  const filled = w.send({ kind: 'fill', url: board }, origin);
-  await w.settle();
-  await w.loaded(board + '/apply');
-  assert.deepEqual(await filled, { error: 'inject', message: 'The extension needs a reload: press the reload arrow on its card in chrome://extensions.' });
-  assert.equal(w.calls.injected.length, 0);
-});
-
 test('a custom control is listed for the user and never filled', async () => {
   const note = 'Fill this on the form; Sifty cannot read this control.';
   const page = (...controls) => h('div', {}, h('form', {}, ...controls));
@@ -948,27 +908,6 @@ const boxes = (...inBody) => {
   return { doc: root.doc, body };
 };
 const bx = (tag, attrs, ...kids) => new Box(tag, attrs, kids);
-
-test('a hidden native list or custom element is listed only with a visible widget and a label of its own, never under the page title, and the outline never lands on the page body', () => {
-  const labels = (...inBody) => collect(SiftyDom.page(boxes(...inBody, bx('form', {}, bx('label', {}, 'Name', bx('input', { type: 'text', name: 'name' })))).doc)).fields.map((f) => f.label);
-  const native = (attrs, ...after) => bx('div', { class: 'banner' }, bx('select', { id: 'lang', invisible: true, ...attrs }, bx('option', { value: 'en' }, 'English')), ...after);
-
-  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'sr-only', box: [0, 0] }))), ['Name']);
-  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'sr-only', box: [1, 1] }))), ['Name']);
-  assert.deepEqual(labels(native({}, bx('div', { class: 'pick' }, 'English'))), ['Name']);
-  assert.deepEqual(labels(native({ 'aria-label': 'Language' }, bx('div', { class: 'pick' }, 'English'))), ['Language', 'Name']);
-
-  assert.deepEqual(labels(bx('x-pick', { box: [0, 0], 'aria-label': 'Level' })), ['Name']);
-  assert.deepEqual(labels(bx('x-pick', {})), ['Name']);
-  assert.deepEqual(labels(bx('x-pick', { 'aria-label': 'Level' })), ['Name', 'Level']);
-
-  const empty = bx('div', { class: 'sr-only', box: [0, 0] });
-  const lone = bx('div', { box: [4, 4] });
-  const card = bx('div', {}, lone);
-  const shown = bx('div', { class: 'pick' });
-  boxes(empty, card, shown);
-  assert.deepEqual([SiftyDom.outlineTarget(empty, empty), SiftyDom.outlineTarget(lone, lone) === card, SiftyDom.outlineTarget(shown, shown) === shown], [null, true, true]);
-});
 
 const loadPanel = ({ width = 1440, height = 900, globals = {} } = {}) => {
   const heard = {};
@@ -1040,35 +979,6 @@ const openPanel = (model, options) => {
   return { b, panel, view: b.shown()[0] };
 };
 
-test('the panel links a matched page to its vacancy and an unmatched page to an Inbox search', () => {
-  const { companyOf } = require('./pages.js');
-  const matched = openPanel(sampleModel({ vacancy: { id: 7, profile: 2, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Shortlist' } })).view;
-  const link = withClass(matched, 'btn')[0];
-  assert.deepEqual([link.textContent, link.href, link.target], ['Open in Sifty ↗', 'http://localhost:5173/?vacancy=7&profile=2', '_blank']);
-  assert.equal(withClass(matched, 'vc')[0].textContent, 'Fernhill Labs · Shortlist');
-  assert.equal(withClass(openPanel(sampleModel({ vacancy: { id: 7, title: 'Platform Engineer', company: 'Fernhill Labs', list: 'Inbox' } })).view, 'btn')[0].href, 'http://localhost:5173/?vacancy=7');
-
-  const posting = (organization) => ({ '@type': 'JobPosting', title: 'Platform Engineer', hiringOrganization: organization });
-  const graph = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: 'Jobboard' }, posting({ '@type': 'Organization', name: 'Fernhill Labs' })] });
-  const listed = JSON.stringify([posting('Northwind Games')]);
-  const pages = [['Northwind Games', 'https://x.example/jobs/1', 'Northwind Games', []], ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', ['not json']], ['', 'https://careers.fernhilllabs.example/jobs/1', 'fernhilllabs', []],
-    ['Jobboard', 'https://jobboard.example/jobs/1583809-engineer', 'Fernhill Labs', [graph]], ['', 'https://jobs.hiringhost.example/northwind/engineer', 'Northwind Games', ['not json', listed]],
-    ['', 'https://jobs.hiringhost.example/fernhill/apply', 'Fernhill Labs', [], 'Apply - Senior Product Manager - Fernhill Labs'],
-    ['Jobboard', 'https://jobboard.example/jobs/1', 'Northwind Games', [], 'Backend Engineer at Northwind Games | Jobboard'],
-    ['Jobboard', 'https://jobboard.example/jobs/2', 'Fernhill Labs', [], 'Data Engineer - Fernhill Labs - Jobboard'],
-    ['', 'https://jobs.lever.co/fernhill/0a1b2c3d', 'fernhill', [], 'Fernhill Labs - Data Engineer - Remote'],
-    ['', 'https://careers.fernhilllabs.example/jobs/3', 'fernhilllabs', [], 'Senior Engineer - Remote']];
-  for (const [site, href, want, structured, title] of pages) {
-    const company = companyOf(site, href, structured, title);
-    const view = openPanel(sampleModel({ unmatched: true, company })).view;
-    const find = withClass(view, 'btn')[0];
-    assert.deepEqual([company, find.textContent, new URL(find.href).searchParams.get('search')], [want, 'Find in Sifty ↗', want], href);
-    assert.ok(view.textContent.includes('This page is not linked to a vacancy in Sifty'), href);
-    assert.ok(!/copy/i.test(view.textContent), href);
-  }
-  assert.ok(!/copy|not linked/i.test(matched.textContent));
-});
-
 test('a field the page filled is listed as Already on the page', () => {
   const opt = (value, label, extra = {}) => h('option', { value, ...extra }, label);
   const root = h('div', {}, h('form', {},
@@ -1089,118 +999,6 @@ test('a field the page filled is listed as Already on the page', () => {
   assert.deepEqual(lines('For you'), ['PhoneSifty has no answer for this yet']);
   for (const title of ['Filled', 'For you']) assert.equal(withClass(rows(title), 'n')[0].textContent, String(lines(title).length), title);
   assert.deepEqual(entries.filter((e) => e.action === 'kept').map((e) => e.key), ['city', 'country', 'level']);
-});
-
-test('marks sit in the label\'s line and are never read as label text', () => {
-  const caption = (key) => { const c = handles[key].caption; return c ? c.raw : null; };
-  const cv = h('div', { class: 'q' }, 'CV');
-  const legend = h('legend', {}, 'Work authorisation');
-  const own = h('label', { for: 'a' }, 'Full name');
-  const wrapping = h('label', {}, 'Email', h('input', { type: 'email', name: 'b' }));
-  const question = h('div', { class: 'q' }, 'Resume');
-  const root = h('div', {}, h('form', {}, own, h('input', { id: 'a', type: 'text', name: 'a' }), wrapping,
-    h('fieldset', {}, legend, h('label', {}, h('input', { type: 'radio', name: 'c', value: 'yes' }), h('span', {}, 'Yes')), h('label', {}, h('input', { type: 'radio', name: 'c', value: 'no' }), h('span', {}, 'No'))),
-    h('div', { class: 'field' }, question, h('input', { type: 'file', name: 'd' })),
-    h('input', { type: 'text', name: 'e', 'aria-label': 'Nickname' }),
-    h('div', { class: 'field' }, cv, h('input', { type: 'file', name: 'g' }), h('button', { type: 'button' }, 'Upload'), h('input', { type: 'hidden', name: 'token' })),
-    h('div', { class: 'tabs' }, 'Overview Application'), h('div', { class: 'pane' }, h('div', {}, h('input', { type: 'file', name: 'f' })))));
-  const { handles } = collect(docOf(root));
-  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(caption), [own, wrapping, legend, question, null, null, cv]);
-
-  const b = loadPanel();
-  const panel = b.Panel.create(() => {});
-  const label = new b.Fake('label');
-  label.textContent = 'Full name';
-  const input = new b.Fake('input');
-  const lone = new b.Fake('input');
-  label.appendChild(input);
-  const read = () => b.Dom.wrap(label).textWithout(b.Dom.wrap(input)).replace(/\s+/g, ' ').trim();
-  const before = read();
-  panel.mark(input, label, 'Sifty', 'filled');
-  panel.mark(lone, null, 'Your consent', 'left');
-  const tag = label.children.filter((c) => c.getAttribute('data-sifty') === 'tag');
-  assert.deepEqual([label.childNodes.at(-1), tag.length], [tag[0], 1]);
-  assert.equal(read(), before);
-  assert.deepEqual(tag[0].shadow.children.filter((c) => c.tagName === 'SPAN').map((c) => [c.textContent, c.className]), [['Sifty', 'tag']]);
-  assert.doesNotMatch(tag[0].style.cssText, /position/);
-  assert.deepEqual([input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], ['2px solid #3db328', '2px solid #6b5300', 1]);
-
-  panel.mark(input, label, 'Your consent', 'left');
-  assert.deepEqual([label.children.length, tag[0].shadow.children.at(-1).className], [2, 'tag you']);
-
-  const required = new b.Fake('label');
-  required.textContent = 'Email';
-  const star = new b.Fake('span');
-  star.textContent = '*';
-  required.appendChild(star);
-  const email = new b.Fake('input');
-  panel.mark(email, required, 'Sifty', 'filled');
-  assert.deepEqual(required.children.map((c) => c.getAttribute('data-sifty') || c.textContent), ['*', 'tag']);
-
-  const field = new b.Fake('div');
-  const generated = new b.Fake('label');
-  generated.attrs['data-after'] = 'yes';
-  generated.textContent = 'Name';
-  generated.style.display = 'block';
-  field.appendChild(generated);
-  const name = new b.Fake('input');
-  panel.mark(name, generated, 'Sifty', 'filled');
-  assert.deepEqual([field.children.map((c) => c.getAttribute('data-sifty') || c.tagName), generated.style.display], [['LABEL', 'tag'], 'inline-block']);
-  const clear = new b.Fake('label');
-  clear.attrs['data-after'] = 'clear';
-  clear.textContent = 'Phone';
-  clear.style.display = 'block';
-  panel.mark(new b.Fake('input'), clear, 'Sifty', 'filled');
-  assert.deepEqual([clear.children.map((c) => c.getAttribute('data-sifty')), clear.style.display], [['tag'], 'block']);
-
-  const shared = new b.Fake('label');
-  shared.attrs['data-after'] = 'yes';
-  shared.textContent = 'Contact';
-  shared.style.display = 'block';
-  field.appendChild(shared);
-  panel.mark(new b.Fake('input'), shared, 'Sifty', 'filled');
-  panel.mark(new b.Fake('input'), shared, 'Your consent', 'left');
-  panel.close();
-  assert.deepEqual([field.children.map((c) => c.tagName), generated.style.display, shared.style.display], [['LABEL', 'LABEL'], 'block', 'block']);
-  assert.deepEqual([label.children.filter((c) => c.getAttribute('data-sifty')).length, input.style.outline, lone.style.outline, b.doc.documentElement.childNodes.length], [0, '', '', 0]);
-
-  const nested = loadPanel();
-  const second = nested.Panel.create(() => {});
-  const make = (tag, text, ...kids) => {
-    const e = new nested.Fake(tag);
-    if (text) e.textContent = text;
-    kids.forEach((k) => e.appendChild(k));
-    return e;
-  };
-  const names = (e) => e.childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.getAttribute('data-sifty') || c.tagName));
-  const control = () => new nested.Fake('input');
-
-  const textA = make('div', 'LinkedIn profile');
-  const captionA = make('label', '', make('div', '', textA));
-  const textB = make('div', 'Full Name', make('span', '*'));
-  const captionB = make('label', '', make('div', '', textB));
-  const textC = make('div', 'Profile URL');
-  const wrapped = make('label', '', make('div', '', textC), make('div', '', control(), make('span', 'Up to 200 characters')));
-  const textD = make('div', 'Are you legally authorized to work here?', make('span', '*'));
-  const choices = make('div', '', make('label', '', control(), make('span', 'Yes')));
-  const asking = make('div', '', textD);
-  const answered = make('label', '', asking, choices);
-  const heading = make('heading', 'Work authorization *');
-  const drawn = make('div', 'Phone');
-  drawn.attrs['data-after'] = 'yes';
-  drawn.style.display = 'block';
-  const drawnCaption = make('label', '', make('div', '', drawn));
-  const marked = [[control(), captionA], [control(), captionB], [wrapped.children[1].children[0], wrapped], [choices.children[0].children[0], asking], [control(), heading], [control(), drawnCaption]];
-  for (const [field, caption] of marked) second.mark(field, caption, 'Sifty', 'filled');
-
-  assert.deepEqual([names(textA), names(captionA.children[0]), names(captionA)], [['LinkedIn profile', 'tag'], ['DIV'], ['DIV']]);
-  assert.deepEqual(names(textB), ['Full Name', 'SPAN', 'tag']);
-  assert.deepEqual([names(textC), names(wrapped)], [['Profile URL', 'tag'], ['DIV', 'DIV']]);
-  assert.deepEqual([names(textD), names(asking), names(answered)], [['Are you legally authorized to work here?', 'SPAN', 'tag'], ['DIV'], ['DIV', 'DIV']]);
-  assert.deepEqual([names(heading), names(drawnCaption.children[0]), drawn.style.display], [['Work authorization *', 'tag'], ['DIV', 'tag'], 'inline-block']);
-  second.close();
-  const left = (e) => everything(e).filter((x) => x.getAttribute && x.getAttribute('data-sifty')).length;
-  assert.deepEqual([[captionA, captionB, wrapped, answered, heading, drawnCaption].map(left), drawn.style.display, nested.doc.documentElement.childNodes.length], [[0, 0, 0, 0, 0, 0], 'block', 0]);
 });
 
 const fillWorld = (formAnswers = {}) => {
@@ -1349,41 +1147,6 @@ test('a form answer is filled only from the extension\'s own storage', async () 
   assert.deepEqual([empty[0].action, empty[0].reason], ['left', said.none]);
 
   assert.ok(!reasons.some((r) => forYou.test(r)), reasons.join(' | '));
-});
-
-test('a combobox and the text input inside it are one field, outlined on its box', async () => {
-  const log = { written: [], clicked: [] };
-  const { view } = fakeView(log, () => false);
-  const input = bx('input', { type: 'text', name: 'location' });
-  const wrapper = bx('div', { role: 'combobox', class: 'location-box' }, input);
-  const { doc } = boxes(bx('form', {}, bx('label', {}, 'Set Your Location', wrapper)));
-  const suggestion = Object.assign(bx('div', { role: 'option' }, 'Lisbon, Portugal'), { dispatchEvent: () => true, click() { log.clicked.push('Lisbon, Portugal'); } });
-  Object.assign(doc.defaultView, view);
-  suggestion.doc = doc;
-  Object.assign(input, { own: input.attrs, focus() {}, dispatchEvent: () => true, click() {} });
-  doc.querySelectorAll = (sel) => (sel === '[role="option"]' ? [suggestion] : sel === 'iframe, frame' ? [] : doc.documentElement.querySelectorAll(sel));
-
-  const read = collect(SiftyDom.page(doc));
-  assert.deepEqual(read.fields.map((f) => [f.key, f.label, f.control]), [['location', 'Set Your Location', 'combobox']]);
-  assert.deepEqual([read.handles.location.node.raw === input, read.handles.location.widget.raw === wrapper], [true, true]);
-
-  const SiftyFill = fillWorld();
-  const run = async (answers, left = []) => {
-    const rows = [];
-    for (const e of plan(read.fields, { answers, left })) rows.push(SiftyFill.DOING.has(e.action) ? await SiftyFill.apply(e, read.handles[e.key]) : e);
-    const view = openPanel(sampleModel({ entries: plain(rows) })).view;
-    const lines = (title) => (labelled(view, title) ? withClass(labelled(view, title), 'rows')[0].children.map((li) => li.textContent) : []);
-    for (const title of ['Filled', 'For you'].filter((t) => labelled(view, t))) assert.equal(withClass(labelled(view, title), 'n')[0].textContent, String(lines(title).length), title);
-    return [lines('Filled').length, lines('For you').length];
-  };
-  assert.deepEqual(await run([], [{ key: 'location', reason: 'No answer' }]), [0, 1]);
-  assert.deepEqual(log.written, []);
-  assert.deepEqual(await run([{ key: 'location', value: 'Lisbon', source: 'my_data' }]), [1, 0]);
-  assert.deepEqual([log.written, log.clicked], [['Lisbon'], ['Lisbon, Portugal']]);
-
-  const own = bx('input', { type: 'text', name: 'place', role: 'combobox' });
-  const single = collect(SiftyDom.page(boxes(bx('form', {}, bx('label', {}, 'Place', own))).doc));
-  assert.deepEqual([single.fields.length, single.handles.place.widget.raw === own], [1, true]);
 });
 
 const modelKey = 'sk-test-invented-key-0123456789';

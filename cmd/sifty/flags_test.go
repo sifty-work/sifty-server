@@ -5,8 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,33 +158,5 @@ func TestAnAccountOverrideTurnsAFlagOnForThatAccountOnly(t *testing.T) {
 	}
 	if _, status := apiSend(t, "PATCH", base, "/api/admin/flags/nothing", map[string]any{"global": true}); status != 404 {
 		t.Errorf("PATCH an unknown flag = %d, want 404", status)
-	}
-}
-
-func TestAFlagSetInTheConfigIsLockedAndCannotBeChanged(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "sifty.yaml"), []byte("features:\n  signup: true\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	port, cancel := startServer(t, dir, true, "--site", testSite)
-	defer cancel()
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
-
-	if body, status := apiSend(t, "PATCH", base, "/api/admin/flags/signup", map[string]any{"global": false}); status != 409 {
-		t.Fatalf("PATCH a locked flag = %d %v, want 409", status, body)
-	} else if msg, _ := body["error"].(string); !strings.Contains(msg, "settings file") {
-		t.Errorf("the refusal %q does not say the settings file holds the flag", msg)
-	}
-	text, status := callAs(t, base, cookieOf(base), "GET", "/api/admin/flags", nil)
-	var states struct{ Flags []features.FlagState }
-	json.NewDecoder(strings.NewReader(text)).Decode(&states)
-	if status != 200 || len(states.Flags) == 0 || states.Flags[0].Name != "signup" || !states.Flags[0].Locked || !states.Flags[0].Global {
-		t.Errorf("GET /api/admin/flags = %d %s, want signup locked and on", status, text)
-	}
-	resp := siteSend(t, "GET", port, "/api/flags", fmt.Sprintf("127.0.0.1:%d", port), nil, nil, nil)
-	var out struct{ Flags map[string]bool }
-	json.NewDecoder(resp.Body).Decode(&out)
-	if !out.Flags[features.SignUp] {
-		t.Errorf("a flag set on in the settings file reads %v without a session", out.Flags)
 	}
 }

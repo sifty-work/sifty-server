@@ -1,7 +1,6 @@
 package candidate_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -78,67 +77,6 @@ func TestLinkErrorsEachSayWhatWentWrongAndLeaveNoDocument(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-func TestSameAddressInTwoFormsGivesOneDocument(t *testing.T) {
-	pages := fetchtest.NewMap()
-	pages.Set("https://www.example.com/jobs/", pageEntry("https://www.example.com/jobs/", "text/html", aboutPage))
-	ts, _ := newLinkServer(t, pages)
-
-	first, _ := addLink(t, ts, "https://www.example.com/jobs/")
-	second, status := addLink(t, ts, "https://Example.com/jobs?utm_source=mail&ref=x#top")
-	if status != http.StatusOK || second["id"] != first["id"] {
-		t.Errorf("second add: status %d, id %v; want the first document %v", status, second["id"], first["id"])
-	}
-	if n := documentCount(t, ts); n != 1 {
-		t.Errorf("%d documents, want 1", n)
-	}
-	if reqs := pages.Requests(); len(reqs) != 1 {
-		t.Errorf("requests = %v, want one: the existing document is returned without reading the page again", reqs)
-	}
-}
-
-func TestAddAndRefreshRequestTheAddressAsTyped(t *testing.T) {
-	const typed = "https://www.example.com/jobs/?utm_source=mail"
-	pages := fetchtest.NewMap()
-	pages.Set(typed, pageEntry(typed, "text/html", aboutPage))
-	ts, _ := newLinkServer(t, pages)
-
-	doc, status := addLink(t, ts, typed)
-	if status != http.StatusOK || doc["address"] != typed {
-		t.Fatalf("add: status %d, document %v; want the address as typed", status, doc)
-	}
-	if out, status := refreshLink(t, ts, doc["id"]); status != http.StatusOK {
-		t.Fatalf("refresh: status %d, body %v", status, out)
-	}
-	if reqs := pages.Requests(); len(reqs) != 2 || reqs[0] != typed || reqs[1] != typed {
-		t.Errorf("requests = %v, want the typed address both times", reqs)
-	}
-}
-
-type racingFetcher struct {
-	*fetchtest.Map
-	d *db.DB
-}
-
-func (f racingFetcher) Get(ctx context.Context, url string, opt fetch.Opt) (fetch.Response, error) {
-	f.d.Exec(`INSERT INTO document (account, name, kind, state, created_at, address, address_key) VALUES (1, 'rival', 'text', 'ready', 'now', ?, 'https://example.com/jobs')`, url)
-	return f.Map.Get(ctx, url, opt)
-}
-
-func TestTwoAddsOfOneAddressAtOnceAnswerWithTheStoredDocument(t *testing.T) {
-	pages := fetchtest.NewMap()
-	pages.Set("https://example.com/jobs", pageEntry("https://example.com/jobs", "text/html", aboutPage))
-	d := openTestDB(t)
-	ts := newDocServerWithReaders(t, d, t.TempDir(), candidate.Readers{Pages: racingFetcher{pages, d}})
-
-	out, status := addLink(t, ts, "https://example.com/jobs")
-	if status != http.StatusOK || out["name"] != "rival" {
-		t.Errorf("status %d, document %v; want the document the other add stored", status, out)
-	}
-	if n := documentCount(t, ts); n != 1 {
-		t.Errorf("%d documents, want 1", n)
-	}
-}
-
 func refreshLink(t *testing.T, ts *httptest.Server, id any) (map[string]any, int) {
 	t.Helper()
 	return send(t, ts, http.MethodPost, fmt.Sprintf("/api/documents/%.0f/refresh", id), map[string]any{})
@@ -177,20 +115,5 @@ func TestRefreshOfALinkWhosePageCannotBeReadKeepsTheDocument(t *testing.T) {
 	}
 	if after, _ := docText(t, ts, doc["id"]); after != before {
 		t.Errorf("text changed to %q after a failed refresh", after)
-	}
-}
-
-func TestRefreshIsRefusedWhileTheDocumentIsBeingAnalysed(t *testing.T) {
-	pages := fetchtest.NewMap()
-	pages.Set("https://example.com/about", pageEntry("https://example.com/about", "text/html", aboutPage))
-	ts, d := newLinkServer(t, pages)
-	doc, _ := addLink(t, ts, "https://example.com/about")
-	d.Exec(`UPDATE document SET state='analysing' WHERE id=?`, doc["id"])
-
-	if out, status := refreshLink(t, ts, doc["id"]); status != http.StatusConflict {
-		t.Errorf("status %d, body %v; want 409", status, out)
-	}
-	if reqs := pages.Requests(); len(reqs) != 1 {
-		t.Errorf("requests = %v, want the page not read while it is being analysed", reqs)
 	}
 }

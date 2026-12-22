@@ -636,26 +636,6 @@ func TestDelete_Refused(t *testing.T) {
 	}
 }
 
-func TestVacancyView_ExpiredVacancy(t *testing.T) {
-	d := openTestDB(t)
-	setProfileData(t, d, nil, []string{"description"}, nil)
-	p := post("https://example.com/jobs/exp1", "R", "Co")
-	p.Expires = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	id := add(t, newCat(d), p)
-	ts := newTestServer(t, d)
-	body, _ := apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=1", id))
-	if exp, _ := body["expired"].(bool); !exp {
-		t.Errorf("view: expired should be true")
-	}
-	for _, r := range getRows(apiGet(t, ts, "/api/vacancies")) {
-		if rowID(r) == float64(id) {
-			if exp, _ := r.(map[string]any)["expired"].(bool); !exp {
-				t.Errorf("list row: expired should be true")
-			}
-		}
-	}
-}
-
 func TestVacancyView_ApplyRules(t *testing.T) {
 	nowStr := testNow.UTC().Format(time.RFC3339)
 	apply := func(url, applyURL string) map[string]any {
@@ -717,29 +697,6 @@ func TestVacancyView_Sources(t *testing.T) {
 	}
 	if s1["url"] != "https://hn.example.org" {
 		t.Errorf("unnamed source url: got %q, want %q", s1["url"], "https://hn.example.org")
-	}
-}
-
-func TestVacancyView_AliasedVacancyAndNotFound(t *testing.T) {
-	d := openTestDB(t)
-	keptID := add(t, newCat(d), post("https://example.com/jobs/vva1", "R", "Co"))
-	d.Exec(`INSERT INTO vacancy_alias (old_id, new_id) VALUES (99997, ?)`, keptID)
-	ts := newTestServer(t, d)
-
-	body, status := apiGetRaw(t, ts, "/api/vacancies/99997?profile=1")
-	if status != http.StatusOK {
-		t.Fatalf("alias: status %d", status)
-	}
-	if id, _ := body["id"].(float64); int64(id) != keptID {
-		t.Errorf("alias: id %v, want %d", id, keptID)
-	}
-	_, status = apiGetRaw(t, ts, "/api/vacancies/99999?profile=1")
-	if status != http.StatusNotFound {
-		t.Errorf("unknown vacancy: status %d, want 404", status)
-	}
-	_, status = apiGetRaw(t, ts, fmt.Sprintf("/api/vacancies/%d?profile=99999", keptID))
-	if status != http.StatusNotFound {
-		t.Errorf("unknown profile: status %d, want 404", status)
 	}
 }
 

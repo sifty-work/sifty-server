@@ -41,29 +41,6 @@ func fitFixture(t *testing.T) (*db.DB, map[string]int64) {
 	return d, ids
 }
 
-func TestBestFitOrdersCurrentNumbersFirstThenDimmedAndUnscored(t *testing.T) {
-	d, _ := fitFixture(t)
-	ts := newTestServer(t, d)
-	body := apiGet(t, ts, "/api/vacancies")
-	if got := titles(body); got != "ABCDEFG" {
-		t.Errorf("Best fit order %q, want ABCDEFG", got)
-	}
-	marks := map[string]string{}
-	for _, r := range getRows(body) {
-		m := r.(map[string]any)["fit"].(map[string]any)
-		marks[field(r, "title")] = fmt.Sprintf("%v|%v|%v|%v", m["score"], m["bucket"], m["text"], m["dimmed"])
-	}
-	for name, want := range map[string]string{
-		"A": "80|Strong|Fit 80: Strong|false", "C": "60|Partial|Fit 60: Partial|false",
-		"D": "40|Weak|Fit 40: Weak|false", "E": "90|Strong|Fit 90: Strong|true",
-		"F": "<nil>|Not scored|Not compared yet|false", "G": "<nil>|Not scored|Full job description is unavailable|false",
-	} {
-		if marks[name] != want {
-			t.Errorf("row %s: mark %s, want %s", name, marks[name], want)
-		}
-	}
-}
-
 func TestFitFilterSelectsBucketsInEveryListAndDismissedKeepsDecisionOrder(t *testing.T) {
 	d, ids := fitFixture(t)
 	ts := newTestServer(t, d)

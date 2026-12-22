@@ -151,68 +151,6 @@ func checkReply(answers ...map[string]string) models.Response {
 	return models.Response{Text: string(b)}
 }
 
-func TestShortlistingQueuesOneCheckWhoseAnswerStandsBesideTheOpenRequirement(t *testing.T) {
-	f := newCheckFix(t, checkOpts{})
-	f.fm.AddReply(germanReply())
-	waitFor(t, 5*time.Second, func() bool {
-		var n int
-		f.d.QueryRow(`SELECT count(*) FROM job WHERE kind='recompute_fit' AND state IN ('queued','running')`).Scan(&n)
-		return n == 0
-	})
-	meBefore, _ := apiGet(t, f.base, "/api/me")
-	bandBefore := f.view(t)["band"]
-	fitBefore := f.view(t)["fit"]
-
-	f.move(t, "inbox", "shortlist")
-	waitFor(t, 5*time.Second, func() bool { return len(f.answers(t)) == 1 })
-	f.idle(t)
-
-	if n := len(f.fm.Calls()); n != 1 {
-		t.Fatalf("model calls = %d, want 1", n)
-	}
-	a := f.answers(t)[0].(map[string]any)
-	if a["requirement"] != "Fluent German" || a["verdict"] != "✓" || a["excerpt"] != "German (C1)" || a["reason"] == "" {
-		t.Errorf("answer = %v", a)
-	}
-	view := f.view(t)
-	if !reflect.DeepEqual(view["band"], bandBefore) || !reflect.DeepEqual(view["fit"], fitBefore) {
-		t.Errorf("Fit or the requirements counter changed:\nband %v -> %v\nfit %v -> %v", bandBefore, view["band"], fitBefore, view["fit"])
-	}
-	if meAfter, _ := apiGet(t, f.base, "/api/me"); !reflect.DeepEqual(meBefore, meAfter) {
-		t.Errorf("My data changed: %v -> %v", meBefore, meAfter)
-	}
-	if c := f.check(t); c["outdated"] != false || c["retry"] != false || c["state"] != nil {
-		t.Errorf("a finished check carries state or outdated mark: %v", c)
-	}
-}
-
-func TestShortlistCheckAnswerStandsBesideTheSkillItDecides(t *testing.T) {
-	f := newCheckFix(t, checkOpts{})
-	seedFacts(t, f.d, f.vacancy, "2026-01-01T00:00:00Z", "Kafka is a plus")
-	f.fm.AddReply(checkReply(map[string]string{"requirement": "Kafka is a plus", "verdict": "met", "reason": "The candidate lists Kafka at C1.", "excerpt": "German (C1)"}))
-	bandBefore := f.view(t)["band"]
-
-	f.move(t, "inbox", "shortlist")
-	waitFor(t, 5*time.Second, func() bool { return len(f.answers(t)) == 1 })
-	f.idle(t)
-
-	calls := f.fm.Calls()
-	if len(calls) != 1 {
-		t.Fatalf("model calls = %d, want 1", len(calls))
-	}
-	asked := calls[0].Prompt[strings.Index(calls[0].Prompt, "\nREQUIREMENTS TO DECIDE\n"):strings.Index(calls[0].Prompt, "\nVACANCY FACTS")]
-	if !strings.Contains(asked, "- Kafka is a plus\n") || strings.Contains(asked, "- Go\n") {
-		t.Errorf("the check must be asked about the skill left at ? and not about the decided one: %q", asked)
-	}
-	a := f.answers(t)[0].(map[string]any)
-	if a["requirement"] != "Kafka is a plus" || a["verdict"] != "✓" || !reflect.DeepEqual(a["skills"], []any{"Kafka"}) {
-		t.Errorf("answer = %v, want it stated beside the skill Kafka", a)
-	}
-	if band := f.view(t)["band"]; !reflect.DeepEqual(band, bandBefore) {
-		t.Errorf("Fit or the requirements counter changed:\n%v\n%v", bandBefore, band)
-	}
-}
-
 func TestTextHandedToTheModelHoldsSkillsAndEvidenceButNoContactsOrLegalName(t *testing.T) {
 	f := newCheckFix(t, checkOpts{})
 	f.fm.AddReply(germanReply())

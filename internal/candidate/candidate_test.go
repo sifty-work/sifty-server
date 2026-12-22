@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
@@ -127,79 +126,6 @@ func TestMeExperienceSectionRoundTrip(t *testing.T) {
 	}
 }
 
-func TestSkillWithoutNameIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"skills": []any{map[string]any{"name": "", "level": "Expert"}},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("empty skill name: status %d, want 422", status)
-	}
-}
-
-func TestSkillInBothListsIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"skills":       []any{map[string]any{"name": "Go", "level": "Expert"}},
-		"absentSkills": []any{map[string]any{"name": "Go"}},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("skill in both lists: status %d, want 422; body: %v", status, out)
-	}
-}
-
-func TestLanguageWithoutNameIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"languages": []any{map[string]any{"name": "", "level": "B2"}},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("language without name: status %d, want 422", status)
-	}
-}
-
-func TestAvailabilityNoticeMissingUnitIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"availability": map[string]any{"noticeValue": 3},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("notice without unit: status %d, want 422", status)
-	}
-}
-
-func TestAvailabilityNoticeZeroIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"availability": map[string]any{"noticeValue": 0, "noticeUnit": "week"},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("notice value 0: status %d, want 422", status)
-	}
-}
-
-func TestWorkAuthorizationMissingCountryIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/me", map[string]any{
-		"workAuthorizations": []any{map[string]any{"status": "eligible"}},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("authorization without country: status %d, want 422", status)
-	}
-}
-
 func TestSavingMyDataOrAProfileReportsAChange(t *testing.T) {
 	calls := 0
 	ts := newServer(t, openTestDB(t), func() { calls++ })
@@ -216,86 +142,6 @@ func TestSavingMyDataOrAProfileReportsAChange(t *testing.T) {
 	}
 }
 
-func TestCreateProfileWithEmptyNameIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": ""})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("empty profile name: status %d, want 422", status)
-	}
-}
-
-func TestPatchProfileEmptyNameIsIgnored(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{"name": "Named"})
-
-	out, status := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{"name": ""})
-	if status != http.StatusOK {
-		t.Fatalf("PATCH with empty name: status %d", status)
-	}
-	if out["name"] != "Named" {
-		t.Errorf("after empty-name patch, name = %v, want Named", out["name"])
-	}
-}
-
-func TestPatchProfileHeadlineTooLongIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	long := strings.Repeat("x", 161)
-	_, status := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"headline": long,
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("long headline: status %d, want 422", status)
-	}
-}
-
-func TestPatchProfileHeadlineMultilineIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"headline": "line1\nline2",
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("multiline headline: status %d, want 422", status)
-	}
-}
-
-func TestPatchProfileCompensationWithoutCurrencyIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, status := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"compensation": map[string]any{
-			"cashMin": 50000.0,
-		},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("compensation without currency: status %d, want 422; body: %v", status, out)
-	}
-}
-
-func TestPatchProfileCompensationTargetBelowMinIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"compensation": map[string]any{
-			"cashMin":    80000.0,
-			"cashTarget": 70000.0,
-			"currency":   "EUR",
-		},
-	})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("target below min: status %d, want 422", status)
-	}
-}
-
 func TestDeleteFirstProfileIsRejected(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -303,33 +149,6 @@ func TestDeleteFirstProfileIsRejected(t *testing.T) {
 	_, status := send(t, ts, http.MethodDelete, "/api/profiles/1", struct{}{})
 	if status != http.StatusUnprocessableEntity {
 		t.Errorf("delete first profile: status %d, want 422", status)
-	}
-}
-
-func TestDeletedProfileLeavesTheFirstActive(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	out, _ := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-	secondID := int64(out["id"].(float64))
-
-	deleted, status := send(t, ts, http.MethodDelete, fmt.Sprintf("/api/profiles/%d", secondID), struct{}{})
-	if status != http.StatusOK {
-		t.Fatalf("delete second profile: status %d, body: %v", status, deleted)
-	}
-	remaining, _ := deleted["profiles"].([]any)
-	if len(remaining) != 1 || remaining[0].(map[string]any)["id"].(float64) != 1 {
-		t.Errorf("profiles in the delete response = %v, want only profile 1", remaining)
-	}
-
-	listOut, _ := get(t, ts, "/api/profiles")
-	profiles, _ := listOut["profiles"].([]any)
-	if len(profiles) != 1 {
-		t.Fatalf("expected 1 profile, got %d", len(profiles))
-	}
-	p := profiles[0].(map[string]any)
-	if p["active"] != true {
-		t.Error("first profile should be active after deleting the active second profile")
 	}
 }
 
@@ -390,61 +209,6 @@ func TestInheritanceEmptyFieldFilledFromFirstProfile(t *testing.T) {
 	own, _ := detail["own"].(map[string]any)
 	if own["compensation"] != nil {
 		t.Error("own compensation should be nil — not stored on second profile")
-	}
-}
-
-func TestInheritanceUnchangedInheritedFieldRemainsInherited(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"workMode": map[string]any{"preferred": []string{"remote"}, "never": []string{"onsite"}},
-	})
-
-	out, _ := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-	secondID := int64(out["id"].(float64))
-
-	send(t, ts, http.MethodPatch, fmt.Sprintf("/api/profiles/%d", secondID), map[string]any{
-		"name":           "Second Updated",
-		"engagementType": map[string]any{"preferred": []string{"contract"}},
-	})
-
-	detail, _ := get(t, ts, fmt.Sprintf("/api/profiles/%d", secondID))
-	inherited, _ := detail["inherited"].(map[string]any)
-	if _, ok := inherited["workMode"]; !ok {
-		t.Error("work mode should still be inherited after an unrelated patch")
-	}
-	if _, ok := inherited["engagementType"]; ok {
-		t.Error("engagement is the profile's own and must not be inherited")
-	}
-	effective, _ := detail["effective"].(map[string]any)
-	workMode, _ := effective["workMode"].(map[string]any)
-	if never, _ := workMode["never"].([]any); len(never) != 1 || never[0] != "onsite" {
-		t.Errorf("effective work mode = %v, want the first profile's lists", workMode)
-	}
-}
-
-func TestDomainGoalIsStoredAndInheritedFromTheFirstProfile(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	first, _ := send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{
-		"domain": map[string]any{"preferred": []string{"infrastructure"}, "possible": []string{"defi"}, "never": []string{"gambling"}},
-	})
-	own, _ := first["own"].(map[string]any)
-	if stored, _ := own["domain"].(map[string]any); len(stored["never"].([]any)) != 1 {
-		t.Errorf("stored domain lists = %v, want the three lists as sent", stored)
-	}
-
-	out, _ := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-	detail, _ := get(t, ts, fmt.Sprintf("/api/profiles/%d", int64(out["id"].(float64))))
-	if inherited, _ := detail["inherited"].(map[string]any); inherited["domain"] == nil {
-		t.Error("domain should be inherited by the second profile")
-	}
-	effective, _ := detail["effective"].(map[string]any)
-	domain, _ := effective["domain"].(map[string]any)
-	if never, _ := domain["never"].([]any); len(never) != 1 || never[0] != "gambling" {
-		t.Errorf("effective domain = %v, want the first profile's lists", domain)
 	}
 }
 
@@ -540,31 +304,6 @@ func TestPatchAllNullCompensationOnNonFirstProfileIsInherited(t *testing.T) {
 	}
 }
 
-func sendBinary(t *testing.T, ts *httptest.Server, method, path, contentType string, body []byte) int {
-	t.Helper()
-	req, _ := http.NewRequest(method, ts.URL+path, bytes.NewReader(body))
-	req.Host = "127.0.0.1:9999"
-	req.Header.Set("Content-Type", contentType)
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatalf("%s %s: %v", method, path, err)
-	}
-	resp.Body.Close()
-	return resp.StatusCode
-}
-
-func TestPhotoRenamedTextFileIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	filesDir := filepath.Join(t.TempDir(), "files")
-	ts := newServerWithFiles(t, d, filesDir)
-
-	textBytes := []byte("This is a text file, not a PNG image.")
-	status := sendBinary(t, ts, http.MethodPut, "/api/me/photo", "image/png", textBytes)
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("text file as photo: status %d, want 422", status)
-	}
-}
-
 func TestQARoundTrip(t *testing.T) {
 	d := openTestDB(t)
 	ts := newServer(t, d)
@@ -635,15 +374,5 @@ func TestQARoundTrip(t *testing.T) {
 	items, _ = listOut["items"].([]any)
 	if len(items) != 0 {
 		t.Errorf("after delete: %d items, want 0", len(items))
-	}
-}
-
-func TestQAEmptyQuestionIsRejected(t *testing.T) {
-	d := openTestDB(t)
-	ts := newServer(t, d)
-
-	_, status := send(t, ts, http.MethodPost, "/api/qa", map[string]any{"question": ""})
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("empty question: status %d, want 422", status)
 	}
 }

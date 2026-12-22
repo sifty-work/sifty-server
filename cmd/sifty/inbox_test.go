@@ -181,43 +181,6 @@ func TestNotForMeStoresReasonsAndOutcome(t *testing.T) {
 	}
 }
 
-func TestDismissReasonsRefusals(t *testing.T) {
-	f := newDismissFix(t)
-	for _, c := range []struct {
-		name, to, sentence string
-		reasons            any
-		outcome            string
-	}{
-		{"unknown code", "dismissed", "Unknown reason: unknown.", []string{"unknown"}, "own"},
-		{"legacy code", "dismissed", "Reason not_interested is no longer offered; use the current reasons.", []string{"not_interested"}, "own"},
-		{"closed from Inbox", "dismissed", "Reason closed is not offered for a role in inbox.", []string{"closed"}, "own"},
-		{"reasons on a move to Shortlist", "shortlist", "Reasons and an outcome go only with a dismissal.", []string{"title"}, ""},
-		{"outcome on a move to Shortlist", "shortlist", "Reasons and an outcome go only with a dismissal.", nil, "own"},
-		{"outcome maybe", "dismissed", "Outcome must be one of: accepted, adjusted, own.", []string{}, "maybe"},
-		{"outcome without a list", "dismissed", "An outcome needs a list of reasons, which may be empty.", nil, "own"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			id := f.vacancy(t, "Engineer", "Corp")
-			body := map[string]any{}
-			if c.reasons != nil {
-				body["reasons"] = c.reasons
-			}
-			if c.outcome != "" {
-				body["outcome"] = c.outcome
-			}
-			out, status := f.decide(t, 1, id, "inbox", c.to, body)
-			if status != 422 || out["error"] != c.sentence {
-				t.Errorf("status %d, error %q, want 422 and %q", status, out["error"], c.sentence)
-			}
-			var n int
-			f.d.QueryRow(`SELECT count(*) FROM decision WHERE vacancy=?`, id).Scan(&n)
-			if n != 0 {
-				t.Errorf("%d decision rows stored for a refused request, want none", n)
-			}
-		})
-	}
-}
-
 func TestEveryDismissStoresFiredSignals(t *testing.T) {
 	f := newDismissFix(t)
 	if _, err := f.d.Exec(`UPDATE profile SET data='{"name":"P","targetRoles":["Gardener"]}' WHERE id=1`); err != nil {

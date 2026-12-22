@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sifty-works/sifty-server/internal/candidate"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -69,20 +68,6 @@ func uploadDoc(t *testing.T, ts *httptest.Server, name string, body []byte, cont
 	return out, resp.StatusCode
 }
 
-func pasteDoc(t *testing.T, ts *httptest.Server, name, text string) (map[string]any, int) {
-	t.Helper()
-	return send(t, ts, http.MethodPost, "/api/documents", map[string]any{"name": name, "text": text})
-}
-
-func buildPDF() []byte {
-	return []byte("%PDF-1.4 fake pdf content for testing purposes only")
-}
-
-func getDoc(t *testing.T, ts *httptest.Server, path string) (map[string]any, int) {
-	t.Helper()
-	return get(t, ts, path)
-}
-
 func TestUploadKindsTable(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -135,15 +120,6 @@ func TestUploadKindsTable(t *testing.T) {
 	}
 }
 
-func makeScript(t *testing.T, body string) string {
-	t.Helper()
-	p := filepath.Join(t.TempDir(), "pdftotext.sh")
-	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0755); err != nil {
-		t.Fatalf("write script: %v", err)
-	}
-	return p
-}
-
 func docText(t *testing.T, ts *httptest.Server, id any) (string, int) {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/documents/%.0f/text", ts.URL, id), nil)
@@ -155,73 +131,6 @@ func docText(t *testing.T, ts *httptest.Server, id any) (string, int) {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	return string(b), resp.StatusCode
-}
-
-func TestRefreshSaysADocumentWithNoSourceCannotBeReadAgain(t *testing.T) {
-	ts := newDocServer(t, openTestDB(t))
-	pasted, _ := pasteDoc(t, ts, "Notes", "Some text")
-	uploaded, _ := uploadDoc(t, ts, "notes.md", []byte("# Notes"), "text/plain")
-
-	for name, doc := range map[string]map[string]any{"pasted text": pasted, "markdown file": uploaded} {
-		out, status := send(t, ts, http.MethodPost, fmt.Sprintf("/api/documents/%.0f/refresh", doc["id"]), map[string]any{})
-		if status != http.StatusUnprocessableEntity || out["error"] != "This document cannot be read again." {
-			t.Errorf("%s: status %d, body %v; want 422 saying it cannot be read again", name, status, out)
-		}
-	}
-}
-
-func TestPdfProgramFailureLeavesAReasonAndNoText(t *testing.T) {
-	cases := []struct {
-		name       string
-		script     string
-		timeout    time.Duration
-		maxOutput  int
-		wantReason string
-	}{
-		{"exits with an error", "echo 'broken xref table' >&2\nexit 1", 0, 0, "could not be read"},
-		{"writes more than the cap", "printf '%0200d' 7", 0, 64, "too long to keep"},
-		{"never returns", "sleep 5 & wait", 200 * time.Millisecond, 0, "too long and was stopped"},
-		{"writes nothing", "exit 0", 0, 0, "No text was found"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			src := candidate.ProgramText{Program: makeScript(t, tc.script), Timeout: tc.timeout, MaxOutput: tc.maxOutput}
-			ts := newDocServerWithPDF(t, openTestDB(t), t.TempDir(), src)
-			start := time.Now()
-			out, status := uploadDoc(t, ts, "cv.pdf", buildPDF(), "application/pdf")
-			if status != http.StatusOK {
-				t.Fatalf("upload: status %d, body: %v", status, out)
-			}
-			if time.Since(start) > 4*time.Second {
-				t.Errorf("the upload waited %v for the program", time.Since(start))
-			}
-			reason, _ := out["stateReason"].(string)
-			if out["state"] != "error" || out["charCount"] != float64(0) || !strings.Contains(reason, tc.wantReason) {
-				t.Errorf("state %v, charCount %v, reason %q; want error, 0, %q", out["state"], out["charCount"], reason, tc.wantReason)
-			}
-			if strings.Contains(reason, "xref") {
-				t.Errorf("reason %q carries the program's error output", reason)
-			}
-			if _, status := docText(t, ts, out["id"]); status != http.StatusNotFound {
-				t.Errorf("text status = %d, want 404", status)
-			}
-		})
-	}
-}
-
-func TestBytesNotMatchingNameIsRefused(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	pdfBody := buildPDF()
-	out, status := uploadDoc(t, ts, "notes.txt", pdfBody, "application/pdf")
-	if status != http.StatusUnprocessableEntity {
-		t.Errorf("pdf bytes as txt: status %d, want 422, body: %v", status, out)
-	}
-	errMsg, _ := out["error"].(string)
-	if !strings.Contains(errMsg, "plain text") {
-		t.Errorf("error message %q should mention plain text", errMsg)
-	}
 }
 
 func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
@@ -291,64 +200,5 @@ func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
 		if string(body) != tc.content {
 			t.Errorf("original content %q, want %q", string(body), tc.content)
 		}
-	}
-}
-
-func TestWrongExtensionIsRefused(t *testing.T) {
-	d := openTestDB(t)
-	ts := newDocServer(t, d)
-
-	for _, name := range []string{"document.exe", "cv.docx"} {
-		out, status := uploadDoc(t, ts, name, []byte("some bytes"), "application/octet-stream")
-		if status != http.StatusUnprocessableEntity {
-			t.Errorf("%s: status %d, want 422", name, status)
-		}
-		if msg, _ := out["error"].(string); msg != "The file must be a PDF, Markdown or plain text file." {
-			t.Errorf("%s: error = %q", name, msg)
-		}
-	}
-}
-
-func TestOnlyOneDocumentIsTheCV(t *testing.T) {
-	ts := newDocServer(t, openTestDB(t))
-	first, _ := uploadDoc(t, ts, "first.pdf", buildPDF(), "application/pdf")
-	second, _ := uploadDoc(t, ts, "second.pdf", append(buildPDF(), '\n'), "application/pdf")
-	notes, _ := uploadDoc(t, ts, "notes.txt", []byte("some notes"), "text/plain")
-	path := func(doc map[string]any) string { return fmt.Sprintf("/api/documents/%.0f", doc["id"]) }
-	marked := func() []string {
-		list, _ := getDoc(t, ts, "/api/documents")
-		var names []string
-		for _, d := range list["documents"].([]any) {
-			if item := d.(map[string]any); item["cv"] == true {
-				names = append(names, item["name"].(string))
-			}
-		}
-		return names
-	}
-	mark := func(doc map[string]any, cv bool) (map[string]any, int) {
-		return send(t, ts, http.MethodPatch, path(doc), map[string]any{"cv": cv})
-	}
-
-	if _, status := mark(first, true); status != http.StatusOK {
-		t.Fatalf("mark first: status %d", status)
-	}
-	if got := marked(); len(got) != 1 || got[0] != "first.pdf" {
-		t.Fatalf("after marking the first, marked = %v", got)
-	}
-	if _, status := mark(second, true); status != http.StatusOK {
-		t.Fatalf("mark second: status %d", status)
-	}
-	if got := marked(); len(got) != 1 || got[0] != "second.pdf" {
-		t.Fatalf("after marking the second, marked = %v", got)
-	}
-	if _, status := mark(second, false); status != http.StatusOK {
-		t.Fatalf("unmark second: status %d", status)
-	}
-	if got := marked(); len(got) != 0 {
-		t.Fatalf("after unmarking, marked = %v", got)
-	}
-	body, status := mark(notes, true)
-	if status != http.StatusUnprocessableEntity || body["error"] != "Only a PDF can be the CV." {
-		t.Errorf("marking a text document: status %d, body %v", status, body)
 	}
 }

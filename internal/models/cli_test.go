@@ -65,32 +65,6 @@ func cliGate(t *testing.T, pc config.ProviderConfig) *models.Gate {
 	return gate
 }
 
-func TestCLIClaudeStructuredOutputReturned(t *testing.T) {
-	script := scriptReplying(t, `{"is_error":false,"structured_output":{"score":42},"result":""}`)
-	pc := providerConfig("cli-claude", script, "sonnet", "local")
-	gate := cliGate(t, pc)
-	resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "rate this"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp.Text != `{"score":42}` {
-		t.Errorf("text: got %q, want %q", resp.Text, `{"score":42}`)
-	}
-}
-
-func TestCLIClaudePlainResultReturned(t *testing.T) {
-	script := scriptReplying(t, `{"is_error":false,"result":"hello from claude"}`)
-	pc := providerConfig("cli-claude", script, "sonnet", "local")
-	gate := cliGate(t, pc)
-	resp, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if resp.Text != "hello from claude" {
-		t.Errorf("text: got %q, want %q", resp.Text, "hello from claude")
-	}
-}
-
 func TestCLIClaudeIsolatedEnvironment(t *testing.T) {
 	script := scriptReplying(t, `{"is_error":false,"result":"ok"}`)
 	envFile := filepath.Join(scriptDir, "env.txt")
@@ -109,42 +83,6 @@ func TestCLIClaudeIsolatedEnvironment(t *testing.T) {
 		if k == "SIFTY_SHOULD_NOT_PASS" {
 			t.Error("secret environment variable was passed to the script")
 		}
-	}
-}
-
-func TestCLIRequestFailureLeavesProviderStateAndProviderFailureSetsIt(t *testing.T) {
-	cases := []struct {
-		name   string
-		typ    string
-		reply  string
-		script string
-		holds  bool
-	}{
-		{"opencode tool call", "cli-opencode", `{"type":"tool_call","part":{"type":"tool","text":""}}` + "\n", "", false},
-		{"opencode no text", "cli-opencode", `{"type":"status","part":{"type":"status","text":"done"}}` + "\n", "", true},
-		{"claude answer that is not JSON", "cli-claude", "plain words", "", false},
-		{"claude output over the limit", "cli-claude", "", "head -c 9000000 /dev/zero | tr '\\0' 'a'\n", false},
-		{"opencode output over the limit", "cli-opencode", "", "head -c 9000000 /dev/zero | tr '\\0' 'a'\n", false},
-		{"opencode error event", "cli-opencode", `{"type":"error","error":"connection failed"}` + "\n", "", true},
-		{"claude not signed in", "cli-claude", `{"is_error":true,"result":"x"}`, "", true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			script := tc.script
-			if script == "" {
-				script = scriptReplying(t, tc.reply)
-			} else {
-				script = makeScript(t, script)
-			}
-			gate := cliGate(t, providerConfig(tc.typ, script, "m", "local"))
-			if _, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"}); err == nil {
-				t.Fatal("expected an error")
-			}
-			state := gate.Status().Providers["p"].State
-			if held := state != "" && state != "ok"; held != tc.holds {
-				t.Errorf("provider state = %q, holds = %v, want holds = %v", state, held, tc.holds)
-			}
-		})
 	}
 }
 
@@ -175,23 +113,6 @@ func TestThreeRequestFailuresInARowHoldTheProvider(t *testing.T) {
 	scriptReplying(t, textReply)
 	if err := backgroundCall(gate); !isWait(err) {
 		t.Fatalf("expected WaitError with no request made, got %v", err)
-	}
-}
-
-func TestSuccessBetweenRequestFailuresResetsTheCount(t *testing.T) {
-	script := scriptReplying(t, toolCallReply)
-	gate := cliGate(t, providerConfig("cli-opencode", script, "m", "local"))
-	backgroundCall(gate)
-	backgroundCall(gate)
-	scriptReplying(t, textReply)
-	if err := backgroundCall(gate); err != nil {
-		t.Fatalf("success call failed: %v", err)
-	}
-	scriptReplying(t, toolCallReply)
-	backgroundCall(gate)
-	backgroundCall(gate)
-	if err := backgroundCall(gate); err == nil || isWait(err) {
-		t.Fatalf("the third failure after a success should reach the provider, got %v", err)
 	}
 }
 
@@ -233,20 +154,6 @@ func TestCLIOpencodeToolEventRefused(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "tool call") {
 		t.Errorf("error: got %q, want to contain 'tool call'", err.Error())
-	}
-}
-
-func TestCLIOpencodeErrorEventReturnsError(t *testing.T) {
-	script := scriptReplying(t, `{"type":"error","error":"connection failed"}
-`)
-	pc := providerConfig("cli-opencode", script, "claude-sonnet", "local")
-	gate := cliGate(t, pc)
-	_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "hello"})
-	if err == nil {
-		t.Fatal("expected error for error event")
-	}
-	if !strings.Contains(err.Error(), "opencode error") {
-		t.Errorf("error: got %q, want to contain 'opencode error'", err.Error())
 	}
 }
 

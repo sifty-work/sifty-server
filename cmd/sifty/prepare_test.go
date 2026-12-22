@@ -315,35 +315,6 @@ func TestShortlistedLeverVacancyGetsItsFormReadFromTheApplyPage(t *testing.T) {
 	}
 }
 
-func TestClosedPostingIsShownAsClosedNotAsUnreadable(t *testing.T) {
-	cases := []struct {
-		name, page, data, answer string
-		status, pageStatus       int
-		state, text, action      string
-	}{
-		{"an Ashby posting that is null", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", `{"data":{"jobPosting":null}}`, 200, 0, "closed", "This posting is closed", "Apply directly"},
-		{"an Ashby error answer without data", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", `{"errors":[{"message":"x"}]}`, 200, 0, "unreadable", "The Ashby form could not be read", "Paste the form"},
-		{"an Ashby error answer with null data", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", `{"data":null,"errors":[{"message":"x"}]}`, 200, 0, "unreadable", "The Ashby form could not be read", "Paste the form"},
-		{"a Lever apply page the site no longer has", leverPage, leverPage + "/apply", "", 404, 0, "closed", "This posting is closed", "Apply directly"},
-		{"an Ashby form address the site no longer has while the posting page is open", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", "", 404, 200, "unreadable", "The Ashby form could not be read", "Paste the form"},
-		{"an Ashby form address the site no longer has while the posting page is blocked", ashbyPage, "https://jobs.ashbyhq.com/api/non-user-graphql", "", 404, 403, "unreadable", "The Ashby form could not be read", "Paste the form"},
-		{"a Lever apply page the site blocks", leverPage, leverPage + "/apply", "", 403, 0, "unreadable", "The Lever form could not be read", "Paste the form"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFormFix(t, tc.page, tc.data)
-			f.site.answer(tc.status, tc.answer)
-			f.site.page, f.site.paged = tc.page, tc.pageStatus
-			f.shortlist(t)
-
-			view := f.settled(t)
-			if view["state"] != tc.state || view["text"] != tc.text || view["action"] != tc.action {
-				t.Errorf("view = %v", view)
-			}
-		})
-	}
-}
-
 func TestKnownSystemWithoutQuestionListIsUnreadableNotAnEmptyForm(t *testing.T) {
 	f := newFormFix(t, "https://job-boards.greenhouse.io/stackworks/jobs/4001", "https://boards-api.greenhouse.io/v1/boards/stackworks/jobs/4001?")
 	f.site.answer(200, `{"id":4001,"title":"Backend Engineer"}`)

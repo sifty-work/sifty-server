@@ -70,12 +70,6 @@ func (c *frozenClock) freeze(t time.Time) {
 	c.frozen = &t
 }
 
-func (c *frozenClock) holdTimers(t time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.frozen, c.manual = &t, true
-}
-
 func (c *frozenClock) after(d time.Duration) <-chan time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()

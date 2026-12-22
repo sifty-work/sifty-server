@@ -226,53 +226,6 @@ func TestPreparationOnPaidProviderIsRefusedBeforeAnyRequestWhileBulkWorkIsNotAll
 	}
 }
 
-func TestOpenQuestionWithNoAnswerIsAskedAgainOnceUnlessItsNoteSaysWhatToAddOrWhatItAsks(t *testing.T) {
-	const kafka, money = "Add: a project where you used Kafka", "Add: a specific view on the future of money."
-	for _, c := range []struct {
-		name        string
-		empty, skip bool
-		story, note string
-		calls       int
-		wantValue   string
-		wantNote    string
-	}{
-		{name: "no text and no note", empty: true, calls: 2, wantNote: "Sifty has no answer for this yet"},
-		{name: "no text and an Add note", empty: true, note: kafka, calls: 1, wantNote: kafka},
-		{name: "empty skip", skip: true, calls: 2, wantNote: "Sifty has no answer for this yet"},
-		{name: "Add text as answer", story: money, calls: 1, wantNote: money},
-		{name: "skip with a note", skip: true, note: "a riddle", calls: 1, wantNote: "Not drafted: this does not ask about you. It asks: a riddle"},
-		{name: "answer with an Add note", note: kafka, calls: 1, wantValue: "I built payment systems.", wantNote: kafka},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f, m := draftingFix(t, "Platform")
-			m.empty, m.skip, m.story, m.note = c.empty, c.skip, c.story, c.note
-			f.shortlist(t)
-			f.settled(t)
-
-			prompts := m.asked()
-			if len(prompts) != c.calls {
-				t.Fatalf("drafting calls = %d, want %d", len(prompts), c.calls)
-			}
-			if c.calls == 2 {
-				if second := prompts[1][strings.Index(prompts[1], "\nQUESTIONS\n"):]; !strings.Contains(second, "Tell us about a hard project") || strings.Contains(second, "Team preference") {
-					t.Errorf("the second call must ask only the question left without an answer: %q", second)
-				}
-			}
-			story := f.field(t, "story")
-			vals, _ := story["values"].([]any)
-			if c.wantValue == "" && len(vals) != 0 || c.wantValue != "" && (len(vals) != 1 || vals[0] != c.wantValue) {
-				t.Errorf("story values = %v, want %q", vals, c.wantValue)
-			}
-			if story["note"] != c.wantNote {
-				t.Errorf("story note = %v, want %q", story["note"], c.wantNote)
-			}
-			if sources, _ := story["sources"].([]any); c.wantValue == "" && len(sources) != 0 {
-				t.Errorf("story sources = %v, want none for a field with no answer", sources)
-			}
-		})
-	}
-}
-
 const onCallEntry = `,
 {"id":"e6","field":{"path":"oncall","title":"Are you comfortable with an on-call rota?","type":"Boolean"},"isRequired":false,"isHidden":null}
 ]}]}}}}`

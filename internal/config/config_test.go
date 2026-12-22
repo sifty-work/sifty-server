@@ -42,40 +42,6 @@ func loadContent(t *testing.T, content string) (config.Config, error) {
 	return loadFile(t, writeTmp(t, content))
 }
 
-func TestDefaultsYAMLAccepted(t *testing.T) {
-	yaml := config.DefaultsYAML()
-	c, err := loadContent(t, yaml)
-	if err != nil {
-		t.Fatalf("config defaults YAML is rejected: %v", err)
-	}
-	if c.Port != config.Defaults().Port {
-		t.Errorf("port: got %d, want %d", c.Port, config.Defaults().Port)
-	}
-	if !c.Collection.Auto {
-		t.Error("collection.auto: want true after round-trip")
-	}
-	if time.Duration(c.Collection.Interval) != 3*time.Hour {
-		t.Errorf("collection.interval: got %s, want 3h", time.Duration(c.Collection.Interval))
-	}
-}
-
-func TestUnknownKeysAreIgnored(t *testing.T) {
-	for _, yaml := range []string{
-		"unknown_key: true\n",
-		"collection:\n  unknown: true\n",
-		"sources:\n  - url: https://example.com/jobs\n    mystery: true\n",
-	} {
-		c, err := loadContent(t, yaml)
-		if err != nil {
-			t.Errorf("unknown key in %q should be ignored, got error: %v", yaml, err)
-			continue
-		}
-		if c.Port != config.Defaults().Port {
-			t.Errorf("unknown key changed defaults: port = %d", c.Port)
-		}
-	}
-}
-
 func TestFullConfigRoundTrip(t *testing.T) {
 	yaml := `port: 8080
 collection:

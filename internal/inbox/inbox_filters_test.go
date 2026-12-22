@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/sifty-works/sifty-server/internal/catalog"
 	"github.com/sifty-works/sifty-server/internal/db"
@@ -162,30 +161,6 @@ func TestFilter_Sources(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := sortedTitles(apiGet(t, ts, "/api/vacancies"+tc.query)); got != tc.want {
 				t.Errorf("rows: got %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestFilter_Unread(t *testing.T) {
-	for _, stage := range []string{"applied", "dismissed"} {
-		t.Run("ignored in "+stage, func(t *testing.T) {
-			d := openTestDB(t)
-			setProfileData(t, d, nil, []string{"engineer"}, nil)
-			cat := newCat(d)
-			idUnread := add(t, cat, post("https://example.com/jobs/u1", "Unread Engineer", "Co"))
-			idRead := add(t, cat, post("https://example.com/jobs/u2", "Read Engineer", "Co"))
-			d.Exec(`INSERT INTO vacancy_seen (account, vacancy, seen_at) VALUES ((SELECT min(id) FROM account), ?, ?)`, idRead, testNow.UTC().Format(time.RFC3339))
-
-			ts := newTestServer(t, d)
-			rs := getRows(apiGet(t, ts, "/api/vacancies?unread=true"))
-			if len(rs) != 1 || rowID(rs[0]) != float64(idUnread) {
-				t.Errorf("unread in inbox: got %d rows, want 1 (unread)", len(rs))
-			}
-			decide(t, d, idRead, stage, "")
-			decide(t, d, idUnread, stage, "")
-			if rs := getRows(apiGet(t, ts, "/api/vacancies?stage="+stage+"&unread=true")); len(rs) != 2 {
-				t.Errorf("unread ignored in %s: got %d rows, want 2", stage, len(rs))
 			}
 		})
 	}

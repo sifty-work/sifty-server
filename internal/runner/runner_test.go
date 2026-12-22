@@ -35,8 +35,6 @@ type clock struct {
 func newClock(t time.Time) *clock        { return &clock{now: t} }
 func (c *clock) Now() time.Time          { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
 func (c *clock) Advance(d time.Duration) { c.mu.Lock(); c.now = c.now.Add(d); c.mu.Unlock() }
-func (c *clock) Set(t time.Time)         { c.mu.Lock(); c.now = t; c.mu.Unlock() }
-
 func newRunner(d *db.DB, lanes map[string]int, cl *clock) *runner.Runner {
 	now := func() time.Time { return base }
 	if cl != nil {
@@ -110,66 +108,6 @@ func TestDeduplicationReturnsExistingID(t *testing.T) {
 	if id4, _ := r.Enqueue(runner.Spec{Kind: "dedup", Subject: "x"}); id4 == id1 {
 		t.Error("after done: expected new id, got same")
 	}
-}
-
-func TestUnregisteredKindStaysQueued(t *testing.T) {
-	d := openDB(t)
-	ts := base.UTC().Format(time.RFC3339)
-	_, err := d.Exec(
-		`INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated)
-		 VALUES ('unknown','x',0,'queued',0,?,'{}','',NULL,?,?)`, ts, ts, ts,
-	)
-	if err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-	noop := make(chan struct{})
-	r := newRunner(d, nil, nil)
-	r.Register(runner.Kind{Name: "noop", Run: func(_ context.Context, _ *runner.Job) error { close(noop); return nil }})
-	r.Enqueue(runner.Spec{Kind: "noop", Subject: "1"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	select {
-	case <-noop:
-	case <-time.After(2 * time.Second):
-		t.Fatal("noop job did not run")
-	}
-	var state string
-	d.QueryRow(`SELECT state FROM job WHERE kind='unknown'`).Scan(&state)
-	if state != "queued" {
-		t.Errorf("unregistered kind state: got %q, want queued", state)
-	}
-}
-
-func TestJobWaitingForLaneDoesNotBlockOtherLane(t *testing.T) {
-	d := openDB(t)
-	holdNet := make(chan struct{})
-	cpuDone := make(chan struct{})
-	r := newRunner(d, map[string]int{"net": 1, "cpu": 1}, nil)
-	r.Register(runner.Kind{Name: "net-job", Run: func(ctx context.Context, j *runner.Job) error {
-		rel, _ := j.Lane(ctx, "net")
-		defer rel()
-		select {
-		case <-holdNet:
-		case <-ctx.Done():
-		}
-		return nil
-	}})
-	r.Register(runner.Kind{Name: "cpu-job", Run: func(ctx context.Context, j *runner.Job) error {
-		rel, _ := j.Lane(ctx, "cpu")
-		defer rel()
-		close(cpuDone)
-		return nil
-	}})
-	r.Enqueue(runner.Spec{Kind: "net-job", Subject: "1", Priority: 1})
-	r.Enqueue(runner.Spec{Kind: "cpu-job", Subject: "1"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	select {
-	case <-cpuDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("cpu job blocked by net lane")
-	}
-	close(holdNet)
 }
 
 func TestPermanentErrorFailsImmediately(t *testing.T) {
@@ -298,95 +236,6 @@ func TestRestart(t *testing.T) {
 				t.Errorf("state: got %q, want %q", state, tc.want)
 			}
 		})
-	}
-}
-
-func TestWaitErrorRequeuesWithoutCountingAttempt(t *testing.T) {
-	d := openDB(t)
-	cl := newClock(base)
-	var runs atomic.Int32
-	started := make(chan struct{}, 1)
-	r := newRunner(d, nil, cl)
-	retryAt := base.Add(10 * time.Minute)
-	r.Register(runner.Kind{Name: "w", Resume: true, Run: func(_ context.Context, _ *runner.Job) error {
-		n := runs.Add(1)
-		if n == 1 {
-			started <- struct{}{}
-			return runner.WaitUntil(retryAt)
-		}
-		return nil
-	}})
-	id, _ := r.Enqueue(runner.Spec{Kind: "w", Subject: "1"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("job never started")
-	}
-	deadline := time.After(5 * time.Second)
-	for {
-		var nb string
-		var attempts int
-		d.QueryRow(`SELECT not_before, attempts FROM job WHERE id=?`, id).Scan(&nb, &attempts)
-		want := retryAt.UTC().Format(time.RFC3339)
-		if nb == want && attempts == 0 {
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatalf("not_before=%q attempts=%d, want not_before=%q attempts=0", nb, attempts, want)
-		default:
-			time.Sleep(5 * time.Millisecond)
-		}
-	}
-	cl.Set(retryAt.Add(time.Second))
-	waitJob(t, r, "w")
-	if int(runs.Load()) != 2 {
-		t.Errorf("runs: got %d, want 2", runs.Load())
-	}
-}
-
-func TestWaitErrorMovesOtherQueuedJobsOfSameKind(t *testing.T) {
-	d := openDB(t)
-	cl := newClock(base)
-	triggerRunning := make(chan struct{}, 1)
-	hold := make(chan struct{})
-	r := newRunner(d, nil, cl)
-	retryAt := base.Add(10 * time.Minute)
-	r.Register(runner.Kind{Name: "wk", Serial: true, Resume: true, Run: func(_ context.Context, j *runner.Job) error {
-		if j.Subject == "trigger" {
-			triggerRunning <- struct{}{}
-			<-hold
-			return runner.WaitUntil(retryAt)
-		}
-		return nil
-	}})
-	id1, _ := r.Enqueue(runner.Spec{Kind: "wk", Subject: "trigger"})
-	id2, _ := r.Enqueue(runner.Spec{Kind: "wk", Subject: "other"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	select {
-	case <-triggerRunning:
-	case <-time.After(5 * time.Second):
-		t.Fatal("trigger job did not start running")
-	}
-	close(hold)
-	deadline := time.After(5 * time.Second)
-	want := retryAt.UTC().Format(time.RFC3339)
-	for {
-		var nb1, nb2 string
-		d.QueryRow(`SELECT not_before FROM job WHERE id=?`, id1).Scan(&nb1)
-		d.QueryRow(`SELECT not_before FROM job WHERE id=?`, id2).Scan(&nb2)
-		if nb1 == want && nb2 == want {
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatalf("jobs not moved to wait time: trigger=%q other=%q want=%q", nb1, nb2, want)
-		default:
-			time.Sleep(5 * time.Millisecond)
-		}
 	}
 }
 

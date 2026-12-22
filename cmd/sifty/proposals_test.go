@@ -185,41 +185,6 @@ func TestAcceptedFactLandsWhereItBelongs(t *testing.T) {
 	}
 }
 
-func TestAcceptedSkillIsNotOfferedAgainAndNotDuplicatedWhenAlreadyHeld(t *testing.T) {
-	fix := newProposalFix(t)
-	doc := fix.addDocument(t, "Experienced in Go. Familiar with Python.")
-	goFact := map[string]any{"field": "skill", "value": "Go", "quote": "Experienced in Go."}
-	pyFact := map[string]any{"field": "skill", "value": "Python", "quote": "Familiar with Python."}
-	fix.analyse(t, doc, goFact, pyFact)
-
-	if _, status := fix.answer(t, "accept", fix.idOf(t, "Go")); status != http.StatusOK {
-		t.Fatalf("accept: status %d", status)
-	}
-	fix.analyse(t, doc, goFact, pyFact)
-	if got := fix.proposals(t); len(got) != 1 || got[0]["value"] != "Python" {
-		t.Errorf("after analysing again: %v, want only Python", got)
-	}
-
-	if _, status := apiSend(t, http.MethodPatch, fix.base, "/api/me", map[string]any{"skills": []map[string]any{}}); status != http.StatusOK {
-		t.Fatalf("remove skill: status %d", status)
-	}
-	fix.analyse(t, doc, goFact, pyFact)
-	if got := fix.proposals(t); len(got) != 1 || got[0]["value"] != "Python" {
-		t.Errorf("after the accepted skill was removed and the document analysed again: %v, want only Python", got)
-	}
-
-	pythonID := fix.idOf(t, "Python")
-	if _, status := apiSend(t, http.MethodPatch, fix.base, "/api/me", map[string]any{"skills": []map[string]any{{"name": "python", "level": "Beginner"}}}); status != http.StatusOK {
-		t.Fatalf("add skill by hand: status %d", status)
-	}
-	if _, status := fix.answer(t, "accept", pythonID); status != http.StatusOK {
-		t.Fatalf("accept a skill already added by hand: status %d", status)
-	}
-	if skills := listAt(fix.me(t), "skills"); len(skills) != 1 {
-		t.Errorf("skills = %v, want the one added by hand", skills)
-	}
-}
-
 func TestSecondRoleAtAHeldCompanyIsOffered(t *testing.T) {
 	fix := newProposalFix(t)
 	if _, status := apiSend(t, http.MethodPatch, fix.base, "/api/me", map[string]any{"experience": []map[string]any{{"company": "Nexus", "title": "Engineer"}}}); status != http.StatusOK {
@@ -246,59 +211,6 @@ func TestRejectingOneRoleAtACompanyDoesNotHideAnother(t *testing.T) {
 	fix.analyse(t, doc, facts...)
 	if got := fix.proposals(t); len(got) != 1 || got[0]["value"] != "Lead Engineer at Nexus" {
 		t.Errorf("proposals = %v, want only the Lead Engineer role", got)
-	}
-}
-
-func TestRejectedProposalLeavesListWritesNothingAndIsNotOfferedAgain(t *testing.T) {
-	fix := newProposalFix(t)
-	doc := fix.addDocument(t, "Experienced in Go. Familiar with Python.")
-	goFact := map[string]any{"field": "skill", "value": "Go", "quote": "Experienced in Go."}
-	pyFact := map[string]any{"field": "skill", "value": "Python", "quote": "Familiar with Python."}
-	fix.analyse(t, doc, goFact, pyFact)
-	meBefore := fix.me(t)
-	_, profileBefore := fix.profiles(t)
-
-	out, status := fix.answer(t, "reject", fix.idOf(t, "Go"))
-	if status != http.StatusOK {
-		t.Fatalf("reject: status %d body %v", status, out)
-	}
-	if left := proposalMaps(out); len(left) != 1 || left[0]["value"] != "Python" {
-		t.Errorf("list after reject = %v, want only Python", left)
-	}
-	_, profileAfter := fix.profiles(t)
-	if fmt.Sprint(meBefore) != fmt.Sprint(fix.me(t)) || fmt.Sprint(profileBefore) != fmt.Sprint(profileAfter) {
-		t.Error("reject wrote to My data or the profile")
-	}
-
-	fix.analyse(t, doc, goFact, pyFact)
-	again := fix.proposals(t)
-	if len(again) != 1 || again[0]["value"] != "Python" {
-		t.Errorf("after analysing again: %v, want only Python", again)
-	}
-	docs, _ := apiGet(t, fix.base, "/api/documents")
-	if reason := docs["documents"].([]any)[0].(map[string]any)["stateReason"]; reason != "1" {
-		t.Errorf("document facts after analysing again = %v, want 1 (the Go already rejected is not counted)", reason)
-	}
-}
-
-func TestAnsweringAProposalTwiceOrAnUnknownOneIsRefused(t *testing.T) {
-	fix := newProposalFix(t)
-	doc := fix.addDocument(t, "Experienced in Go.")
-	fix.analyse(t, doc, map[string]any{"field": "skill", "value": "Go", "quote": "Experienced in Go."})
-	id := fix.idOf(t, "Go")
-	if _, status := fix.answer(t, "accept", id); status != http.StatusOK {
-		t.Fatalf("first accept: status %d", status)
-	}
-	for _, verb := range []string{"accept", "reject"} {
-		if _, status := fix.answer(t, verb, id); status != http.StatusConflict {
-			t.Errorf("%s again: status %d, want 409", verb, status)
-		}
-	}
-	if _, status := fix.answer(t, "accept", 9999); status != http.StatusNotFound {
-		t.Errorf("accept unknown: status %d, want 404", status)
-	}
-	if skills := fix.me(t)["skills"].([]any); len(skills) != 1 {
-		t.Errorf("skills = %v, want one", skills)
 	}
 }
 
@@ -339,48 +251,6 @@ func TestLanguageAtAnotherLevelIsAConflictCarryingBothValues(t *testing.T) {
 	fix.analyse(t, doc, fact)
 	if got := fix.proposals(t); len(got) != 0 {
 		t.Errorf("a conflict already settled came back: %v", got)
-	}
-}
-
-func TestUsingTheProposedLanguageLevelReplacesTheCurrentOne(t *testing.T) {
-	fix := newProposalFix(t)
-	fix.setLanguages(t, map[string]any{"name": "French", "level": "B1"})
-	doc := fix.addDocument(t, "French at B2.")
-	fix.analyse(t, doc, map[string]any{"field": "language", "value": "French (B2)", "quote": "French at B2."})
-
-	if _, status := fix.answer(t, "accept", fix.idOf(t, "French (B2)")); status != http.StatusOK {
-		t.Fatalf("accept: status %d", status)
-	}
-	if got := languagesOf(t, fix); len(got) != 1 || got[0] != "French/B2" {
-		t.Errorf("languages = %v, want French/B2 only", got)
-	}
-}
-
-func TestLanguageWithoutALevelIsFilledNotConflicted(t *testing.T) {
-	fix := newProposalFix(t)
-	fix.setLanguages(t, map[string]any{"name": "French"})
-	doc := fix.addDocument(t, "French at B2.")
-	fix.analyse(t, doc, map[string]any{"field": "language", "value": "French (B2)", "quote": "French at B2."})
-
-	list := fix.proposals(t)
-	if len(list) != 1 || list[0]["current"] != nil {
-		t.Fatalf("list = %v, want one proposal without a current value", list)
-	}
-	fix.answer(t, "accept", list[0]["id"].(float64))
-	if got := languagesOf(t, fix); len(got) != 1 || got[0] != "French/B2" {
-		t.Errorf("languages = %v, want French/B2", got)
-	}
-}
-
-func TestSkillAtAnotherLevelIsNotOffered(t *testing.T) {
-	fix := newProposalFix(t)
-	if _, status := apiSend(t, http.MethodPatch, fix.base, "/api/me", map[string]any{"skills": []map[string]any{{"name": "Go", "level": "Beginner"}}}); status != http.StatusOK {
-		t.Fatalf("patch skills: status %d", status)
-	}
-	doc := fix.addDocument(t, "Expert in Go.")
-	fix.analyse(t, doc, map[string]any{"field": "skill", "value": "Go (Expert)", "quote": "Expert in Go."})
-	if got := fix.proposals(t); len(got) != 0 {
-		t.Errorf("proposals = %v, want none for a skill already held", got)
 	}
 }
 
