@@ -14,7 +14,7 @@ What the user gets: for the chosen profile, the vacancies that fit its search, i
 - The list width is changed by dragging its edge within limits; a double click resets it; the width is remembered in the browser.
 - When the server does not answer, a banner reads "Sifty server is not responding. Retrying…".
 - A list that cannot be loaded shows an error, not an empty list: when the server answers with an error, the list and the detail area show its sentence; Saved answers and the blacklisted words of a profile say that they could not be loaded.
-- An action the user asked for that fails shows a message over the page, at the bottom right, that stays until it is closed with its cross or Escape, or the action is tried again; a new failure of the same action replaces it, so messages never stack up. An action whose result shows in place (a decision, a skill answer, a saved field) shows no message when it succeeds. A value a field refuses, and a page or list that cannot load, are said in place, not over the page. A background load or refresh that fails stays silent.
+- An action the user asked for that fails shows a message over the page, at the bottom right, that stays until it is closed with its cross or Escape, or the action is tried again; a new failure of the same action replaces it, so messages never stack up. An action whose result shows in place (a decision, a skill answer, a saved field) shows no message when it succeeds; the exception is "Not for me" on a Shortlist vacancy page, whose message offers Undo (see "Stages and decisions"). A value a field refuses, and a page or list that cannot load, are said in place, not over the page. A background load or refresh that fails stays silent.
 - While a local model loads, a strip reads "Loading model <name> · m:ss", or "Model load failed: …".
 
 ## Which vacancies a profile sees
@@ -53,7 +53,7 @@ Each account has one blacklist, managed in Settings › Blacklist: one row for e
 - in Applied, "· Applied <date>"; in the other lists, "Applied <date> from <profile>" when the user applied to this vacancy from any profile (a deleted profile is named by its last name);
 - the publication line: "Published <date> · <age>", "Source date … (unverified)" or "Publication date not reported"; for a vacancy its source no longer lists it ends with " · No longer on the site" and the whole line is olive, the yellow the logo's word starts with.
 
-**Read and unread.** An unread row is bold. Opening it marks it read for all profiles. With the Unread filter on, the row stays visible until the user selects another one ("Opening marks a role read. It stays here until you choose another role.").
+**Read and unread.** An unread row is bold. Opening it marks it read for all profiles. With the Unread filter on, the row stays visible until the user selects another one ("Opening marks a role read. It stays here until you choose another role."). The exception is "Not for me" in Shortlist: the vacancy leaves the list once the server has saved the decision.
 
 **Decisions in this session.** A vacancy shortlisted or dismissed from Inbox stays in the list until reload, shown as decided, and can be undone. Under the list: "N dismissed this session — they disappear next time." The selection moves to the next undecided vacancy, wrapping around. It moves at once, while the decision is saved; when saving fails, the server's reason shows, or "Could not save decision" when there is none, an open dialog closes, and the vacancy is no longer shown as decided and is selected again.
 
@@ -99,6 +99,8 @@ A vacancy has one stage per profile: Inbox (no decision yet), Shortlist, Applied
 | Dismissed | "Dismissed — <reason>", "Restore to Inbox" (the reason is cleared) |
 
 "Block company" is a link in the company block of the vacancy page, in every stage that has a company. The page has no Delete role.
+
+**Undo of "Not for me"** in Shortlist. On the vacancy page the message "Not for me · <company>" with "Undo" shows for 5 seconds at the bottom centre (on a phone, the swipe's message, see `phone.md`). On the Application page the dismissed vacancy offers "Undo" in place, and still does after "←" back to the vacancy page. Undo puts the vacancy back in Shortlist, also with the Unread filter on. It changes the decision only in the profile it was made in: the page no longer offers it while another profile is active.
 
 **Open employer site** opens the employer's page when the search found one, else the apply address, or the original address when there is none, in a window beside the current one; only http(s) addresses without credentials are opened. It shows where it leads: "via employer site", "search for employer site" or "searching…" (see `application.md`). It moves nothing and asks nothing. Messages:
 
