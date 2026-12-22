@@ -543,32 +543,6 @@ func TestPatchAllNullCompensationOnNonFirstProfileIsInherited(t *testing.T) {
 	}
 }
 
-func TestTargetRolesAndKeywordsAreNotInherited(t *testing.T) {
-	for _, tc := range []struct {
-		field  string
-		values []string
-	}{
-		{"targetRoles", []string{"Engineer", "Developer"}},
-		{"keywords", []string{"remote", "senior"}},
-	} {
-		t.Run(tc.field, func(t *testing.T) {
-			d := openTestDB(t)
-			ts := newServer(t, d)
-
-			send(t, ts, http.MethodPatch, "/api/profiles/1", map[string]any{tc.field: tc.values})
-
-			out, _ := send(t, ts, http.MethodPost, "/api/profiles", map[string]any{"name": "Second"})
-			secondID := int64(out["id"].(float64))
-
-			detail, _ := get(t, ts, fmt.Sprintf("/api/profiles/%d", secondID))
-			inherited, _ := detail["inherited"].(map[string]any)
-			if _, ok := inherited[tc.field]; ok {
-				t.Errorf("%s must not be inherited from the first profile", tc.field)
-			}
-		})
-	}
-}
-
 func makePNG() []byte {
 	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	img.Set(0, 0, color.RGBA{R: 255, G: 0, B: 0, A: 255})

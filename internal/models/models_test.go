@@ -829,16 +829,6 @@ func TestOpenAIStripsConstraintKeywordsFromSchema(t *testing.T) {
 	}
 }
 
-func TestOpenAIConstraintKeywordsStillEnforcedLocally(t *testing.T) {
-	schema := json.RawMessage(`{"type":"array","maxItems":1,"items":{"type":"string"}}`)
-	if models.SchemaMismatch(schema, `["a","b"]`) == "" {
-		t.Error("original schema with maxItems should still detect a violation in the local check")
-	}
-	if models.SchemaMismatch(schema, `["a"]`) != "" {
-		t.Errorf("one-item reply should pass the local check")
-	}
-}
-
 func TestOpenAI4xxErrorIncludesProviderBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)

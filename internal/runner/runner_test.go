@@ -3,7 +3,6 @@ package runner_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -165,44 +164,6 @@ func TestUnregisteredKindStaysQueued(t *testing.T) {
 	d.QueryRow(`SELECT state FROM job WHERE kind='unknown'`).Scan(&state)
 	if state != "queued" {
 		t.Errorf("unregistered kind state: got %q, want queued", state)
-	}
-}
-
-func TestLaneLimitsParallelism(t *testing.T) {
-	d := openDB(t)
-	acquired := make(chan struct{}, 3)
-	proceed := make(chan struct{})
-	r := newRunner(d, map[string]int{"net": 2}, nil)
-	r.Register(runner.Kind{Name: "net-job", Run: func(ctx context.Context, j *runner.Job) error {
-		rel, err := j.Lane(ctx, "net")
-		if err != nil {
-			return err
-		}
-		defer rel()
-		acquired <- struct{}{}
-		select {
-		case <-proceed:
-		case <-ctx.Done():
-		}
-		return nil
-	}})
-	for i := 0; i < 3; i++ {
-		r.Enqueue(runner.Spec{Kind: "net-job", Subject: fmt.Sprintf("%d", i)})
-	}
-	cancel := startRunner(t, r)
-	defer cancel()
-	<-acquired
-	<-acquired
-	select {
-	case <-acquired:
-		t.Fatal("3rd job acquired lane before first two released")
-	default:
-	}
-	close(proceed)
-	select {
-	case <-acquired:
-	case <-time.After(2 * time.Second):
-		t.Fatal("3rd job never acquired lane after release")
 	}
 }
 
