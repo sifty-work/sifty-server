@@ -1,0 +1,1 @@
+- Web client 0.74.1: the sign-in page says "Free during beta" instead of a date.
