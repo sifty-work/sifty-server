@@ -71,7 +71,7 @@ A finding of a review or an audit either joins a card of the current epic, when 
 
 ## Acceptance
 
-The lead accepts a card on the final state of its branch, so the tree it tests is the tree that lands on the main branch. The releaser merges it only while the branch contains the current main branch; otherwise the lead repeats steps 1 to 3, and every check runs again on the new head. Each check below writes its verdict, ready or not ready, for the branch's head commit; any later commit voids every earlier verdict, and a change to the card above its build plan voids the card verdict.
+The lead accepts a card on the final state of its branch, so the tree it tests is the tree that lands on the main branch. The releaser merges it only while the branch contains the current main branch; otherwise the lead repeats steps 1 to 3, and every check runs again on the new head. Each check below writes its verdict, ready or not ready, for the branch's head commit; any later commit voids every earlier verdict, and a change to the card above its build plan voids the card verdict. Bringing main into a branch keeps its verdicts when git merges without a conflict and the branch's own diff against main is unchanged; the full run on GitHub checks the combination. After a conflict only the files resolved by hand are reviewed again.
 
 1. The lead brings the branch up to date with the main branch. It resolves a small conflict itself and returns a larger one to the executor.
 2. It runs `make uncomment` and commits any changes it makes, then runs `make check`, which builds the application, runs every linter, tests the Go packages changed against origin/main, and runs the extension tests when a file of the extension changed.
