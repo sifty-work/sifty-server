@@ -388,7 +388,7 @@ func list(ctx context.Context, database *db.DB, now func() time.Time, profileID 
 	return rows, buildCounts(cm), srcCounts, total, matching, nil
 }
 
-func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, now func() time.Time, enqueue func(kind, subject string) (int64, error),
+func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, now func() time.Time, enqueue func(runner.Spec) (int64, error),
 	vacancyID, profileID int64, from, to, reason string, reasons []ReasonCode, outcome string, includeUnlisted bool, r fit.Rules) (Row, Counts, error) {
 
 	currentStage, unlisted, company, err := decisionStateOf(ctx, database, profileID, vacancyID)
@@ -450,9 +450,9 @@ func applyDecision(ctx context.Context, database *db.DB, logger *slog.Logger, no
 		return Row{}, Counts{}, err
 	}
 	if to == string(StageShortlist) && !unlisted {
-		loadCheck(ctx, database, enqueue, profileID, vacancyID, to, true)
+		loadCheck(ctx, database, enqueue, profileID, vacancyID, to, true, false)
 		if enqueue != nil {
-			enqueue("locate", runner.JobSubject(server.Account(ctx), vacancyID))
+			enqueue(runner.Spec{Kind: "locate", Subject: runner.JobSubject(server.Account(ctx), vacancyID)})
 		}
 	}
 	return rowAndCounts(ctx, database, now, profileID, vacancyID, includeUnlisted, r)
@@ -897,7 +897,7 @@ func buildApplyAction(vd viewData) Action {
 	return a
 }
 
-func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(kind, subject string) (int64, error), page func(ctx context.Context, database *db.DB, vacancyID int64) (string, string, error),
+func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enqueue func(runner.Spec) (int64, error), page func(ctx context.Context, database *db.DB, vacancyID int64) (string, string, error),
 	vacancyID, profileID int64, sourceNames map[string]string, r fit.Rules, dismissReasons bool) (VacancyView, error) {
 
 	t := now()
@@ -940,7 +940,7 @@ func vacancyView(ctx context.Context, database *db.DB, now func() time.Time, enq
 	if err != nil {
 		return VacancyView{}, err
 	}
-	cs, err := loadCheck(ctx, database, enqueue, profileID, vacancyID, stage, false)
+	cs, err := loadCheck(ctx, database, enqueue, profileID, vacancyID, stage, false, stage == string(StageShortlist))
 	if err != nil {
 		return VacancyView{}, err
 	}

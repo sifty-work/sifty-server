@@ -403,14 +403,14 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	}})
 	base := newRouteServerOn(t, d, r, candidate.Readers{}, nil, nil)
 	insertProfile(t, d, 1, "Backend Engineer")
-	var vid [6]int64
+	var vid [7]int64
 	for i := range vid {
 		vid[i] = insertFullVacancy(t, d, fmt.Sprintf("https://jobs.example.com/early-%d", i), "Backend Engineer", "Stackworks")
 		seedFacts(t, d, vid[i], "2026-01-01T00:00:00Z", "Fluent German")
 	}
-	current, outdated, never, failed, dismissed, unlisted := vid[0], vid[1], vid[2], vid[3], vid[4], vid[5]
+	current, outdated, never, failed, dismissed, unlisted, refused := vid[0], vid[1], vid[2], vid[3], vid[4], vid[5], vid[6]
 	d.Exec(`UPDATE vacancy_source SET missed=2 WHERE vacancy_id=?`, unlisted)
-	for _, v := range []int64{current, outdated, never, failed, unlisted} {
+	for _, v := range []int64{current, outdated, never, failed, unlisted, refused} {
 		d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'shortlist','','2026-01-01T00:00:00Z')`, v)
 	}
 	d.Exec(`INSERT INTO decision (profile,vacancy,stage,reason,decided_at) VALUES (1,?,'dismissed','','2026-01-01T00:00:00Z')`, dismissed)
@@ -428,7 +428,9 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 		}
 	}
 	stamp := time.Now().UTC().Format(time.RFC3339)
-	d.Exec(`INSERT INTO job (kind,subject,priority,state,error,not_before,created,updated) VALUES ('shortlist_check',?,0,'failed','model down',?,?,?)`, shortlistcheck.Subject(1, failed), stamp, stamp, stamp)
+	for v, failure := range map[int64]string{failed: "model down", refused: models.ErrBulkOnPaid.Sentence()} {
+		d.Exec(`INSERT INTO job (kind,subject,priority,state,error,not_before,created,updated) VALUES ('shortlist_check',?,0,'failed',?,?,?,?)`, shortlistcheck.Subject(1, v), failure, stamp, stamp, stamp)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go r.Start(ctx)
@@ -493,19 +495,19 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 	if got := queued(); len(got) != 0 {
 		t.Fatalf("checks queued for an account with no key: %v", got)
 	}
-	openai := "openai"
-	if _, err := auth.SetChoice(t.Context(), d, 1, auth.ChoicePatch{Provider: &openai}); err != nil {
+	openai, allow := "openai", true
+	if _, err := auth.SetChoice(t.Context(), d, 1, auth.ChoicePatch{Provider: &openai, AllowPaidBulk: &allow}); err != nil {
 		t.Fatal(err)
 	}
 	if _, status := apiSend(t, http.MethodPost, base, "/api/extension/model-key", map[string]any{"state": "working"}); status != http.StatusNoContent {
 		t.Fatalf("POST /api/extension/model-key = %d, want 204", status)
 	}
 	recompute()
-	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {
-		t.Fatalf("queued checks = %v, want the outdated and the never checked one only", got)
+	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never, refused)) {
+		t.Fatalf("queued checks = %v, want the outdated one, the never checked one and the one refused while paid bulk work was off", got)
 	}
 	recompute()
-	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never)) {
+	if got := queued(); !reflect.DeepEqual(got, sub(outdated, never, refused)) {
 		t.Errorf("a second recompute changed the queue: %v", got)
 	}
 
@@ -521,8 +523,8 @@ func TestFitRecomputeQueuesMissingAndOutdatedShortlistChecks(t *testing.T) {
 		t.Fatalf("a check queued before the inputs were quiet: %v", got)
 	}
 	tick(3 * time.Minute)
-	if got := queued(); !reflect.DeepEqual(got, sub(current, outdated, never)) {
-		t.Fatalf("after two edits of My data the queue = %v, want one check each for the three due vacancies", got)
+	if got := queued(); !reflect.DeepEqual(got, sub(current, outdated, never, refused)) {
+		t.Fatalf("after two edits of My data the queue = %v, want one check each for the four due vacancies", got)
 	}
 	if got := queued(); got[shortlistcheck.Subject(1, dismissed)] != 0 || got[shortlistcheck.Subject(1, failed)] != 0 {
 		t.Errorf("a check queued for the dismissed vacancy or the failed one: %v", got)

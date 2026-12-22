@@ -308,8 +308,16 @@ func (r *Runner) PlaceFirst(s Spec) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if s.Params != nil {
+		if _, err := r.db.Exec(
+			`UPDATE job SET params=?, not_before=MIN(not_before, ?), updated=? WHERE id=? AND state='queued' AND params IS NOT ?`,
+			string(s.Params), now, now, id, string(s.Params),
+		); err != nil {
+			return 0, fmt.Errorf("runner: place first: %w", err)
+		}
+	}
 	if _, err := r.db.Exec(
-		`UPDATE job SET priority=?, not_before=MIN(not_before, ?), updated=? WHERE id=? AND state='queued' AND priority<?`,
+		`UPDATE job SET priority=?, not_before=CASE WHEN params IS NULL THEN MIN(not_before, ?) ELSE not_before END, updated=? WHERE id=? AND state='queued' AND priority<?`,
 		s.Priority, now, now, id, s.Priority,
 	); err != nil {
 		return 0, fmt.Errorf("runner: place first: %w", err)

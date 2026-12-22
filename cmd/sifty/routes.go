@@ -82,12 +82,13 @@ func registerAllRoutes(
 		if err := mayQueue(context.Background(), database, ownModel, s.Kind, s.Subject); err != nil {
 			return 0, err
 		}
+		if s.Kind == shortlistcheck.Kind {
+			return r.PlaceFirst(s)
+		}
 		id, adopted, err := r.AdoptInterrupted(s.Kind, s.Subject)
 		switch {
 		case err != nil:
 			return 0, err
-		case s.Kind == shortlistcheck.Kind:
-			return r.PlaceFirst(s)
 		case adopted:
 			return id, nil
 		}
@@ -107,15 +108,15 @@ func registerAllRoutes(
 		}
 		return nil
 	}
-	enqueueWork := func(kind, subject string) (int64, error) {
-		if modelReady != nil && jobKinds[kind].work != "" {
-			if err := modelReady(kind); err != nil {
+	enqueueWork := func(s runner.Spec) (int64, error) {
+		if modelReady != nil && jobKinds[s.Kind].work != "" {
+			if err := modelReady(s.Kind); err != nil {
 				return 0, err
 			}
 		}
-		id, err := enqueue(kind, subject)
+		id, err := enqueueSpec(s)
 		if err != nil {
-			logger.Warn("work not queued", "kind", kind, "subject", subject, "err", err)
+			logger.Warn("work not queued", "kind", s.Kind, "subject", s.Subject, "err", err)
 		}
 		return id, err
 	}

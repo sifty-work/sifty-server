@@ -85,6 +85,15 @@ func Save(ctx context.Context, database *db.DB, profileID, vacancyID int64, dige
 
 const Kind = "shortlist_check"
 
+var UserStarted = json.RawMessage(`{"userStarted":true}`)
+
+func IsUserStarted(params json.RawMessage) bool {
+	var p struct {
+		UserStarted bool `json:"userStarted"`
+	}
+	return json.Unmarshal(params, &p) == nil && p.UserStarted
+}
+
 func Subject(profileID, vacancyID int64) string { return fmt.Sprintf("%d/%d", profileID, vacancyID) }
 
 func ParseSubject(s string) (profileID, vacancyID int64, err error) {
