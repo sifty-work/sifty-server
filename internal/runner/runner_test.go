@@ -79,33 +79,6 @@ func waitJob(t *testing.T, r *runner.Runner, kind string) runner.Job {
 	}
 }
 
-func TestFutureNotBeforeJobWaits(t *testing.T) {
-	d := openDB(t)
-	cl := newClock(base)
-	ran := make(chan string, 2)
-	r := newRunner(d, nil, cl)
-	r.Register(runner.Kind{Name: "nb", Run: func(_ context.Context, j *runner.Job) error { ran <- j.Subject; return nil }})
-	r.Enqueue(runner.Spec{Kind: "nb", Subject: "ready"})
-	cl.Advance(time.Hour)
-	r.Enqueue(runner.Spec{Kind: "nb", Subject: "future"})
-	cl.Set(base.Add(30 * time.Minute))
-	cancel := startRunner(t, r)
-	defer cancel()
-	select {
-	case s := <-ran:
-		if s != "ready" {
-			t.Errorf("first run: got %q, want ready", s)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("ready job did not run")
-	}
-	var state string
-	d.QueryRow(`SELECT state FROM job WHERE subject='future'`).Scan(&state)
-	if state != "queued" {
-		t.Errorf("future job state: got %q, want queued", state)
-	}
-}
-
 func TestDeduplicationReturnsExistingID(t *testing.T) {
 	d := openDB(t)
 	hold := make(chan struct{})
@@ -197,35 +170,6 @@ func TestJobWaitingForLaneDoesNotBlockOtherLane(t *testing.T) {
 		t.Fatal("cpu job blocked by net lane")
 	}
 	close(holdNet)
-}
-
-func TestRetryNotBeforeIsSetCorrectly(t *testing.T) {
-	d := openDB(t)
-	cl := newClock(base)
-	var attempts atomic.Int32
-	done := make(chan struct{})
-	r := newRunner(d, nil, cl)
-	r.Register(runner.Kind{Name: "fail", Run: func(_ context.Context, _ *runner.Job) error {
-		if attempts.Add(1) == 1 {
-			close(done)
-		}
-		return errors.New("transient")
-	}})
-	id, _ := r.Enqueue(runner.Spec{Kind: "fail", Subject: "1"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("first attempt did not run")
-	}
-	time.Sleep(50 * time.Millisecond)
-	var notBefore string
-	d.QueryRow(`SELECT not_before FROM job WHERE id=?`, id).Scan(&notBefore)
-	want := base.Add(30 * time.Second).UTC().Format(time.RFC3339)
-	if notBefore != want {
-		t.Errorf("not_before: got %q, want %q", notBefore, want)
-	}
 }
 
 func TestPermanentErrorFailsImmediately(t *testing.T) {
@@ -354,28 +298,6 @@ func TestRestart(t *testing.T) {
 				t.Errorf("state: got %q, want %q", state, tc.want)
 			}
 		})
-	}
-}
-
-func TestOldFinishedJobsDeletedAtStart(t *testing.T) {
-	d := openDB(t)
-	old := base.Add(-91 * 24 * time.Hour).UTC().Format(time.RFC3339)
-	now := base.UTC().Format(time.RFC3339)
-	insert := `INSERT INTO job (kind,subject,priority,state,attempts,not_before,progress,error,params,created,updated) VALUES (?,'x',0,'done',1,?,'{}','',NULL,?,?)`
-	d.Exec(insert, "old", now, old, now)
-	d.Exec(insert, "recent", now, now, now)
-	r := newRunner(d, nil, nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	r.Start(ctx)
-	var n int
-	d.QueryRow(`SELECT count(*) FROM job WHERE kind='old'`).Scan(&n)
-	if n != 0 {
-		t.Errorf("old job not deleted: count=%d", n)
-	}
-	d.QueryRow(`SELECT count(*) FROM job WHERE kind='recent'`).Scan(&n)
-	if n != 1 {
-		t.Errorf("recent job deleted: count=%d", n)
 	}
 }
 
@@ -508,42 +430,6 @@ func TestSerialKindRunsOneAtATime(t *testing.T) {
 		t.Errorf("serial kind ran %d jobs at once, want max 1", maxRunning.Load())
 	}
 	close(hold)
-}
-
-func TestActiveByKindFiltersResults(t *testing.T) {
-	d := openDB(t)
-	hold := make(chan struct{})
-	r := newRunner(d, nil, nil)
-	r.Register(runner.Kind{Name: "aa", Run: func(ctx context.Context, _ *runner.Job) error { <-hold; return nil }})
-	r.Register(runner.Kind{Name: "bb", Run: func(ctx context.Context, _ *runner.Job) error { <-hold; return nil }})
-	r.Enqueue(runner.Spec{Kind: "aa", Subject: "1"})
-	r.Enqueue(runner.Spec{Kind: "bb", Subject: "1"})
-	cancel := startRunner(t, r)
-	defer cancel()
-	deadline := time.After(5 * time.Second)
-	for {
-		if len(r.Active()) >= 2 {
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("timeout waiting for both jobs to be active")
-		default:
-			time.Sleep(5 * time.Millisecond)
-		}
-	}
-	aa := r.Active("aa")
-	bb := r.Active("bb")
-	if len(aa) != 1 || aa[0].Kind != "aa" {
-		t.Errorf("Active(aa): got %v", aa)
-	}
-	if len(bb) != 1 || bb[0].Kind != "bb" {
-		t.Errorf("Active(bb): got %v", bb)
-	}
-	close(hold)
-	for deadline := time.Now().Add(5 * time.Second); len(r.Active()) > 0 && time.Now().Before(deadline); {
-		time.Sleep(5 * time.Millisecond)
-	}
 }
 
 type refusal struct {

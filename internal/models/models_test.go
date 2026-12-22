@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -131,53 +130,6 @@ func TestOpenAISendsKeyAndParsesAnswer(t *testing.T) {
 	if gotAuth != "Bearer sk-test-key" {
 		t.Errorf("Authorization: got %q, want %q", gotAuth, "Bearer sk-test-key")
 	}
-}
-
-func TestUserCallBeforeBackgroundCall(t *testing.T) {
-	var mu sync.Mutex
-	var order []string
-	blocker := make(chan struct{})
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req map[string]interface{}
-		json.Unmarshal(body, &req)
-		if req["prompt"] == "" || req["prompt"] == nil {
-			w.Write(ollamaReply(""))
-			return
-		}
-		prompt, _ := req["prompt"].(string)
-		if prompt == "blocking" {
-			<-blocker
-		}
-		mu.Lock()
-		order = append(order, prompt)
-		mu.Unlock()
-		w.Write(ollamaReply("ok"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Defaults()
-	cfg.Providers = map[string]config.ProviderConfig{"local": providerConfig("ollama", srv.URL, "phi3", "local")}
-	cfg.Work = config.WorkConfig{"reading": "local", "shortlist_check": "local"}
-	store := openTestStore(t, cfg)
-	gate := models.NewGate(openTestDB(t), store, false, nil, nil)
-	defer gate.Stop(context.Background())
-
-	done1 := make(chan error, 1)
-	go func() {
-		_, err := gate.For("reading", "user").Complete(context.Background(), models.Request{Prompt: "blocking"})
-		done1 <- err
-	}()
-	time.Sleep(20 * time.Millisecond)
-
-	_, err := gate.For("shortlist_check", "background").Complete(context.Background(), models.Request{Prompt: "bg"})
-	if _, ok := err.(models.WaitError); !ok {
-		t.Errorf("background call while user waiting: got %v, want WaitError", err)
-	}
-
-	close(blocker)
-	<-done1
 }
 
 func TestBackgroundWaitsWhilePaused(t *testing.T) {

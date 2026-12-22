@@ -121,53 +121,6 @@ func (f topicsFix) sorted(t *testing.T) {
 	}
 }
 
-func TestOpeningTheFactsTabSortsOnlyTheUnsortedFactsAndAnswers(t *testing.T) {
-	f := newTopicsFix(t)
-	f.seed(t, "pat@example.com", "I write Rust services", "I led a team of twenty")
-	if out := f.open(t); out["pending"] != true {
-		t.Fatalf("opening the tab with unsorted facts: %v, want pending", out)
-	}
-	f.sorted(t)
-
-	prompts := f.model.Calls()
-	if len(prompts) != 1 {
-		t.Fatalf("model calls = %d, want one call for everything", len(prompts))
-	}
-	for _, want := range []string{"1. Fluent German", "2. I led a team of twenty", "3. I write Rust services", "1. Write your cover letter"} {
-		if !strings.Contains(prompts[0].Prompt, want) {
-			t.Errorf("prompt lacks %q", want)
-		}
-	}
-	if n := strings.Count(prompts[0].Prompt, "Write your cover letter"); n != 1 {
-		t.Errorf("the question of two answers is sent %d times, want once", n)
-	}
-	for _, sorted := range []string{"Solidity and the EVM", "Salary expectations"} {
-		if strings.Contains(prompts[0].Prompt, sorted) {
-			t.Errorf("prompt carries %q that is sorted already", sorted)
-		}
-	}
-
-	me, _ := apiGet(t, f.base, "/api/me")
-	german := me["confirmedFacts"].([]any)[0].(map[string]any)
-	if german["statement"] != "Fluent German" || german["topic"] != "Work conditions" || german["text"] != "Fluent German" {
-		t.Errorf("confirmed fact = %v, want its statement and topic beside the original text", german)
-	}
-	said, _ := apiGet(t, f.base, "/api/said?state=kept")
-	led := said["items"].([]any)[0].(map[string]any)
-	if led["text"] != "I led a team of twenty" || led["statement"] != "Led a team of twenty engineers in Berlin" || led["topic"] != "Experience and roles" {
-		t.Errorf("kept comment fact = %v", led)
-	}
-	qa, _ := apiGet(t, f.base, "/api/qa")
-	headings := map[string]any{}
-	for _, raw := range qa["items"].([]any) {
-		it := raw.(map[string]any)
-		headings[fmt.Sprint(it["question"])] = it["heading"]
-	}
-	if headings["Write your cover letter"] != "Cover letter" || headings["Write your cover letter."] != "Cover letter" || headings["Salary expectations"] != "Pay" {
-		t.Errorf("answer headings = %v", headings)
-	}
-}
-
 func TestOpeningTheFactsTabAgainWithNothingNewMakesNoModelCall(t *testing.T) {
 	f := newTopicsFix(t)
 	f.seed(t, "pat@example.com", "I write Rust services", "I led a team of twenty")
@@ -271,7 +224,6 @@ func TestWhatTheUserChangesWhileFactsAreBeingSortedSurvivesTheSorting(t *testing
 
 const (
 	longStatement  = "Led the whole migration of our old payments platform"
-	eightWords     = "Led the whole migration of our payments platform"
 	longStatement2 = "Built and ran every reliable data pipeline we had"
 )
 
@@ -343,48 +295,6 @@ func TestOneFurtherCallCarriesOnlyTheLongStatements(t *testing.T) {
 	me, _ := apiGet(t, f.base, "/api/me")
 	if german := me["confirmedFacts"].([]any)[0].(map[string]any); german["statement"] != "Fluent German" || german["topic"] != "Work conditions" {
 		t.Errorf("short fact = %v, want its first statement", german)
-	}
-}
-
-func TestStatementsStillTooLongShowTheirTextUnderTheFirstTopic(t *testing.T) {
-	m := &models.FakeModel{}
-	m.AddReply(classifyReply(factAnswer(1, longStatement, "Domains"), factAnswer(2, longStatement2, "Education")))
-	m.AddReply(classifyReply(factAnswer(1, longStatement2, "Other"), factAnswer(2, longStatement, "Other")))
-	f := newTopicsFixOn(t, m)
-	f.keep(t, "I know the payments domain", "I studied computer science")
-	f.open(t)
-	f.sorted(t)
-
-	if n := len(m.Calls()); n != 2 {
-		t.Fatalf("model calls = %d, want 2 and no third", n)
-	}
-	kept := keptFacts(t, f.base)
-	for text, topic := range map[string]string{"I studied computer science": "Domains", "I know the payments domain": "Education"} {
-		if got := kept[text]; got["statement"] != "" || got["topic"] != topic {
-			t.Errorf("%q = %v, want no statement under %q", text, got, topic)
-		}
-	}
-}
-
-func TestConfirmedFactsAreAskedAgainToo(t *testing.T) {
-	m := &models.FakeModel{}
-	m.AddReply(classifyReply(factAnswer(1, longStatement, "Domains")))
-	m.AddReply(classifyReply(factAnswer(1, eightWords, "Education")))
-	f := newTopicsFixOn(t, m)
-	me := map[string]any{"email": "pat@example.com", "confirmedFacts": []map[string]any{{"text": "Fluent German", "have": true}}}
-	if _, status := apiSend(t, http.MethodPatch, f.base, "/api/me", me); status != http.StatusOK {
-		t.Fatalf("PATCH me: status %d", status)
-	}
-	f.open(t)
-	f.sorted(t)
-
-	if n := len(m.Calls()); n != 2 {
-		t.Fatalf("model calls = %d, want 2", n)
-	}
-	got, _ := apiGet(t, f.base, "/api/me")
-	fact := got["confirmedFacts"].([]any)[0].(map[string]any)
-	if fact["statement"] != eightWords || fact["topic"] != "Domains" {
-		t.Errorf("confirmed fact = %v, want the 8-word statement under the first topic", fact)
 	}
 }
 

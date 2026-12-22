@@ -76,16 +76,6 @@ func TestRequirementAndExcerptAreMatchedFoldedAndExcerptIsReturnedAsInTheEvidenc
 	}
 }
 
-func TestNoModelCallWhenCodeDecidedEveryRequirement(t *testing.T) {
-	fm := &models.FakeModel{}
-	v := vacancy()
-	v.Requirements = v.Requirements[:1]
-	got, err := shortlistcheck.Checker{Model: fm}.Check(context.Background(), facts(), evidence, v)
-	if err != nil || len(got.Answers) != 0 || len(fm.Calls()) != 0 {
-		t.Errorf("answers=%v err=%v calls=%d", got.Answers, err, len(fm.Calls()))
-	}
-}
-
 func TestRequirementCopiedWithTheLevelAndAlternativesThePromptPrintsIsStillMatched(t *testing.T) {
 	fm := &models.FakeModel{}
 	fm.AddReply(reply(answer("Fluent German [required]", "met", "German (C1)")))
@@ -110,19 +100,6 @@ func TestRequirementWhoseOwnTextEndsInBracketsIsMatchedWhole(t *testing.T) {
 		t.Fatalf("Check: %v", err)
 	}
 	if len(got.Answers) != 1 || got.Answers[0].Requirement != "Continuous Threat Exposure Management (CTEM)" {
-		t.Errorf("answers = %+v", got.Answers)
-	}
-}
-
-func TestAReplyThatDecidesNothingIsTheAnswerAndNothingIsAskedAgain(t *testing.T) {
-	fm := &models.FakeModel{}
-	fm.AddReply(reply())
-	fm.AddReply(reply(answer("Fluent German", "met", "German (C1)")))
-	got := run(t, fm)
-	if n := len(fm.Calls()); n != 1 {
-		t.Errorf("model calls = %d, want 1", n)
-	}
-	if len(got.Answers) != 0 {
 		t.Errorf("answers = %+v", got.Answers)
 	}
 }

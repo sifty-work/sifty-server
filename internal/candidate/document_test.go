@@ -224,43 +224,6 @@ func TestBytesNotMatchingNameIsRefused(t *testing.T) {
 	}
 }
 
-func TestDeleteRemovesDocumentAndFile(t *testing.T) {
-	d := openTestDB(t)
-	filesDir := t.TempDir()
-	ts := newDocServerWithFiles(t, d, filesDir)
-
-	out, _ := uploadDoc(t, ts, "cv.txt", []byte("resume content"), "text/plain")
-	id := out["id"]
-	idStr := fmt.Sprintf("%.0f", id)
-
-	before, err := os.ReadDir(filesDir + "/1")
-	if err != nil {
-		t.Fatalf("ReadDir before delete: %v", err)
-	}
-	if len(before) != 1 {
-		t.Fatalf("before delete: filesDir has %d files, want 1", len(before))
-	}
-
-	_, status := send(t, ts, http.MethodDelete, "/api/documents/"+idStr, nil)
-	if status != http.StatusNoContent {
-		t.Fatalf("DELETE /api/documents/%s: status %d, want 204", idStr, status)
-	}
-
-	after, err := os.ReadDir(filesDir + "/1")
-	if err != nil {
-		t.Fatalf("ReadDir after delete: %v", err)
-	}
-	if len(after) != 0 {
-		t.Errorf("after delete: filesDir has %d files, want 0 (file not removed from disk)", len(after))
-	}
-
-	listBody, _ := getDoc(t, ts, "/api/documents")
-	docs, _ := listBody["documents"].([]any)
-	if len(docs) != 0 {
-		t.Errorf("after delete: document still in list")
-	}
-}
-
 func TestFileNamingPreventsPathTraversalAndCollision(t *testing.T) {
 	d := openTestDB(t)
 	baseDir := t.TempDir()

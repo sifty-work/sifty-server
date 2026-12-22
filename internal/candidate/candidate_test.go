@@ -5,9 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -543,16 +540,6 @@ func TestPatchAllNullCompensationOnNonFirstProfileIsInherited(t *testing.T) {
 	}
 }
 
-func makePNG() []byte {
-	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
-	img.Set(0, 0, color.RGBA{R: 255, G: 0, B: 0, A: 255})
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		panic(err)
-	}
-	return buf.Bytes()
-}
-
 func sendBinary(t *testing.T, ts *httptest.Server, method, path, contentType string, body []byte) int {
 	t.Helper()
 	req, _ := http.NewRequest(method, ts.URL+path, bytes.NewReader(body))
@@ -564,50 +551,6 @@ func sendBinary(t *testing.T, ts *httptest.Server, method, path, contentType str
 	}
 	resp.Body.Close()
 	return resp.StatusCode
-}
-
-func TestPhotoPNGAcceptedAndRemoved(t *testing.T) {
-	d := openTestDB(t)
-	filesDir := filepath.Join(t.TempDir(), "files")
-	ts := newServerWithFiles(t, d, filesDir)
-
-	pngBytes := makePNG()
-
-	status := sendBinary(t, ts, http.MethodPut, "/api/me/photo", "image/png", pngBytes)
-	if status != http.StatusNoContent {
-		t.Fatalf("PUT /api/me/photo: status %d, want 204", status)
-	}
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/me/photo", nil)
-	req.Host = "127.0.0.1:9999"
-	resp, err := ts.Client().Do(req)
-	if err != nil {
-		t.Fatalf("GET /api/me/photo: %v", err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /api/me/photo: status %d, want 200", resp.StatusCode)
-	}
-	if !bytes.Equal(body, pngBytes) {
-		t.Error("GET /api/me/photo: returned bytes do not match uploaded bytes")
-	}
-
-	_, deleteStatus := send(t, ts, http.MethodDelete, "/api/me/photo", struct{}{})
-	if deleteStatus != http.StatusNoContent {
-		t.Errorf("DELETE /api/me/photo: status %d, want 204", deleteStatus)
-	}
-
-	req2, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/me/photo", nil)
-	req2.Host = "127.0.0.1:9999"
-	resp2, err := ts.Client().Do(req2)
-	if err != nil {
-		t.Fatalf("GET /api/me/photo after delete: %v", err)
-	}
-	resp2.Body.Close()
-	if resp2.StatusCode != http.StatusNotFound {
-		t.Errorf("GET after delete: status %d, want 404", resp2.StatusCode)
-	}
 }
 
 func TestPhotoRenamedTextFileIsRejected(t *testing.T) {

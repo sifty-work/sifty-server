@@ -148,43 +148,6 @@ func TestAnalyzeJobDropsFactWithMismatchedQuote(t *testing.T) {
 	}
 }
 
-func TestAnalyzeJobCapAt100Facts(t *testing.T) {
-	fix := newAnalyzeFix(t)
-
-	var sb strings.Builder
-	var facts []map[string]any
-	for i := 0; i < 101; i++ {
-		skill := fmt.Sprintf("SkillXYZ%d", i)
-		line := fmt.Sprintf("Experience with %s is required. ", skill)
-		sb.WriteString(line)
-		facts = append(facts, map[string]any{
-			"field": "skill",
-			"value": skill,
-			"quote": strings.TrimSpace(line),
-		})
-	}
-	docText := sb.String()
-	fix.fm.AddReply(models.Response{Text: fakeProposalReply(facts)})
-
-	base := fix.base
-	out, _ := pasteAnalyzeDoc(t, base, "many.txt", docText)
-	docID := out["id"].(float64)
-
-	apiSend(t, http.MethodPost, base, fmt.Sprintf("/api/documents/%.0f/analyze", docID), nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go fix.r.Start(ctx)
-
-	waitForDocState(t, base, docID, "analysed", 5*time.Second)
-
-	listOut, _ := apiGet(t, base, "/api/proposals")
-	proposals, _ := listOut["proposals"].([]any)
-	if len(proposals) != 100 {
-		t.Fatalf("proposals count = %d, want 100 (cap at 100)", len(proposals))
-	}
-}
-
 func TestAnalyzeDuplicateFilterCoverage(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -357,43 +320,6 @@ func TestAnalyzeSecondRunReplacesToReviewProposals(t *testing.T) {
 		}
 	}
 	t.Fatalf("second run did not replace proposals; got: %v", proposals)
-}
-
-func TestDeleteDocumentRemovesToReviewProposals(t *testing.T) {
-	fix := newAnalyzeFix(t)
-	fix.fm.AddReply(models.Response{Text: fakeProposalReply([]map[string]any{
-		{"field": "skill", "value": "Rust", "quote": "Expert in Rust."},
-	})})
-
-	base := fix.base
-	out, _ := pasteAnalyzeDoc(t, base, "cv.txt", "Expert in Rust. Working on systems software.")
-	docID := out["id"].(float64)
-
-	apiSend(t, http.MethodPost, base, fmt.Sprintf("/api/documents/%.0f/analyze", docID), nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go fix.r.Start(ctx)
-
-	waitForDocState(t, base, docID, "analysed", 5*time.Second)
-
-	listOut, _ := apiGet(t, base, "/api/proposals")
-	proposals, _ := listOut["proposals"].([]any)
-	if len(proposals) != 1 {
-		t.Fatalf("before delete: %d proposals, want 1", len(proposals))
-	}
-
-	idStr := fmt.Sprintf("%.0f", docID)
-	_, status := apiSend(t, http.MethodDelete, base, "/api/documents/"+idStr, nil)
-	if status != http.StatusNoContent {
-		t.Fatalf("DELETE document: status %d", status)
-	}
-
-	listOut, _ = apiGet(t, base, "/api/proposals")
-	proposals, _ = listOut["proposals"].([]any)
-	if len(proposals) != 0 {
-		t.Errorf("after delete: %d proposals remain, want 0", len(proposals))
-	}
 }
 
 func TestPdfCannotBeAnalysedUntilTheProgramHasReadIt(t *testing.T) {

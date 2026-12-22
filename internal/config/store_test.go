@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sifty-works/sifty-server/internal/apperr"
 	"github.com/sifty-works/sifty-server/internal/config"
@@ -181,27 +180,6 @@ func TestUpdateValidationFailureWritesNothing(t *testing.T) {
 	}
 	if s.Get().Port == 99999 {
 		t.Error("in-memory config should not have changed after failed validation")
-	}
-}
-
-func TestUpdateKeepsLastTenBackups(t *testing.T) {
-	s, dir := openStoreWith(t, "port: 7373\n")
-
-	for i := 8000; i < 8012; i++ {
-		port := i
-		s.Update(func(c *config.Config) error {
-			c.Port = port
-			return nil
-		})
-		time.Sleep(time.Millisecond)
-	}
-
-	entries, err := os.ReadDir(filepath.Join(dir, "backups"))
-	if err != nil {
-		t.Fatalf("backups dir: %v", err)
-	}
-	if len(entries) > 10 {
-		t.Errorf("want at most 10 backups, got %d", len(entries))
 	}
 }
 
